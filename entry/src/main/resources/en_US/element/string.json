@@ -777,6 +777,94 @@
       "value": "User-agent"
     },
     {
+      "name": "ua_title_fmt",
+      "value": "User agent (%1$s)"
+    },
+    {
+      "name": "blob_processing",
+      "value": "Processing blob data…"
+    },
+    {
+      "name": "blob_err_failed",
+      "value": "Blob download failed"
+    },
+    {
+      "name": "blob_err_source_page",
+      "value": "Cannot download from the source page"
+    },
+    {
+      "name": "blob_err_fetch",
+      "value": "Cannot retrieve Blob data"
+    },
+    {
+      "name": "blob_err_read",
+      "value": "Cannot read Blob data"
+    },
+    {
+      "name": "blob_err_timeout",
+      "value": "Blob data transfer timed out"
+    },
+    {
+      "name": "blob_err_page_changed",
+      "value": "Page changed; Blob download interrupted"
+    },
+    {
+      "name": "blob_err_cache",
+      "value": "Cannot process the Blob cache file"
+    },
+    {
+      "name": "blob_err_data",
+      "value": "Invalid Blob transfer data"
+    },
+    {
+      "name": "fab_ball_title",
+      "value": "Floating button"
+    },
+    {
+      "name": "fab_ball_desc",
+      "value": "Show the floating button on web pages. Drag it up, down, left or right to set the corresponding actions"
+    },
+    {
+      "name": "free_select",
+      "value": "Select text"
+    },
+    {
+      "name": "player_speeding",
+      "value": "Playing at increased speed"
+    },
+    {
+      "name": "vg_seek",
+      "value": "Swipe to seek"
+    },
+    {
+      "name": "vg_hold",
+      "value": "Hold to speed up"
+    },
+    {
+      "name": "vg_volume",
+      "value": "Adjust volume"
+    },
+    {
+      "name": "vg_brightness",
+      "value": "Adjust brightness"
+    },
+    {
+      "name": "image_copied",
+      "value": "Image copied successfully"
+    },
+    {
+      "name": "image_copy_failed",
+      "value": "Failed to copy image"
+    },
+    {
+      "name": "image_saved",
+      "value": "Image saved"
+    },
+    {
+      "name": "image_save_failed",
+      "value": "Failed to save image"
+    },
+    {
       "name": "password_manager",
       "value": "Password manager"
     },
@@ -1335,6 +1423,10 @@
     {
       "name": "perm_camera_reason",
       "value": "Used for camera and scanning features requested by websites"
+    },
+    {
+      "name": "perm_write_imagevideo_reason",
+      "value": "Needed to save web images to the gallery"
     },
     {
       "name": "perm_microphone_reason",
@@ -2355,6 +2447,18 @@
     {
       "name": "orig_oy",
       "value": "Open all"
+    },
+    {
+      "name": "orig_o0",
+      "value": "Allow website to open your app?"
+    },
+    {
+      "name": "orig_c7",
+      "value": "Allow website to open %1$s?"
+    },
+    {
+      "name": "orig_zl",
+      "value": "Operation failed"
     },
     {
       "name": "orig_pm",

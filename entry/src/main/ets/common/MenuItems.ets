@@ -14,7 +14,9 @@ export const MENU_DEFAULT_ORDER: string[] = [
   'scan_qr', 'add_to_desktop', 'read_aloud', 'ai', 'screen_orientation',
   'adblock', 'mark_ad', 'font_size', 'report_site', 'customize_menu',
   'clear_data', 'refresh_page', 'site_settings', 'script', 'print',
-  'reading_mode', 'open_with', 'game_mode', 'add_home_fav'
+  'reading_mode', 'open_with', 'game_mode', 'add_home_fav',
+  // v7.5.0 新增：自由复制（原版 FreeSelectController，默认不在菜单、可在定制菜单添加）
+  'free_select'
 ]
 
 export const MENU_INITIAL_DISPLAYED: string[] = MENU_DEFAULT_ORDER.slice(0, 30)
@@ -42,7 +44,9 @@ export const MENU_NUMERIC_ID_TO_KEY: Record<string, string> = {
   '27': 'script', '28': 'adblock', '29': 'font_size', '30': 'screen_orientation',
   '31': 'clear_data', '32': 'print', '33': 'read_aloud', '34': 'add_to_desktop',
   '35': 'customize_menu', '36': 'reading_mode', '37': 'open_with', '38': 'game_mode',
-  '39': 'ai', '40': 'add_home_fav', '41': 'report_site'
+  '39': 'ai', '40': 'add_home_fav', '41': 'report_site',
+  // v7.5.0 新增
+  '42': 'free_select'
 }
 
 export function menuKeyToNumericId(id: string): number {
@@ -171,6 +175,8 @@ export function menuSkinIconName(id: string): string {
       return 'ic_menu_game_mode'
     case 'add_home_fav':
       return 'ic_menu_add_favorite'
+    case 'free_select':
+      return 'ic_menu_select_text'
     default:
       return ''
   }
@@ -258,6 +264,9 @@ export function menuIcon(id: string): Resource {
       return $r('app.media.uia_menu_game_mode')
     case 'add_home_fav':
       return $r('app.media.uia_menu_add_home_fav')
+    case 'free_select':
+      // v7.5.0 新增：图标取自 HarmonyOS 图标库 ic_public_text.svg（原始字节未动）
+      return $r('app.media.uia_ic_free_select')
     default:
       return $r('app.media.uia_menu_settings')
   }
@@ -343,6 +352,8 @@ export function menuLabel(id: string): Resource {
       return $r('app.string.game_mode')
     case 'add_home_fav':
       return $r('app.string.add_home_fav')
+    case 'free_select':
+      return $r('app.string.free_select')
     default:
       return $r('app.string.settings')
   }

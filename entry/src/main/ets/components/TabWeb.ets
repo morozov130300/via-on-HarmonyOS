@@ -1,4 +1,4 @@
-import { pasteboard } from '@kit.BasicServicesKit'
+import { pasteboard, emitter } from '@kit.BasicServicesKit'
 import { showViaConfirm } from './ViaConfirmDialog'
 import { common } from '@kit.AbilityKit'
 import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit'
@@ -18,6 +18,8 @@ import { TabStore } from '../common/TabStore'
 import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl } from '../common/SearchEngines'
 import { Reader, READER_THEME_COLORS } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
+import { BlobDownloader } from '../common/BlobDownloader'
+import { copyImageToPasteboard, saveImageToGallery, ensureImageVideoPermission } from '../common/ImageActions'
 import { GmBridge, gmSecret, gmFakeTampermonkeyJs, gmSandboxJs, GmRequireStore } from '../common/GmRuntime'
 import { FontStore } from '../common/FontStore'
 import { NetMonitor } from '../common/NetState'
@@ -26,6 +28,7 @@ import { ThemeColorCache } from '../common/ThemeColorCache'
 import { VideoOverlayState } from './VideoPlayerOverlay'
 import { TranslateState } from './TranslatePanel'
 import { openTranslateMenu } from './TranslateMenu'
+import { FreeSelectState } from './FreeSelectPanel'
 import { MARK_AD_INJECT_JS } from './MenuSheet'
 import { AppIcon } from './AppIcon'
 // 原版横滑指示层（via_ic_back 图标 rotate180 复用）
@@ -39,7 +42,9 @@ import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 // 原版 hb/g4 + w9/k.G2()：ignoredsslwarning 位掩码（SSL 证书警告忽略白名单）
 import { SslWhitelistStore, SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
 // 原版 i6/i0.s()：严格 http:// 或 https://（blocker/jump 守卫，与 k6.u/DeepLink 共用）
-import { isStrictHttp } from '../common/DeepLink'
+import { isStrictHttp, UIA_CMD_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
+// 原版 k6.V9 → 档位分发拉起外部应用（openLink/makeCall/startAbility）
+import { dispatchAppLaunch } from './AppLaunch'
 
 // 原版 i6/i0.r()：媒体类资源扩展名白名单（75 项，由 dex 哈希常量反推验证）
 const MEDIA_EXTENSIONS: string[] = ['aa', 'aac', 'aax', 'act', 'aiff', 'amr', 'amv', 'ape', 'asf', 'au',
@@ -58,9 +63,10 @@ const GIF_PLACEHOLDER: Uint8Array = new Uint8Array([
 ])
 
 // 原版 i6/r.java 用户脚本桥 1:1：runAt 1=文档开始/2=DOMContentLoaded/4=load，
-// 经 window.uia.postMessage({action:101,runAt,from}) 回传主线程分发（豁免项5）
+// 经 window.uia.postMessage({action:101,runAt,from}) 回传主线程分发（豁免项5）；
+// v7.5.0 对齐：附加 top=window.top===window 供 @noframes 脚本过滤 iframe
 const USER_SCRIPT_BRIDGE_JS: string = '(function(){' +
-  'var e=function(r){try{window.uia.postMessage(JSON.stringify({action:101,runAt:r,from:location.href}))}catch(x){}};' +
+  'var e=function(r){try{window.uia.postMessage(JSON.stringify({action:101,runAt:r,from:location.href,top:window.top===window}))}catch(x){}};' +
   'new MutationObserver(function(){e(1);this.disconnect()}).observe(document.documentElement,{childList:true,subtree:true});' +
   'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){e(2)})}else{e(2)}' +
   'if(document.readyState==="complete"){e(4)}else{window.addEventListener("load",function(){e(4)})}' +
@@ -73,6 +79,10 @@ interface ScriptRunMsg {
   action: number
   runAt: number
   from: string
+  // v7.5.0：window.top===window，@noframes 脚本过滤 iframe 用（旧桥消息缺省视为顶层）
+  top?: boolean
+  // v7.5.0：自由复制（action 121）选中文本
+  text?: string
 }
 
 // 划词菜单自定义项 id（过滤系统 TRANSLATE 项后追加）：
@@ -473,7 +483,8 @@ export struct TabWeb {
           onMenuItemClick: (menuItem: TextMenuItem, range: TextRange): boolean =>
             this.onEditMenuItemClick(menuItem, range)
         })
-        // 原版 k6:8598：v://blocker/jump 解码后加会话放行并重新加载
+        // 原版 e8/i.E（e8/i.java:166-211）→ k6.h0 → k6.u()：所有主文档导航先过内部命令
+        // 分发器（v:// 全家 + 特殊 scheme），再走 V9 外部拉起，都不消费才进 Web 正常加载。
         .onLoadIntercept((event: OnLoadInterceptEvent) => {
           const url = event.data.getRequestUrl()
           // 原版 k6.java:8592-8596：file:// 且后缀 pdf → 打开 PDF 查看器（za.g，参数 pdfPath）
@@ -481,27 +492,48 @@ export struct TabWeb {
             this.openPdfPreview(url)
             return true
           }
-          const prefix = 'v://blocker/jump?url='
-          if (!url.startsWith(prefix)) {
-            return false
-          }
-          let target = ''
-          try {
-            target = decodeURIComponent(url.substring(prefix.length))
-          } catch (error) {
-          }
-          // 原版 k6.u() 8598-8609：`if (i6.i0.s(str))` 才打开；
-          // i0.s()（i6/i0.java:481-486）= m() || n()，即严格 http:// 或 https:// 前缀，
-          // 不是宽泛的 startsWith('http')（那样 'httpfoo:' 也会放行）。
-          if (isStrictHttp(target)) {
-            this.adBlocker.addBypassHost(hostOf(target))
+          // 原版 k6.u() 8598-8609 + w2.o（w2.C 忽略大小写）：v://blocker/jump?url= →
+          // 解码、加会话放行并重新加载。必须留在本组件内完成（addBypassHost 是会话级状态），
+          // 不能改道 Index 分发器。
+          const blockerPrefix = 'v://blocker/jump?url='
+          if (url.length >= blockerPrefix.length &&
+            url.substring(0, blockerPrefix.length).toLowerCase() === blockerPrefix) {
+            let target = ''
             try {
-              this.tab.controller.loadUrl(target)
+              target = decodeURIComponent(url.substring(blockerPrefix.length))
             } catch (error) {
-              console.error('blocker jump load failed')
+            }
+            // 原版 k6.u() 8598-8609：`if (i6.i0.s(str))` 才打开；
+            // i0.s()（i6/i0.java:481-486）= m() || n()，即严格 http:// 或 https:// 前缀，
+            // 不是宽泛的 startsWith('http')（那样 'httpfoo:' 也会放行）。
+            if (isStrictHttp(target)) {
+              this.adBlocker.addBypassHost(hostOf(target))
+              try {
+                this.tab.controller.loadUrl(target)
+              } catch (error) {
+                console.error('blocker jump load failed')
+              }
+            }
+            return true
+          }
+          // 原版 e8/i.E 191-193：h0(str)=k6.u(str) 消费即 return 3（拦住不让 Web 加载）。
+          // v:// 内部命令、thunder/qqdl/flashget 下载、baidubox 忽略、file://pdf（上方已接）
+          // 统一转交 Index 分发器（与 EntryAbility 外部入口同一条管线）。
+          if (event.data.isMainFrame() && parseUiaDeepLink(url) !== null) {
+            AppStorage.setOrCreate('uia_internal_cmd', url)
+            emitter.emit({ eventId: UIA_CMD_EVENT_ID }, { data: {} })
+            return true
+          }
+          // 原版 k6.u() 8593 → V9(str)（k6.java:6108-6158）：mailto/tel/sms/magnet/intent://tg/
+          // 自定义 scheme → 按档位（1 直接 / 2 禁止 / 3 询问）拉起外部应用，消费即拦截。
+          if (event.data.isMainFrame()) {
+            const launch = parseAppLaunch(url)
+            if (launch !== null) {
+              dispatchAppLaunch(this.getUIContext(), this.settings, launch, this.tab.url)
+              return true
             }
           }
-          return true
+          return false
         })
         .onControllerAttached(() => {
           this.setupSchemeHandler()
@@ -575,6 +607,8 @@ export struct TabWeb {
             return
           }
           this.tab.url = event.url
+          // v7.5.0 对齐：blob 传输来源页变化检测（原版 B05）
+          BlobDownloader.getInstance().onPageEnd(this.tab.id, event.url)
           this.tabStore.snapshot(this.settings)
           this.tab.loading = false
           this.tab.progress = 100
@@ -1769,6 +1803,7 @@ export struct TabWeb {
     const shareable = src.startsWith('http://') || src.startsWith('https://') ||
       src.startsWith('data:') || src.startsWith('file://')
     const selection = event.param.getSelectionText()
+    const hidden = this.settings.longPressHidden
     const sheets: SheetInfo[] = []
     // (2, b0) 查看图片：Q3 case2 → na.k1 图片地址新标签打开
     sheets.push({
@@ -1784,12 +1819,21 @@ export struct TabWeb {
         this.downloadLink(src)
       }
     })
-    // (6, aq) 保存图片：Q3 case6 → La → Ea(str,4) 下载管线存图。
-    // 工程下载管线无存图分类，接最近似：同走下载管线
+    // v7.5.0 新增（原版 PageImageActions）：复制图片 → 剪贴板 →「已复制图片」。
+    // 项序对齐原版 7.5.0 长按菜单（下载图片之后）
+    if (hidden.indexOf('copy_image') < 0) {
+      sheets.push({
+        title: '复制图片',
+        action: (): void => {
+          this.copyImage(src)
+        }
+      })
+    }
+    // (6, aq) 保存图片：v7.5.0 对齐（用户确认）→ photoAccessHelper 写入系统相册
     sheets.push({
       title: '保存图片',
       action: (): void => {
-        this.downloadLink(src)
+        this.saveImageToGallery(src)
       }
     })
     if (shareable) {
@@ -2027,6 +2071,66 @@ export struct TabWeb {
     }).catch(() => {
       console.error('share link failed')
     })
+  }
+
+  // v7.5.0 新增（原版 PageImageActions）：复制图片到剪贴板 →「已复制图片」toast
+  private copyImage(src: string): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    let ua = ''
+    try {
+      ua = this.tab.controller.getUserAgent()
+    } catch (error) {
+    }
+    copyImageToPasteboard(src, this.tab.url, ua).then((ok: boolean) => {
+      this.getUIContext().getPromptAction().showToast({
+        message: ok ? $r('app.string.image_copied') : $r('app.string.image_copy_failed'),
+        duration: 1500
+      })
+    }).catch(() => {
+    })
+  }
+
+  // v7.5.0 对齐（用户确认）：保存图片写入系统相册（photoAccessHelper + WRITE_IMAGEVIDEO）
+  private saveImageToGallery(src: string): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    let ua = ''
+    try {
+      ua = this.tab.controller.getUserAgent()
+    } catch (error) {
+    }
+    const name = this.fileNameFromUrl(src)
+    ensureImageVideoPermission(context).then((granted: boolean) => {
+      if (!granted) {
+        this.getUIContext().getPromptAction().showToast({
+          message: $r('app.string.image_save_failed'), duration: 2000
+        })
+        return
+      }
+      saveImageToGallery(context, src, this.tab.url, ua, name).then((ok: boolean) => {
+        this.getUIContext().getPromptAction().showToast({
+          message: ok ? $r('app.string.image_saved') : $r('app.string.image_save_failed'),
+          duration: 1500
+        })
+      }).catch(() => {
+      })
+    }).catch(() => {
+    })
+  }
+
+  // m5 引擎同名逻辑：从 URL 提取文件名（复制/保存用）
+  private fileNameFromUrl(url: string): string {
+    const queryStart = url.indexOf('?')
+    const base = queryStart >= 0 ? url.substring(0, queryStart) : url
+    const slash = base.lastIndexOf('/')
+    let name = slash >= 0 ? base.substring(slash + 1) : ''
+    name = name.replace(/[\\/:*?"<>|]/g, '_')
+    if (name.length > 60) {
+      name = name.substring(name.length - 60)
+    }
+    if (name === '') {
+      return `img_${Date.now()}`
+    }
+    return name
   }
 
   // 原版 na.E0()：元素隐藏 CSS（via_inject_blocker.css）
@@ -2328,10 +2432,18 @@ export struct TabWeb {
     try {
       const parsed = JSON.parse(msg) as ScriptRunMsg
       if (parsed.action === 101) {
-        this.runUserScripts(parsed.runAt, parsed.from)
+        this.runUserScripts(parsed.runAt, parsed.from, parsed.top !== false)
       } else if (parsed.action === 108) {
-        // 原版 k6 postMessage case108 → break → Db(false)：不含微软/谷歌页内两项的翻译菜单
-        openTranslateMenu(false)
+        // v7.5.0 对齐（原版 q4 case108 → D9）：CSP 拦截回落 → 百度/谷歌跳转菜单
+        openTranslateMenu()
+      } else if (parsed.action === 120) {
+        // v7.5.0 对齐（原版 q9 分片回传）：blob 下载 chunk/end/error
+        BlobDownloader.getInstance().onPageMessage(this.tab.id, msg)
+      } else if (parsed.action === 121) {
+        // v7.5.0 新增（原版 FreeSelectController action 111）：自由复制选中文本回传
+        if (typeof parsed.text === 'string' && parsed.text !== '') {
+          FreeSelectState.getInstance().open(parsed.text)
+        }
       }
     } catch (error) {
     }
@@ -2339,8 +2451,9 @@ export struct TabWeb {
 
   // n5/a.b() 1:1：非空非 file:// 才执行；runAt 1/2 时脚本站 host 注入假 Tampermonkey；
   // 每脚本 wrap = (b() & 1) == 0 即 !script.unwrap，code 非空门，
-  // 拼接顺序 = [wrap头] + 沙盒(脚本id, secret, grant) + 各 require 内容 + '\n\n' + code + [wrap尾]
-  private runUserScripts(runAt: number, from: string): void {
+  // 拼接顺序 = [wrap头] + 沙盒(脚本id, secret, grant) + 各 require 内容 + '\n\n' + code + [wrap尾]；
+  // v7.5.0 对齐：@noframes 脚本仅在顶层页面执行（isTop=false 即 iframe 上下文时跳过）
+  private runUserScripts(runAt: number, from: string, isTop: boolean): void {
     if (from === '' || from.startsWith('file://')) {
       return
     }
@@ -2356,6 +2469,9 @@ export struct TabWeb {
     for (let i = 0; i < scripts.length; i++) {
       const script = scripts[i]
       if (!script.enabled || (script.runAt & runAt) === 0) {
+        continue
+      }
+      if (script.noframes && !isTop) {
         continue
       }
       let matched = false

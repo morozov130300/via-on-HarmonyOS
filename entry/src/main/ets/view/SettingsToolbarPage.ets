@@ -150,6 +150,16 @@ export struct SettingsToolbarPage {
             // 原版 p3() 第一项 ib.b0：真实工具栏布局预览（ToolbarsViewDelegate）
             this.PreviewItem()
 
+            // v7.5.0 对齐（原版 FabPreferenceViewDelegate）：悬浮球常驻开关
+            SettingCheckRow({
+              rowLabel: $r('app.string.fab_ball_title'),
+              rowDesc: $r('app.string.fab_ball_desc'),
+              isChecked: this.settings.fabEnabled,
+              onCheckRow: (isOn: boolean): void => {
+                this.settings.setFabEnabled(isOn)
+              }
+            })
+
             SettingNavRow({
               rowLabel: $r('app.string.app_layout'),
               rowValue: this.layoutLabel(),

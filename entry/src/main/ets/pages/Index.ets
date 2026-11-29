@@ -1,6 +1,7 @@
 import { TabItem, RuleSubEntry, BookmarkFolderRec } from '../common/Types'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { AppSettings, SavedTab, applyOrientationSetting } from '../common/Settings'
+import { ensureBuiltinTranslateScript } from '../common/BuiltinScripts'
 import { LogFileService } from '../common/LogFileService'
 import Logger from '../common/Logger'
 import { AdBlocker } from '../common/AdBlock'
@@ -8,6 +9,7 @@ import { RuleSubManager } from '../common/RuleSubscriptions'
 import { BrowserDb } from '../common/Database'
 import { TabStore, OPEN_BOOKMARKS_EVENT_ID } from '../common/TabStore'
 import { DownloadCoordinator, DOWNLOAD_CONFIRM_EVENT_ID } from '../common/Downloads'
+import { BlobDownloader, blobToastText, BLOB_TOAST_EVENT_ID } from '../common/BlobDownloader'
 import { TabWeb } from '../components/TabWeb'
 import { HomePage } from '../components/HomePage'
 import { parseHomeCss } from '../common/HomeCss'
@@ -31,6 +33,8 @@ import { ReadAloudEngine } from '../common/Tts'
 import { ReadAloudPanel } from '../components/ReadAloudPanel'
 import { ReadAloudFloat } from '../components/ReadAloudFloat'
 import { TranslatePanel, TranslateState } from '../components/TranslatePanel'
+import { FreeSelectPanel } from '../components/FreeSelectPanel'
+import { freeSelectArmJs } from '../common/FreeSelect'
 import { AiPanel } from '../components/AiPanel'
 import { CopilotStore, AiAttachment } from '../common/CopilotStore'
 import { MediaListPage } from '../components/MediaListPage'
@@ -46,7 +50,8 @@ import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit
 import { util } from '@kit.ArkTS'
 import { scanBarcode } from '@kit.ScanKit'
 import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, extractUrlsFromText } from '../common/SearchEngines'
-import { parseUiaDeepLink, UiaCmdKind, UIA_CMD_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
+import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
+import { dispatchAppLaunch } from '../components/AppLaunch'
 import { RemoteConfig } from '../common/RemoteConfig'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor } from '../common/Immersive'
 import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
@@ -406,7 +411,7 @@ struct Index {
       } catch (error) {
       }
       this.downloadConfirm = new PendingDownloadUi(
-        kind === 'url' ? 'url' : 'web',
+        kind === 'blob' ? 'blob' : (kind === 'url' ? 'url' : 'web'),
         typeof guid === 'string' ? guid : '',
         url,
         fileName,
@@ -418,6 +423,23 @@ struct Index {
     // 主页模式=书签：新标签打开书签页（原版 via://bookmark）
     emitter.on({ eventId: OPEN_BOOKMARKS_EVENT_ID }, () => {
       this.openPage('bookmarks')
+    })
+    // v7.5.0 对齐：blob 传输 toast（开始/错误码 B00-B07，原版 DownloadController.O）
+    emitter.on({ eventId: BLOB_TOAST_EVENT_ID }, (event: emitter.EventData) => {
+      const data = event.data as Record<string, Object>
+      const key = data['key']
+      const code = data['code']
+      if (typeof key !== 'string') {
+        return
+      }
+      const context = this.getUIContext().getHostContext()
+      if (context === undefined) {
+        return
+      }
+      this.getUIContext().getPromptAction().showToast({
+        message: blobToastText(context as common.UIAbilityContext, key, typeof code === 'number' ? code : -1),
+        duration: 2500
+      })
     })
     // 下载通知点击：打开下载页
     emitter.on({ eventId: OPEN_DOWNLOADS_EVENT_ID }, () => {
@@ -735,6 +757,8 @@ struct Index {
       return
     }
     await this.settings.init(context)
+    // v7.5.0 对齐（原版 la/d 启动即装 x8/j0.d）：确保内置整页翻译脚本存在（id -101）
+    ensureBuiltinTranslateScript(context as common.UIAbilityContext, this.settings)
     // 日志文件服务：开关状态读自 AppSettings，注入 Logger 的写盘 sink 与详细日志判定
     LogFileService.getInstance().init(context as common.UIAbilityContext)
     Logger.setFileSink((level: string, tag: string, message: string): void => {
@@ -753,6 +777,8 @@ struct Index {
       console.error(`copilot initialization failed: ${error.message}`)
     })
     this.downloads.register(context)
+    // v7.5.0 对齐：blob: 下载分片接收通道（原版 download/i + q9）
+    BlobDownloader.getInstance().register(context as common.UIAbilityContext)
     const adBlocker = AdBlocker.getInstance()
     adBlocker.init(this.settings)
     try {
@@ -901,7 +927,13 @@ struct Index {
   private openExternalLink(url: string, external: boolean): void {
     const cmd = parseUiaDeepLink(url)
     if (cmd === null) {
-      // 非 v://、非特殊 scheme → 原版 V9()/普通网页：开标签
+      // 非 v://、非特殊 scheme → 原版 na.l 477-497 → k6.u → V9()：mailto/tel/sms/magnet/
+      // intent:///自定义 scheme 按档位拉起外部应用，其余（http(s) 等）才开标签
+      const launch = parseAppLaunch(url)
+      if (launch !== null) {
+        dispatchAppLaunch(this.getUIContext(), this.settings, launch, this.tabStore.current().url)
+        return
+      }
       this.tabStore.navigate(url)
       return
     }
@@ -1178,6 +1210,8 @@ struct Index {
       const info = this.downloadConfirm
       if (info.kind === 'web') {
         this.downloads.cancelPendingDownload(info.guid)
+      } else if (info.kind === 'blob') {
+        // v7.5.0 对齐：blob 确认前无传输态
       } else {
         this.downloads.cancelPendingUrlDownload()
       }
@@ -1878,6 +1912,13 @@ struct Index {
       this.fabOffsetX = 0
       this.fabOffsetY = 0
     })
+  }
+
+  // v7.5.0 对齐（原版 FabPreferenceViewDelegate + t0）：悬浮球常驻开关——
+  // 开启时非主页始终显示（点击显示工具栏、四向动作、长按拖动吸附同 t0 语义）
+  private fabBallActive(): boolean {
+    return this.settings.fabEnabled && !this.settings.gameMode
+      && !this.tabStore.current().isHomePage()
   }
 
   // 原版 k6.f9(show=true)（7091-7107）：显示工具栏时 FAB 淡出
@@ -2728,7 +2769,7 @@ struct Index {
                         this.autoHideGesture.onTouch(action, x, y)
                       },
                       // 原版 isGestureDisabled → via.cmd(515)：工具栏隐藏时禁用主页下拉搜索
-                      gestureEnabledQuery: (): boolean => this.toolbarShown || this.fabVisible
+                      gestureEnabledQuery: (): boolean => this.toolbarShown || this.fabVisible || this.fabBallActive()
                     })
                   }
                 }
@@ -2823,7 +2864,7 @@ struct Index {
       // 仅自由拖动态才切 position 绝对定位。
       // 图标（u0.a 五态）：默认 cm 菜单，拖出方向换 b2 箭头并旋转
       // （左 0° / 右 180° / 上 90° / 下 -90°）。
-      if (this.fabVisible) {
+      if (this.fabVisible || this.fabBallActive()) {
         // 定位完全由这个包裹容器承担（原版 RelativeLayout + gravity/margin）：
         // 拖动态容器全屏 + position 绝对；默认态容器全屏 + align 四象限，
         // 内部 FAB 只挂 36dp margin（Ga 的 f13688g）。@Builder 返回 void
@@ -2946,6 +2987,15 @@ struct Index {
           },
           onFindInPage: () => {
             this.showFindBar = true
+          },
+          onFreeSelect: (): void => {
+            // v7.5.0（原版 FreeSelectController）：当前页进入自由复制模式
+            try {
+              this.tabStore.current().controller.runJavaScript(freeSelectArmJs()).catch(() => {
+              })
+            } catch (error) {
+              console.error('start free select failed')
+            }
           },
           onShare: () => {
             this.shareCurrentPage()
@@ -3119,6 +3169,9 @@ struct Index {
 
       // 原版 k6.Db(boolean)：翻译菜单弹窗（菜单长按/长按翻译键；CSP 回落时仅 3 项）
       TranslateMenuDialog()
+
+      // v7.5.0 新增（原版 FreeSelectController + t.xml 面板）：自由复制底部面板
+      FreeSelectPanel()
 
       // 原版 g6.n.r：Snackbar（底部深色条 + 动作按钮）
       if (this.snackbarText !== '') {
@@ -3830,6 +3883,8 @@ struct DownloadConfirmOverlay {
   private cancel(): void {
     if (this.info.kind === 'web') {
       this.coordinator.cancelPendingDownload(this.info.guid)
+    } else if (this.info.kind === 'blob') {
+      // v7.5.0 对齐：blob 确认前未启动传输，取消即清理确认层
     } else {
       this.coordinator.cancelPendingUrlDownload()
     }
@@ -3839,6 +3894,10 @@ struct DownloadConfirmOverlay {
   private confirm(): void {
     if (this.info.kind === 'web') {
       this.coordinator.confirmWebDownload(this.info.guid, this.fileName, this.info.referer, this.info.ua)
+    } else if (this.info.kind === 'blob') {
+      // v7.5.0 对齐（原版 DownloadController.L blob 分支）：来源页注入分片读取
+      const tab = TabStore.getInstance().current()
+      BlobDownloader.getInstance().startTransfer(tab.id, tab.url, tab.controller, this.info.url, this.fileName)
     } else {
       this.coordinator.confirmUrlDownload(this.fileName)
     }

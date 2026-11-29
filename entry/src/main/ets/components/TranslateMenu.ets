@@ -1,20 +1,16 @@
 import { TabStore } from '../common/TabStore'
+import { AppSettings } from '../common/Settings'
 import { TranslateState } from './TranslatePanel'
 import { dialogTransition, dimTransition } from '../common/Transitions'
-import {
-  buildBaiduPageTranslateUrl,
-  buildEdgePageTranslateJs,
-  buildGooglePageTranslateJs,
-  buildGooglePageTranslateUrl
-} from '../common/TranslateInject'
+import { buildBaiduPageTranslateUrl, buildGooglePageTranslateUrl } from '../common/TranslateInject'
+import { translateEngineTriggerJs } from '../common/BuiltinScripts'
+import { gmSecret } from '../common/GmRuntime'
 
-// 原版 k6.Db(boolean)（c8/k6.java:4070-4096）：翻译菜单弹窗。
-//   · URL 非 http(s) → toast x7.u.M1「仅支持 http/https 开头的网址」，不弹窗
-//   · z11 = z8.c0.f() || z8.f.h() 恒真（该判据在 7.4.0 里是编译期常量 true）
-//   · 微软翻译（z10）、百度翻译、谷歌页内翻译（z10）、谷歌翻译、谷歌文本翻译
-//   · z10 = 长按入口（true）/ CSP 回落（false）——回落时只留 3 项
-// 原版 na.Z1()（c8/na.java:47524）：「页内翻译」按当前搜索引擎分流——
-//   search2（引擎 id）!= -1（非谷歌）→ b2() 微软；== -1（谷歌）→ a2() 谷歌。
+// v7.5.0 对齐（原版 q4.W9/D9 + c6/x1）：
+//   · 菜单「翻译」→ triggerTranslateEngine()：点按内置翻译脚本的 GM 菜单命令（Translate to <lang>），
+//     脚本页内横幅执行整页翻译；脚本未运行（返回 "false"）时静默关闭（原版 g4）；
+//     页面 JS 停用 → 弹跳转菜单 D9()
+//   · CSP 回落（postMessage action 108）→ 同一跳转菜单：百度翻译 / 谷歌翻译（新标签 URL 跳转）
 @ObservedV2
 export class TranslateMenuState {
   private static instance: TranslateMenuState | null = null
@@ -27,11 +23,8 @@ export class TranslateMenuState {
   }
 
   @Trace visible: boolean = false
-  // 原版 Db(z10)：长按=true（5 项）/ CSP 回落=false（3 项）
-  @Trace full: boolean = false
 
-  open(full: boolean): void {
-    this.full = full
+  open(): void {
     this.visible = true
   }
 
@@ -44,6 +37,7 @@ export class TranslateMenuState {
 export struct TranslateMenuDialog {
   private state: TranslateMenuState = TranslateMenuState.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
+  private settings: AppSettings = AppSettings.getInstance()
 
   // 原版 k6.Db 首段：非 http(s) 页 toast dc，返回 false
   private httpGuard(): boolean {
@@ -56,38 +50,6 @@ export struct TranslateMenuDialog {
       return false
     }
     return true
-  }
-
-  private toastWait(): void {
-    this.getUIContext().getPromptAction().showToast({ message: $r('app.string.translate_wait'), duration: 1500 })
-  }
-
-  // 原版 na.a2()：谷歌页内翻译（element.js + showBanner）
-  private googleInPage(): void {
-    if (!this.httpGuard()) {
-      return
-    }
-    try {
-      this.tabStore.current().controller.runJavaScript(buildGooglePageTranslateJs())
-      this.toastWait()
-    } catch (error) {
-      console.error('inject google translate failed')
-    }
-    this.state.close()
-  }
-
-  // 原版 na.b2()：微软页内翻译（translate.js client.edge）
-  private edgeInPage(): void {
-    if (!this.httpGuard()) {
-      return
-    }
-    try {
-      this.tabStore.current().controller.runJavaScript(buildEdgePageTranslateJs())
-      this.toastWait()
-    } catch (error) {
-      console.error('inject edge translate failed')
-    }
-    this.state.close()
   }
 
   // 原版 y3 case1 → i1(f0.a)：百度翻译网页（新标签，to 用短语言码）
@@ -108,7 +70,7 @@ export struct TranslateMenuDialog {
     this.state.close()
   }
 
-  // 原版 y3 case5 → Eb(null)：f8.w0 文本翻译面板
+  // 原版 f8.w0 文本翻译面板（划词翻译，两版一致保留）
   private textPanel(): void {
     this.state.close()
     TranslateState.getInstance().open('')
@@ -133,25 +95,12 @@ export struct TranslateMenuDialog {
             .width('100%')
             .padding({ left: 20, top: 18, bottom: 8 })
           Column() {
-            // 原版数组顺序：微软、百度、谷歌页内、谷歌、谷歌文本
-            if (this.state.full) {
-              this.MenuRow($r('app.string.orig_a01'), (): void => {
-                this.edgeInPage()
-              })
-            }
+            // 原版 q4.D9：JS 停用/CSP 回落弹窗仅百度、谷歌两项跳转
             this.MenuRow($r('app.string.orig_zx'), (): void => {
               this.baiduPage()
             })
-            if (this.state.full) {
-              this.MenuRow($r('app.string.orig_zz'), (): void => {
-                this.googleInPage()
-              })
-            }
             this.MenuRow($r('app.string.orig_zy'), (): void => {
               this.googlePage()
-            })
-            this.MenuRow($r('app.string.orig_a00'), (): void => {
-              this.textPanel()
             })
           }
           .width('100%')
@@ -185,8 +134,32 @@ export struct TranslateMenuDialog {
   }
 }
 
-// 供非组件上下文（TabWeb 的 JS 桥回调 / Index 的长按动作）打开菜单：
-// full=true 为长按入口（5 项），false 为 CSP 回落入口（3 项）
-export function openTranslateMenu(full: boolean): void {
-  TranslateMenuState.getInstance().open(full)
+// CSP 回落（TabWeb action 108）：弹跳转菜单（原版 q4 case108 → D9）
+export function openTranslateMenu(): void {
+  TranslateMenuState.getInstance().open()
+}
+
+// 菜单「翻译」（原版 q4.W9）：触发内置引擎；JS 停用或非网络页 → 跳转菜单；
+// 脚本未运行（结果非 "true"）→ 静默（原版 g4 仅关闭菜单）
+export function triggerTranslateEngine(): void {
+  const state = TranslateMenuState.getInstance()
+  const tabStore = TabStore.getInstance()
+  const settings = AppSettings.getInstance()
+  const tab = tabStore.current()
+  if (!tab.url.startsWith('http://') && !tab.url.startsWith('https://')) {
+    state.close()
+    return
+  }
+  if (!settings.jsEnabled) {
+    state.close()
+    openTranslateMenu()
+    return
+  }
+  tab.controller.runJavaScript(translateEngineTriggerJs(gmSecret())).then((result: string) => {
+    if (result !== 'true') {
+      state.close()
+    }
+  }).catch(() => {
+    state.close()
+  })
 }

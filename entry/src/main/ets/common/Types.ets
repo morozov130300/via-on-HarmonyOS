@@ -586,6 +586,8 @@ export class UserScriptRec {
   supportUrl: string
   // r5/a.f:355-363 → r5/b.z：@resource 解析结果（JSON 对象串 {资源名: 解析后 URL}，无资源为空串，s5.e.e）
   resources: string
+  // v7.5.0 新增 @noframes：仅在顶层页面运行，不在 frame/iframe 中运行（元数据标记，无需值）
+  noframes: boolean
 
   constructor() {
     this.id = -1
@@ -605,6 +607,7 @@ export class UserScriptRec {
     this.iconUrl = ''
     this.supportUrl = ''
     this.resources = ''
+    this.noframes = false
   }
 
   static fromJson(obj: Record<string, Object>): UserScriptRec | null {
@@ -671,6 +674,10 @@ export class UserScriptRec {
       const resources = obj['resources']
       if (typeof resources === 'string') {
         rec.resources = resources
+      }
+      const noframes = obj['noframes']
+      if (typeof noframes === 'boolean') {
+        rec.noframes = noframes
       }
       return rec
     }
@@ -1024,6 +1031,9 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
     const trimmed = value.trim()
     if (key === 'unwrap') {
       rec.unwrap = true
+    } else if (key === 'noframes') {
+      // v7.5.0：@noframes 仅顶层页面运行（原版 r5/a.f 同 unwrap 一样取元数据标记）
+      rec.noframes = true
     } else if (trimmed !== '') {
       switch (key) {
         case 'exclude':

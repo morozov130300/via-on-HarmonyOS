@@ -397,3 +397,131 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
   }
   return result
 }
+
+// —— 原版 k6.V9（c8/k6.java:6108-6158）：外部应用拉起链接分类 ——
+// GENERIC 走 openLink/隐式 Want 拉起；DIAL/SMS/MAIL/BUNDLE 走各专用 API。
+export enum AppLaunchKind {
+  GENERIC = 0,
+  DIAL = 1,
+  SMS = 2,
+  MAIL = 3,
+  BUNDLE = 4
+}
+
+export class AppLaunchTarget {
+  kind: AppLaunchKind = AppLaunchKind.GENERIC
+  // 实际用于拉起的链接（intent:// 已解出 scheme 链接；tg: 已归一为 tg://）
+  link: string = ''
+  // DIAL 专用：tel: 后的电话号码
+  phone: string = ''
+  // BUNDLE 专用：intent:// 无 scheme= 时按 package= 显式拉起（原版 parseUri 包约束）
+  bundleName: string = ''
+}
+
+// 原版 Intent.parseUri(str, URI_INTENT_SCHEME)：intent://host/path#Intent;scheme=a;package=b;end
+// → data = a://host/path，package=b 作为目标约束。仅解析 scheme=/package= 两个参数。
+// 无 #Intent; 段 = parseUri 抛 URISyntaxException → 原版 f1.c 返回 null → V9 返回 false（内部加载）。
+function parseIntentUri(url: string): AppLaunchTarget | null {
+  const body: string = url.substring('intent://'.length)
+  const hash: number = body.indexOf('#Intent;')
+  if (hash < 0) {
+    return null
+  }
+  const hostPath: string = body.substring(0, hash)
+  const params: string = body.substring(hash + '#Intent;'.length)
+  let end: number = params.indexOf(';end')
+  if (end < 0) {
+    end = params.length
+  }
+  let scheme: string = ''
+  let pkg: string = ''
+  const segments: string[] = params.substring(0, end).split(';')
+  for (let i = 0; i < segments.length; i++) {
+    const seg: string = segments[i]
+    if (seg.startsWith('scheme=')) {
+      scheme = seg.substring('scheme='.length)
+    } else if (seg.startsWith('package=')) {
+      pkg = seg.substring('package='.length)
+    }
+  }
+  const target: AppLaunchTarget = new AppLaunchTarget()
+  if (scheme !== '') {
+    target.kind = AppLaunchKind.GENERIC
+    target.link = scheme + '://' + hostPath
+    return target
+  }
+  if (pkg !== '') {
+    target.kind = AppLaunchKind.BUNDLE
+    target.bundleName = pkg
+    return target
+  }
+  return null
+}
+
+// 原版 V9 6126-6128 含 "://" 分支的排除表：i0.l(file) / i0.s(http,https) / w2.z(v://) /
+// w2.t(folder://) / data: / javascript: / ftp:// / tg:（上方已构造）/ view-source:。
+// uia/folder/history 由 parseUiaDeepLink 在调用方先行消费；about/blob/asset/resource/inline/
+// content/ws/wss 为 ArkWeb 与本应用内部 scheme，照内部加载处理。
+const GENERIC_EXCLUDED: string[] = [
+  'file', 'http', 'https', 'ftp', 'data', 'javascript', 'view-source', 'tg',
+  'v', 'uia', 'folder', 'history', 'about', 'blob', 'asset', 'resource', 'inline', 'content', 'ws', 'wss'
+]
+
+// 原版 k6.V9（6108-6131）：逐段判定哪些链接要交给系统拉起外部应用。
+// 顺序即原版顺序：mailto → tel/sms → intent:// → magnet: → tg: → 含 :// → 裸 scheme。
+export function parseAppLaunch(raw: string): AppLaunchTarget | null {
+  const url: string = raw
+  if (url.startsWith('mailto:')) {
+    const target: AppLaunchTarget = new AppLaunchTarget()
+    target.kind = AppLaunchKind.MAIL
+    target.link = url
+    return target
+  }
+  if (url.startsWith('tel:')) {
+    const target: AppLaunchTarget = new AppLaunchTarget()
+    target.kind = AppLaunchKind.DIAL
+    target.phone = url.substring('tel:'.length)
+    return target
+  }
+  if (url.startsWith('sms:')) {
+    const target: AppLaunchTarget = new AppLaunchTarget()
+    target.kind = AppLaunchKind.SMS
+    target.link = url
+    return target
+  }
+  if (url.startsWith('intent://')) {
+    return parseIntentUri(url)
+  }
+  if (url.startsWith('magnet:')) {
+    const target: AppLaunchTarget = new AppLaunchTarget()
+    target.kind = AppLaunchKind.GENERIC
+    target.link = url
+    return target
+  }
+  if (url.startsWith('tg:')) {
+    const target: AppLaunchTarget = new AppLaunchTarget()
+    target.kind = AppLaunchKind.GENERIC
+    target.link = url.startsWith('tg://') ? url : 'tg://' + url.substring(url.indexOf('tg:') + 'tg:'.length)
+    return target
+  }
+  const schemeIdx: number = url.indexOf('://')
+  if (schemeIdx > 0) {
+    const scheme: string = url.substring(0, schemeIdx).toLowerCase()
+    if (GENERIC_EXCLUDED.indexOf(scheme) >= 0) {
+      return null
+    }
+    const target: AppLaunchTarget = new AppLaunchTarget()
+    target.kind = AppLaunchKind.GENERIC
+    target.link = url
+    return target
+  }
+  // 6129-6130 裸 scheme：str.indexOf(':') > 0 且非 data:/javascript:/about: → 外部 Intent
+  const colonIdx: number = url.indexOf(':')
+  if (colonIdx > 0 && !url.startsWith('data:') && !url.startsWith('javascript:') && !url.startsWith('about:')) {
+    const target: AppLaunchTarget = new AppLaunchTarget()
+    target.kind = AppLaunchKind.GENERIC
+    target.link = url
+    return target
+  }
+  return null
+}

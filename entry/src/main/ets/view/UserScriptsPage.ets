@@ -213,8 +213,10 @@ export struct UserScriptsPage {
               .width('100%')
               .padding({ left: 16, top: 10, bottom: 6 })
             ForEach(this.settings.userScripts, (script: UserScriptRec) => {
-              // a6.o + sa/h1.m：名称行 + 版本号行（f123j，空隐藏）+ 启用开关；
-              // sa/h1:54：全局脚本停用或脚本不完整（无内容）时整行 alpha 0.5
+              // v7.5.0 对齐（原版 x8/j0）：负数 id 为内置脚本（翻译引擎等），不在脚本列表展示
+              if (script.id >= 0) {
+                // a6.o + sa/h1.m：名称行 + 版本号行（f123j，空隐藏）+ 启用开关；
+                // sa/h1:54：全局脚本停用或脚本不完整（无内容）时整行 alpha 0.5
               Column() {
                 Row() {
                   Text(script.name)
@@ -254,6 +256,7 @@ export struct UserScriptsPage {
               .gesture(LongPressGesture().onActionEnd(() => {
                 this.showScriptMenu(script)
               }))
+              }
             }, (script: UserScriptRec) => `${script.id}_${script.enabled}_${script.name}_${script.code.length}`)
           }
           .width('100%')
@@ -822,6 +825,7 @@ const HELP_HTML: string = '<b>Metadata 块</b><br /> Metadata 必须使用如下
   '<br /><br /> <b><tt>@namespace</tt></b>：<tt>@namespace</tt> 和 <tt>@name</tt> 是脚本的唯一 ID。 ' +
   '<br /><br /> <b><tt>@match/@exclude-match</tt></b>：定义了脚本的作用域。推荐使用 <tt>@match</tt> 而不是 ' +
   '<tt>@include</tt>。 <br /><br /> <b><tt>@include/@exclude</tt></b>：旧版本中定义作用域的方式。 ' +
+  '<br /><br /> <b><tt>@noframes</tt></b>：仅在顶层页面运行脚本，不在 frame 或 iframe 中运行。此标记无需填写值。 ' +
   '<br /><br /> <b><tt>@version</tt></b>：脚本版本。 <br /><br /> <b><tt>@description</tt></b>：脚本描述。 ' +
   '<br /><br /> <b><tt>@author</tt></b>：脚本作者。 <br /><br /> <b><tt>@require</tt></b>：脚本的前置依赖，' +
   '例如： <br /><tt>// @require https://my.cdn.com/jquery.js</tt>。 <br /><br /> <b><tt>@run-at</tt></b>：' +

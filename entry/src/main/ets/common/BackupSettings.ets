@@ -547,8 +547,12 @@ export class BackupSettings {
     }
 
     // ---- script（m9/l.f：Collections.reverse 后倒序输出）----
+    // v7.5.0 对齐：负数 id 为内置脚本（翻译引擎），不参与备份导出
     for (let i = s.userScripts.length - 1; i >= 0; i--) {
       const script: UserScriptRec = s.userScripts[i]
+      if (script.id < 0) {
+        continue
+      }
       const fileName = `script-${BackupSettings.namePrefix(script.name)}${script.id}.txt`
       writeText(fileName, script.code)
       const rec: Record<string, Object> = {}
@@ -1261,6 +1265,7 @@ export class BackupSettings {
         entry['homepageUrl'] = scripts[i].homepageUrl
         entry['version'] = scripts[i].version
         entry['requires'] = scripts[i].requires
+        entry['noframes'] = scripts[i].noframes
         payload.push(entry)
       }
       kv['userScripts'] = JSON.stringify(payload)

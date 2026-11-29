@@ -777,6 +777,94 @@
       "value": "浏览器标识"
     },
     {
+      "name": "ua_title_fmt",
+      "value": "浏览器标识（%1$s）"
+    },
+    {
+      "name": "blob_processing",
+      "value": "处理 blob 数据中…"
+    },
+    {
+      "name": "blob_err_failed",
+      "value": "Blob 下载失败"
+    },
+    {
+      "name": "blob_err_source_page",
+      "value": "无法在来源页面执行下载"
+    },
+    {
+      "name": "blob_err_fetch",
+      "value": "无法获取 Blob 数据"
+    },
+    {
+      "name": "blob_err_read",
+      "value": "Blob 数据读取失败"
+    },
+    {
+      "name": "blob_err_timeout",
+      "value": "Blob 数据传输超时"
+    },
+    {
+      "name": "blob_err_page_changed",
+      "value": "页面变化，Blob 下载已中断"
+    },
+    {
+      "name": "blob_err_cache",
+      "value": "Blob 缓存文件处理失败"
+    },
+    {
+      "name": "blob_err_data",
+      "value": "Blob 传输数据异常"
+    },
+    {
+      "name": "fab_ball_title",
+      "value": "悬浮球"
+    },
+    {
+      "name": "fab_ball_desc",
+      "value": "在网页上显示悬浮球。向上、下、左、右拖动悬浮球可设置对应动作"
+    },
+    {
+      "name": "free_select",
+      "value": "自由复制"
+    },
+    {
+      "name": "player_speeding",
+      "value": "倍速播放中"
+    },
+    {
+      "name": "vg_seek",
+      "value": "滑动快进快退"
+    },
+    {
+      "name": "vg_hold",
+      "value": "长按倍速"
+    },
+    {
+      "name": "vg_volume",
+      "value": "音量调节"
+    },
+    {
+      "name": "vg_brightness",
+      "value": "亮度调节"
+    },
+    {
+      "name": "image_copied",
+      "value": "已复制图片"
+    },
+    {
+      "name": "image_copy_failed",
+      "value": "复制图片失败"
+    },
+    {
+      "name": "image_saved",
+      "value": "已保存图片"
+    },
+    {
+      "name": "image_save_failed",
+      "value": "保存图片失败"
+    },
+    {
       "name": "password_manager",
       "value": "密码管理器"
     },
@@ -1335,6 +1423,10 @@
     {
       "name": "perm_camera_reason",
       "value": "用于提供网站需要的拍照与扫码能力"
+    },
+    {
+      "name": "perm_write_imagevideo_reason",
+      "value": "保存网页图片时需要写入相册"
     },
     {
       "name": "perm_microphone_reason",
@@ -2357,6 +2449,18 @@
       "value": "打开全部"
     },
     {
+      "name": "orig_o0",
+      "value": "该网站请求打开你的应用，是否继续？"
+    },
+    {
+      "name": "orig_c7",
+      "value": "允许网站打开 %1$s 吗？"
+    },
+    {
+      "name": "orig_zl",
+      "value": "操作失败"
+    },
+    {
       "name": "orig_pm",
       "value": "无操作"
     },
@@ -2638,7 +2742,7 @@
     },
     {
       "name": "orig_bf",
-      "value": "下载管理"
+      "value": "下载器"
     },
     {
       "name": "orig_in",

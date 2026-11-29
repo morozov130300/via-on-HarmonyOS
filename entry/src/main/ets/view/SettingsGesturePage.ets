@@ -65,6 +65,48 @@ export struct SettingsGesturePage {
                 this.settings.setVideoGesture(isOn)
               }
             })
+            // v7.5.0 对齐（原版 mark/via/data/preference/VideoGesture 位掩码）：
+            // 滑动快进快退/长按倍速/音量调节/亮度调节 四项细分开关（总开关关闭时禁用）
+            SettingCheckRow({
+              rowLabel: $r('app.string.vg_seek'),
+              isChecked: (this.settings.videoGestureFlags & 1) !== 0,
+              disabled: !this.settings.videoGesture,
+              onCheckRow: (isOn: boolean) => {
+                this.settings.setVideoGestureFlags(isOn
+                  ? this.settings.videoGestureFlags | 1
+                  : this.settings.videoGestureFlags & ~1)
+              }
+            })
+            SettingCheckRow({
+              rowLabel: $r('app.string.vg_hold'),
+              isChecked: (this.settings.videoGestureFlags & 2) !== 0,
+              disabled: !this.settings.videoGesture,
+              onCheckRow: (isOn: boolean) => {
+                this.settings.setVideoGestureFlags(isOn
+                  ? this.settings.videoGestureFlags | 2
+                  : this.settings.videoGestureFlags & ~2)
+              }
+            })
+            SettingCheckRow({
+              rowLabel: $r('app.string.vg_volume'),
+              isChecked: (this.settings.videoGestureFlags & 4) !== 0,
+              disabled: !this.settings.videoGesture,
+              onCheckRow: (isOn: boolean) => {
+                this.settings.setVideoGestureFlags(isOn
+                  ? this.settings.videoGestureFlags | 4
+                  : this.settings.videoGestureFlags & ~4)
+              }
+            })
+            SettingCheckRow({
+              rowLabel: $r('app.string.vg_brightness'),
+              isChecked: (this.settings.videoGestureFlags & 8) !== 0,
+              disabled: !this.settings.videoGesture,
+              onCheckRow: (isOn: boolean) => {
+                this.settings.setVideoGestureFlags(isOn
+                  ? this.settings.videoGestureFlags | 8
+                  : this.settings.videoGestureFlags & ~8)
+              }
+            })
             SettingNavRow({ rowLabel: $r('app.string.orig_m5'), onTapRow: () => {
               this.navPathStack.pushPathByName('keyboardShortcuts', '', true)
             } })

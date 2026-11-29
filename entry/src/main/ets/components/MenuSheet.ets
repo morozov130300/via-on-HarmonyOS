@@ -13,14 +13,13 @@ import { AppSettings, applyOrientationSetting, UA_MODE_DEFAULT } from '../common
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
 import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl } from '../common/SearchEngines'
-import { SiteSetting } from '../common/Types'
 import { RemoteConfig } from '../common/RemoteConfig'
 import { scriptPatternMatches } from '../common/ScriptMatch'
 import { isMenuId, MENU_DEFAULT_ORDER, menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
 import { CustomUaEntry } from '../common/UaTable'
 import { ViaIcon } from './ViaIcon'
 import { ZoomSlider } from './ZoomSlider'
-import { openTranslateMenu } from './TranslateMenu'
+import { triggerTranslateEngine } from './TranslateMenu'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { UiInsets, applyStatusBarVisible } from '../common/Immersive'
 import { dialogTransition, menuTransition, menuTransitionTop, dimTransition } from '../common/Transitions'
@@ -94,6 +93,8 @@ export struct MenuSheet {
   // 原版 W9()：请求上层打开书签快捷选择对话框（承载在 Index，避免 MenuSheet 自建一份）
   @Event onOpenBookmarkDialog: () => void = () => {}
   @Event onFindInPage: () => void = () => {}
+  // v7.5.0：自由复制（进入模式，下次点按选中文本块）
+  @Event onFreeSelect: () => void = () => {}
   @Event onShare: () => void = () => {}
   @Event onSavePage: () => void = () => {}
   @Event onOpenMedia: (urls: string[]) => void = (_urls: string[]) => {}
@@ -253,12 +254,36 @@ export struct MenuSheet {
     .height('100%')
   }
 
+  // v7.5.0 对齐（原版 q4:7253 w7.u.Rh=a1o）：有选中标识时标题显示「浏览器标识（名称）」，
+  // 自定义 UA 取条目名，预设取 UA_CHOICES 名；无匹配回退原静态标题
+  private uaDialogTitle(): string | Resource {
+    const key = this.settings.uaKey
+    let name: string | null = null
+    if (key === 'custom') {
+      const list = this.settings.customUaList
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].ua === this.settings.customUa) {
+          name = list[i].title
+          break
+        }
+      }
+    } else {
+      for (let i = 0; i < UA_CHOICES.length; i++) {
+        if (UA_CHOICES[i].key === key) {
+          name = UA_CHOICES[i].label
+          break
+        }
+      }
+    }
+    return name !== null ? $r('app.string.ua_title_fmt', name) : $r('app.string.browser_ua')
+  }
+
   // 「浏览器标识」居中弹窗：视频同款标题 + 单选列表
   @Builder
   UaDialog() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        Text($r('app.string.browser_ua'))
+        Text(this.uaDialogTitle())
           .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.fg'))
@@ -459,7 +484,8 @@ export struct MenuSheet {
       case 'incognito':
         return this.tabStore.sessionIncognito
       case 'pc_mode':
-        return (this.settings.getSiteSetting(hostOf(tab.url)) ?? new SiteSetting('')).pcMode
+        // 原版 i8/k：电脑模式激活态读取全局 requestdesktopsite，而不是当前站点例外
+        return this.settings.desktopAllSites === 1
       case 'fullscreen':
         return this.settings.fullScreen
       case 'ua':
@@ -573,9 +599,10 @@ export struct MenuSheet {
       case 'toolbox':
         this.sniffResources()
         break
-      // 原版 k6.P9 case14 → Db(true)：翻译菜单弹窗（微软/百度/谷歌页内/谷歌/谷歌文本）
+      // v7.5.0 对齐（原版菜单 id15 → W9）：点按内置翻译脚本 GM 菜单命令执行整页翻译
       case 'translate':
-        openTranslateMenu(true)
+        this.onClose()
+        triggerTranslateEngine()
         break
       // 原版 k6.P9 case16 → hb.n7：工具栏设置页
       case 'fullscreen':
@@ -842,7 +869,7 @@ export struct MenuSheet {
   DlManagerDialog() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        Text('下载管理')
+        Text($r('app.string.orig_bf'))
           .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.fg'))
@@ -891,7 +918,7 @@ export struct MenuSheet {
       this.showDlManagerDialog = false
       this.onClose()
       this.getUIContext().getPromptAction().showToast({
-        message: `已设置 下载管理 为 ${label}`, duration: 1500
+        message: `已设置 下载器 为 ${label}`, duration: 1500
       })
     })
   }
@@ -1379,8 +1406,9 @@ export struct MenuSheet {
         this.onOpenPage('offlinePage')
         break
       case 'translate':
-        // 原版 k6.P9 case14 → Db(true)：翻译菜单弹窗
-        openTranslateMenu(true)
+        // v7.5.0 对齐（原版菜单 id15 → W9）：触发内置整页翻译引擎
+        this.onClose()
+        triggerTranslateEngine()
         break
       case 'add_to_desktop':
         this.addToDesktop()
@@ -1425,6 +1453,11 @@ export struct MenuSheet {
       // 原版行为：直接拉起扫码，结果按网址/搜索词处理
       case 'scan_qr':
         this.startScan()
+        break
+      // v7.5.0 新增（原版 FreeSelectController）：进入自由复制模式，下次点按选中文本块
+      case 'free_select':
+        this.onClose()
+        this.onFreeSelect()
         break
       // 原版 i8/k z3() flags&1 → k6.O9 case29 → qb(false,0) 快捷滑条弹窗
       case 'font_size':
@@ -1708,26 +1741,19 @@ export struct MenuSheet {
     this.getUIContext().getPromptAction().showToast({ message: $r('app.string.res_sniffer_empty'), duration: 2500 })
   }
 
-  // 电脑模式：切换当前站点的桌面版标识并刷新（原版 toast「电脑模式 已开启/已关闭」）
+  // 原版 k6.O9 case 8：切换全局 requestdesktopsite、保存并刷新当前页；首页也可切换
   private togglePcMode(): void {
-    const tab = this.tabStore.current()
-    if (tab.isHomePage()) {
-      this.homePageGuard()
-      return
-    }
-    const host = hostOf(tab.url)
-    if (host === '') {
-      return
-    }
-    const site = this.settings.getSiteSetting(host) ?? new SiteSetting(host)
-    site.pcMode = !site.pcMode
-    this.settings.upsertSiteSetting(site)
+    const next = this.settings.desktopAllSites !== 1
+    this.settings.setDesktopAllSites(next ? 1 : 0)
     this.getUIContext().getPromptAction().showToast({
-      message: `${this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.pc_mode').id)} ${site.pcMode ? '已开启' : '已关闭'}`,
+      message: `${this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.pc_mode').id)} ${next ? '已开启' : '已关闭'}`,
       duration: 1500
     })
     try {
-      tab.controller.refresh()
+      const tab = this.tabStore.current()
+      if (!tab.isHomePage()) {
+        tab.controller.refresh()
+      }
     } catch (error) {
       console.error('refresh after pc mode toggle failed')
     }

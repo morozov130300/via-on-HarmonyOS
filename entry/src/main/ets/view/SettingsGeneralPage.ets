@@ -1276,7 +1276,7 @@ export struct SettingsGeneralPage {
   }
 
   private pickDlManager(): void {
-    this.openListDialog('下载管理', ['内建下载器'], 0, false, (index: number): void => {
+    this.openListDialog('下载器', ['内建下载器'], 0, false, (index: number): void => {
       this.settings.setDlManager('builtin')
     })
   }

@@ -23,6 +23,7 @@ const LONG_PRESS_ENTRIES: LongPressEntry[] = [
   new LongPressEntry('view_image', '查看图片'),
   new LongPressEntry('save_image', '保存图片'),
   new LongPressEntry('download_image', '下载图片'),
+  new LongPressEntry('copy_image', '复制图片'),
   new LongPressEntry('share_image', '分享图片'),
   new LongPressEntry('search_by_image', '以图搜图'),
   new LongPressEntry('picture_mode', '看图模式'),

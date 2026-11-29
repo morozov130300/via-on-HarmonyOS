@@ -121,6 +121,11 @@ export class VideoOverlayState {
   progressEnabled: boolean = false // v.G
   brightnessEnabled: boolean = false // v.I
   volumeEnabled: boolean = false // v.H
+  // v7.5.0 对齐（原版 VideoGesture.HOLD）：长按倍速
+  holdEnabled: boolean = false
+  private holdSavedRate: number = 1.0
+  private holding: boolean = false
+  private holdTimerId: number = -1
   toolbarEnabled: boolean = false // v.P
   orientationSupported: boolean = false // v.C（n3.a：仅手机形态）
   videoLandscape: boolean = false // v.K（E：videoWidth > videoHeight）
@@ -266,10 +271,14 @@ export class VideoOverlayState {
       this.rate = parsedRate
       this.chipText = `${formatSpeed(parsedRate)}X`
       this.speedAdjustable = !blacklistRS(url)
-      this.progressEnabled = gestureOn && !blacklistRS(url)
+      // v7.5.0 对齐（原版 VideoGesture 位掩码）：bit1 快进快退 bit2 长按倍速 bit4 音量 bit8 亮度
+      const flags = this.settings.videoGestureFlags
+      this.progressEnabled = gestureOn && !blacklistRS(url) && (flags & 1) !== 0
+      this.holdEnabled = gestureOn && !blacklistRS(url) && (flags & 2) !== 0 && this.speedAdjustable
     }
-    this.volumeEnabled = gestureOn && !blacklistY(url)
-    this.brightnessEnabled = gestureOn && !blacklistY(url)
+    const vflags = this.settings.videoGestureFlags
+    this.volumeEnabled = gestureOn && !blacklistY(url) && (vflags & 4) !== 0
+    this.brightnessEnabled = gestureOn && !blacklistY(url) && (vflags & 8) !== 0
     this.toolbarEnabled = !gameMode && !blacklistX(url)
     this.setVideoSize(w, h)
   }
@@ -392,6 +401,18 @@ export class VideoOverlayState {
         this.lastX = this.downX
         this.lastY = this.downY
         this.touchState = TOUCH_NONE
+        // v7.5.0 对齐（原版 VideoGesture.HOLD）：按住 500ms 未动 → 长按倍速
+        if (this.holdEnabled && !this.locked) {
+          if (this.holdTimerId >= 0) {
+            clearTimeout(this.holdTimerId)
+          }
+          this.holdTimerId = setTimeout((): void => {
+            this.holdTimerId = -1
+            if (this.touchState === TOUCH_NONE) {
+              this.startHold()
+            }
+          }, 500)
+        }
       }
     } else if (event.type === TouchType.Move) {
       if (this.touchState === TOUCH_PASS) {
@@ -403,6 +424,11 @@ export class VideoOverlayState {
       this.lastY = touch.y
       // 原版阈值 f4367v = 12 原始像素
       const threshold = 12 / this.density
+      // 位移即取消长按倍速待触发
+      if (this.holdTimerId >= 0 && (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
+        clearTimeout(this.holdTimerId)
+        this.holdTimerId = -1
+      }
       if (!this.locked && this.touchState === TOUCH_NONE &&
         (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
         const ady = Math.abs(dy)
@@ -446,6 +472,14 @@ export class VideoOverlayState {
         }
       }
     } else if (event.type === TouchType.Up) {
+      // 长按倍速松手恢复原倍速（原版 sd release → restore）
+      if (this.holdTimerId >= 0) {
+        clearTimeout(this.holdTimerId)
+        this.holdTimerId = -1
+      }
+      if (this.holding) {
+        this.stopHold()
+      }
       const state = this.touchState
       if (state === TOUCH_BRIGHTNESS || state === TOUCH_VOLUME || state === TOUCH_SEEK) {
         this.centerVisible = false
@@ -511,6 +545,9 @@ export class VideoOverlayState {
   }
 
   // ---- v.D：音量 = base/100 + delta，clamp 0..1，应用音量 0..100 ----
+  // 平台差异（v7.5.0 对齐备注）：Android 原版手势调节系统媒体音量；HarmonyOS 三方应用
+  // 无 setVolume 系统音量权限（仅系统应用/音量面板可调），应用音量作用于本应用全部媒体流
+  // （含 WebView 视频流），为平台等价实现。
   private readVolumeBase(): void {
     try {
       const manager = audio.getAudioManager().getVolumeManager()
@@ -585,6 +622,52 @@ export class VideoOverlayState {
     this.showControlsAutoHide()
   }
 
+  // v7.5.0 对齐（原版 VideoGesture.HOLD → sd hold 命令）：长按进入倍速播放
+  private startHold(): void {
+    if (this.holding || !this.speedAdjustable) {
+      return
+    }
+    this.holding = true
+    this.holdSavedRate = this.rate
+    try {
+      this.controller?.runJavaScript(speedJs(2.0)).catch(() => {
+      })
+    } catch (error) {
+      console.error('hold speed failed')
+    }
+    this.rate = 2.0
+    this.centerIcon = CENTER_ICON_NONE
+    this.centerText = this.localized('player_speeding')
+    this.centerVisible = true
+  }
+
+  private stopHold(): void {
+    if (!this.holding) {
+      return
+    }
+    this.holding = false
+    this.centerVisible = false
+    try {
+      this.controller?.runJavaScript(speedJs(this.holdSavedRate)).catch(() => {
+      })
+    } catch (error) {
+      console.error('restore speed failed')
+    }
+    this.rate = this.holdSavedRate
+    this.chipText = `${formatSpeed(this.holdSavedRate)}X`
+  }
+
+  // 资源字符串（app.string.<name>）
+  private localized(name: string): string {
+    try {
+      if (this.appContext !== null) {
+        return this.appContext.resourceManager.getStringByNameSync(name)
+      }
+    } catch (error) {
+    }
+    return name
+  }
+
   // ---- 返回键退出（k6.V() 入口）----
   requestExit(): void {
     try {
@@ -598,6 +681,14 @@ export class VideoOverlayState {
   end(): void {
     if (!this.active) {
       return
+    }
+    // v7.5.0：退出时若长按倍速未释放，恢复原倍速并清计时器
+    if (this.holdTimerId >= 0) {
+      clearTimeout(this.holdTimerId)
+      this.holdTimerId = -1
+    }
+    if (this.holding) {
+      this.stopHold()
     }
     // n3.i(L1)：恢复进入前方向 = 应用方向设置接管
     if (this.appContext !== null) {

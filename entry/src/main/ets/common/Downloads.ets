@@ -5,6 +5,7 @@ import { BrowserDb } from './Database'
 import { DownloadRec } from './Types'
 import { DownloadEngine } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
+import { BlobDownloader } from './BlobDownloader'
 
 // 原版 mark/uia/download/m.java：下载前确认弹层（可编辑文件名 + 文件大小 + 取消/下载）
 // 10003 已被 OPEN_DOWNLOADS_EVENT_ID 占用，取 10007（原 10003 冲突会串扰打开下载页）
@@ -98,6 +99,22 @@ export class DownloadCoordinator {
     if (this.saveDir === '') {
       return
     }
+    // v7.5.0 对齐：blob: 源不进 HTTP 引擎，确认后经页面分片读取（原版 DownloadController.L blob 分支）
+    if (item.getUrl().startsWith('blob:')) {
+      try {
+        item.cancel()
+      } catch (error) {
+        console.error('cancel blob web item failed')
+      }
+      this.emitConfirm({
+        'kind': 'blob',
+        'guid': '',
+        'url': item.getUrl(),
+        'fileName': this.fileNameFor(item),
+        'size': item.getTotalBytes()
+      })
+      return
+    }
     const fileName = this.fileNameFor(item)
     this.pendingWeb.set(item.getGuid(), {
       item: item,
@@ -157,6 +174,17 @@ export class DownloadCoordinator {
 
   // 原版上下文菜单「下载链接」同样走确认层；GM_download 透传脚本指定文件名（k6.s download）
   requestUrlDownload(url: string, referer: string, ua: string, name: string = ''): void {
+    // v7.5.0 对齐：blob: 链接走页面分片读取确认层（不进 HTTP 引擎）
+    if (url.startsWith('blob:')) {
+      this.emitConfirm({
+        'kind': 'blob',
+        'guid': '',
+        'url': url,
+        'fileName': name.trim() !== '' ? name.trim() : this.fileNameFromUrl(url),
+        'size': 0
+      })
+      return
+    }
     this.pendingUrl = {
       url: url,
       referer: referer,

@@ -13,6 +13,18 @@
     "installationFree": false,
     "pages": "$profile:main_pages",
     "routerMap": "$profile:router_map",
+    // 原版 V9（k6.java:6108-6158）拉起外部应用前 z8.f1.a 需解析目标应用；鸿蒙对应
+    // bundleManager.canOpenLink（深链接可达性判定），scheme 必须先在 querySchemes 声明
+    // （API 26 上限 50）。canOpenLink=false 时按原版 f1.a==null 分支静默吞掉；
+    // 未收录的 scheme 仍照常尝试拉起（17700056 放行）。tel/sms/mailto 走专用 API 一并声明备查。
+    "querySchemes": [
+      "tel", "sms", "mailto", "magnet",
+      "weixin", "alipay", "alipays", "tbopen", "taobao", "tmall", "openapp.jdmobile", "jdopen",
+      "mqq", "mqqapi", "wtloginmqq", "mqqwallet", "weibo", "bilibili", "baidubox", "baiduboxapp",
+      "baiduboxlite", "bdnetdisk", "baidumap", "bdapplication", "amapuri", "iosamap", "androidamap",
+      "qqmap", "xhsdiscover", "snssdk1118", "snssdk32", "snssdk1233", "imeituan", "meituanwaimai",
+      "dianping", "eleme", "dingtalk", "thunder", "qqdl", "flashget", "via", "uia"
+    ],
     "requestPermissions": [
       {
         "name": "ohos.permission.INTERNET"
@@ -76,6 +88,18 @@
       {
         // 原版 READ_SETTINGS / QUERY_ALL_PACKAGES 语义 → GET_BUNDLE_INFO（官方）
         "name": "ohos.permission.GET_BUNDLE_INFO"
+      },
+      {
+        // 原版 V9 → z8.f1.a 按 Intent 解析目标应用名（PackageManager.resolveActivityInfo）→
+        // 鸿蒙等价 bundleManager.getAbilityInfo(uri)（API 20，GET_ABILITY_INFO，官方）
+        "name": "ohos.permission.GET_ABILITY_INFO"
+      },
+      {
+        // v7.5.0 对齐（用户保存图片写入系统相册）：photoAccessHelper 写媒体受限权限，
+        // 调试期 ACL 授权、上架需审批（ACL autoGrants 同步 build-profile.json5 debug）
+        "name": "ohos.permission.WRITE_IMAGEVIDEO",
+        "reason": "$string:perm_write_imagevideo_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
       }
     ],
     "abilities": [

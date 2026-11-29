@@ -65,7 +65,7 @@ const SYNC_KEYS: string[] = [
   'syncMode', 'orientation', 'orientationV2', 'videoPlayer', 'dlManager', 'clearOnExit',
   'volumePageFlip', 'swipeSwitchTab', 'videoGesture', 'videoorientation', 'uifont', 'undoCloseToast', 'showStatusBar',
   'skin',
-  'fullScreen', 'gameMode', 'wifiOnlyImages', 'cleardata2', 'labflag',
+  'fullScreen', 'gameMode', 'wifiOnlyImages', 'cleardata2', 'labflag', 'fabEnabled', 'videoGestureFlags',
   'bookmarksviewmode', 'bookmarksorder',
   'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'urlbarcolor',
   'jsEnabled',
@@ -306,8 +306,13 @@ export class AppSettings {
   @Trace bookmarksorder: number = 0
   // 原版 w9/k.java:569/1249（键名 fab）：悬浮球布局位标志，默认 80（水平居中+垂直底部）；
   // 位语义（c8/k6.java:4332 Ga）：bit0+bit1(3)=左、bit0+bit2(5)=右、否则居中；
-  // bit4+bit6(80)=下、否则上；本工程悬浮球功能未实施，仅备份互通存储
+  // bit4+bit6(80)=下、否则上；v7.5.0 起常驻悬浮球实装
   @Trace fab: number = 80
+  // v7.5.0 对齐：悬浮球常驻开关（开启时网页上始终显示悬浮球，点击/四向动作同 t0 语义）
+  @Trace fabEnabled: boolean = false
+  // v7.5.0 对齐（原版 mark/via/data/preference/VideoGesture 位掩码）：
+  // bit1=滑动快进快退(SEEK) bit2=长按倍速(HOLD) bit4=音量调节(VOLUME) bit8=亮度调节(BRIGHTNESS)，默认全开 15
+  @Trace videoGestureFlags: number = 15
   // 原版 w9/k.java:1479/1359（键名 fableftaction）：悬浮球左滑动作 id，默认 12；未实施仅存储
   @Trace fableftaction: number = 12
   // 原版 w9/k.java:832/1484（键名 fabrightaction）：悬浮球右滑动作 id，默认 13；未实施仅存储
@@ -622,6 +627,8 @@ export class AppSettings {
       this.swipeSwitchTab = await this.readBoolean('swipeSwitchTab', true)
       // 原版 w9.a bit128（appflag 默认 226 含 128）：启用视频播放器手势默认开
       this.videoGesture = await this.readBoolean('videoGesture', true)
+      // v7.5.0 对齐：视频手势细分位掩码（SEEK1|HOLD2|VOLUME4|BRIGHTNESS8）
+      this.videoGestureFlags = await this.readNumber('videoGestureFlags', 15)
       // 原版 w9.k.o0()：d3("videoorientation", 0)
       this.videoOrientation = await this.readNumber('videoorientation', 0)
       this.uiFont = await this.readString('uifont', '')
@@ -636,6 +643,8 @@ export class AppSettings {
       this.bookmarksviewmode = await this.readNumber('bookmarksviewmode', 0)
       this.bookmarksorder = await this.readNumber('bookmarksorder', 0)
       this.fab = await this.readNumber('fab', 80)
+      // v7.5.0 对齐：悬浮球常驻开关（原版 FabPreferenceViewDelegate 设置行）
+      this.fabEnabled = await this.readBoolean('fabEnabled', false)
       this.fableftaction = await this.readNumber('fableftaction', 12)
       this.fabrightaction = await this.readNumber('fabrightaction', 13)
       this.fabupaction = await this.readNumber('fabupaction', 23)
@@ -652,6 +661,12 @@ export class AppSettings {
   setFab(gravity: number): void {
     this.fab = gravity
     this.flushKey('fab', gravity)
+  }
+
+  // v7.5.0 对齐：悬浮球常驻开关
+  setFabEnabled(on: boolean): void {
+    this.fabEnabled = on
+    this.flushKey('fabEnabled', on)
   }
 
   // 原版 g6/q.a()：系统当前是否深色
@@ -1928,6 +1943,12 @@ export class AppSettings {
     this.flushKey('videoGesture', on)
   }
 
+  // v7.5.0 对齐：视频手势细分位掩码（原版 VideoGesture 枚举 flag）
+  setVideoGestureFlags(flags: number): void {
+    this.videoGestureFlags = flags
+    this.flushKey('videoGestureFlags', flags)
+  }
+
   // 原版 w9.k.m(int)：q3("videoorientation", i)
   setVideoOrientation(value: number): void {
     this.videoOrientation = value
@@ -2561,6 +2582,7 @@ export class AppSettings {
       entry['homepageUrl'] = item.homepageUrl
       entry['version'] = item.version
       entry['requires'] = item.requires
+      entry['noframes'] = item.noframes
       payload.push(entry)
     }
     this.flushKey('userScripts', JSON.stringify(payload))

@@ -140,31 +140,29 @@ export struct HistoryPage {
           .justifyContent(FlexAlign.Center)
         } else {
           List({ space: 1 }) {
-            Repeat<HistoryRow>(this.rows)
-              .each((entry: RepeatItem<HistoryRow>) => {
-                if (entry.item.isHeader) {
-                  ListItem() {
-                    Text(entry.item.header)
-                      .fontSize(12)
-                      .fontColor($r('app.color.fg_secondary'))
-                      .width('100%')
-                      .height(32)
-                      .padding({ left: 16, right: 16 })
-                      .textAlign(TextAlign.Start)
-                  }
-                } else if (entry.item.item !== null) {
-                  ListItem() {
-                    this.ItemRow(entry.item.item)
-                  }
+            // 官方约束：Repeat.virtualScroll 模式下 each 内禁止 if/else 条件渲染，
+            // 违反导致节点复用映射失效、列表点击无响应（2dd1708 引入后真机复现）。
+            // 分页数据量（每页 120）用普通 ForEach 全量渲染即可，header/item 二态分支保留。
+            ForEach(this.rows, (row: HistoryRow) => {
+              if (row.isHeader) {
+                ListItem() {
+                  Text(row.header)
+                    .fontSize(12)
+                    .fontColor($r('app.color.fg_secondary'))
+                    .width('100%')
+                    .height(32)
+                    .padding({ left: 16, right: 16 })
+                    .textAlign(TextAlign.Start)
                 }
-              })
-              .key((entry: HistoryRow, index: number): string => entry.isHeader ?
-                `h${entry.header}` : `r${entry.item === null ? 0 : entry.item.id}`)
-              .virtualScroll({ totalCount: this.rows.length })
+              } else if (row.item !== null) {
+                ListItem() {
+                  this.ItemRow(row.item)
+                }
+              }
+            }, (row: HistoryRow) => row.isHeader ? `h${row.header}` : `r${row.item === null ? 0 : row.item.id}`)
           }
           .width('100%')
           .layoutWeight(1)
-          .cachedCount(5)
           .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
           .onReachEnd(() => {
             this.loadNextPage()
