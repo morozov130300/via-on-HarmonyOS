@@ -14,6 +14,7 @@
 # 私有主仓库（via.git）保留全部源码、签名材料、本机配置与图片素材，仅排除构建/缓存/依赖等中间产物
 # 临时诊断产物（AGENTS.md：临时文件用完必清，禁止入库）
 /.diag/
+/.tmp/
 /screenshots/
 _shot*
 _screenshot*
