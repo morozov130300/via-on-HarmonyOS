@@ -1,0 +1,558 @@
+===== hb/b4.e4 =====
+static List e4(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b4.class, w7.u.Fc);
+        hVar.b(26, w7.u.Id, new String[0]);
+        hVar.c("mark.via.settings.site.UserAgentSettingsFragment.1", 2, w7.u.F0, "UA", "user agent", "浏览器标识");
+        hVar.b(3, w7.u.f14137m2, new String[0]);
+        hVar.b(4, w7.u.G1, new String[0]);
+        hVar.b(5, w7.u.Xc, new String[0]);
+        hVar.b(36, w7.u.f14229sa, new String[0]);
+        hVar.b(6, w7.u.Q, new String[0]);
+        hVar.b(30, w7.u.Za, new String[0]);
+        hVar.b(32, w7.u.Ug, new String[0]);
+        hVar.b(28, w7.u.f14012d3, new String[0]);
+        hVar.b(37, w7.u.f13998c3, new String[0]);
+        hVar.b(9, w7.u.H7, "language");
+        hVar.b(10, w7.u.D6, new String[0]);
+        hVar.b(31, w7.u.f14161nc, new String[0]);
+        hVar.b(34, w7.u.U0, new String[0]);
+        hVar.b(13, w7.u.f13991ba, new String[0]);
+        hVar.b(14, w7.u.Z3, "下载目录", "下载路径", "download directory");
+        hVar.b(15, w7.u.C0, new String[0]);
+        hVar.b(27, w7.u.f14182p5, new String[0]);
+        hVar.b(18, w7.u.f14151n2, new String[0]);
+        hVar.b(35, w7.u.W5, new String[0]);
+        hVar.b(19, w7.u.Gc, new String[0]);
+        hVar.b(20, w7.u.X6, new String[0]);
+        hVar.b(21, w7.u.S6, new String[0]);
+        hVar.b(22, w7.u.f14084i5, new String[0]);
+        hVar.b(23, w7.u.Ab, "恢复标签", "保留标签");
+        hVar.b(33, w7.u.Sc, new String[0]);
+        hVar.b(24, w7.u.Ac, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/u.k3 =====
+static List k3(Context context) {
+        Bundle bundle = new Bundle();
+        bundle.putInt("settings_search_sync_mode", 0);
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, a7.class, bundle, w7.u.Fc, w7.u.Id, w7.u.Ec);
+        if (la.s.j().B()) {
+            hVar.c("mark.via.settings.AccountFragment.4", 4, w7.u.Vh, new String[0]);
+            hVar.c("mark.via.settings.AccountFragment.5", 5, w7.u.Wh, new String[0]);
+            hVar.c("mark.via.settings.AccountFragment.6", 6, w7.u.f14124l3, new String[0]);
+        } else {
+            hVar.c("mark.via.settings.AccountFragment.1", 1, w7.u.Ph, new String[0]);
+        }
+        hVar.c("mark.via.settings.AccountFragment.3", 3, w7.u.B2, new String[0]);
+        return hVar.f();
+    }
+
+===== nb/n.h3 =====
+static List h3(Context context) {
+        Bundle bundle = new Bundle();
+        bundle.putInt("settings_search_sync_mode", 1);
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, a7.class, bundle, u.Fc, u.Id, u.Xd);
+        hVar.c("mark.via.syncing.SyncingFragment.2", 2, u.Xd, new String[0]);
+        hVar.c("mark.via.syncing.SyncingFragment.3", 3, u.f14150n1, new String[0]);
+        hVar.c("mark.via.syncing.SyncingFragment.4", 4, u.Jd, new String[0]);
+        hVar.c("mark.via.syncing.SyncingFragment.5", 5, u.Qd, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/w7.s3 =====
+static List s3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, w7.class, w7.u.Fc, w7.u.F0);
+        hVar.b(1, w7.u.Sh, new String[0]);
+        hVar.b(2, w7.u.Th, new String[0]);
+        return hVar.f();
+    }
+
+===== y7/d.j3 =====
+static List j3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, d.class, w7.u.Fc, w7.u.G1);
+        hVar.b(1, w7.u.G1, new String[0]);
+        hVar.b(2, w7.u.F4, new String[0]);
+        hVar.b(3, w7.u.X2, new String[0]);
+        hVar.b(4, w7.u.O5, new String[0]);
+        if (i3()) {
+            hVar.b(5, w7.u.f14000c5, new String[0]);
+        }
+        return hVar.f();
+    }
+
+===== y7/t0.F3 =====
+static List F3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, t0.class, w7.u.Fc, w7.u.G1, w7.u.O5);
+        hVar.b(2, w7.u.Dh, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/y4.l3 =====
+static List l3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, y4.class, w7.u.Fc, w7.u.Xc);
+        hVar.b(1, w7.u.V0, new String[0]);
+        hVar.c("mark.via.settings.site.TextSizeSettingsFragment.1", 14, w7.u.ed, new String[0]);
+        hVar.c("mark.via.settings.site.UserAgentSettingsFragment.1", 3, w7.u.F0, new String[0]);
+        hVar.c("mark.via.settings.site.DesktopModeSettingsFragment.1", 17, w7.u.U, new String[0]);
+        hVar.c("mark.via.settings.site.ImagesSettingsFragment.1", 2, w7.u.K6, new String[0]);
+        hVar.c("mark.via.settings.site.JavaScriptSettingsFragment.1", 8, w7.u.f14306y7, new String[0]);
+        hVar.c("mark.via.settings.site.CookiesSettingsFragment.1", 9, w7.u.L2, new String[0]);
+        hVar.c("mark.via.settings.site.PopupsSettingsFragment.1", 10, w7.u.Ja, new String[0]);
+        hVar.c("mark.via.blocker.AdBlockFragment.1", 12, w7.u.G1, new String[0]);
+        hVar.c("mark.via.settings.site.ClipboardSettingsFragment.1", 4, w7.u.f14235t2, new String[0]);
+        hVar.c("mark.via.settings.site.OpenAppSettingsFragment.1", 11, w7.u.f14256u9, new String[0]);
+        hVar.c("mark.via.settings.site.LocationSettingsFragment.1", 5, w7.u.S7, new String[0]);
+        hVar.c("mark.via.settings.site.CameraSettingsFragment.1", 6, w7.u.S1, new String[0]);
+        hVar.c("mark.via.settings.site.MicrophoneSettingsFragment.1", 7, w7.u.A8, new String[0]);
+        hVar.c("mark.via.settings.site.PageRedirectionSettingsFragment.1", 13, w7.u.f14103ja, new String[0]);
+        hVar.c("mark.via.settings.site.VibrateSettingsFragment.1", 15, w7.u.gi, new String[0]);
+        hVar.c("mark.via.settings.site.GoBackWithoutReloadingSettingsFragment.1", 16, w7.u.Ra, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/k5.t3 =====
+static List t3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, k5.class, w7.u.Fc, w7.u.Xc, w7.u.ed);
+        hVar.b(1, w7.u.ed, "字体大小", "字号", "font size");
+        hVar.b(3, w7.u.f13973a6, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/v5.r3 =====
+static List r3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, v5.class, w7.u.Fc, w7.u.Xc, w7.u.F0);
+        hVar.b(1, w7.u.F0, "UA", "user agent", "浏览器标识");
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/r0.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, r0.class, w7.u.Fc, w7.u.Xc, w7.u.U);
+        hVar.b(1, w7.u.U, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/n1.r3 =====
+static List r3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, n1.class, w7.u.Fc, w7.u.Xc, w7.u.K6);
+        hVar.b(1, w7.u.K6, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/y1.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, y1.class, w7.u.Fc, w7.u.Xc, w7.u.f14306y7);
+        hVar.b(1, w7.u.f14306y7, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/i0.h3 =====
+static List h3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, i0.class, w7.u.Fc, w7.u.Xc, w7.u.L2);
+        hVar.b(1, w7.u.L2, new String[0]);
+        hVar.b(2, w7.u.F1, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/u3.h3 =====
+static List h3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, u3.class, w7.u.Fc, w7.u.Xc, w7.u.Ja);
+        hVar.b(1, w7.u.Ja, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/i.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, i.class, w7.u.Fc, w7.u.Xc, w7.u.G1);
+        hVar.c("mark.via.blocker.AdBlockFragment.1", 1, w7.u.G1, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/e0.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, e0.class, w7.u.Fc, w7.u.Xc, w7.u.f14235t2);
+        hVar.b(1, w7.u.f14235t2, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/f3.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, f3.class, w7.u.Fc, w7.u.Xc, w7.u.f14256u9);
+        hVar.b(1, w7.u.f14256u9, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/j2.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, j2.class, w7.u.Fc, w7.u.Xc, w7.u.S7);
+        hVar.b(1, w7.u.S7, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/t.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, t.class, w7.u.Fc, w7.u.Xc, w7.u.S1);
+        hVar.b(1, w7.u.S1, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/u2.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, u2.class, w7.u.Fc, w7.u.Xc, w7.u.A8);
+        hVar.b(1, w7.u.A8, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/q3.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, q3.class, w7.u.Fc, w7.u.Xc, w7.u.f14103ja);
+        hVar.b(1, w7.u.f14103ja, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/z5.g3 =====
+static List g3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, z5.class, w7.u.Fc, w7.u.Xc, w7.u.gi);
+        hVar.b(1, w7.u.gi, new String[0]);
+        return hVar.f();
+    }
+
+===== jb/c1.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, c1.class, w7.u.Fc, w7.u.Xc, w7.u.Ra);
+        hVar.b(1, w7.u.Ra, new String[0]);
+        hVar.b(2, w7.u.f14312z0, new String[0]);
+        return hVar.f();
+    }
+
+===== va/e1.r3 =====
+static List r3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, e1.class, w7.u.Fc, w7.u.f14229sa);
+        hVar.b(1, w7.u.f14130l9, new String[0]);
+        hVar.b(2, w7.u.f14296xa, new String[0]);
+        hVar.b(5, w7.u.dd, new String[0]);
+        hVar.b(3, w7.u.Y6, new String[0]);
+        hVar.b(4, w7.u.f14126l5, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/o4.m3 =====
+static List m3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, o4.class, w7.u.Fc, w7.u.Q);
+        hVar.b(1, w7.u.V8, new String[0]);
+        hVar.b(2, w7.u.Y5, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/o5.l3 =====
+static List l3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, o5.class, w7.u.Fc, w7.u.Za);
+        hVar.b(1, w7.u.f14132lb, new String[0]);
+        hVar.b(2, w7.u.ed, "字号", "font size");
+        hVar.b(3, w7.u.Z2, new String[0]);
+        hVar.b(-10003, w7.u.f14080i1, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/l7.p3 =====
+static List p3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, l7.class, w7.u.Fc, w7.u.Ug);
+        hVar.b(1, w7.u.oh, new String[0]);
+        hVar.a(2, w7.u.f13987b6, w7.j.f13712c);
+        hVar.b(3, w7.u.K4, new String[0]);
+        hVar.b(4, w7.u.Nh, new String[0]);
+        hVar.b(5, w7.u.D2, "变色", "上色");
+        return hVar.f();
+    }
+
+===== g8/s.r3 =====
+static List r3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, s.class, w7.u.Fc, w7.u.f14012d3);
+        hVar.b(1, w7.u.Q, new String[0]);
+        hVar.b(2, w7.u.f14092j, new String[0]);
+        hVar.b(3, w7.u.I, new String[0]);
+        hVar.b(4, w7.u.D, new String[0]);
+        hVar.b(5, w7.u.J, new String[0]);
+        hVar.b(6, w7.u.f14037f0, new String[0]);
+        hVar.b(7, w7.u.f13994c, new String[0]);
+        hVar.b(8, w7.u.U, new String[0]);
+        hVar.b(9, w7.u.f14065h0, new String[0]);
+        hVar.b(10, w7.u.Bc, new String[0]);
+        hVar.b(11, w7.u.G, new String[0]);
+        hVar.b(12, w7.u.f13967a0, new String[0]);
+        hVar.b(13, w7.u.f14009d0, new String[0]);
+        hVar.b(14, w7.u.f14079i0, new String[0]);
+        hVar.b(15, w7.u.f14051g0, new String[0]);
+        hVar.b(16, w7.u.H, new String[0]);
+        hVar.b(17, w7.u.I6, new String[0]);
+        hVar.b(18, w7.u.f14271vb, new String[0]);
+        hVar.b(19, w7.u.F0, new String[0]);
+        hVar.b(20, w7.u.Q8, new String[0]);
+        hVar.b(23, w7.u.M, new String[0]);
+        hVar.b(24, w7.u.Y9, new String[0]);
+        hVar.b(25, w7.u.Qb, new String[0]);
+        hVar.b(26, w7.u.Xc, new String[0]);
+        hVar.b(27, w7.u.Ic, new String[0]);
+        hVar.b(28, w7.u.G1, new String[0]);
+        hVar.b(31, w7.u.f14137m2, new String[0]);
+        hVar.b(29, w7.u.ed, new String[0]);
+        hVar.b(30, w7.u.f13991ba, new String[0]);
+        hVar.b(32, w7.u.La, new String[0]);
+        hVar.b(33, w7.u.Ua, new String[0]);
+        hVar.b(34, w7.u.A0, "快捷方式", "添加到主屏幕");
+        hVar.b(35, w7.u.f14012d3, new String[0]);
+        hVar.b(36, w7.u.Za, new String[0]);
+        hVar.b(37, w7.u.H9, new String[0]);
+        hVar.b(38, w7.u.f14001c6, new String[0]);
+        hVar.b(39, w7.u.R0, new String[0]);
+        hVar.b(40, w7.u.f14008d, new String[0]);
+        hVar.b(41, w7.u.f14076hb, new String[0]);
+        return hVar.f();
+    }
+
+===== g8/w.i3 =====
+static List i3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, w.class, w7.u.Fc, w7.u.f13998c3);
+        hVar.b(0, w7.u.R, new String[0]);
+        hVar.b(1, w7.u.S, new String[0]);
+        hVar.b(2, w7.u.f14135m0, new String[0]);
+        hVar.b(6, w7.u.f13981b0, new String[0]);
+        hVar.b(38, w7.u.C, new String[0]);
+        hVar.b(39, w7.u.f14246u, new String[0]);
+        hVar.b(33, w7.u.Lc, new String[0]);
+        hVar.b(7, w7.u.f14035ec, new String[0]);
+        hVar.b(8, w7.u.V, new String[0]);
+        hVar.b(22, w7.u.T, new String[0]);
+        hVar.b(23, w7.u.M, new String[0]);
+        hVar.b(29, w7.u.f14259v, new String[0]);
+        hVar.b(35, w7.u.f14023e0, new String[0]);
+        hVar.b(34, w7.u.Qb, "扫码");
+        hVar.b(3, w7.u.f14218s, new String[0]);
+        hVar.b(31, w7.u.f14037f0, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/b6.k3 =====
+static List k3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b6.class, w7.u.Fc, w7.u.f14161nc);
+        hVar.b(1, w7.u.Xb, new String[0]);
+        hVar.b(2, w7.u.xg, new String[0]);
+        hVar.b(3, w7.u.f14231sc, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/i6.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, i6.class, w7.u.Fc, w7.u.f14161nc, w7.u.f14231sc);
+        hVar.b(1, w7.u.I4, new String[0]);
+        return hVar.f();
+    }
+
+===== y8/o.j3 =====
+static List j3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, o.class, w7.u.Fc, w7.u.U0);
+        hVar.b(1, w7.u.T0, new String[0]);
+        hVar.b(2, w7.u.S0, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/v4.o3 =====
+static List o3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, v4.class, w7.u.Fc, w7.u.Gc);
+        hVar.b(1, w7.u.f14192q1, new String[0]);
+        hVar.b(2, w7.u.ri, "音量键", "翻页", "滚动", "volume keys");
+        hVar.b(4, w7.u.ki, new String[0]);
+        hVar.b(3, w7.u.G7, new String[0]);
+        hVar.b(-10001, w7.u.Sg, new String[0]);
+        hVar.b(-10002, w7.u.f14238t5, "悬浮球", "悬浮按钮", "floating button");
+        return hVar.f();
+    }
+
+===== hb/c8.g3 =====
+static List g3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, c8.class, w7.u.Fc, w7.u.Gc, w7.u.ki);
+        hVar.b(0, w7.u.L4, new String[0]);
+        for (VideoGesture videoGesture : VideoGesture.values()) {
+            hVar.b(videoGesture.flag, videoGesture.label, new String[0]);
+        }
+        return hVar.f();
+    }
+
+===== b9/q.t3 =====
+static List t3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, q.class, u.Kc);
+        hVar.b(w7.p.f13907s0, u.hd, new String[0]);
+        hVar.b(w7.p.f13910t0, u.id, new String[0]);
+        hVar.b(w7.p.f13901q0, u.fd, new String[0]);
+        hVar.b(w7.p.f13904r0, u.F, new String[0]);
+        hVar.b(w7.p.f13898p0, u.Dc, new String[0]);
+        return hVar.f();
+    }
+
+===== c9/t.h3 =====
+static List h3(Context context) {
+        Bundle bundle = new Bundle();
+        bundle.putInt("settings_search_section", w7.p.f13907s0);
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b9.q.class, bundle, w7.u.Kc, w7.u.hd);
+        hVar.c("custom.logo.1", 1, w7.u.hd, new String[0]);
+        int iS1 = la.s.j().S1();
+        if (iS1 == 2) {
+            hVar.c("custom.logo.5", 5, w7.u.ed, new String[0]);
+            hVar.c("custom.logo.6", 6, w7.u.X5, new String[0]);
+        } else if (iS1 == 0 || iS1 == 1) {
+            hVar.c("custom.logo.3", 3, w7.u.yi, new String[0]);
+            hVar.c("custom.logo.2", 2, w7.u.f14169o6, new String[0]);
+            hVar.c("custom.logo.4", 4, w7.u.R2, new String[0]);
+        }
+        return hVar.f();
+    }
+
+===== c9/u.Z2 =====
+static List Z2(Context context) {
+        Bundle bundle = new Bundle();
+        bundle.putInt("settings_search_section", w7.p.f13910t0);
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b9.q.class, bundle, w7.u.Kc, w7.u.id);
+        hVar.c("custom.searchbar.1", 1, w7.u.R2, new String[0]);
+        hVar.c("custom.searchbar.2", 2, w7.u.f14214r9, new String[0]);
+        hVar.c("custom.searchbar.4", 4, w7.u.Gd, new String[0]);
+        hVar.c("custom.searchbar.3", 3, w7.u.Fd, new String[0]);
+        hVar.c("custom.searchbar.5", 5, w7.u.f13993bc, new String[0]);
+        return hVar.f();
+    }
+
+===== c9/h.h3 =====
+static List h3(Context context) {
+        Bundle bundle = new Bundle();
+        bundle.putInt("settings_search_section", w7.p.f13901q0);
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b9.q.class, bundle, w7.u.Kc, w7.u.fd);
+        hVar.c("custom.background.1", 1, w7.u.fd, new String[0]);
+        if (!com.tuyafeng.support.utils.p.f(la.s.j().d())) {
+            hVar.c("custom.background.3", 3, w7.u.Xf, new String[0]);
+            hVar.c("custom.background.2", 2, w7.u.f14214r9, new String[0]);
+        }
+        return hVar.f();
+    }
+
+===== c9/k.Z2 =====
+static List Z2(Context context) {
+        Bundle bundle = new Bundle();
+        bundle.putInt("settings_search_section", w7.p.f13904r0);
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b9.q.class, bundle, w7.u.Kc, w7.u.F);
+        hVar.c("custom.favorite.1", 1, w7.u.yi, new String[0]);
+        hVar.c("custom.favorite.2", 2, w7.u.f14169o6, new String[0]);
+        hVar.c("custom.favorite.3", 3, w7.u.R2, new String[0]);
+        hVar.c("custom.favorite.4", 4, w7.u.B5, new String[0]);
+        hVar.c("custom.favorite.5", 5, w7.u.f14304y5, new String[0]);
+        return hVar.f();
+    }
+
+===== c9/x.b3 =====
+static List b3(Context context) {
+        Bundle bundle = new Bundle();
+        bundle.putInt("settings_search_section", w7.p.f13898p0);
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b9.q.class, bundle, w7.u.Kc, w7.u.Dc);
+        hVar.c("custom.settings.5", 5, w7.u.f14105jc, new String[0]);
+        hVar.c("custom.settings.3", 3, w7.u.Yb, new String[0]);
+        hVar.c("custom.settings.1", 1, w7.u.f14119kc, new String[0]);
+        hVar.c("custom.settings.0", 0, w7.u.W2, new String[0]);
+        hVar.c("custom.settings.2", 2, w7.u.f14291x5, new String[0]);
+        hVar.c("custom.settings.4", 4, w7.u.f13984b3, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/y4.g3 =====
+static List g3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, y4.class, w7.u.Hc);
+        hVar.b(1, w7.u.U3, "DNT");
+        hVar.b(6, w7.u.Q3, new String[0]);
+        hVar.b(4, w7.u.S3, "GPC");
+        return hVar.f();
+    }
+
+===== hb/z.i3 =====
+static List i3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, z.class, w7.u.Dc);
+        hVar.b(4, w7.u.Kb, new String[0]);
+        hVar.b(1, w7.u.Rc, new String[0]);
+        hVar.b(3, w7.u.ti, new String[0]);
+        if (x8.j3.h(context)) {
+            hVar.b(8, w7.u.P3, new String[0]);
+        }
+        int i10 = Build.VERSION.SDK_INT;
+        if (i10 >= 21) {
+            hVar.b(7, w7.u.N3, new String[0]);
+        }
+        if (i10 >= 26) {
+            hVar.b(5, w7.u.ig, new String[0]);
+        }
+        hVar.b(6, w7.u.og, new String[0]);
+        return hVar.f();
+    }
+
+===== oa/f1.b4 =====
+static List b4(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, f1.class, w7.u.Ic);
+        hVar.b(1, w7.u.H4, new String[0]);
+        hVar.b(2, w7.u.Dh, new String[0]);
+        return hVar.f();
+    }
+
+===== hb/b2.i3 =====
+static List i3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, b2.class, w7.u.f14028e5);
+        hVar.b(2, w7.u.jd, new String[0]);
+        if (Build.VERSION.SDK_INT >= 31) {
+            hVar.b(1, w7.u.K1, new String[0]);
+        }
+        if (x8.h3.f14580a) {
+            hVar.b(3, w7.u.Nc, new String[0]);
+        }
+        return hVar.f();
+    }
+
+===== hb/d.i3 =====
+static List i3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, d.class, w7.u.Cc);
+        if (!x8.a0.h()) {
+            hVar.b(12, w7.u.f14095j2, new String[0]);
+        }
+        if (x8.a0.h() || x8.a0.g() || x8.a0.e()) {
+            hVar.b(5, w7.u.D7, new String[0]);
+        }
+        if (x8.f.h()) {
+            hVar.b(6, w7.u.C7, new String[0]);
+        }
+        hVar.b(13, w7.u.B4, new String[0]);
+        if (x8.f.h()) {
+            hVar.b(14, w7.u.wi, new String[0]);
+        }
+        hVar.b(4, w7.u.f14197q6, new String[0]);
+        hVar.b(2, w7.u.Sf, new String[0]);
+        hVar.b(3, w7.u.Ma, new String[0]);
+        hVar.b(1, w7.u.F9, new String[0]);
+        if (x8.f.h()) {
+            hVar.d("about.filing", 16, "备案号", new String[0]);
+        }
+        return hVar.f();
+    }
+
+===== hb/n0.q3 =====
+static List q3(Context context) {
+        mark.via.settings.search.h hVar = new mark.via.settings.search.h(context, n0.class, w7.u.Bc, w7.u.Cc, w7.u.f14068h3);
+        hVar.c("about.debugging_log", -1, w7.u.f14068h3, "调试日志", "版本", "debugging info", "version");
+        return hVar.f();
+    }
+

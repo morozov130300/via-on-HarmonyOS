@@ -6,6 +6,7 @@ import { common, Want } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { TabStore } from '../common/TabStore'
 import { UpdateChecker } from '../common/UpdateChecker'
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 
@@ -28,11 +29,69 @@ export struct SettingsAboutPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
         Column() {
           // 原版 ib/e.d() + hb/d.X1：头部 = 应用图标(60dp, drawable cy) + Uia(16sp 加粗,
           // dimen a8, attr ac 色) + 版本号(14sp, dimen a_, attr ac 色, condensed)；
@@ -82,17 +141,17 @@ export struct SettingsAboutPage {
 
           this.AboutRow('检查更新', () => {
             this.checkUpdate()
-          })
-          this.AboutValueRow('QQ 群组', '1137069520')
+          }, 'ssi_d_12')
+          this.AboutValueRow('QQ 群组', '1137069520', 'ssi_d_6')
           this.AboutRow('通过邮件联系我', () => {
             this.copyEmail()
-          })
+          }, 'ssi_d_13')
           this.AboutRow('隐私政策', () => {
             this.openLink(PRIVACY_POLICY_URL)
-          })
+          }, 'ssi_d_3')
           this.AboutRow('开源许可协议', () => {
             this.navPathStack.pushPathByName('licensePage', '', true)
-          })
+          }, 'ssi_d_1')
           this.AboutValueRow('备案号', '无')
         }
         .width('100%')
@@ -100,6 +159,7 @@ export struct SettingsAboutPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
@@ -107,6 +167,8 @@ export struct SettingsAboutPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -118,6 +180,7 @@ export struct SettingsAboutPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -140,7 +203,7 @@ export struct SettingsAboutPage {
   }
 
   @Builder
-  AboutRow(label: string, action: () => void) {
+  AboutRow(label: string, action: () => void, searchId: string = '') {
     Text(label)
       .fontSize(15)
       .fontColor($r('app.color.fg'))
@@ -153,7 +216,7 @@ export struct SettingsAboutPage {
   }
 
   @Builder
-  AboutValueRow(label: string, value: string) {
+  AboutValueRow(label: string, value: string, searchId: string = '') {
     Column() {
       Text(label)
         .fontSize(15)

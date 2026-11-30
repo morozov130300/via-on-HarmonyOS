@@ -55,6 +55,64 @@ export struct SiteAllPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
@@ -69,7 +127,7 @@ export struct SiteAllPage {
           .layoutWeight(1)
           .justifyContent(FlexAlign.Center)
         } else {
-          Scroll() {
+          Scroll(this.scroller) {
             Column() {
               // w6.r3：k8.p 域名序纯域名列表，点击进 jb/u4，长按 [编辑, 删除]
               ForEach(this.settings.sortedSiteHosts(), (host: string) => {
@@ -94,6 +152,7 @@ export struct SiteAllPage {
           .width('100%')
           .layoutWeight(1)
           .align(Alignment.Top)
+.id('searchScroll')
         }
       }
       .width('100%')
@@ -101,6 +160,8 @@ export struct SiteAllPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -112,6 +173,7 @@ export struct SiteAllPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -366,11 +428,70 @@ export struct FontSizePage {
     }, this)
   }
 
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             // ib.a0 滑条行：pad 16/20，标题+值同行（14sp，值 fg_secondary minWidth32 居中），
             // 全宽滑条（max 30、步进 5），预览诗（14sp×zoom/100、minHeight 36、maxLines 3）
@@ -420,7 +541,7 @@ export struct FontSizePage {
 
             // a6.n 强制缩放（a6.o：pad 16/20，右侧圆形复选框）
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_jr'),
+              rowLabel: $r('app.string.orig_jr'), searchId: 'ssi_k5_1',
               isChecked: this.settings.forceZoom,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setForceZoom(isOn)
@@ -480,12 +601,15 @@ export struct FontSizePage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -497,6 +621,7 @@ export struct FontSizePage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -744,11 +869,68 @@ export struct PermissionPage {
     }, this)
   }
 
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    consumeSearchTarget(this.getUIContext(), params, {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      } as SearchTargetHost)
+  }
+
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             if (this.permShape(this.pageKind) === PERM_SHAPE_TRI) {
               // e0.p3 / f3.p3：q(1, 名称, 状态整句) 全局三态行
@@ -806,12 +988,15 @@ export struct PermissionPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -823,6 +1008,7 @@ export struct PermissionPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.readParams(ctx)
       this.bindAppBar()
     })
@@ -1585,11 +1771,68 @@ export struct CookiesSettingPage {
     }, this)
   }
 
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    consumeSearchTarget(this.getUIContext(), params, {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      } as SearchTargetHost)
+  }
+
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             // n(1, eg Cookies, h3(zI3)=eh 允许网站保存和读取 Cookie 数据 / cx, zI3)
             this.ToggleValueRow('Cookies', this.settings.cookiesEnabled ? '允许网站保存和读取 Cookie 数据' : '已禁止',
@@ -1608,12 +1851,15 @@ export struct CookiesSettingPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -1625,6 +1871,7 @@ export struct CookiesSettingPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -1690,15 +1937,72 @@ export struct PopupSettingPage {
     }, this)
   }
 
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    consumeSearchTarget(this.getUIContext(), params, {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      } as SearchTargetHost)
+  }
+
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             // n(1, qw 弹出式窗口, h3=z10 ? c8 允许 : qx，z10 = !h())
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_qw'),
+              rowLabel: $r('app.string.orig_qw'), searchId: 'ssi_u3_1',
               rowDesc: this.settings.popupAskFirst ? $r('app.string.orig_qx') : $r('app.string.perm_allow'),
               isChecked: !this.settings.popupAskFirst,
               onCheckRow: (isOn: boolean): void => {
@@ -1712,12 +2016,15 @@ export struct PopupSettingPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -1729,6 +2036,7 @@ export struct PopupSettingPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -1767,15 +2075,72 @@ export struct AdBlockExceptionPage {
     }, this)
   }
 
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    consumeSearchTarget(this.getUIContext(), params, {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      } as SearchTargetHost)
+  }
+
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             // n(1, ct, z10 = 全局广告拦截)
             SettingCheckRow({
-              rowLabel: $r('app.string.ad_block'),
+              rowLabel: $r('app.string.ad_block'), searchId: 'ssi_i_1',
               isChecked: this.settings.adBlockOn,
               onCheckRow: (isOn: boolean): void => {
                 this.settings.setAdBlockOn(isOn)
@@ -1844,12 +2209,15 @@ export struct AdBlockExceptionPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -1861,6 +2229,7 @@ export struct AdBlockExceptionPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {

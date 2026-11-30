@@ -217,6 +217,18 @@ export struct SettingsCustomPage {
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
       this.bindAppBar()
+      // 搜索定位：section 选定分区（原版 settings_search_section）
+      const param = typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : ''
+      if (param !== '') {
+        try {
+          const obj = JSON.parse(param) as Record<string, string>
+          const sections: Record<string, number> = { 'logo': 0, 'search': 1, 'bg': 2, 'fav': 3, 'adv': 4 }
+          if (obj.section !== undefined && sections[obj.section] !== undefined) {
+            this.animatePanel(sections[obj.section])
+          }
+        } catch (e) {
+        }
+      }
     })
     .onWillAppear(() => {
       this.bindAppBar()

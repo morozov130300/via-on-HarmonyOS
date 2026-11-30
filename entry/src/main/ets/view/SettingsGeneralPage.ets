@@ -9,6 +9,7 @@ import { BrowserDb } from '../common/Database'
 import { BackupManager } from '../common/Backup'
 import { uaByKey } from '../common/UaTable'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { buildNavSlide } from './PageTransitions'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { UiaDialogCard, computeDialogWidthVp } from '../components/UiaDialogCard'
@@ -33,66 +34,124 @@ export struct SettingsGeneralPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
-            SettingNavRow({ rowLabel: $r('app.string.sync'), rowValue: this.syncLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.sync'), searchId: 'ssi_b4_26', rowValue: this.syncLabel(), onTapRow: () => {
               this.navPathStack.pushPathByName('syncPage', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.browser_ua'), rowValue: this.uaLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.browser_ua'), searchId: 'mark_via_settings_site_UserAgentSettingsFragment_1', rowValue: this.uaLabel(), onTapRow: () => {
               this.navPathStack.pushPathByName('uaPage', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.clear_data'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.clear_data'), searchId: 'ssi_b4_3', onTapRow: () => {
               this.confirmClear()
             } })
-            SettingNavRow({ rowLabel: $r('app.string.ad_block'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.ad_block'), searchId: 'ssi_b4_4', onTapRow: () => {
               this.navPathStack.pushPathByName('settingsAdBlock', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.site_settings'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.site_settings'), searchId: 'ssi_b4_5', onTapRow: () => {
               this.navPathStack.pushPathByName('siteSettings', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.password_manager'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.password_manager'), searchId: 'ssi_b4_36', onTapRow: () => {
               this.showPasswordVaultGuide()
             } })
-            SettingNavRow({ rowLabel: $r('app.string.night_mode'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.night_mode'), searchId: 'ssi_b4_6', onTapRow: () => {
               this.navPathStack.pushPathByName('settingsNight', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.reader_mode'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.reader_mode'), searchId: 'ssi_b4_30', onTapRow: () => {
               this.navPathStack.pushPathByName('settingsReader', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.toolbar_settings'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.toolbar_settings'), searchId: 'ssi_b4_32', onTapRow: () => {
               this.navPathStack.pushPathByName('toolbarCustom', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.customize_menu'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.customize_menu'), searchId: 'ssi_b4_28', onTapRow: () => {
               this.navPathStack.pushPathByName('menuCustom', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.customize_long_press_menu'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.customize_long_press_menu'), searchId: 'ssi_b4_37', onTapRow: () => {
               this.navPathStack.pushPathByName('longPressCustom', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.language'), rowValue: this.languageLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.language'), searchId: 'ssi_b4_9', rowValue: this.languageLabel(), onTapRow: () => {
               this.pickLanguage()
             } })
-            SettingNavRow({ rowLabel: $r('app.string.home_page'), rowValue: this.homeLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.home_page'), searchId: 'ssi_b4_10', rowValue: this.homeLabel(), onTapRow: () => {
               this.pickHome()
             } })
             // 原版 hb/c4 id31：搜索设置行无行值，跳 hb/b6 搜索设置页
-            SettingNavRow({ rowLabel: $r('app.string.search_settings'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.search_settings'), searchId: 'ssi_b4_31', onTapRow: () => {
               this.navPathStack.pushPathByName('settingsSearch', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.ai_settings'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.ai_settings'), searchId: 'ssi_b4_34', onTapRow: () => {
               this.navPathStack.pushPathByName('aiSettings', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.screen_orientation'), rowValue: this.orientationLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.screen_orientation'), searchId: 'ssi_b4_13', rowValue: this.orientationLabel(), onTapRow: () => {
               this.pickOrientation()
             } })
-            SettingNavRow({ rowLabel: $r('app.string.orig_go'), rowValue: this.downloadDirLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_go'), searchId: 'ssi_b4_14', rowValue: this.downloadDirLabel(), onTapRow: () => {
               this.pickDownloadDir()
             } })
             // 原版 hb/c4 id15：下载管理 = 下载器选择（dlmanager）
-            SettingNavRow({ rowLabel: $r('app.string.orig_bf'), rowValue: this.dlManagerLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_bf'), searchId: 'ssi_b4_15', rowValue: this.dlManagerLabel(), onTapRow: () => {
               this.pickDlManager()
             } })
             // 原版 hb/c4.java:692 a6.q(27, f13934c5, C0[D0].b)：f13934c5=0x7f10015b→in「外置视频播放器」，
@@ -100,54 +159,55 @@ export struct SettingsGeneralPage {
             // 行序在下载管理(id15)之后、退出时清除数据(id18)之前，qVar3.g(true) 无条件显示。
             // 点击 hb/c4.java:270 case 27 → d0(in).I(io 当选择外置播放器播放视频时，使用).b0(列表, D0)；
             // 列表来源 hb/c4.java:751 D4() = qv「系统分享」+ 查询可打开 mp4 的第三方播放器（HarmonyOS 无法枚举，见说明）。
-            SettingNavRow({ rowLabel: $r('app.string.orig_in'), rowValue: this.videoPlayerLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_in'), searchId: 'ssi_b4_27', rowValue: this.videoPlayerLabel(), onTapRow: () => {
               this.pickVideoPlayer()
             } })
-            SettingNavRow({ rowLabel: $r('app.string.orig_dr'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_dr'), searchId: 'ssi_b4_18', onTapRow: () => {
               this.pickClearOnExit()
             } })
             // 原版 c4.u4() row35：字体（K5，value = w9.l.a1() 当前 uifont，默认空）→ case35 打开 hb.j2
-            SettingNavRow({ rowLabel: $r('app.string.orig_jn'), rowValue: this.settings.uiFont, onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_jn'), searchId: 'ssi_b4_35', rowValue: this.settings.uiFont, onTapRow: () => {
               this.navPathStack.pushPathByName('fontPage', '', true)
             } })
             // 原版 c4.u4() row19：操作设定（sc，value = C9「手势，快捷方式，功能键」）
-            SettingNavRow({ rowLabel: $r('app.string.orig_to'), rowValue: $r('app.string.orig_pi'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_to'), searchId: 'ssi_b4_19', rowValue: $r('app.string.orig_pi'), onTapRow: () => {
               this.navPathStack.pushPathByName('settingsGesture', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.orig_l6'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_l6'), searchId: 'ssi_b4_20', onTapRow: () => {
               this.pickBookmarkIO()
             } })
-            SettingNavRow({ rowLabel: $r('app.string.orig_l1'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_l1'), searchId: 'ssi_b4_21', onTapRow: () => {
               this.importData()
             } })
             // 原版 hb/c4.java:700 a6.q(22, V4, W4)：V4=0x7f100154→ig「导出数据」，
             // W4=0x7f100155→ih「导出书签、设置、脚本和广告规则」为行摘要
-            SettingNavRow({ rowLabel: $r('app.string.orig_f7'), rowValue: $r('app.string.orig_ih'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_f7'), searchId: 'ssi_b4_22', rowValue: $r('app.string.orig_ih'), onTapRow: () => {
               this.exportData()
             } })
-            SettingNavRow({ rowLabel: $r('app.string.orig_s3'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_s3'), searchId: 'ssi_b4_23', onTapRow: () => {
               // 原版三选一（arrays.xml array g：禁用恢复/总是恢复/优先询问）
               this.pickRestoreMode()
             } })
             // 原版 hb/c4.java:702 a6.n(33, Dc, Ec, ...)：Dc=0x7f100301→tz「显示撤销关闭标签的提示」，
             // Ec=0x7f100302→u0「如果开启了隐身模式，则不会显示提示」为副标题
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_tz'),
+              rowLabel: $r('app.string.orig_tz'), searchId: 'ssi_b4_33',
               rowDesc: $r('app.string.orig_u0'),
               isChecked: this.settings.undoCloseToast,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setUndoCloseToast(isOn)
               }
             })
-            SettingNavRow({ rowLabel: $r('app.string.orig_ti'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_ti'), searchId: 'ssi_b4_24', onTapRow: () => {
               this.showDefaultBrowserGuide()
             } })
           }
           .width('100%')
         }
-        .width('100%')
+.width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+        .id('searchScroll')
       }
       .width('100%')
       .height('100%')
@@ -155,6 +215,8 @@ export struct SettingsGeneralPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -167,6 +229,7 @@ export struct SettingsGeneralPage {
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
       this.bindAppBar()
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
     })
     .onWillAppear(() => {
       this.bindAppBar()

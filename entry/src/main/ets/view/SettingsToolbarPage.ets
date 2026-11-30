@@ -141,18 +141,76 @@ export struct SettingsToolbarPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             // 原版 p3() 第一项 ib.b0：真实工具栏布局预览（ToolbarsViewDelegate）
             this.PreviewItem()
 
             // v7.5.0 对齐（原版 FabPreferenceViewDelegate）：悬浮球常驻开关
             SettingCheckRow({
-              rowLabel: $r('app.string.fab_ball_title'),
+              rowLabel: $r('app.string.fab_ball_title'), searchId: 'ssi_v4_m10002',
               rowDesc: $r('app.string.fab_ball_desc'),
               isChecked: this.settings.fabEnabled,
               onCheckRow: (isOn: boolean): void => {
@@ -161,35 +219,35 @@ export struct SettingsToolbarPage {
             })
 
             SettingNavRow({
-              rowLabel: $r('app.string.app_layout'),
+              rowLabel: $r('app.string.app_layout'), searchId: 'ssi_l7_1',
               rowValue: this.layoutLabel(),
               onTapRow: () => {
                 this.openLayoutDialog()
               }
             })
             SettingNavRow({
-              rowLabel: $r('app.string.auto_hide_toolbar'),
+              rowLabel: $r('app.string.auto_hide_toolbar'), searchId: 'ssi_l7_2',
               rowValue: this.autoHideLabel(),
               onTapRow: () => {
                 this.openAutoHideDialog()
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.enable_tab_bar'),
+              rowLabel: $r('app.string.enable_tab_bar'), searchId: 'ssi_l7_3',
               isChecked: this.settings.tabBarEnabled,
               onCheckRow: (isOn: boolean) => {
                 this.toggleTabBar(isOn)
               }
             })
             SettingNavRow({
-              rowLabel: $r('app.string.address_content'),
+              rowLabel: $r('app.string.address_content'), searchId: 'ssi_l7_4',
               rowValue: this.addressContentLabel(),
               onTapRow: () => {
                 this.openAddressContentDialog()
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.color_mode'),
+              rowLabel: $r('app.string.color_mode'), searchId: 'ssi_l7_5',
               rowDesc: $r('app.string.color_mode_desc'),
               isChecked: this.settings.toolbarColorAdapt,
               onCheckRow: (isOn: boolean) => {
@@ -202,6 +260,7 @@ export struct SettingsToolbarPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
@@ -209,6 +268,8 @@ export struct SettingsToolbarPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -220,6 +281,7 @@ export struct SettingsToolbarPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -486,7 +548,7 @@ export struct SettingsToolbarPage {
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
 
-      Scroll() {
+      Scroll(this.scroller) {
         Column() {
           this.ActionRow(0)
           ForEach(ACTION_GROUPS, (group: ActionGroup) => {

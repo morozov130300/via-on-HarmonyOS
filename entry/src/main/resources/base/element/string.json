@@ -25,20 +25,12 @@
       "value": "搜索"
     },
     {
-      "name": "more",
-      "value": "更多"
-    },
-    {
       "name": "done",
       "value": "完成"
     },
     {
       "name": "edit",
       "value": "编辑"
-    },
-    {
-      "name": "blocked_ads_count",
-      "value": "已拦截 %1$d 个广告"
     },
     {
       "name": "block_page_blocked",
@@ -73,24 +65,8 @@
       "value": "已进入隐身浏览"
     },
     {
-      "name": "incognito_hint",
-      "value": "此标签页不会保留浏览记录"
-    },
-    {
       "name": "paste_and_go",
       "value": "粘贴并前往"
-    },
-    {
-      "name": "new_tab",
-      "value": "新标签页"
-    },
-    {
-      "name": "new_incognito_tab",
-      "value": "新的隐身标签页"
-    },
-    {
-      "name": "tab_default_title",
-      "value": "新标签页"
     },
     {
       "name": "bookmarks",
@@ -149,16 +125,8 @@
       "value": "编辑书签"
     },
     {
-      "name": "remove_bookmark",
-      "value": "移除书签"
-    },
-    {
       "name": "bookmark_added",
       "value": "已添加书签"
-    },
-    {
-      "name": "bookmark_removed",
-      "value": "已移除书签"
     },
     {
       "name": "find_in_page",
@@ -237,16 +205,8 @@
       "value": "清除数据"
     },
     {
-      "name": "qr_code",
-      "value": "二维码"
-    },
-    {
       "name": "read_aloud",
       "value": "朗读"
-    },
-    {
-      "name": "stop_reading",
-      "value": "停止朗读"
     },
     {
       "name": "read_aloud_cannot",
@@ -273,22 +233,6 @@
       "value": "仅在允许 JavaScript 运行时支持"
     },
     {
-      "name": "read_aloud_panel_title",
-      "value": "朗读面板"
-    },
-    {
-      "name": "read_aloud_rewind",
-      "value": "倒退"
-    },
-    {
-      "name": "read_aloud_forward",
-      "value": "快进"
-    },
-    {
-      "name": "read_aloud_pause",
-      "value": "暂停"
-    },
-    {
       "name": "read_aloud_resume",
       "value": "恢复"
     },
@@ -303,14 +247,6 @@
     {
       "name": "read_aloud_operation_failed",
       "value": "操作失败"
-    },
-    {
-      "name": "read_aloud_no_title",
-      "value": "无标题"
-    },
-    {
-      "name": "user_scripts",
-      "value": "用户脚本"
     },
     {
       "name": "custom_rules",
@@ -341,10 +277,6 @@
       "value": "搜索引擎"
     },
     {
-      "name": "search_history",
-      "value": "搜索历史"
-    },
-    {
       "name": "clear_search_history",
       "value": "清除搜索历史"
     },
@@ -371,14 +303,6 @@
     {
       "name": "url_input_confirm_clear_history",
       "value": "你确认清除搜索历史吗？"
-    },
-    {
-      "name": "restore_tabs",
-      "value": "恢复标签页"
-    },
-    {
-      "name": "empty_bookmarks",
-      "value": "没有书签~"
     },
     {
       "name": "empty_history",
@@ -417,48 +341,12 @@
       "value": "已暂停"
     },
     {
-      "name": "security_warning",
-      "value": "安全警告"
-    },
-    {
-      "name": "ssl_error_message",
-      "value": "该网站的安全证书存在问题，继续访问可能存在风险。"
-    },
-    {
-      "name": "continue_visit",
-      "value": "继续访问"
-    },
-    {
-      "name": "go_back",
-      "value": "后退"
-    },
-    {
-      "name": "clear_cache",
-      "value": "清除缓存"
-    },
-    {
-      "name": "clear_cookies",
-      "value": "清除 Cookie"
-    },
-    {
-      "name": "clear_form_data",
-      "value": "清除表单数据"
-    },
-    {
       "name": "cleared",
       "value": "已清除"
     },
     {
       "name": "version",
       "value": "版本"
-    },
-    {
-      "name": "feedback",
-      "value": "反馈"
-    },
-    {
-      "name": "open_in_new_tab",
-      "value": "在新标签页打开"
     },
     {
       "name": "copy_link",
@@ -481,26 +369,6 @@
       "value": "搜索建议"
     },
     {
-      "name": "homepage_setting",
-      "value": "主页设置"
-    },
-    {
-      "name": "logo_slogan",
-      "value": "简单、纯粹、速度至上"
-    },
-    {
-      "name": "toolbar_edit",
-      "value": "编辑工具栏"
-    },
-    {
-      "name": "no_results_found",
-      "value": "未找到"
-    },
-    {
-      "name": "match_count",
-      "value": "%1$d/%1$d"
-    },
-    {
       "name": "script_enabled",
       "value": "已启用"
     },
@@ -511,22 +379,6 @@
     {
       "name": "add_script",
       "value": "添加脚本"
-    },
-    {
-      "name": "add_rule",
-      "value": "添加规则"
-    },
-    {
-      "name": "rule_hint",
-      "value": "输入域名，如 ad.example.com"
-    },
-    {
-      "name": "allowlist",
-      "value": "放行名单"
-    },
-    {
-      "name": "subscription_rules",
-      "value": "订阅规则"
     },
     {
       "name": "delete_tab",
@@ -541,10 +393,6 @@
       "value": "个标签页"
     },
     {
-      "name": "tab_closed",
-      "value": "标签页已关闭"
-    },
-    {
       "name": "undo",
       "value": "撤销"
     },
@@ -557,60 +405,12 @@
       "value": "拦截"
     },
     {
-      "name": "allow",
-      "value": "放行"
-    },
-    {
       "name": "enabled",
       "value": "启用"
     },
     {
-      "name": "no_site_settings",
-      "value": "暂无网站设定"
-    },
-    {
-      "name": "no_rules",
-      "value": "暂无自定义规则"
-    },
-    {
-      "name": "no_scripts",
-      "value": "暂无用户脚本"
-    },
-    {
-      "name": "remove",
-      "value": "移除"
-    },
-    {
       "name": "all_sites",
       "value": "所有网站"
-    },
-    {
-      "name": "match_host",
-      "value": "匹配域名"
-    },
-    {
-      "name": "script_code",
-      "value": "脚本代码"
-    },
-    {
-      "name": "edit_script",
-      "value": "编辑脚本"
-    },
-    {
-      "name": "update_subscription",
-      "value": "更新订阅"
-    },
-    {
-      "name": "rules_added",
-      "value": "已添加 %1$d 条规则"
-    },
-    {
-      "name": "subscription_url_hint",
-      "value": "输入 ABP 订阅地址"
-    },
-    {
-      "name": "web_mask_filter",
-      "value": "网页蒙版滤镜"
     },
     {
       "name": "night_force_dark",
@@ -694,14 +494,6 @@
     },
     {
       "name": "auto_hide_tap",
-      "value": "点击来显示/隐藏"
-    },
-    {
-      "name": "auto_hide_swipe_desc",
-      "value": "滑动来显示/隐藏"
-    },
-    {
-      "name": "auto_hide_tap_desc",
       "value": "点击来显示/隐藏"
     },
     {
@@ -885,20 +677,12 @@
       "value": "语言"
     },
     {
-      "name": "language_value",
-      "value": "中文(简体)"
-    },
-    {
       "name": "search_settings",
       "value": "搜索设置"
     },
     {
       "name": "ai_settings",
       "value": "AI 设置"
-    },
-    {
-      "name": "ua_iphone",
-      "value": "iPhone"
     },
     {
       "name": "ua_default",
@@ -949,36 +733,8 @@
       "value": "禁用 WebRTC"
     },
     {
-      "name": "check_update",
-      "value": "检查更新"
-    },
-    {
       "name": "open_source_license",
       "value": "开源许可协议"
-    },
-    {
-      "name": "terms_of_use",
-      "value": "使用协议"
-    },
-    {
-      "name": "privacy_policy",
-      "value": "隐私政策"
-    },
-    {
-      "name": "join_qq_group",
-      "value": "加入 QQ 群组"
-    },
-    {
-      "name": "contact_by_email",
-      "value": "通过邮件联系我"
-    },
-    {
-      "name": "wechat_account",
-      "value": "微信公众号"
-    },
-    {
-      "name": "help_translate",
-      "value": "协助翻译"
     },
     {
       "name": "enable_script",
@@ -987,26 +743,6 @@
     {
       "name": "auto_update",
       "value": "自动更新"
-    },
-    {
-      "name": "update_freq_daily",
-      "value": "每天"
-    },
-    {
-      "name": "web_accelerator",
-      "value": "网页加速器"
-    },
-    {
-      "name": "immersive_translate",
-      "value": "沉浸式翻译"
-    },
-    {
-      "name": "github_cn_plugin",
-      "value": "GitHub 中文化插件"
-    },
-    {
-      "name": "home_default",
-      "value": "默认"
     },
     {
       "name": "feature_wip",
@@ -1023,14 +759,6 @@
     {
       "name": "export_done",
       "value": "导出完成"
-    },
-    {
-      "name": "page_saved",
-      "value": "页面已保存"
-    },
-    {
-      "name": "reset_done",
-      "value": "已重置"
     },
     {
       "name": "reset",
@@ -1061,28 +789,12 @@
       "value": "选择行为"
     },
     {
-      "name": "latest_version",
-      "value": "已是最新版本"
-    },
-    {
-      "name": "new_version_available",
-      "value": "新版本可用"
-    },
-    {
       "name": "update_btn",
       "value": "更新"
     },
     {
       "name": "email_copied",
       "value": "邮箱已复制"
-    },
-    {
-      "name": "script_updated",
-      "value": "脚本已更新"
-    },
-    {
-      "name": "ai_need_key",
-      "value": "请先在设置中配置 AI"
     },
     {
       "name": "sync_done",
@@ -1105,68 +817,8 @@
       "value": "Uia 浏览器"
     },
     {
-      "name": "transparent_search_widget_name",
-      "value": "Uia"
-    },
-    {
-      "name": "transparent_search_widget_desc",
-      "value": "Uia 浏览器"
-    },
-    {
-      "name": "widget_white_solid_name",
-      "value": "Uia · 白色实心"
-    },
-    {
-      "name": "widget_white_solid_desc",
-      "value": "白色搜索框"
-    },
-    {
-      "name": "widget_white_transparent_name",
-      "value": "Uia · 白色透明"
-    },
-    {
-      "name": "widget_white_transparent_desc",
-      "value": "透明底 + 白色描边"
-    },
-    {
-      "name": "widget_black_solid_name",
-      "value": "Uia · 黑色实心"
-    },
-    {
-      "name": "widget_black_solid_desc",
-      "value": "深色搜索框"
-    },
-    {
-      "name": "widget_black_transparent_name",
-      "value": "Uia · 黑色透明"
-    },
-    {
-      "name": "widget_black_transparent_desc",
-      "value": "透明底 + 深色描边"
-    },
-    {
-      "name": "shortcut_scan_qr",
-      "value": "扫描二维码"
-    },
-    {
-      "name": "shortcut_search",
-      "value": "搜索"
-    },
-    {
-      "name": "shortcut_history",
-      "value": "历史"
-    },
-    {
-      "name": "shortcut_bookmark",
-      "value": "书签"
-    },
-    {
       "name": "link_copied",
       "value": "链接已复制"
-    },
-    {
-      "name": "ua_empty",
-      "value": "标题和标识不能为空"
     },
     {
       "name": "webdav_not_configured",
@@ -1361,10 +1013,6 @@
       "value": "已添加"
     },
     {
-      "name": "permission_request",
-      "value": "权限请求"
-    },
-    {
       "name": "perm_request_use",
       "value": "%1$s 请求使用"
     },
@@ -1417,10 +1065,6 @@
       "value": "%1$s 想要使用你的位置信息。"
     },
     {
-      "name": "geo_using_toast",
-      "value": "%1$s 正在使用你的位置信息"
-    },
-    {
       "name": "perm_camera_reason",
       "value": "用于提供网站需要的拍照与扫码能力"
     },
@@ -1439,10 +1083,6 @@
     {
       "name": "home_fav_added",
       "value": "已添加主页收藏"
-    },
-    {
-      "name": "webpage",
-      "value": "网页"
     },
     {
       "name": "exit_incognito",
@@ -1517,10 +1157,6 @@
       "value": "新建书签"
     },
     {
-      "name": "bookmark_folder",
-      "value": "文件夹"
-    },
-    {
       "name": "new_folder",
       "value": "新建文件夹"
     },
@@ -1571,10 +1207,6 @@
     {
       "name": "ai_assistant",
       "value": "Assistant"
-    },
-    {
-      "name": "ai_empty",
-      "value": "空空如也…"
     },
     {
       "name": "ai_select_model",
@@ -1677,10 +1309,6 @@
       "value": "模型 ID"
     },
     {
-      "name": "ai_add_model",
-      "value": "添加模型"
-    },
-    {
       "name": "ai_api_key_label",
       "value": "API 密钥"
     },
@@ -1721,10 +1349,6 @@
       "value": "发送"
     },
     {
-      "name": "ai_more_label",
-      "value": "更多"
-    },
-    {
       "name": "ai_no_title",
       "value": "无标题"
     },
@@ -1735,10 +1359,6 @@
     {
       "name": "ai_no_provider",
       "value": "未配置 AI 服务提供商"
-    },
-    {
-      "name": "ai_request_incomplete",
-      "value": "请求未完成"
     },
     {
       "name": "ai_provider_misconfigured",
@@ -1787,10 +1407,6 @@
     {
       "name": "preview",
       "value": "预览"
-    },
-    {
-      "name": "preview_pdf",
-      "value": "预览 PDF"
     },
     {
       "name": "dl_tab_all",
@@ -1905,28 +1521,12 @@
       "value": "下载失败：%1$s"
     },
     {
-      "name": "download_contents",
-      "value": "下载内容"
-    },
-    {
       "name": "waiting_for_network",
       "value": "等待网络连接"
     },
     {
       "name": "na_text",
       "value": "N/A"
-    },
-    {
-      "name": "time_secs_left",
-      "value": "剩余 %1$d 秒"
-    },
-    {
-      "name": "time_mins_left",
-      "value": "剩余 %1$d 分钟"
-    },
-    {
-      "name": "time_hours_left",
-      "value": "剩余 %1$d 小时"
     },
     {
       "name": "size_progress",
@@ -1997,10 +1597,6 @@
       "value": "文字"
     },
     {
-      "name": "translate_detect_language",
-      "value": "检测语言"
-    },
-    {
       "name": "translate_source_language",
       "value": "源语言"
     },
@@ -2027,50 +1623,6 @@
     {
       "name": "scripts_for_host",
       "value": "作用于 %1$s 的脚本"
-    },
-    {
-      "name": "orig_cp",
-      "value": "百度"
-    },
-    {
-      "name": "orig_k2",
-      "value": "谷歌"
-    },
-    {
-      "name": "orig_cq",
-      "value": "必应"
-    },
-    {
-      "name": "orig_nm",
-      "value": "秘塔 AI"
-    },
-    {
-      "name": "orig_ul",
-      "value": "搜狗"
-    },
-    {
-      "name": "orig_zw",
-      "value": "头条"
-    },
-    {
-      "name": "orig_tt",
-      "value": "神马"
-    },
-    {
-      "name": "orig_k5",
-      "value": "360 搜索"
-    },
-    {
-      "name": "orig_bj",
-      "value": "Android (手机)"
-    },
-    {
-      "name": "orig_bk",
-      "value": "Android (平板)"
-    },
-    {
-      "name": "orig_br",
-      "value": "塞班 (Symbian)"
     },
     {
       "name": "orig_ic",
@@ -2189,14 +1741,6 @@
       "value": "返回不重载"
     },
     {
-      "name": "orig_ky",
-      "value": "仅在 Wi-Fi 连接时允许"
-    },
-    {
-      "name": "orig_ei",
-      "value": "允许（第三方除外）"
-    },
-    {
       "name": "orig_ad",
       "value": "新建标签"
     },
@@ -2221,44 +1765,8 @@
       "value": "关闭标签"
     },
     {
-      "name": "orig_fw",
-      "value": "菜单"
-    },
-    {
       "name": "orig_t3",
       "value": "展示"
-    },
-    {
-      "name": "orig_b0",
-      "value": "查看图片"
-    },
-    {
-      "name": "orig_aq",
-      "value": "保存图片"
-    },
-    {
-      "name": "orig_a1",
-      "value": "下载图片"
-    },
-    {
-      "name": "orig_ts",
-      "value": "分享图片"
-    },
-    {
-      "name": "orig_sw",
-      "value": "以图搜图"
-    },
-    {
-      "name": "orig_ak",
-      "value": "看图模式"
-    },
-    {
-      "name": "orig_ah",
-      "value": "页面信息"
-    },
-    {
-      "name": "orig_u",
-      "value": "复制链接文本"
     },
     {
       "name": "orig_kn",
@@ -2297,10 +1805,6 @@
       "value": "一个过滤规则一行。"
     },
     {
-      "name": "orig_jm",
-      "value": "下列规则格式不正确："
-    },
-    {
       "name": "orig_z_",
       "value": "警告"
     },
@@ -2331,10 +1835,6 @@
     {
       "name": "orig_a4",
       "value": "收藏"
-    },
-    {
-      "name": "orig_vt",
-      "value": "标签页"
     },
     {
       "name": "orig_gf",
@@ -2373,14 +1873,6 @@
       "value": "为特定网站设置浏览器标识。"
     },
     {
-      "name": "orig_kx",
-      "value": "仅在 Wi-Fi 连接时允许网页显示图像"
-    },
-    {
-      "name": "orig_kw",
-      "value": "允许网站显示图像"
-    },
-    {
       "name": "orig_kv",
       "value": "禁止特定网站加载图像。"
     },
@@ -2399,30 +1891,6 @@
     {
       "name": "orig_ly",
       "value": "允许特定网站运行 JavaScript。"
-    },
-    {
-      "name": "orig_ur",
-      "value": "证书不受信任"
-    },
-    {
-      "name": "orig_um",
-      "value": "证书日期无效"
-    },
-    {
-      "name": "orig_uo",
-      "value": "证书已过期"
-    },
-    {
-      "name": "orig_un",
-      "value": "证书域名与网站域名不匹配"
-    },
-    {
-      "name": "orig_uq",
-      "value": "证书尚未生效"
-    },
-    {
-      "name": "orig_up",
-      "value": "证书无效"
     },
     {
       "name": "orig_a12",
@@ -2581,22 +2049,6 @@
       "value": "自定义 CSS"
     },
     {
-      "name": "orig_a1z",
-      "value": "昨天"
-    },
-    {
-      "name": "orig_s0",
-      "value": "注：音乐或视频在播放时更容易被获取。资源嗅探不支持部分网站。"
-    },
-    {
-      "name": "orig_k1",
-      "value": "谷歌 Lens"
-    },
-    {
-      "name": "orig_jh",
-      "value": "查找"
-    },
-    {
       "name": "orig_s3",
       "value": "启动时恢复未关闭标签"
     },
@@ -2613,14 +2065,6 @@
       "value": "标签页设置"
     },
     {
-      "name": "orig_gd",
-      "value": "禁用恢复"
-    },
-    {
-      "name": "orig_c_",
-      "value": "总是恢复"
-    },
-    {
       "name": "orig_s5",
       "value": "开启\"隐身模式\"时不会恢复未关闭标签。"
     },
@@ -2633,40 +2077,12 @@
       "value": "清空"
     },
     {
-      "name": "orig_pc",
-      "value": "已在后台打开"
-    },
-    {
       "name": "orig_jn",
       "value": "字体"
     },
     {
-      "name": "orig_zo",
-      "value": "今天"
-    },
-    {
-      "name": "orig_m7",
-      "value": "过去一小时"
-    },
-    {
-      "name": "orig_zp",
-      "value": "今天和昨天"
-    },
-    {
-      "name": "orig_m8",
-      "value": "过去 7 天"
-    },
-    {
-      "name": "orig_c1",
-      "value": "所有时间"
-    },
-    {
       "name": "orig_il",
       "value": "导出成功"
-    },
-    {
-      "name": "orig_m2",
-      "value": "加入 Telegram 群组"
     },
     {
       "name": "orig_ue",
@@ -2777,22 +2193,6 @@
       "value": "设置默认浏览器"
     },
     {
-      "name": "orig_ie",
-      "value": "备份书签"
-    },
-    {
-      "name": "orig_l0",
-      "value": "导入书签"
-    },
-    {
-      "name": "orig_v8",
-      "value": "主页收藏"
-    },
-    {
-      "name": "orig_qj",
-      "value": "保存的密码"
-    },
-    {
       "name": "orig_ht",
       "value": "输入密码"
     },
@@ -2803,10 +2203,6 @@
     {
       "name": "orig_ke",
       "value": "密码"
-    },
-    {
-      "name": "orig_g",
-      "value": "空白页"
     },
     {
       "name": "orig_s2",
@@ -2821,56 +2217,12 @@
       "value": "自定义主页"
     },
     {
-      "name": "orig_d5",
-      "value": "内建下载器"
-    },
-    {
-      "name": "orig_qv",
-      "value": "系统分享"
-    },
-    {
       "name": "orig_f4",
       "value": "数据已清除"
     },
     {
-      "name": "orig_f3",
-      "value": "缓存"
-    },
-    {
-      "name": "orig_f_",
-      "value": "网页存储"
-    },
-    {
-      "name": "orig_f5",
-      "value": "Cookies (登录状态)"
-    },
-    {
-      "name": "orig_f2",
-      "value": "应用缓存"
-    },
-    {
       "name": "orig_rs",
       "value": "这将仅在启用 JavaScript 时生效。"
-    },
-    {
-      "name": "orig_o4",
-      "value": "从不"
-    },
-    {
-      "name": "orig_i1",
-      "value": "每 3 天"
-    },
-    {
-      "name": "orig_i3",
-      "value": "每周"
-    },
-    {
-      "name": "orig_i0",
-      "value": "每 15 天"
-    },
-    {
-      "name": "orig_k7",
-      "value": "从未更新"
     },
     {
       "name": "orig_a0q",
@@ -2905,118 +2257,6 @@
       "value": "强制缩放"
     },
     {
-      "name": "orig_e1",
-      "value": "网站需先询问并得到许可才能使用剪贴板"
-    },
-    {
-      "name": "orig_e2",
-      "value": "禁止网站使用剪贴板"
-    },
-    {
-      "name": "orig_e0",
-      "value": "允许网站使用剪贴板"
-    },
-    {
-      "name": "orig_p3",
-      "value": "网站需先询问并得到许可才能打开应用"
-    },
-    {
-      "name": "orig_p4",
-      "value": "禁止网站打开应用"
-    },
-    {
-      "name": "orig_p2",
-      "value": "允许网站打开应用"
-    },
-    {
-      "name": "orig_mk",
-      "value": "网站需先询问并得到许可才能获取你的位置信息"
-    },
-    {
-      "name": "orig_d9",
-      "value": "网站需先询问并得到许可才能使用摄像头"
-    },
-    {
-      "name": "orig_nq",
-      "value": "网站需先询问并得到许可才能使用麦克风"
-    },
-    {
-      "name": "orig_q9",
-      "value": "当页面重定向到非同源页面前先询问"
-    },
-    {
-      "name": "orig_q8",
-      "value": "允许页面重定向到任何页面"
-    },
-    {
-      "name": "orig_a1g",
-      "value": "允许网页振动"
-    },
-    {
-      "name": "orig_dz",
-      "value": "禁止特定网站使用剪贴板。"
-    },
-    {
-      "name": "orig_dy",
-      "value": "允许特定网站使用剪贴板。"
-    },
-    {
-      "name": "orig_p1",
-      "value": "禁止特定网站打开应用。"
-    },
-    {
-      "name": "orig_p0",
-      "value": "允许特定网站打开应用。"
-    },
-    {
-      "name": "orig_mi",
-      "value": "允许特定网站使用位置信息。"
-    },
-    {
-      "name": "orig_mj",
-      "value": "禁止特定网站使用位置信息。"
-    },
-    {
-      "name": "orig_d7",
-      "value": "允许特定网站使用摄像头。"
-    },
-    {
-      "name": "orig_d8",
-      "value": "禁止特定网站使用摄像头。"
-    },
-    {
-      "name": "orig_no",
-      "value": "允许特定网站使用麦克风。"
-    },
-    {
-      "name": "orig_np",
-      "value": "禁止特定网站使用麦克风。"
-    },
-    {
-      "name": "orig_q6",
-      "value": "允许特定网站重定向到任何页面。"
-    },
-    {
-      "name": "orig_q7",
-      "value": "在特定网站重定向到非同源页面前先询问。"
-    },
-    {
-      "name": "orig_r5",
-      "value": "为特定网站关闭返回不重载。"
-    },
-    {
-      "name": "orig_r6",
-      "value": "为特定网站打开返回不重载。"
-    },
-    {
-      "name": "orig_eh",
-      "value": "允许网站保存和读取 Cookie 数据"
-    },
-    {
-      "name": "orig_cs",
-      "value": "拦截第三方 Cookies"
-    },
-    {
       "name": "orig_qx",
       "value": "网站需先询问并得到许可才能显示弹出式窗口"
     },
@@ -3027,10 +2267,6 @@
     {
       "name": "orig_b5",
       "value": "为特定网站打开广告拦截。"
-    },
-    {
-      "name": "orig_mf",
-      "value": "加载皮肤失败"
     },
     {
       "name": "orig_uc",
@@ -3053,30 +2289,6 @@
       "value": "该脚本不完整且无法运行，你想要下载完整脚本吗？"
     },
     {
-      "name": "orig_zh",
-      "value": "解析脚本失败！"
-    },
-    {
-      "name": "orig_zm",
-      "value": "解析脚本中…"
-    },
-    {
-      "name": "orig_yy",
-      "value": "安装脚本"
-    },
-    {
-      "name": "orig_z2",
-      "value": "重新安装脚本"
-    },
-    {
-      "name": "orig_z9",
-      "value": "更新脚本"
-    },
-    {
-      "name": "orig_a0r",
-      "value": "脚本更新完成。"
-    },
-    {
       "name": "orig_sl",
       "value": "代码 (JavaScript)"
     },
@@ -3089,72 +2301,12 @@
       "value": "此脚本没有 Metadata 块所以无法保存。您想要为其添加一个默认的 Metadata 块吗？"
     },
     {
-      "name": "orig_so",
-      "value": "脚本已启用"
-    },
-    {
-      "name": "orig_ou",
-      "value": "仅对当前网站生效"
-    },
-    {
-      "name": "orig_a01",
-      "value": "微软翻译"
-    },
-    {
       "name": "orig_zx",
       "value": "百度翻译"
     },
     {
-      "name": "orig_zz",
-      "value": "谷歌页内翻译"
-    },
-    {
       "name": "orig_zy",
       "value": "谷歌翻译"
-    },
-    {
-      "name": "orig_a00",
-      "value": "谷歌文本翻译"
-    },
-    {
-      "name": "orig_nw",
-      "value": "移动"
-    },
-    {
-      "name": "orig_uk",
-      "value": "排序方式"
-    },
-    {
-      "name": "orig_ka",
-      "value": "隐藏细节"
-    },
-    {
-      "name": "orig_tw",
-      "value": "显示细节"
-    },
-    {
-      "name": "orig_uj",
-      "value": "最旧的优先"
-    },
-    {
-      "name": "orig_ui",
-      "value": "最新的优先"
-    },
-    {
-      "name": "orig_uh",
-      "value": "名称顺序"
-    },
-    {
-      "name": "orig_e",
-      "value": "添加到主页收藏"
-    },
-    {
-      "name": "orig_be",
-      "value": "已添加到主页收藏"
-    },
-    {
-      "name": "orig_kz",
-      "value": "无法导入"
     },
     {
       "name": "orig_cn",
@@ -3225,22 +2377,6 @@
       "value": "修改"
     },
     {
-      "name": "orig_zq",
-      "value": "%1$s按钮 · 长按：%2$s"
-    },
-    {
-      "name": "orig_zr",
-      "value": "%1$s：%2$s"
-    },
-    {
-      "name": "orig_zs",
-      "value": "向左滑动"
-    },
-    {
-      "name": "orig_zt",
-      "value": "向右滑动"
-    },
-    {
       "name": "orig_it",
       "value": "向上、下、左、右拖动悬浮球可设置对应动作"
     },
@@ -3289,28 +2425,12 @@
       "value": "关闭 %s 标签"
     },
     {
-      "name": "orig_fq",
-      "value": "清除文本"
-    },
-    {
-      "name": "orig_fs",
-      "value": "展开文本"
-    },
-    {
-      "name": "orig_fr",
-      "value": "折叠文本"
-    },
-    {
       "name": "orig_gp",
       "value": "暂停"
     },
     {
       "name": "orig_gq",
       "value": "恢复"
-    },
-    {
-      "name": "orig_hg",
-      "value": "空空如也…"
     },
     {
       "name": "orig_i9",
@@ -3325,20 +2445,184 @@
       "value": "上一个"
     },
     {
-      "name": "orig_tx",
-      "value": "打开阅读模式"
-    },
-    {
       "name": "orig_vr",
       "value": "第 %1$d 个标签，共 %2$d 个"
     },
     {
-      "name": "orig_zf",
-      "value": "退出全屏模式"
-    },
-    {
       "name": "orig_qu",
       "value": "播放速度，当前 %1$s 倍"
+    },
+    {
+      "name": "more",
+      "value": "更多"
+    },
+    {
+      "name": "new_tab",
+      "value": "新标签页"
+    },
+    {
+      "name": "qr_code",
+      "value": "二维码"
+    },
+    {
+      "name": "search_history",
+      "value": "搜索历史"
+    },
+    {
+      "name": "restore_tabs",
+      "value": "恢复标签页"
+    },
+    {
+      "name": "allow",
+      "value": "放行"
+    },
+    {
+      "name": "remove",
+      "value": "移除"
+    },
+    {
+      "name": "web_mask_filter",
+      "value": "网页蒙版滤镜"
+    },
+    {
+      "name": "check_update",
+      "value": "检查更新"
+    },
+    {
+      "name": "terms_of_use",
+      "value": "使用协议"
+    },
+    {
+      "name": "privacy_policy",
+      "value": "隐私政策"
+    },
+    {
+      "name": "join_qq_group",
+      "value": "加入 QQ 群组"
+    },
+    {
+      "name": "contact_by_email",
+      "value": "通过邮件联系我"
+    },
+    {
+      "name": "wechat_account",
+      "value": "微信公众号"
+    },
+    {
+      "name": "help_translate",
+      "value": "协助翻译"
+    },
+    {
+      "name": "page_saved",
+      "value": "页面已保存"
+    },
+    {
+      "name": "widget_white_solid_name",
+      "value": "Uia · 白色实心"
+    },
+    {
+      "name": "widget_white_solid_desc",
+      "value": "白色搜索框"
+    },
+    {
+      "name": "widget_white_transparent_name",
+      "value": "Uia · 白色透明"
+    },
+    {
+      "name": "widget_white_transparent_desc",
+      "value": "透明底 + 白色描边"
+    },
+    {
+      "name": "widget_black_solid_name",
+      "value": "Uia · 黑色实心"
+    },
+    {
+      "name": "widget_black_solid_desc",
+      "value": "深色搜索框"
+    },
+    {
+      "name": "widget_black_transparent_name",
+      "value": "Uia · 黑色透明"
+    },
+    {
+      "name": "widget_black_transparent_desc",
+      "value": "透明底 + 深色描边"
+    },
+    {
+      "name": "shortcut_scan_qr",
+      "value": "扫描二维码"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "搜索"
+    },
+    {
+      "name": "shortcut_history",
+      "value": "历史"
+    },
+    {
+      "name": "shortcut_bookmark",
+      "value": "书签"
+    },
+    {
+      "name": "webpage",
+      "value": "网页"
+    },
+    {
+      "name": "bookmark_folder",
+      "value": "文件夹"
+    },
+    {
+      "name": "orig_b0",
+      "value": "查看图片"
+    },
+    {
+      "name": "orig_aq",
+      "value": "保存图片"
+    },
+    {
+      "name": "orig_a1",
+      "value": "下载图片"
+    },
+    {
+      "name": "orig_ts",
+      "value": "分享图片"
+    },
+    {
+      "name": "orig_sw",
+      "value": "以图搜图"
+    },
+    {
+      "name": "orig_ak",
+      "value": "看图模式"
+    },
+    {
+      "name": "orig_ah",
+      "value": "页面信息"
+    },
+    {
+      "name": "orig_u",
+      "value": "复制链接文本"
+    },
+    {
+      "name": "orig_m2",
+      "value": "加入 Telegram 群组"
+    },
+    {
+      "name": "orig_qj",
+      "value": "保存的密码"
+    },
+    {
+      "name": "orig_g",
+      "value": "空白页"
+    },
+    {
+      "name": "orig_cs",
+      "value": "拦截第三方 Cookies"
+    },
+    {
+      "name": "orig_e",
+      "value": "添加到主页收藏"
     }
   ]
 }

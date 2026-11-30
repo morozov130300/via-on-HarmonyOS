@@ -37,28 +37,86 @@ export struct SettingsGesturePage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_cm'),
+              rowLabel: $r('app.string.orig_cm'), searchId: 'ssi_v4_1',
               isChecked: this.settings.swipeSwitchTab,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setSwipeSwitchTab(isOn)
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_a1l'),
+              rowLabel: $r('app.string.orig_a1l'), searchId: 'ssi_v4_2',
               isChecked: this.settings.volumePageFlip,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setVolumePageFlip(isOn)
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_hq'),
+              rowLabel: $r('app.string.orig_hq'), searchId: 'ssi_v4_4',
               rowDesc: $r('app.string.orig_hr'),
               isChecked: this.settings.videoGesture,
               onCheckRow: (isOn: boolean) => {
@@ -68,7 +126,7 @@ export struct SettingsGesturePage {
             // v7.5.0 对齐（原版 mark/via/data/preference/VideoGesture 位掩码）：
             // 滑动快进快退/长按倍速/音量调节/亮度调节 四项细分开关（总开关关闭时禁用）
             SettingCheckRow({
-              rowLabel: $r('app.string.vg_seek'),
+              rowLabel: $r('app.string.vg_seek'), searchId: 'ssi_c8_1',
               isChecked: (this.settings.videoGestureFlags & 1) !== 0,
               disabled: !this.settings.videoGesture,
               onCheckRow: (isOn: boolean) => {
@@ -78,7 +136,7 @@ export struct SettingsGesturePage {
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.vg_hold'),
+              rowLabel: $r('app.string.vg_hold'), searchId: 'ssi_c8_2',
               isChecked: (this.settings.videoGestureFlags & 2) !== 0,
               disabled: !this.settings.videoGesture,
               onCheckRow: (isOn: boolean) => {
@@ -88,7 +146,7 @@ export struct SettingsGesturePage {
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.vg_volume'),
+              rowLabel: $r('app.string.vg_volume'), searchId: 'ssi_c8_4',
               isChecked: (this.settings.videoGestureFlags & 4) !== 0,
               disabled: !this.settings.videoGesture,
               onCheckRow: (isOn: boolean) => {
@@ -98,7 +156,7 @@ export struct SettingsGesturePage {
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.vg_brightness'),
+              rowLabel: $r('app.string.vg_brightness'), searchId: 'ssi_c8_8',
               isChecked: (this.settings.videoGestureFlags & 8) !== 0,
               disabled: !this.settings.videoGesture,
               onCheckRow: (isOn: boolean) => {
@@ -107,7 +165,7 @@ export struct SettingsGesturePage {
                   : this.settings.videoGestureFlags & ~8)
               }
             })
-            SettingNavRow({ rowLabel: $r('app.string.orig_m5'), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.orig_m5'), searchId: 'ssi_v4_3', onTapRow: () => {
               this.navPathStack.pushPathByName('keyboardShortcuts', '', true)
             } })
             // 原版 u4.X1 尾部 add("")：String 行由 ib.m 渲染 = 工具栏动作分配预览
@@ -118,6 +176,7 @@ export struct SettingsGesturePage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
         this.SnackbarHost()
       }
       .width('100%')
@@ -126,6 +185,8 @@ export struct SettingsGesturePage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -137,6 +198,7 @@ export struct SettingsGesturePage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -429,7 +491,7 @@ export struct SettingsGesturePage {
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
 
-      Scroll() {
+      Scroll(this.scroller) {
         Column() {
           ForEach(ACTION_PICKER_GROUPS, (group: ActionPickerGroup) => {
             Text(this.groupTitleText(group.titleKey))

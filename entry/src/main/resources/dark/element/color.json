@@ -251,6 +251,10 @@
     {
       "name": "palette_stroke",
       "value": "#9f9f9f"
+    },
+    {
+      "name": "search_highlight",
+      "value": "#6F8DE1"
     }
   ]
 }

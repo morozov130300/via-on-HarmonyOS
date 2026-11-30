@@ -15,6 +15,10 @@ import { AppSettings } from '../common/Settings'
 import { computeDialogWidthVp, dialogTransition } from '../components/UiaDialogCard'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
+import { menuKeyToNumericId } from '../common/MenuItems'
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
+import { menuKeyToNumericId } from '../common/MenuItems'
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN, isMenuId, menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { buildNavSlide } from './PageTransitions'
@@ -417,12 +421,70 @@ export struct SettingsMenuPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
         if (this.items.length > 0) {
-          Grid(undefined, this.layoutOptions) {
+          Grid(this.scroller, this.layoutOptions) {
           ForEach(this.items, (item: FlatMenuItem) => {
             GridItem() {
               if (item.kind === KIND_SEPARATOR_TOP) {
@@ -480,6 +542,8 @@ export struct SettingsMenuPage {
                 })
               }
             }
+            .id('ssi_s_' + menuKeyToNumericId(item.id))
+            .id('ssi_s_' + menuKeyToNumericId(item.id))
             .height(item.kind === KIND_ACTIVE || item.kind === KIND_POOL ? CELL_HEIGHT : SEP_HEIGHT)
           }, (item: FlatMenuItem) => `${item.kind}_${item.id}`)
             // 拖拽排序走 ForEach.onMove（API 26）：支持跨不规则提示行的宫格拖拽与边缘自动滚动；
@@ -494,6 +558,8 @@ export struct SettingsMenuPage {
           .scrollBar(BarState.Off)
           .layoutWeight(1)
           .padding({ left: 0, right: 0 })
+          .id('searchScroll')
+          .id('searchScroll')
         }
       }
       .width('100%')
@@ -502,6 +568,8 @@ export struct SettingsMenuPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -513,6 +581,8 @@ export struct SettingsMenuPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {

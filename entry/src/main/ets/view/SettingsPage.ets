@@ -2,7 +2,7 @@ import { AppSettings } from '../common/Settings'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
-import { SettingsIndexEntry, searchSettingsEntries } from '../common/SettingsSearchIndex'
+import { SettingsIndexEntry, searchSettingsEntries, resolveText } from '../common/SettingsSearchIndex'
 
 // 设置根页。原版 hb/o6：标题五连点（500ms 内第 5 次）切换 labflag 位1，
 // 控制「实验」入口（hb/y1）的显隐；入口位于「关于」之前
@@ -47,6 +47,22 @@ export struct SettingsPage {
     }
   }
 
+  // 面包屑展示（原版 TextUtils.join(" → ", 面包屑)）；无面包屑时退回 desc
+  private crumbText(entry: SettingsIndexEntry): string {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return ''
+    }
+    if (entry.crumbs.length === 0) {
+      return entry.desc !== undefined ? resolveText(context, entry.desc) : ''
+    }
+    const parts: string[] = []
+    for (let i = 0; i < entry.crumbs.length; i++) {
+      parts.push(resolveText(context, entry.crumbs[i]))
+    }
+    return parts.join(' → ')
+  }
+
   private onSearchChange(value: string): void {
     this.searchKeyword = value
     if (value.trim() === '') {
@@ -62,7 +78,17 @@ export struct SettingsPage {
   }
 
   private openEntry(entry: SettingsIndexEntry): void {
-    this.navPathStack.pushPathByName(entry.route, entry.params !== undefined ? entry.params : '', true)
+    // 跳转参数合并：既有 params（kind/section/syncMode）+ 本条目行定位 target
+    let params = ''
+    try {
+      const obj: Record<string, string> = entry.params !== undefined && entry.params !== ''
+        ? (JSON.parse(entry.params) as Record<string, string>) : {}
+      obj.target = entry.targetId
+      params = JSON.stringify(obj)
+    } catch (e) {
+      params = ''
+    }
+    this.navPathStack.pushPathByName(entry.route, params, true)
   }
 
   build() {
@@ -126,7 +152,7 @@ export struct SettingsPage {
               ForEach(this.searchResults, (entry: SettingsIndexEntry, index: number) => {
                 SettingNavRow({
                   rowLabel: entry.label,
-                  rowValue: entry.desc,
+                  rowValue: this.crumbText(entry),
                   onTapRow: () => {
                     this.openEntry(entry)
                   }
@@ -169,6 +195,15 @@ export struct SettingsPage {
     })
     .onWillDisappear(() => {
       AppBar.maybeHide(this)
+    })
+    // 原版返回键优先清空搜索词（OnBackPressedCallback）
+    .onBackPressed(() => {
+      if (this.searchKeyword.trim() !== '') {
+        this.searchKeyword = ''
+        this.searchResults = []
+        return true
+      }
+      return false
     })
   }
 }

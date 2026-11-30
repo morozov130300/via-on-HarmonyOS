@@ -61,21 +61,79 @@ export struct SettingsExperimentalPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             // 原版 y1.k3：皮肤行 → lb.k 皮肤页
             SettingNavRow({
-              rowLabel: $r('app.string.orig_uf'),
+              rowLabel: $r('app.string.orig_uf'), searchId: 'ssi_b2_2',
               onTapRow: () => {
                 this.navPathStack.pushPathByName('skinPage', '', true)
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_cy'),
+              rowLabel: $r('app.string.orig_cy'), searchId: 'ssi_b2_1',
               rowDesc: $r('app.string.orig_cz'),
               isChecked: this.settings.isBlurEffect(),
               onCheckRow: (isOn: boolean): void => {
@@ -83,7 +141,7 @@ export struct SettingsExperimentalPage {
               }
             })
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_tu'),
+              rowLabel: $r('app.string.orig_tu'), searchId: 'ssi_b2_3',
               isChecked: this.settings.isShowSettingsBackground(),
               onCheckRow: (isOn: boolean): void => {
                 this.settings.setShowSettingsBackground(isOn)
@@ -93,7 +151,7 @@ export struct SettingsExperimentalPage {
             })
             // 日志开关：WARN/ERROR 级写盘；详细开关开启后 DEBUG/INFO 也写
             SettingCheckRow({
-              rowLabel: $r('app.string.log_file_title'),
+              rowLabel: $r('app.string.log_file_title'), searchId: 'about_debugging_log',
               rowDesc: $r('app.string.log_file_desc'),
               isChecked: this.settings.logFileEnabled,
               onCheckRow: (isOn: boolean): void => {
@@ -123,6 +181,7 @@ export struct SettingsExperimentalPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
+.id('searchScroll')
       }
       .width('100%')
       .height('100%')
@@ -130,6 +189,8 @@ export struct SettingsExperimentalPage {
     .backgroundColor(this.settings.isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -141,6 +202,7 @@ export struct SettingsExperimentalPage {
     })
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
     .onWillAppear(() => {

@@ -25,20 +25,12 @@
       "value": "Search"
     },
     {
-      "name": "more",
-      "value": "More"
-    },
-    {
       "name": "done",
       "value": "Done"
     },
     {
       "name": "edit",
       "value": "Edit"
-    },
-    {
-      "name": "blocked_ads_count",
-      "value": "Blocked %1$d ads"
     },
     {
       "name": "block_page_blocked",
@@ -73,24 +65,8 @@
       "value": "You've gone incognito"
     },
     {
-      "name": "incognito_hint",
-      "value": "This tab won't keep browsing history"
-    },
-    {
       "name": "paste_and_go",
       "value": "Paste & Go"
-    },
-    {
-      "name": "new_tab",
-      "value": "New tab"
-    },
-    {
-      "name": "new_incognito_tab",
-      "value": "New incognito tab"
-    },
-    {
-      "name": "tab_default_title",
-      "value": "New tab"
     },
     {
       "name": "bookmarks",
@@ -149,16 +125,8 @@
       "value": "Edit bookmark"
     },
     {
-      "name": "remove_bookmark",
-      "value": "Remove bookmark"
-    },
-    {
       "name": "bookmark_added",
       "value": "Bookmark added successfully"
-    },
-    {
-      "name": "bookmark_removed",
-      "value": "Bookmark removed"
     },
     {
       "name": "find_in_page",
@@ -237,16 +205,8 @@
       "value": "Clear data"
     },
     {
-      "name": "qr_code",
-      "value": "QR code"
-    },
-    {
       "name": "read_aloud",
       "value": "Read aloud"
-    },
-    {
-      "name": "stop_reading",
-      "value": "Stop reading aloud"
     },
     {
       "name": "read_aloud_cannot",
@@ -273,22 +233,6 @@
       "value": "It can only work if JavaScript is allowed."
     },
     {
-      "name": "read_aloud_panel_title",
-      "value": "Read aloud panel"
-    },
-    {
-      "name": "read_aloud_rewind",
-      "value": "Rewind"
-    },
-    {
-      "name": "read_aloud_forward",
-      "value": "Fastforward"
-    },
-    {
-      "name": "read_aloud_pause",
-      "value": "Pause"
-    },
-    {
       "name": "read_aloud_resume",
       "value": "Resume"
     },
@@ -303,14 +247,6 @@
     {
       "name": "read_aloud_operation_failed",
       "value": "Operation failed"
-    },
-    {
-      "name": "read_aloud_no_title",
-      "value": "Untitled"
-    },
-    {
-      "name": "user_scripts",
-      "value": "User scripts"
     },
     {
       "name": "custom_rules",
@@ -341,10 +277,6 @@
       "value": "Search engine"
     },
     {
-      "name": "search_history",
-      "value": "Search history"
-    },
-    {
       "name": "clear_search_history",
       "value": "Clear search history"
     },
@@ -371,14 +303,6 @@
     {
       "name": "url_input_confirm_clear_history",
       "value": "Are you sure you want to clear search history?"
-    },
-    {
-      "name": "restore_tabs",
-      "value": "Restore tabs"
-    },
-    {
-      "name": "empty_bookmarks",
-      "value": "No bookmarks"
     },
     {
       "name": "empty_history",
@@ -417,48 +341,12 @@
       "value": "Paused"
     },
     {
-      "name": "security_warning",
-      "value": "Security warning"
-    },
-    {
-      "name": "ssl_error_message",
-      "value": "There is a problem with the security certificate of this website. Continuing may be risky."
-    },
-    {
-      "name": "continue_visit",
-      "value": "Continue"
-    },
-    {
-      "name": "go_back",
-      "value": "Back"
-    },
-    {
-      "name": "clear_cache",
-      "value": "Clear cache"
-    },
-    {
-      "name": "clear_cookies",
-      "value": "Clear cookies"
-    },
-    {
-      "name": "clear_form_data",
-      "value": "Clear form data"
-    },
-    {
       "name": "cleared",
       "value": "Cleared"
     },
     {
       "name": "version",
       "value": "Version"
-    },
-    {
-      "name": "feedback",
-      "value": "Feedback"
-    },
-    {
-      "name": "open_in_new_tab",
-      "value": "Open in new tab"
     },
     {
       "name": "copy_link",
@@ -481,26 +369,6 @@
       "value": "Search suggestions"
     },
     {
-      "name": "homepage_setting",
-      "value": "Homepage settings"
-    },
-    {
-      "name": "logo_slogan",
-      "value": "Simple, pure, speed first"
-    },
-    {
-      "name": "toolbar_edit",
-      "value": "Edit toolbar"
-    },
-    {
-      "name": "no_results_found",
-      "value": "Not found"
-    },
-    {
-      "name": "match_count",
-      "value": "%1$d/%1$d"
-    },
-    {
       "name": "script_enabled",
       "value": "Enabled"
     },
@@ -511,22 +379,6 @@
     {
       "name": "add_script",
       "value": "New script"
-    },
-    {
-      "name": "add_rule",
-      "value": "Add rule"
-    },
-    {
-      "name": "rule_hint",
-      "value": "Enter a domain, e.g. ad.example.com"
-    },
-    {
-      "name": "allowlist",
-      "value": "Allowlist"
-    },
-    {
-      "name": "subscription_rules",
-      "value": "Filter subscriptions"
     },
     {
       "name": "delete_tab",
@@ -541,10 +393,6 @@
       "value": "tabs"
     },
     {
-      "name": "tab_closed",
-      "value": "Tab is closed"
-    },
-    {
       "name": "undo",
       "value": "Undo"
     },
@@ -557,60 +405,12 @@
       "value": "Block"
     },
     {
-      "name": "allow",
-      "value": "Allow"
-    },
-    {
       "name": "enabled",
       "value": "Enabled"
     },
     {
-      "name": "no_site_settings",
-      "value": "No site settings yet"
-    },
-    {
-      "name": "no_rules",
-      "value": "No custom rules yet"
-    },
-    {
-      "name": "no_scripts",
-      "value": "No user scripts yet"
-    },
-    {
-      "name": "remove",
-      "value": "Remove"
-    },
-    {
       "name": "all_sites",
       "value": "All sites"
-    },
-    {
-      "name": "match_host",
-      "value": "Matching domain"
-    },
-    {
-      "name": "script_code",
-      "value": "Script code"
-    },
-    {
-      "name": "edit_script",
-      "value": "Edit script"
-    },
-    {
-      "name": "update_subscription",
-      "value": "Update subscription"
-    },
-    {
-      "name": "rules_added",
-      "value": "%d rules added"
-    },
-    {
-      "name": "subscription_url_hint",
-      "value": "Enter an ABP subscription URL"
-    },
-    {
-      "name": "web_mask_filter",
-      "value": "Night filter for web contents"
     },
     {
       "name": "night_force_dark",
@@ -694,14 +494,6 @@
     },
     {
       "name": "auto_hide_tap",
-      "value": "Press to hide/show"
-    },
-    {
-      "name": "auto_hide_swipe_desc",
-      "value": "Scroll to hide/show"
-    },
-    {
-      "name": "auto_hide_tap_desc",
       "value": "Press to hide/show"
     },
     {
@@ -885,20 +677,12 @@
       "value": "Language"
     },
     {
-      "name": "language_value",
-      "value": "Chinese (Simplified)"
-    },
-    {
       "name": "search_settings",
       "value": "Search settings"
     },
     {
       "name": "ai_settings",
       "value": "AI settings"
-    },
-    {
-      "name": "ua_iphone",
-      "value": "iPhone"
     },
     {
       "name": "ua_default",
@@ -949,36 +733,8 @@
       "value": "Disable WebRTC"
     },
     {
-      "name": "check_update",
-      "value": "Check for updates"
-    },
-    {
       "name": "open_source_license",
       "value": "Open source licenses"
-    },
-    {
-      "name": "terms_of_use",
-      "value": "Terms of use"
-    },
-    {
-      "name": "privacy_policy",
-      "value": "Privacy policy"
-    },
-    {
-      "name": "join_qq_group",
-      "value": "Join QQ group"
-    },
-    {
-      "name": "contact_by_email",
-      "value": "Email me"
-    },
-    {
-      "name": "wechat_account",
-      "value": "Wechat official account"
-    },
-    {
-      "name": "help_translate",
-      "value": "Help us translate"
     },
     {
       "name": "enable_script",
@@ -987,26 +743,6 @@
     {
       "name": "auto_update",
       "value": "Update interval"
-    },
-    {
-      "name": "update_freq_daily",
-      "value": "Every day"
-    },
-    {
-      "name": "web_accelerator",
-      "value": "Web accelerator"
-    },
-    {
-      "name": "immersive_translate",
-      "value": "Immersive translate"
-    },
-    {
-      "name": "github_cn_plugin",
-      "value": "GitHub Chinese localization"
-    },
-    {
-      "name": "home_default",
-      "value": "Default"
     },
     {
       "name": "feature_wip",
@@ -1023,14 +759,6 @@
     {
       "name": "export_done",
       "value": "Export completed"
-    },
-    {
-      "name": "page_saved",
-      "value": "Page saved"
-    },
-    {
-      "name": "reset_done",
-      "value": "Reset"
     },
     {
       "name": "reset",
@@ -1061,28 +789,12 @@
       "value": "Select action"
     },
     {
-      "name": "latest_version",
-      "value": "Latest version already installed"
-    },
-    {
-      "name": "new_version_available",
-      "value": "New version available"
-    },
-    {
       "name": "update_btn",
       "value": "Update"
     },
     {
       "name": "email_copied",
       "value": "Email copied"
-    },
-    {
-      "name": "script_updated",
-      "value": "Script updated"
-    },
-    {
-      "name": "ai_need_key",
-      "value": "Configure AI in settings first"
     },
     {
       "name": "sync_done",
@@ -1105,68 +817,8 @@
       "value": "Uia Browser"
     },
     {
-      "name": "transparent_search_widget_name",
-      "value": "Uia"
-    },
-    {
-      "name": "transparent_search_widget_desc",
-      "value": "Uia Browser"
-    },
-    {
-      "name": "widget_white_solid_name",
-      "value": "Uia · White solid"
-    },
-    {
-      "name": "widget_white_solid_desc",
-      "value": "White search box"
-    },
-    {
-      "name": "widget_white_transparent_name",
-      "value": "Uia · White transparent"
-    },
-    {
-      "name": "widget_white_transparent_desc",
-      "value": "Transparent with white border"
-    },
-    {
-      "name": "widget_black_solid_name",
-      "value": "Uia · Black solid"
-    },
-    {
-      "name": "widget_black_solid_desc",
-      "value": "Dark search box"
-    },
-    {
-      "name": "widget_black_transparent_name",
-      "value": "Uia · Black transparent"
-    },
-    {
-      "name": "widget_black_transparent_desc",
-      "value": "Transparent with dark border"
-    },
-    {
-      "name": "shortcut_scan_qr",
-      "value": "Scan QR code"
-    },
-    {
-      "name": "shortcut_search",
-      "value": "Search"
-    },
-    {
-      "name": "shortcut_history",
-      "value": "History"
-    },
-    {
-      "name": "shortcut_bookmark",
-      "value": "Bookmarks"
-    },
-    {
       "name": "link_copied",
       "value": "Link copied to clipboard"
-    },
-    {
-      "name": "ua_empty",
-      "value": "Title and identification cannot be empty"
     },
     {
       "name": "webdav_not_configured",
@@ -1361,10 +1013,6 @@
       "value": "Bookmark added"
     },
     {
-      "name": "permission_request",
-      "value": "Permission request"
-    },
-    {
       "name": "perm_request_use",
       "value": "%1$s would like to use"
     },
@@ -1417,10 +1065,6 @@
       "value": "%1$s would like to use your location."
     },
     {
-      "name": "geo_using_toast",
-      "value": "%1$s is using your location"
-    },
-    {
       "name": "perm_camera_reason",
       "value": "Used for camera and scanning features requested by websites"
     },
@@ -1439,10 +1083,6 @@
     {
       "name": "home_fav_added",
       "value": "Favorite added successfully"
-    },
-    {
-      "name": "webpage",
-      "value": "Webpage"
     },
     {
       "name": "exit_incognito",
@@ -1517,10 +1157,6 @@
       "value": "New bookmark"
     },
     {
-      "name": "bookmark_folder",
-      "value": "Folder"
-    },
-    {
       "name": "new_folder",
       "value": "New folder"
     },
@@ -1571,10 +1207,6 @@
     {
       "name": "ai_assistant",
       "value": "Assistant"
-    },
-    {
-      "name": "ai_empty",
-      "value": "Empty"
     },
     {
       "name": "ai_select_model",
@@ -1677,10 +1309,6 @@
       "value": "Model ID"
     },
     {
-      "name": "ai_add_model",
-      "value": "Add model"
-    },
-    {
       "name": "ai_api_key_label",
       "value": "API key"
     },
@@ -1721,10 +1349,6 @@
       "value": "Send"
     },
     {
-      "name": "ai_more_label",
-      "value": "More"
-    },
-    {
       "name": "ai_no_title",
       "value": "Untitled"
     },
@@ -1735,10 +1359,6 @@
     {
       "name": "ai_no_provider",
       "value": "No AI service provider"
-    },
-    {
-      "name": "ai_request_incomplete",
-      "value": "No completion"
     },
     {
       "name": "ai_provider_misconfigured",
@@ -1787,10 +1407,6 @@
     {
       "name": "preview",
       "value": "Preview"
-    },
-    {
-      "name": "preview_pdf",
-      "value": "Preview PDF"
     },
     {
       "name": "dl_tab_all",
@@ -1905,28 +1521,12 @@
       "value": "Download failed: %1$s"
     },
     {
-      "name": "download_contents",
-      "value": "Download contents"
-    },
-    {
       "name": "waiting_for_network",
       "value": "Waiting for network"
     },
     {
       "name": "na_text",
       "value": "N/A"
-    },
-    {
-      "name": "time_secs_left",
-      "value": "%d secs left"
-    },
-    {
-      "name": "time_mins_left",
-      "value": "%d mins left"
-    },
-    {
-      "name": "time_hours_left",
-      "value": "%d hours left"
     },
     {
       "name": "size_progress",
@@ -1997,10 +1597,6 @@
       "value": "Text"
     },
     {
-      "name": "translate_detect_language",
-      "value": "Detect language"
-    },
-    {
       "name": "translate_source_language",
       "value": "Source language"
     },
@@ -2027,50 +1623,6 @@
     {
       "name": "scripts_for_host",
       "value": "Scripts for %1$s"
-    },
-    {
-      "name": "orig_cp",
-      "value": "Baidu"
-    },
-    {
-      "name": "orig_k2",
-      "value": "Google"
-    },
-    {
-      "name": "orig_cq",
-      "value": "Bing"
-    },
-    {
-      "name": "orig_nm",
-      "value": "Metaso"
-    },
-    {
-      "name": "orig_ul",
-      "value": "Sogou"
-    },
-    {
-      "name": "orig_zw",
-      "value": "Toutiao"
-    },
-    {
-      "name": "orig_tt",
-      "value": "ShenMa"
-    },
-    {
-      "name": "orig_k5",
-      "value": "360 Search"
-    },
-    {
-      "name": "orig_bj",
-      "value": "Android (Phone)"
-    },
-    {
-      "name": "orig_bk",
-      "value": "Android (Tablet)"
-    },
-    {
-      "name": "orig_br",
-      "value": "Symbian"
     },
     {
       "name": "orig_ic",
@@ -2189,14 +1741,6 @@
       "value": "Go back without reloading"
     },
     {
-      "name": "orig_ky",
-      "value": "Allowed only via Wi-Fi"
-    },
-    {
-      "name": "orig_ei",
-      "value": "Allowed, except third party"
-    },
-    {
       "name": "orig_ad",
       "value": "New tab"
     },
@@ -2221,44 +1765,8 @@
       "value": "Close tab"
     },
     {
-      "name": "orig_fw",
-      "value": "Menu"
-    },
-    {
       "name": "orig_t3",
       "value": "Show"
-    },
-    {
-      "name": "orig_b0",
-      "value": "View image"
-    },
-    {
-      "name": "orig_aq",
-      "value": "Save image"
-    },
-    {
-      "name": "orig_a1",
-      "value": "Download image"
-    },
-    {
-      "name": "orig_ts",
-      "value": "Share image"
-    },
-    {
-      "name": "orig_sw",
-      "value": "Search by image"
-    },
-    {
-      "name": "orig_ak",
-      "value": "Picture mode"
-    },
-    {
-      "name": "orig_ah",
-      "value": "Page info"
-    },
-    {
-      "name": "orig_u",
-      "value": "Copy link text"
     },
     {
       "name": "orig_kn",
@@ -2297,10 +1805,6 @@
       "value": "One filter per line."
     },
     {
-      "name": "orig_jm",
-      "value": "The following filters are not in the correct format:"
-    },
-    {
       "name": "orig_z_",
       "value": "Warning"
     },
@@ -2331,10 +1835,6 @@
     {
       "name": "orig_a4",
       "value": "Favorites"
-    },
-    {
-      "name": "orig_vt",
-      "value": "Tabs"
     },
     {
       "name": "orig_gf",
@@ -2373,14 +1873,6 @@
       "value": "Set user-agent for a specific site."
     },
     {
-      "name": "orig_kx",
-      "value": "Allow sites to load images only via Wi-Fi"
-    },
-    {
-      "name": "orig_kw",
-      "value": "Allow sites to load images"
-    },
-    {
       "name": "orig_kv",
       "value": "Block images for a specific site."
     },
@@ -2399,30 +1891,6 @@
     {
       "name": "orig_ly",
       "value": "Allow JavaScript for a specific site."
-    },
-    {
-      "name": "orig_ur",
-      "value": "Certificate is not trusted"
-    },
-    {
-      "name": "orig_um",
-      "value": "Date of certificate is invalid"
-    },
-    {
-      "name": "orig_uo",
-      "value": "Certificate is expired"
-    },
-    {
-      "name": "orig_un",
-      "value": "Domain in certificate does not match the site domain"
-    },
-    {
-      "name": "orig_uq",
-      "value": "Certificate is not yet valid"
-    },
-    {
-      "name": "orig_up",
-      "value": "Certificate is invalid"
     },
     {
       "name": "orig_a12",
@@ -2581,22 +2049,6 @@
       "value": "Custom CSS"
     },
     {
-      "name": "orig_a1z",
-      "value": "Yesterday"
-    },
-    {
-      "name": "orig_s0",
-      "value": "It is easier to detect media files while music or video is being played. Resource sniffer doesn't work on certain websites."
-    },
-    {
-      "name": "orig_k1",
-      "value": "Google Lens"
-    },
-    {
-      "name": "orig_jh",
-      "value": "Find"
-    },
-    {
       "name": "orig_s3",
       "value": "Restore tabs on startup"
     },
@@ -2613,14 +2065,6 @@
       "value": "Tab settings"
     },
     {
-      "name": "orig_gd",
-      "value": "Don't restore"
-    },
-    {
-      "name": "orig_c_",
-      "value": "Always restore"
-    },
-    {
       "name": "orig_s5",
       "value": "Tabs will not be restored when you are in \"Incognito mode\"."
     },
@@ -2633,40 +2077,12 @@
       "value": "Delete all"
     },
     {
-      "name": "orig_pc",
-      "value": "New tab opened in the background"
-    },
-    {
       "name": "orig_jn",
       "value": "Font"
     },
     {
-      "name": "orig_zo",
-      "value": "Today"
-    },
-    {
-      "name": "orig_m7",
-      "value": "The last hour"
-    },
-    {
-      "name": "orig_zp",
-      "value": "Today and yesterday"
-    },
-    {
-      "name": "orig_m8",
-      "value": "Last 7 days"
-    },
-    {
-      "name": "orig_c1",
-      "value": "All time"
-    },
-    {
       "name": "orig_il",
       "value": "Exported successfully"
-    },
-    {
-      "name": "orig_m2",
-      "value": "Join Telegram group"
     },
     {
       "name": "orig_ue",
@@ -2777,22 +2193,6 @@
       "value": "Set as default browser"
     },
     {
-      "name": "orig_ie",
-      "value": "Export bookmarks"
-    },
-    {
-      "name": "orig_l0",
-      "value": "Import bookmarks"
-    },
-    {
-      "name": "orig_v8",
-      "value": "Favorites"
-    },
-    {
-      "name": "orig_qj",
-      "value": "Passwords"
-    },
-    {
       "name": "orig_ht",
       "value": "Enter password"
     },
@@ -2803,10 +2203,6 @@
     {
       "name": "orig_ke",
       "value": "Password"
-    },
-    {
-      "name": "orig_g",
-      "value": "Blank page"
     },
     {
       "name": "orig_s2",
@@ -2821,56 +2217,12 @@
       "value": "Custom homepage"
     },
     {
-      "name": "orig_d5",
-      "value": "Built-in download manager"
-    },
-    {
-      "name": "orig_qv",
-      "value": "System sharing"
-    },
-    {
       "name": "orig_f4",
       "value": "Data cleared"
     },
     {
-      "name": "orig_f3",
-      "value": "Cache"
-    },
-    {
-      "name": "orig_f_",
-      "value": "Web storage"
-    },
-    {
-      "name": "orig_f5",
-      "value": "Cookies (Login status)"
-    },
-    {
-      "name": "orig_f2",
-      "value": "App cache"
-    },
-    {
       "name": "orig_rs",
       "value": "This will take effect if JavaScript is enabled."
-    },
-    {
-      "name": "orig_o4",
-      "value": "Never"
-    },
-    {
-      "name": "orig_i1",
-      "value": "Every 3 days"
-    },
-    {
-      "name": "orig_i3",
-      "value": "Every week"
-    },
-    {
-      "name": "orig_i0",
-      "value": "Every 15 days"
-    },
-    {
-      "name": "orig_k7",
-      "value": "has not been updated"
     },
     {
       "name": "orig_a0q",
@@ -2905,118 +2257,6 @@
       "value": "Enable force zoom"
     },
     {
-      "name": "orig_e1",
-      "value": "Ask first before allowing sites to use your clipboard"
-    },
-    {
-      "name": "orig_e2",
-      "value": "Block sites to use your clipboard"
-    },
-    {
-      "name": "orig_e0",
-      "value": "Allow sites to use your clipboard"
-    },
-    {
-      "name": "orig_p3",
-      "value": "Ask first before allowing sites to open your app"
-    },
-    {
-      "name": "orig_p4",
-      "value": "Block sites to open your app"
-    },
-    {
-      "name": "orig_p2",
-      "value": "Allow sites to open your app"
-    },
-    {
-      "name": "orig_mk",
-      "value": "Ask first before allowing sites to know your location"
-    },
-    {
-      "name": "orig_d9",
-      "value": "Ask first before allowing sites to use your camera"
-    },
-    {
-      "name": "orig_nq",
-      "value": "Ask first before allowing sites to use your microphone"
-    },
-    {
-      "name": "orig_q9",
-      "value": "Ask first before page redirection to cross-origin URL"
-    },
-    {
-      "name": "orig_q8",
-      "value": "Allow page redirection to any URL"
-    },
-    {
-      "name": "orig_a1g",
-      "value": "Allow sites to vibrate"
-    },
-    {
-      "name": "orig_dz",
-      "value": "Block a specific site to use your clipboard."
-    },
-    {
-      "name": "orig_dy",
-      "value": "Allow a specific site to use your clipboard."
-    },
-    {
-      "name": "orig_p1",
-      "value": "Block a specific site to open your app."
-    },
-    {
-      "name": "orig_p0",
-      "value": "Allow a specific site to open your app."
-    },
-    {
-      "name": "orig_mi",
-      "value": "Allow a specific site to use your location."
-    },
-    {
-      "name": "orig_mj",
-      "value": "Block a specific site to use your location."
-    },
-    {
-      "name": "orig_d7",
-      "value": "Allow a specific site to use your camera."
-    },
-    {
-      "name": "orig_d8",
-      "value": "Block a specific site to use your camera."
-    },
-    {
-      "name": "orig_no",
-      "value": "Allow a specific site to use your microphone."
-    },
-    {
-      "name": "orig_np",
-      "value": "Block a specific site to use your microphone."
-    },
-    {
-      "name": "orig_q6",
-      "value": "Allow page redirection to any URL for a specific site."
-    },
-    {
-      "name": "orig_q7",
-      "value": "Ask first before cross-origin redirection for a specific site."
-    },
-    {
-      "name": "orig_r5",
-      "value": "Disable go back without reloading for a specific site."
-    },
-    {
-      "name": "orig_r6",
-      "value": "Enable go back without reloading for a specific site."
-    },
-    {
-      "name": "orig_eh",
-      "value": "Allow sites to save and read cookie data"
-    },
-    {
-      "name": "orig_cs",
-      "value": "Block third-party cookies"
-    },
-    {
       "name": "orig_qx",
       "value": "Ask first before allowing sites to show pop-ups"
     },
@@ -3027,10 +2267,6 @@
     {
       "name": "orig_b5",
       "value": "Enable ad blocking for a specific site."
-    },
-    {
-      "name": "orig_mf",
-      "value": "Load skin failed"
     },
     {
       "name": "orig_uc",
@@ -3053,30 +2289,6 @@
       "value": "The script is incomplete and does not work, would you like to download the full script?"
     },
     {
-      "name": "orig_zh",
-      "value": "Failed to parse the script!"
-    },
-    {
-      "name": "orig_zm",
-      "value": "Parsing script…"
-    },
-    {
-      "name": "orig_yy",
-      "value": "Install script"
-    },
-    {
-      "name": "orig_z2",
-      "value": "Re-install script"
-    },
-    {
-      "name": "orig_z9",
-      "value": "Update script"
-    },
-    {
-      "name": "orig_a0r",
-      "value": "Scripts update completed."
-    },
-    {
       "name": "orig_sl",
       "value": "Code (JavaScript)"
     },
@@ -3089,72 +2301,12 @@
       "value": "This script has no metadata block so it cannot be saved. Do you want to add a default metadata block to it?"
     },
     {
-      "name": "orig_so",
-      "value": "Scripts enabled"
-    },
-    {
-      "name": "orig_ou",
-      "value": "Only take effect for the current site"
-    },
-    {
-      "name": "orig_a01",
-      "value": "Microsoft translate"
-    },
-    {
       "name": "orig_zx",
       "value": "Baidu translate"
     },
     {
-      "name": "orig_zz",
-      "value": "Google in-page translate"
-    },
-    {
       "name": "orig_zy",
       "value": "Google translate"
-    },
-    {
-      "name": "orig_a00",
-      "value": "Google text translate"
-    },
-    {
-      "name": "orig_nw",
-      "value": "Move"
-    },
-    {
-      "name": "orig_uk",
-      "value": "Sort order"
-    },
-    {
-      "name": "orig_ka",
-      "value": "Hide details"
-    },
-    {
-      "name": "orig_tw",
-      "value": "Show details"
-    },
-    {
-      "name": "orig_uj",
-      "value": "Oldest first"
-    },
-    {
-      "name": "orig_ui",
-      "value": "Newest first"
-    },
-    {
-      "name": "orig_uh",
-      "value": "Alphabetical order"
-    },
-    {
-      "name": "orig_e",
-      "value": "Add to homepage"
-    },
-    {
-      "name": "orig_be",
-      "value": "Added to homepage successfully"
-    },
-    {
-      "name": "orig_kz",
-      "value": "Couldn't import bookmarks from file!"
     },
     {
       "name": "orig_cn",
@@ -3225,22 +2377,6 @@
       "value": "Modify"
     },
     {
-      "name": "orig_zq",
-      "value": "%1$s button · Long press: %2$s"
-    },
-    {
-      "name": "orig_zr",
-      "value": "%1$s: %2$s"
-    },
-    {
-      "name": "orig_zs",
-      "value": "Swipe left"
-    },
-    {
-      "name": "orig_zt",
-      "value": "Swipe right"
-    },
-    {
       "name": "orig_it",
       "value": "Drag the floating button up, down, left or right to set an action"
     },
@@ -3289,28 +2425,12 @@
       "value": "Close %s"
     },
     {
-      "name": "orig_fq",
-      "value": "Clear text"
-    },
-    {
-      "name": "orig_fs",
-      "value": "Expand text"
-    },
-    {
-      "name": "orig_fr",
-      "value": "Collapse text"
-    },
-    {
       "name": "orig_gp",
       "value": "Pause"
     },
     {
       "name": "orig_gq",
       "value": "Resume"
-    },
-    {
-      "name": "orig_hg",
-      "value": "Empty"
     },
     {
       "name": "orig_i9",
@@ -3329,16 +2449,180 @@
       "value": "Playback speed, %1$s times"
     },
     {
-      "name": "orig_tx",
-      "value": "Show reader"
-    },
-    {
       "name": "orig_vr",
       "value": "Tab %1$d of %2$d"
     },
     {
-      "name": "orig_zf",
-      "value": "Exit full-screen mode"
+      "name": "more",
+      "value": "More"
+    },
+    {
+      "name": "new_tab",
+      "value": "New tab"
+    },
+    {
+      "name": "qr_code",
+      "value": "QR code"
+    },
+    {
+      "name": "search_history",
+      "value": "Search history"
+    },
+    {
+      "name": "restore_tabs",
+      "value": "Restore tabs"
+    },
+    {
+      "name": "allow",
+      "value": "Allow"
+    },
+    {
+      "name": "remove",
+      "value": "Remove"
+    },
+    {
+      "name": "web_mask_filter",
+      "value": "Night filter for web contents"
+    },
+    {
+      "name": "check_update",
+      "value": "Check for updates"
+    },
+    {
+      "name": "terms_of_use",
+      "value": "Terms of use"
+    },
+    {
+      "name": "privacy_policy",
+      "value": "Privacy policy"
+    },
+    {
+      "name": "join_qq_group",
+      "value": "Join QQ group"
+    },
+    {
+      "name": "contact_by_email",
+      "value": "Email me"
+    },
+    {
+      "name": "wechat_account",
+      "value": "Wechat official account"
+    },
+    {
+      "name": "help_translate",
+      "value": "Help us translate"
+    },
+    {
+      "name": "page_saved",
+      "value": "Page saved"
+    },
+    {
+      "name": "widget_white_solid_name",
+      "value": "Uia · White solid"
+    },
+    {
+      "name": "widget_white_solid_desc",
+      "value": "White search box"
+    },
+    {
+      "name": "widget_white_transparent_name",
+      "value": "Uia · White transparent"
+    },
+    {
+      "name": "widget_white_transparent_desc",
+      "value": "Transparent with white border"
+    },
+    {
+      "name": "widget_black_solid_name",
+      "value": "Uia · Black solid"
+    },
+    {
+      "name": "widget_black_solid_desc",
+      "value": "Dark search box"
+    },
+    {
+      "name": "widget_black_transparent_name",
+      "value": "Uia · Black transparent"
+    },
+    {
+      "name": "widget_black_transparent_desc",
+      "value": "Transparent with dark border"
+    },
+    {
+      "name": "shortcut_scan_qr",
+      "value": "Scan QR code"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "Search"
+    },
+    {
+      "name": "shortcut_history",
+      "value": "History"
+    },
+    {
+      "name": "shortcut_bookmark",
+      "value": "Bookmarks"
+    },
+    {
+      "name": "webpage",
+      "value": "Webpage"
+    },
+    {
+      "name": "bookmark_folder",
+      "value": "Folder"
+    },
+    {
+      "name": "orig_b0",
+      "value": "View image"
+    },
+    {
+      "name": "orig_aq",
+      "value": "Save image"
+    },
+    {
+      "name": "orig_a1",
+      "value": "Download image"
+    },
+    {
+      "name": "orig_ts",
+      "value": "Share image"
+    },
+    {
+      "name": "orig_sw",
+      "value": "Search by image"
+    },
+    {
+      "name": "orig_ak",
+      "value": "Picture mode"
+    },
+    {
+      "name": "orig_ah",
+      "value": "Page info"
+    },
+    {
+      "name": "orig_u",
+      "value": "Copy link text"
+    },
+    {
+      "name": "orig_m2",
+      "value": "Join Telegram group"
+    },
+    {
+      "name": "orig_qj",
+      "value": "Passwords"
+    },
+    {
+      "name": "orig_g",
+      "value": "Blank page"
+    },
+    {
+      "name": "orig_cs",
+      "value": "Block third-party cookies"
+    },
+    {
+      "name": "orig_e",
+      "value": "Add to homepage"
     }
   ]
 }

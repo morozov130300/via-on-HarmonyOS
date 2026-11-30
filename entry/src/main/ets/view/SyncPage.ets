@@ -8,6 +8,7 @@ import { dialogTransition } from '../common/Transitions'
 import { buildNavSlide } from './PageTransitions'
 import { WebDavClient } from '../common/WebDav'
 import { SettingNavRow } from '../components/SettingRows'
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -42,11 +43,69 @@ export struct SyncPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
+  // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
+  @Local hlX: number = 0
+  @Local hlY: number = 0
+  @Local hlW: number = 0
+  @Local hlH: number = 0
+  @Local hlAlpha: number = 0
+
+  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  showHighlight(x: number, y: number, w: number, h: number): void {
+    this.hlX = x
+    this.hlY = y
+    this.hlW = w
+    this.hlH = h
+    this.hlAlpha = 0.333
+    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+      this.hlAlpha = 0.098
+    })
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0.333
+      })
+    }, 450)
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
+        this.hlAlpha = 0
+      })
+    }, 900)
+    setTimeout(() => {
+      this.hlAlpha = 0
+      this.hlH = 0
+    }, 1800)
+  }
+
+  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  @Builder
+  HlBox() {
+    if (this.hlH > 0) {
+      Rect()
+        .width(this.hlW)
+        .height(this.hlH)
+        .radius(18)
+        .fill($r('app.color.search_highlight'))
+        .opacity(this.hlAlpha)
+        .position({ x: this.hlX, y: this.hlY })
+    }
+  }
+
+  private consumeTarget(params: string): void {
+    const host: SearchTargetHost = {
+      scroller: this.scroller,
+      showHighlight: (x: number, y: number, w: number, h: number): void => {
+        this.showHighlight(x, y, w, h)
+      }
+    }
+    consumeSearchTarget(this.getUIContext(), params, host)
+  }
+
   build() {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.scroller) {
           Column() {
             if (this.mode === 'cloud') {
               this.CloudPanel()
@@ -65,6 +124,8 @@ export struct SyncPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .id('searchRoot')
+    .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -77,6 +138,18 @@ export struct SyncPage {
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
       this.bindAppBar()
+      // 搜索定位：syncMode 0=云同步 1=WebDAV（原版 settings_search_sync_mode）
+      const param = typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : ''
+      if (param !== '') {
+        try {
+          const obj = JSON.parse(param) as Record<string, string>
+          if (obj.syncMode !== undefined) {
+            this.mode = Number(obj.syncMode) === 0 ? 'cloud' : 'webdav'
+          }
+        } catch (e) {
+        }
+      }
+      this.consumeTarget(param)
     })
     .onWillAppear(() => {
       this.bindAppBar()
@@ -98,10 +171,10 @@ export struct SyncPage {
         .width('100%')
         .padding({ left: 16, right: 16, top: 12, bottom: 12 })
 
-      SettingNavRow({ rowLabel: '跳转到华为云空间', rowValue: '在系统云空间中管理同步数据', onTapRow: () => {
+      SettingNavRow({ rowLabel: '跳转到华为云空间', searchId: 'mark_via_settings_AccountFragment_4', rowValue: '在系统云空间中管理同步数据', onTapRow: () => {
         this.openCloudSpace()
       } })
-      SettingNavRow({ rowLabel: '立即备份', rowValue: this.syncing ? '正在同步…' : '手动同步书签、历史与设置', onTapRow: () => {
+      SettingNavRow({ rowLabel: '立即备份', rowValue: this.syncing, searchId: 'mark_via_settings_AccountFragment_5' ? '正在同步…' : '手动同步书签、历史与设置', onTapRow: () => {
         this.syncNow()
       } })
 
@@ -126,19 +199,19 @@ export struct SyncPage {
   @Builder
   WebDavPanel() {
     Column() {
-      SettingNavRow({ rowLabel: '服务器地址', rowValue: this.settings.webdavUrl === '' ? '未设置' : this.settings.webdavUrl, onTapRow: () => {
+      SettingNavRow({ rowLabel: '服务器地址', searchId: 'mark_via_syncing_SyncingFragment_2', rowValue: this.settings.webdavUrl === '' ? '未设置' : this.settings.webdavUrl, onTapRow: () => {
         this.editField('webdav_url')
       } })
-      SettingNavRow({ rowLabel: '账号', rowValue: this.settings.webdavUser === '' ? '未设置' : this.settings.webdavUser, onTapRow: () => {
+      SettingNavRow({ rowLabel: '账号',, searchId: 'mark_via_syncing_SyncingFragment_3' rowValue: this.settings.webdavUser === '' ? '未设置' : this.settings.webdavUser, onTapRow: () => {
         this.editField('webdav_user')
       } })
       SettingNavRow({ rowLabel: $r('app.string.orig_ke'), rowValue: this.settings.webdavPwd === '' ? '未设置' : '已设置', onTapRow: () => {
         this.editField('webdav_pwd')
       } })
-      SettingNavRow({ rowLabel: '立即备份', rowValue: this.working ? '正在备份…' : '上传书签、历史与设置到 WebDAV 服务器', onTapRow: () => {
+      SettingNavRow({ rowLabel: '立即备份', rowValue: this.working, searchId: 'mark_via_syncing_SyncingFragment_4' ? '正在备份…' : '上传书签、历史与设置到 WebDAV 服务器', onTapRow: () => {
         this.webdavBackup()
       } })
-      SettingNavRow({ rowLabel: $r('app.string.read_aloud_resume'), rowValue: '从 WebDAV 服务器下载并恢复数据', onTapRow: () => {
+      SettingNavRow({ rowLabel: $r('app.string.read_aloud_resume'), searchId: 'mark_via_syncing_SyncingFragment_5', rowValue: '从 WebDAV 服务器下载并恢复数据', onTapRow: () => {
         this.webdavRestore()
       } })
     }
