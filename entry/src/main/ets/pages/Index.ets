@@ -11,6 +11,7 @@ import { BrowserDb } from '../common/Database'
 import { TabStore, OPEN_BOOKMARKS_EVENT_ID } from '../common/TabStore'
 import { DownloadCoordinator, DOWNLOAD_CONFIRM_EVENT_ID } from '../common/Downloads'
 import { BlobDownloader, blobToastText, BLOB_TOAST_EVENT_ID } from '../common/BlobDownloader'
+import { RedirectControl } from '../common/RedirectControl'
 import { TabWeb } from '../components/TabWeb'
 import { HomePage } from '../components/HomePage'
 import { parseHomeCss } from '../common/HomeCss'
@@ -51,7 +52,7 @@ import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit
 import { util } from '@kit.ArkTS'
 import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, extractUrlsFromText } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
-import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
+import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { RemoteConfig } from '../common/RemoteConfig'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor } from '../common/Immersive'
@@ -118,7 +119,10 @@ const COLOR_ANIM_DURATION: number = 240
 @Entry
 @ComponentV2
 struct Index {
-  private settings: AppSettings = AppSettings.getInstance()
+  // @Local 仅为让 @Monitor('settings.xxx') 的监听根成为合法状态变量
+  // （官方约束：未被 @Local/@Param/@Provider/@Consumer/@Computed 装饰的变量无法被 @Monitor 监听）；
+  // 仍持有 AppSettings 单例引用，不新建实例，初始化时机不变。
+  @Local settings: AppSettings = AppSettings.getInstance()
   // 用户拍板（2026-11-08）：两栏收起时同步隐藏系统状态栏/导航栏，
   // 避免「网页在下、状态栏在上」的重叠。这是刻意偏离原版的移植决策，
   // 原版 c8/k6.db() 只位移四个视图、不碰 l3.n(window,true)（仅菜单「全屏」触发）。
@@ -128,7 +132,8 @@ struct Index {
   // 原版 k6.U0：工具栏当前背景色的动画值（Z7 尾部 ArgbEvaluator 240ms 渐变驱动）。
   // 空串 = 未初始化（首次直接落值不动画，对应原版 i13==i10 首帧路径）。
   @Local animatedToolbarBg: string = ''
-  private tabStore: TabStore = TabStore.getInstance()
+  // 同上：@Monitor('tabStore.currentIndex') 的监听根需为状态变量
+  @Local tabStore: TabStore = TabStore.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
   private downloads: DownloadCoordinator = DownloadCoordinator.getInstance()
   private mainNavStack: NavPathStack = new NavPathStack()
@@ -391,6 +396,34 @@ struct Index {
     // 热启动 uia:// 内部命令（EntryAbility.onNewWant → AppStorage 'uia_internal_cmd'）
     emitter.on({ eventId: UIA_CMD_EVENT_ID }, () => {
       this.handleInternalCmd()
+    })
+    // 原版 q4.p.n（q4.java:1057-1065）：跨源重定向需询问时，TabWeb 拦住导航并投递请求，
+    // 宿主层用 Snackbar 呈现「允许页面重定向到 %s 吗？」+「允许一次」（g6.n.t）。
+    // 点击动作 = 原版 r4.a.u(str)：放行该次并 loadUrl 目标。
+    emitter.on({ eventId: UIA_REDIRECT_EVENT_ID }, () => {
+      const raw = AppStorage.get<string>('uia_redirect_request')
+      if (typeof raw !== 'string' || raw === '') {
+        return
+      }
+      let req: Record<string, Object>
+      try {
+        req = JSON.parse(raw) as Record<string, Object>
+      } catch (error) {
+        return
+      }
+      const tabId = req['tabId']
+      const targetUrl = req['url']
+      const message = req['message']
+      const actionText = req['action']
+      if (typeof tabId !== 'number' || typeof targetUrl !== 'string' ||
+        typeof message !== 'string' || typeof actionText !== 'string') {
+        return
+      }
+      this.showSnackbar(message, actionText, (): void => {
+        // 原版点击即消费：先清掉请求再放行，避免重复点击复用陈旧目标
+        AppStorage.delete('uia_redirect_request')
+        this.applyRedirectAllowOnce(tabId, targetUrl)
+      })
     })
     emitter.on({ eventId: DOWNLOAD_CONFIRM_EVENT_ID }, (event: emitter.EventData) => {
       const data = event.data as Record<string, Object>
@@ -3497,6 +3530,26 @@ struct Index {
       this.readAloudFloatVisible = false
     } else if (action === 4) {
       this.showReadAloudPanel = true
+    }
+  }
+
+  // 原版 r4.a.u(str)（r4/d.java:561-591）在宿主层的分派：
+  // 按 tabId 找到发起拦截的标签 → TabWeb.allowRedirectOnce 放行并 loadUrl 目标。
+  // 标签已关闭或不在当前集合时静默忽略（原版 aVarD.getId() != i10 同样直接 return）。
+  private applyRedirectAllowOnce(tabId: number, targetUrl: string): void {
+    const tabs = this.tabStore.tabs
+    for (let i = 0; i < tabs.length; i++) {
+      const tab = tabs[i]
+      if (tab.id !== tabId) {
+        continue
+      }
+      RedirectControl.getInstance().allow(targetUrl)
+      try {
+        tab.controller.loadUrl(targetUrl)
+      } catch (error) {
+        console.error('allow redirect load failed')
+      }
+      return
     }
   }
 

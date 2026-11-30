@@ -6,7 +6,7 @@
   "author": "",
   "license": "",
   "dependencies": {
-    "@harmony-lib/zxing": "1.0.0-rc.0"
+    "@ohos/zxing": "2.1.6"
   },
   "devDependencies": {},
   "dynamicDependencies": {}

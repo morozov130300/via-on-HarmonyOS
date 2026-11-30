@@ -1,20 +1,35 @@
 import camera from '@ohos.multimedia.camera'
 import image from '@ohos.multimedia.image'
-import { BarcodeReader, Binarizer, Format, Options } from '@harmony-lib/zxing'
-import { common2D } from '@kit.ArkGraphics2D'
+import { BarcodeFormat, decodeFromYUV } from '@ohos/zxing'
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
+import taskpool from '@ohos.taskpool'
 
 // OpenHarmony 设备专用扫码器（无 ScanKit 时兜底）：
-// Camera Kit 预览流经 ImageReceiver 直取 Y 平面 → 原样包成 PixelMap → zxing-cpp 原生解码。
+// Camera Kit 预览流经 ImageReceiver 直取 Y 平面 → 紧凑灰度缓冲 → @ohos/zxing 纯 ArkTS 解码。
 //
-// 解码核 @harmony-lib/zxing 的 libzxingcpp.so 只认两种 PixelMap 格式（ARM64 反汇编 readBitmap
-// 里仅 cmp #6 / cmp #3 两个分支）：6=ALPHA_8 按 rowStride×height 读入直接当灰度、3=RGBA_8888。
-// NV21/NV12/RGB_565 一律抛 Unsupported image format。故这里把相机 Y 平面零转换塞进 ALPHA_8
-// （省掉 Y→RGBA 的 4 倍带宽与转换），仅当设备建不出 ALPHA_8 PixelMap 时才降级扩成 RGBA。
+// 解码核 @ohos/zxing 是 ZXing 的 ArkTS 移植版（纯 TS，无 native so）。相机预览的 Y 平面本身
+// 就是灰度图，RGBLuminanceSource 单通道构造器直接吃它，省掉 Y→RGBA 的 4 倍内存与转换。
 //
-// 相比旧的自建实现（taskpool 里跑 ArkTS 版 zxing：降采样 + Global/Hybrid 二值化 + 反色多路重试），
-// 解码全程在 native 线程池（napi_create_async_work），不占 ArkTS 主线程、不吃 taskpool 名额。
+// 解码在 taskpool 里跑：HybridBinarizer + 检测是纯计算，放主线程会卡住取景与手势。
+// 只扫二维码；formatKeys 跨线程只能传 number[]
+const QR_FORMATS: number[] = [BarcodeFormat.QR_CODE as number]
+
+// 中心裁切区域（软件变焦用）
+interface ScanRegion {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+// 紧凑灰度帧：宽度已压紧到无行尾填充，可直接交给解码器
+interface CopyResult {
+  pixels: Uint8ClampedArray
+  width: number
+  height: number
+}
+
 @ComponentV2
 export struct OpenHarmonyQrScanner {
   @Param @Require context: common.UIAbilityContext
@@ -38,23 +53,6 @@ export struct OpenHarmonyQrScanner {
   private zoomRange: number[] = [1, 1]
   private systemZoom: boolean = false
   private gestureBaseZoom: number = 1
-  // ALPHA_8 建型失败后置位，后续帧直接走 RGBA 兜底，避免每帧重试
-  private lumFormatFailed: boolean = false
-  // 只扫二维码、单结果即停；tryDownscale 交给 native 做，比 ArkTS 侧手工降采样省一次全图遍历
-  private reader: BarcodeReader = new BarcodeReader(new Options(
-    new Set<Format>([Format.QR_CODE]),
-    false, // tryHarder：关，靠 tryDownscale 保证速度
-    true, // tryRotate：取帧方向随设备持握变化，交给 native 转身最省事
-    false, // tryInvert：反色码极罕见，关掉省一整遍全图解码
-    true, // tryDownscale：大图自动降采样
-    false, // tryDenoise
-    false, // isPure：真实取景有背景干扰
-    Binarizer.LOCAL_AVERAGE, // 光照不均比全局直方图稳
-    3, // downscaleFactor
-    500, // downscaleThreshold
-    2, // minLineCount
-    1 // maxNumberOfSymbols：拿到一个就返回
-  ))
 
   aboutToAppear(): void {
     this.requestCameraPermission()
@@ -194,66 +192,34 @@ export struct OpenHarmonyQrScanner {
     this.zoomRatio = Math.round(ratio * 10) / 10
   }
 
-  // 软件变焦不进像素拷贝：只把取景中心区域框给原生解码，省掉每帧一次手动裁剪
-  private centerRoi(width: number, height: number): common2D.Rect {
+  // 软件变焦：只裁中心区域投给解码器，省掉每帧一次全图二值化
+  private centerRegion(width: number, height: number): ScanRegion {
     const cw = Math.floor(width / this.zoomRatio)
     const ch = Math.floor(height / this.zoomRatio)
-    const left = Math.floor((width - cw) / 2)
-    const top = Math.floor((height - ch) / 2)
-    const rect: common2D.Rect = {
-      left: left,
-      top: top,
-      right: left + cw,
-      bottom: top + ch
+    const region: ScanRegion = {
+      left: Math.floor((width - cw) / 2),
+      top: Math.floor((height - ch) / 2),
+      width: cw,
+      height: ch
     }
-    return rect
+    return region
   }
 
-  // Y 平面 → 单通道 PixelMap：stride 有行尾填充时先压紧成紧凑灰度，其余零转换直通
-  private async toLumPixelMap(yuv: Uint8ClampedArray, width: number, height: number,
-    stride: number): Promise<image.PixelMap> {
-    const count = width * height
-    const tight = new Uint8Array(count)
-    if (stride === width && yuv.byteOffset === 0) {
-      tight.set(yuv.subarray(0, count))
-    } else {
-      for (let y = 0; y < height; y++) {
-        const from = y * stride
-        tight.set(yuv.subarray(from, from + width), y * width)
-      }
+  // Y 平面 → 紧凑灰度缓冲：stride 有行尾填充时压紧，可选裁中心 ROI。
+  // 相机 Y 平面本身就是灰度图，直接喂 RGBLuminanceSource 的单通道构造器，零色彩转换。
+  private copyLuminance(yuv: Uint8ClampedArray, width: number, height: number, stride: number,
+    region: ScanRegion | undefined): CopyResult {
+    const cropWidth = region === undefined ? width : region.width
+    const cropHeight = region === undefined ? height : region.height
+    const left = region === undefined ? 0 : region.left
+    const top = region === undefined ? 0 : region.top
+    const pixels = new Uint8ClampedArray(cropWidth * cropHeight)
+    for (let row = 0; row < cropHeight; row++) {
+      const from = (top + row) * stride + left
+      pixels.set(yuv.subarray(from, from + cropWidth), row * cropWidth)
     }
-    // ALPHA_8 每行按 4 字节对齐，行宽非 4 倍数时建型会错位，直接降级
-    if (!this.lumFormatFailed && width % 4 === 0) {
-      try {
-        const lumOptions: image.InitializationOptions = {
-          size: { width: width, height: height },
-          srcPixelFormat: image.PixelMapFormat.ALPHA_8,
-          pixelFormat: image.PixelMapFormat.ALPHA_8,
-          editable: false
-        }
-        return await image.createPixelMap(tight.buffer as ArrayBuffer, lumOptions)
-      } catch (error) {
-        this.lumFormatFailed = true
-        console.warn(`ALPHA_8 pixelmap unavailable, fallback RGBA: ${(error as BusinessError).code}`)
-      }
-    }
-    // 兜底：亮度铺成 RGBA（R=G=B=Y），原生读进去自己再转灰度
-    const rgba = new Uint8Array(count * 4)
-    for (let i = 0; i < count; i++) {
-      const value = tight[i]
-      const offset = i * 4
-      rgba[offset] = value
-      rgba[offset + 1] = value
-      rgba[offset + 2] = value
-      rgba[offset + 3] = 255
-    }
-    const rgbaOptions: image.InitializationOptions = {
-      size: { width: width, height: height },
-      srcPixelFormat: image.PixelMapFormat.RGBA_8888,
-      pixelFormat: image.PixelMapFormat.RGBA_8888,
-      editable: false
-    }
-    return await image.createPixelMap(rgba.buffer as ArrayBuffer, rgbaOptions)
+    const result: CopyResult = { pixels: pixels, width: cropWidth, height: cropHeight }
+    return result
   }
 
   // 排空最新帧：节流/解码占用时不读帧会让接收队列积满、预览流帧率崩塌
@@ -268,7 +234,7 @@ export struct OpenHarmonyQrScanner {
     }
   }
 
-  // 帧到达即读最新帧投递原生解码；reading 防重入，节流控制解码频率
+  // 帧到达即读最新帧投递 taskpool 解码；reading 防重入，节流控制解码频率
   private async onFrameArrival(): Promise<void> {
     if (this.stopped || this.imageReceiver === undefined) {
       return
@@ -279,7 +245,6 @@ export struct OpenHarmonyQrScanner {
     }
     this.reading = true
     let captured: image.Image | undefined = undefined
-    let pixelMap: image.PixelMap | undefined = undefined
     try {
       const now = Date.now()
       if (now - this.lastDecodeAt < 50) {
@@ -301,15 +266,15 @@ export struct OpenHarmonyQrScanner {
       if (this.stopped) {
         return
       }
-      pixelMap = await this.toLumPixelMap(yuv, width, height, stride)
-      const roi = !this.systemZoom && this.zoomRatio > 1 ? this.centerRoi(width, height) : undefined
-      const results = await this.reader.read(pixelMap, roi, 0)
-      console.info(`OH scan decode ${this.reader.lastReadTime}ms plane=${width}x${height} ` +
-        `roi=${roi === undefined ? 'full' : 'center'} hit=${results.length > 0}`)
-      const value = results.length > 0 && results[0].text !== undefined ? results[0].text : ''
-      if (!this.stopped && value !== '') {
+      const region = !this.systemZoom && this.zoomRatio > 1 ? this.centerRegion(width, height) : undefined
+      const frame = this.copyLuminance(yuv, width, height, stride, region)
+      const startedAt = Date.now()
+      const text = await this.decodeLuminance(frame)
+      console.info(`OH scan decode ${Date.now() - startedAt}ms plane=${width}x${height} ` +
+        `roi=${region === undefined ? 'full' : 'center'} hit=${text !== ''}`)
+      if (!this.stopped && text !== '') {
         this.stopCamera()
-        this.onResult(value)
+        this.onResult(text)
       }
     } catch (error) {
       // 无码帧属正常轮询；相机异常已在 startCamera 上报
@@ -318,12 +283,6 @@ export struct OpenHarmonyQrScanner {
         console.error(`OH scan frame failed: ${businessError.code} ${businessError.message ?? ''}`)
       }
     } finally {
-      if (pixelMap !== undefined) {
-        try {
-          await pixelMap.release()
-        } catch (_error) {
-        }
-      }
       if (captured !== undefined) {
         try {
           await captured.release()
@@ -331,6 +290,20 @@ export struct OpenHarmonyQrScanner {
         }
       }
       this.reading = false
+    }
+  }
+
+  // taskpool 解码：纯 ArkTS 检测 + 二值化，扔到并发线程，主线程只管取景与手势
+  private async decodeLuminance(frame: CopyResult): Promise<string> {
+    const task = new taskpool.Task(decodeFromYUV, frame.pixels, frame.width, frame.height, frame.width,
+      QR_FORMATS)
+    task.setTransferList([frame.pixels.buffer])
+    try {
+      const text = await taskpool.execute(task) as string
+      return text === undefined || text === null ? '' : text
+    } catch (_error) {
+      // 无码帧是常态，不当作错误上报
+      return ''
     }
   }
 

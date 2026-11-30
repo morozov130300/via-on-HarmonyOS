@@ -255,6 +255,30 @@
     {
       "name": "search_highlight",
       "value": "#6F8DE1"
+    },
+    {
+      "name": "net_log_tag_blocked_bg",
+      "value": "#CD8282"
+    },
+    {
+      "name": "net_log_tag_res_bg",
+      "value": "#5C91CB"
+    },
+    {
+      "name": "net_log_tag_fg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "net_log_title",
+      "value": "#D5D5D5"
+    },
+    {
+      "name": "net_log_url",
+      "value": "#FAFAFA"
+    },
+    {
+      "name": "net_log_border",
+      "value": "#1AFFFFFF"
     }
   ]
 }

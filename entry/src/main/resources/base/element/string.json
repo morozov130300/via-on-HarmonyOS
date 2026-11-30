@@ -1733,6 +1733,18 @@
       "value": "重定向到非同源页面前先询问"
     },
     {
+      "name": "orig_redirect_ask",
+      "value": "允许页面重定向吗？"
+    },
+    {
+      "name": "orig_redirect_ask_host",
+      "value": "允许页面重定向到 %s 吗？"
+    },
+    {
+      "name": "orig_redirect_allow_once",
+      "value": "允许一次"
+    },
+    {
       "name": "orig_a1f",
       "value": "振动"
     },

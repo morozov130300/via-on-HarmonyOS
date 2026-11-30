@@ -1733,6 +1733,18 @@
       "value": "Ask first before cross-origin redirection"
     },
     {
+      "name": "orig_redirect_ask",
+      "value": "Allow the page to redirect?"
+    },
+    {
+      "name": "orig_redirect_ask_host",
+      "value": "Allow the page to redirect to %s?"
+    },
+    {
+      "name": "orig_redirect_allow_once",
+      "value": "Allow once"
+    },
+    {
       "name": "orig_a1f",
       "value": "Vibrate"
     },

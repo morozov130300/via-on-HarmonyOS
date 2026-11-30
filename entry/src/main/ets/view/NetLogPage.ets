@@ -85,85 +85,109 @@ export struct NetLogPage {
 
   build() {
     NavDestination() {
+      // 原版 log.html：body{max-width:100%; width:600px; margin:auto} —— 600dp 定宽且**水平居中**。
+      // NavDestination 的直接子节点默认贴起始边，故外层 Column 撑满并居中，内层才是 600dp 内容块。
       Column() {
         AppBarSpacer()
-        if (this.tab.networkLogs.length > 0) {
-          Select(NET_LOG_SELECT_OPTIONS)
-            .selected(this.filterIndex)
-            .fontColor($r('app.color.fg'))
-            .backgroundColor($r('app.color.page_bg'))
-            .width('100%')
-            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-            .onSelect((index: number, value?: string) => {
-              this.filterIndex = index
-            })
-          Divider().strokeWidth(0.5).color($r('app.color.divider'))
-        }
-        if (this.tab.networkLogs.length === 0) {
-          Column() {
-            Text($r('app.string.net_log_empty'))
-              .fontSize(14)
-              .fontColor($r('app.color.fg_secondary'))
+        Column() {
+          if (this.tab.networkLogs.length > 0) {
+            // 原版 #filter-box{padding:10px} #filter{border:1px solid <light/dark>;
+            // border-radius:2px;background:transparent;padding:5px;width:100%;font-size:15px;color}
+            // 下拉菜单选项需一并着色，否则深色模式下选项列表仍是系统白底黑字。
+            Select(NET_LOG_SELECT_OPTIONS)
+              .selected(this.filterIndex)
+              .font({ size: 15 })
+              .fontColor($r('app.color.net_log_url'))
+              .selectedOptionFont({ size: 15 })
+              .selectedOptionFontColor($r('app.color.accent'))
+              .selectedOptionBgColor($r('app.color.dialog_btn_pressed'))
+              .optionFont({ size: 15 })
+              .optionFontColor($r('app.color.fg'))
+              .optionBgColor($r('app.color.menu_bg'))
+              .border({ width: 1, color: $r('app.color.net_log_border') })
+              .borderRadius(2)
+              .backgroundColor(Color.Transparent)
+              .width('100%')
+              .padding({ left: 10, right: 10, top: 10, bottom: 10 })
+              .onSelect((index: number, value?: string) => {
+                this.filterIndex = index
+              })
           }
-          .width('100%')
-          .layoutWeight(1)
-          .justifyContent(FlexAlign.Center)
-        } else {
-          List({ space: 0 }) {
-            ForEach(this.tab.networkLogs.slice(Math.max(0, this.tab.networkLogs.length - 64)).reverse(), (entry: NetworkLogEntry) => {
-              if (this.isVisible(entry)) {
-                ListItem() {
-                  Column({ space: 5 }) {
-                    Row({ space: 8 }) {
-                      Text(entry.blocked ? 'block' : 'load')
-                        .fontSize(12)
-                        .fontColor(Color.White)
-                        .backgroundColor('#CD8282')
-                        .padding({ left: 6, right: 6, top: 1, bottom: 1 })
-                      Text(this.formatTime(entry.timestamp))
-                        .fontSize(15)
-                        .fontColor($r('app.color.fg'))
-                      if (entry.resourceType !== '') {
-                        Text(entry.resourceType)
+          if (this.tab.networkLogs.length === 0) {
+            Column() {
+              Text($r('app.string.net_log_empty'))
+                .fontSize(14)
+                .fontColor($r('app.color.fg_secondary'))
+            }
+            .width('100%')
+            .layoutWeight(1)
+            .justifyContent(FlexAlign.Center)
+          } else {
+            List({ space: 0 }) {
+              ForEach(this.tab.networkLogs.slice(Math.max(0, this.tab.networkLogs.length - 64)).reverse(), (entry: NetworkLogEntry) => {
+                if (this.isVisible(entry)) {
+                  ListItem() {
+                    Column({ space: 0 }) {
+                      Row({ space: 0 }) {
+                        Text(this.formatTime(entry.timestamp))
+                          .fontSize(15)
+                          .fontColor($r('app.color.net_log_title'))
+                        Text(entry.blocked ? 'block' : 'load')
                           .fontSize(12)
-                          .fontColor(Color.White)
-                          .backgroundColor('#5C91CB')
-                          .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+                          .fontColor($r('app.color.net_log_tag_fg'))
+                          .backgroundColor($r('app.color.net_log_tag_blocked_bg'))
+                          .padding({ left: 8, right: 8 })
+                          .margin({ left: 4, right: 4 })
+                        if (entry.resourceType !== '') {
+                          Text(entry.resourceType)
+                            .fontSize(12)
+                            .fontColor($r('app.color.net_log_tag_fg'))
+                            .backgroundColor($r('app.color.net_log_tag_res_bg'))
+                            .padding({ left: 8, right: 8 })
+                            .margin({ left: 4, right: 4 })
+                        }
                       }
+                      .width('100%')
+                      .padding({ top: 4, bottom: 4 })
+                      // 原版 .url{line-height:1.2em;max-height:4.8em;font-size:15px;word-break:break-all}
+                      Text() {
+                        Span(entry.urlHostPrefix).fontColor($r('app.color.net_log_url'))
+                        Span(entry.urlHost).fontColor($r('app.color.net_log_url')).fontWeight(FontWeight.Bold)
+                        Span(entry.urlHostSuffix).fontColor($r('app.color.net_log_url'))
+                      }
+                        .fontSize(15)
+                        .lineHeight(18)
+                        .maxLines(4)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .width('100%')
+                        .wordBreak(WordBreak.BREAK_ALL)
                     }
                     .width('100%')
-                    Text() {
-                      Span(entry.urlHostPrefix).fontColor($r('app.color.fg'))
-                      Span(entry.urlHost).fontColor($r('app.color.fg')).fontWeight(FontWeight.Bold)
-                      Span(entry.urlHostSuffix).fontColor($r('app.color.fg'))
-                    }
-                      .fontSize(13)
-                      .maxLines(4)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                      .width('100%')
+                    .alignItems(HorizontalAlign.Start)
+                    // 原版 .box{padding:10px;margin:12px 0;text-align:left}
+                    .padding(10)
+                    .margin({ top: 12, bottom: 12 })
+                    .opacity(entry.blocked ? 0.5 : 1)
+                    .onClick(() => {
+                      this.navPathStack.pop()
+                      this.tabStore.navigate(entry.url)
+                    })
                   }
-                  .width('100%')
-                  .padding({ left: 10, right: 10, top: 10, bottom: 10 })
-                  .margin({ top: 12, bottom: 12 })
-                  .opacity(entry.blocked ? 0.5 : 1)
-                  .onClick(() => {
-                    this.navPathStack.pop()
-                    this.tabStore.navigate(entry.url)
-                  })
                 }
-              }
-            }, (entry: NetworkLogEntry) => `${entry.id}-${entry.url}`)
+              }, (entry: NetworkLogEntry) => `${entry.id}-${entry.url}`)
+            }
+            .width('100%')
+            .layoutWeight(1)
           }
-          .width('100%')
-          .layoutWeight(1)
-          .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
         }
+        .width('100%')
+        .layoutWeight(1)
+        // 原版 log.html body{width:600px; max-width:100%}
+        .constraintSize({ maxWidth: 600 })
       }
       .width('100%')
       .height('100%')
-      // 原版 u9/d.g(…,6) body{width:600px;max-width:100%;margin:auto}
-      .constraintSize({ maxWidth: 600 })
-      .align(Alignment.Top)
+      .alignItems(HorizontalAlign.Center)
     }
     .hideTitleBar(true)
     .backgroundColor($r('app.color.page_bg'))

@@ -22,6 +22,7 @@ const LICENSES: LicenseEntry[] = [
   { name: 'Timber - Jake Wharton', license: 'Apache License 2.0', url: 'https://github.com/JakeWharton/timber' },
   { name: 'TinyPinyin - promeG', license: 'Apache License 2.0', url: 'https://github.com/promeG/TinyPinyin' },
   { name: 'ZXing - ZXing', license: 'Apache License 2.0', url: 'https://github.com/zxing/zxing' },
+  { name: '@ohos/zxing - OpenHarmony TPC', license: 'Apache License 2.0', url: 'https://gitcode.com/openharmony-tpc/zxing' },
   { name: 'okhttp-digest - rburgst', license: 'Apache License 2.0', url: 'https://github.com/rburgst/okhttp-digest' },
   { name: 'sardine-android - The Grizzly Labs', license: 'Apache License 2.0', url: 'https://github.com/thegrizzlylabs/sardine-android' },
   { name: 'AutoUnfold - AirBashX', license: 'Apache License 2.0', url: 'https://github.com/AirBashX/UserScript' },

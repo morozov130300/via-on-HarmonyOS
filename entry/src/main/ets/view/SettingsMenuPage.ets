@@ -554,7 +554,6 @@ export struct SettingsMenuPage {
           .layoutWeight(1)
           .padding({ left: 0, right: 0 })
           .id('searchScroll')
-          .id('searchScroll')
         }
       }
       .width('100%')

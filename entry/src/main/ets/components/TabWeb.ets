@@ -15,7 +15,8 @@ import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
 import { BrowserDb } from '../common/Database'
 import { TabStore } from '../common/TabStore'
-import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl } from '../common/SearchEngines'
+import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf } from '../common/SearchEngines'
+import { RedirectControl } from '../common/RedirectControl'
 import { Reader, READER_THEME_COLORS } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
 import { BlobDownloader } from '../common/BlobDownloader'
@@ -42,7 +43,7 @@ import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 // 原版 hb/g4 + w9/k.G2()：ignoredsslwarning 位掩码（SSL 证书警告忽略白名单）
 import { SslWhitelistStore, SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
 // 原版 i6/i0.s()：严格 http:// 或 https://（blocker/jump 守卫，与 k6.u/DeepLink 共用）
-import { isStrictHttp, UIA_CMD_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
+import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
 // 原版 k6.V9 → 档位分发拉起外部应用（openLink/makeCall/startAbility）
 import { dispatchAppLaunch } from './AppLaunch'
 
@@ -208,6 +209,9 @@ export struct TabWeb {
   private geoInvoke: ((origin: string, allow: boolean, retain: boolean) => void) | null = null
   private geoPendingOrigin: string = ''
   private geoPageOrigin: string = ''
+  // —— 原版 q4.p.n + p8.d1：页面重定向控制 ——
+  // 「允许一次」的一次性放行标记落在 RedirectControl 单例（Snackbar 在 Index 宿主层点击，
+  // 跨组件共享），等价原版二次加载携带的 k.a()==0。
 
   aboutToAppear(): void {
     // 原版 k6.java:4104 new GestureTouchEvent(指示视图, f8())：状态机宿主绑定
@@ -299,7 +303,7 @@ export struct TabWeb {
         return ''
       }
     }
-    this.refreshPrivacyScripts()
+    this.refreshPrivacyScripts(this.tab.url)
     // 原版 w9/p.x()：监听 Wi-Fi 状态，供「仅 Wi-Fi 有图」判断
     NetMonitor.getInstance().start()
     try {
@@ -527,6 +531,16 @@ export struct TabWeb {
               return true
             }
           }
+          // 原版 q4.p.n(bVar, kVar)（q4.java:1039-1066）：页面重定向控制。
+          // 命中「需询问」时拦住本次加载；标签在前台才投递 Snackbar 请求（原版 o1() 判定），
+          // 不在前台则只拦不弹。用户点「允许一次」后由 Index.applyRedirectAllowOnce
+          // 走原版 r4.a.u(str) 路径重新 loadUrl，RedirectControl 据此放行这一次导航。
+          if (this.shouldAskRedirect(url, event.data.isMainFrame())) {
+            if (this.canShowRedirectAsk()) {
+              this.askRedirectNavigation(url)
+            }
+            return true
+          }
           return false
         })
         .onControllerAttached(() => {
@@ -570,13 +584,14 @@ export struct TabWeb {
           }
           this.tab.isError = false
           this.tab.sniffedMedia = []
-          // 原版 e8/j.D（onPageStarted 位掩码含 1）→ d8/d.i(tabId, resourceId, url)：
-          // 清空该标签网络日志、切换资源代次、按新页 URL 重设 wlr 标记
-          this.tab.networkLogs = []
-          this.tab.networkLogSequence = 0
+          // 网络日志清空随本轮主文档请求进行（见 onInterceptRequest 主文档分支）。
+          // 此处**不得**再清：ArkWeb 的 onPageBegin 回调时机晚于首屏子资源拦截，
+          // 在此清空会把本轮已采集的子资源日志整批抹掉（真机表现为日志只剩零星几条）。
+          // 原版 d8/d.i 清空发生在 onPageStarted，与主文档 shouldInterceptRequest 同一轮次，
+          // 故以「主文档请求到达」作为代次切换点，语义等价且不会丢记录。
           // 原版 e8/i.M() 页面开始重新应用正式缩放，qb 预览值失效
           this.tab.liveZoom = 0
-          this.refreshPrivacyScripts()
+          this.refreshPrivacyScripts(event.url)
           this.applyAdvancedSettings()
           this.applyUa(event.url)
           this.updateNavState()
@@ -852,6 +867,11 @@ export struct TabWeb {
             return null
           }
           if (request.isMainFrame()) {
+            // 原版 d8/d.i（e8/j.D onPageStarted 位掩码含 1 → 清空 + 换资源代次 + 重设 wlr）：
+            // 主文档请求即新一轮页面，此处切代次。不能放到 onPageBegin——ArkWeb 的该回调
+            // 晚于首屏子资源拦截，会把本轮刚采集的记录整批清掉。
+            this.tab.networkLogs = []
+            this.tab.networkLogSequence = 0
             // 主文档（na.E0 主文档分支）：先匹配计数（U1），会话放行后再放行页面
             const filter = this.adBlocker.matchFilter(requestUrl, TYPE_DOCUMENT, requestUrl)
             if (filter === null || filter.isException()) {
@@ -1522,6 +1542,87 @@ export struct TabWeb {
       return false
     }
     return path.substring(dotIndex + 1).toLowerCase() === 'pdf'
+  }
+
+  // ============ 原版 q4.p.n：页面重定向控制（q4.java:1039-1066）============
+  // 原版判断链（逐条对齐，顺序不可调换）：
+  //   1. V7()（分享面板已打开）→ 拦。V7() = f9478h1 > 0，f9478h1 是「已发起分享的标签 id」
+  //      （q4.java:4996）。本端分享走系统 ShareKit、无此宿主忙态，对应无分支，故略；
+  //   2. kVar.a() == 0 → 放行。a() 是 q4.k 的第 2 字段：正常导航为 1，
+  //      只有 r4.a.u(str)（r4/d.java:578 的 new k(str, 0, ...)）二次加载为 0——
+  //      即「允许一次」之后的这次重放必须无条件通过，这就是原版的放行机制；
+  //   3. 当前页或目标非 http(s) → 放行；
+  //   4. p8.d1(当前页 url) 为真（该站点已允许重定向）→ 放行；
+  //   5. a2.c 同源键相等 → 放行；
+  //   6. 否则 → 询问。
+  // 原版对「点击跳转」与「服务端 3xx」一视同仁，都以 a()==1 进入本判定；
+  // k.d()（手势标志）未参与 n() 的决策，故本端也不按手势短路。
+  private shouldAskRedirect(url: string, isMainFrame: boolean): boolean {
+    if (!isMainFrame || url === '') {
+      return false
+    }
+    // 2：「允许一次」的重放放行，取用即消费（等价原版 k.a()==0）
+    if (RedirectControl.getInstance().consume(url)) {
+      return false
+    }
+    // 3：仅 http(s) 参与判定（原版 a2.t）
+    if (!isStrictHttp(url) || !isStrictHttp(this.tab.url)) {
+      return false
+    }
+    // 4：该站点已允许重定向（站点三态覆盖全局）。
+    // 注意原版 p8.d1 的查表键是 a2.f(str) = host（含子域、去端口），
+    // 不是 a2.c 的注册域；这里必须用 hostOf，不能复用 siteKeyOf。
+    if (this.settings.siteRedirectAllowed(hostOf(this.tab.url))) {
+      return false
+    }
+    // 5：同源键相等 → 放行（原版 strC2.equalsIgnoreCase(strC)）
+    const currentKey = siteKeyOf(this.tab.url)
+    const targetKey = siteKeyOf(url)
+    if (currentKey !== '' && targetKey.toLowerCase() === currentKey.toLowerCase()) {
+      return false
+    }
+    return true
+  }
+
+  // 原版 q4.java:1056 `if (!q4.this.o1()) return true;`：
+  // o1() = Fragment 已 attached（g1()）且非隐藏（!i1()）且视图已附着窗口且可见。
+  // 不满足时**拦截但不弹询问**——弹了用户也看不到，且原版随后仍 return true（拦住本次加载）。
+  // 本端等价物：该标签就是当前选中标签（非当前标签的 Web 不在前台）。
+  private canShowRedirectAsk(): boolean {
+    const tabs = this.tabStore.tabs
+    if (this.tabStore.currentIndex >= tabs.length) {
+      return false
+    }
+    return tabs[this.tabStore.currentIndex].id === this.tab.id
+  }
+
+  // 原版 q4.java:1057-1065：命中询问时弹 Snackbar：
+  //   文案 = 目标站点键非空 ? Z0(c7「允许页面重定向到 %s 吗？」) : Y0(c6「允许页面重定向吗？」)
+  //   动作 = f13968a1(c8「允许一次」)，点击 → r4.a.u(str)（r4/d.java:561-591）
+  private askRedirectNavigation(url: string): void {
+    const targetKey = siteKeyOf(url)
+    const message = targetKey === ''
+      ? this.redirectAskText('orig_redirect_ask', '允许页面重定向吗？')
+      : this.redirectAskText('orig_redirect_ask_host', '允许页面重定向到 %s 吗？').replace('%s', targetKey)
+    AppStorage.setOrCreate('uia_redirect_request', JSON.stringify({
+      'tabId': this.tab.id,
+      'url': url,
+      'message': message,
+      'action': this.redirectAskText('orig_redirect_allow_once', '允许一次')
+    }))
+    emitter.emit({ eventId: UIA_REDIRECT_EVENT_ID }, { data: {} })
+  }
+
+  private redirectAskText(name: string, fallback: string): string {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return fallback
+    }
+    try {
+      return context.resourceManager.getStringByNameSync(name)
+    } catch (error) {
+      return fallback
+    }
   }
 
   // 原版 k6.java:8595：g6.i.h(za.g.class, pdfPath) —— file:// uri 解析为沙箱路径后进查看器
@@ -2272,11 +2373,68 @@ export struct TabWeb {
     })
   }
 
+  // 原版 c8/ra.a/b/c（k6.Ja runAt=1 注入）：剪贴板三态。
+  //   c（允许）→ 仅补 navigator.clipboard 缺失时的 execCommand 兜底；
+  //   b（禁止）→ writeText/write 一律 NotAllowedError，并拦原生 copy 事件；
+  //   a（优先询问）→ 每次写入前 confirm「是否从 %DOMAIN% 复制文本？」。
+  // 原版把三段拼成一段压缩 JS 注入，此处按同一语义逐项实现（含 iframe 递归覆盖）。
+  private clipboardGuardJs(host: string): string {
+    const mode = this.settings.siteClipboardMode(host)
+    if (mode === 1) {
+      return ''
+    }
+    if (mode === 2) {
+      // 原版 ra.b：直接拒绝，不弹任何提示
+      return '(function(){if(window.__uia_clip_deny__)return;window.__uia_clip_deny__=!0;' +
+        'var R=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
+        'var f=function(w){try{var n=w.navigator;if(!n)return;var c=n.clipboard;' +
+        'if(c){c.writeText=R;c.write=R}else{try{Object.defineProperty(n,"clipboard",' +
+        '{value:{writeText:R,write:R},configurable:!0})}catch(e){n.clipboard={writeText:R,write:R}}}}catch(e){}};' +
+        'var g=function(d){if(!d)return;d.addEventListener("copy",function(e){e.preventDefault();' +
+        'e.stopImmediatePropagation()},{capture:!0,passive:!1});d.addEventListener("cut",function(e){' +
+        'e.preventDefault();e.stopImmediatePropagation()},{capture:!0,passive:!1})};' +
+        'g(document);f(window);' +
+        'try{var a=document.getElementsByTagName("iframe");' +
+        'for(var i=0;i<a.length;i++){try{g(a[i].contentDocument);f(a[i].contentWindow)}catch(e){}}}catch(e){}' +
+        '})();'
+    }
+    // 原版 ra.a：优先询问（文案 = 是否从 %DOMAIN% 复制文本？）
+    const rm = (this.getUIContext().getHostContext() as common.UIAbilityContext).resourceManager
+    let text = '是否从 %DOMAIN% 复制文本？'
+    try {
+      text = rm.getStringByNameSync('clip_ask_message')
+    } catch (error) {
+      console.error('read clip ask message failed')
+    }
+    const message = text.replace('%DOMAIN%', host)
+    return '(function(){if(window.__uia_clip_ask__)return;window.__uia_clip_ask__=!0;' +
+      'var M=' + JSON.stringify(message) + ';' +
+      'var q=function(){try{return window.confirm(M)}catch(e){return!1}};' +
+      'var P=function(){return q()?Promise.resolve():Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
+      'var f=function(w){try{var n=w.navigator;if(!n)return;var c=n.clipboard;' +
+      'if(c){c.writeText=P;c.write=P}else{try{Object.defineProperty(n,"clipboard",' +
+      '{value:{writeText:P,write:P},configurable:!0})}catch(e){n.clipboard={writeText:P,write:P}}}}catch(e){}};' +
+      'var g=function(d){if(!d)return;d.addEventListener("copy",function(e){if(!q()){e.preventDefault();' +
+      'e.stopImmediatePropagation()}},{capture:!0,passive:!1})};' +
+      'g(document);f(window);' +
+      'try{var a=document.getElementsByTagName("iframe");' +
+      'for(var i=0;i<a.length;i++){try{g(a[i].contentDocument);f(a[i].contentWindow)}catch(e){}}}catch(e){}' +
+      '})();'
+  }
+
   // 隐私设置注入脚本：defineProperty 只读属性，页面脚本无法读取真实值或提前缓存。
   // documentStart（API 15+）在文档根元素创建后、页面任何脚本执行前注入；
   // onPageEnd 兜底再执行一次，覆盖设置变更后已打开页面的补生效场景
-  private buildPrivacyScript(): string {
+  private buildPrivacyScript(url: string): string {
     let js = ''
+    // 原版 k6.Ja（k6.java:4598-4612）顺序：vibrate 屏蔽 → 剪贴板 → DNT/GPC
+    if (!this.settings.vibrateEnabled) {
+      // 原版 c8.k6.Ja：`via-fake-vibrate` —— navigator.vibrate 直接返回 true 吞掉振动
+      js += 'try{if(!window["via-fake-vibrate"]){window["via-fake-vibrate"]=!0;' +
+        'window.navigator.vibrate=function(){return!0}}}catch(e){}'
+    }
+    const clip = url.startsWith('http') ? this.clipboardGuardJs(hostOf(url)) : ''
+    js += clip
     if (this.settings.doNotTrack) {
       js += 'try{Object.defineProperty(navigator,"doNotTrack",{get:function(){return "1";},configurable:true});}catch(e){}'
     }
@@ -2294,9 +2452,9 @@ export struct TabWeb {
     return js
   }
 
-  private refreshPrivacyScripts(): void {
+  private refreshPrivacyScripts(url: string): void {
     // 桥 JS（i6/s M()）始终在文档开始注入，隐私脚本按需拼接
-    const script = this.buildPrivacyScript() + USER_SCRIPT_BRIDGE_JS
+    const script = this.buildPrivacyScript(url) + USER_SCRIPT_BRIDGE_JS
     this.privacyScripts = [{ script: script, scriptRules: ['*'] }]
   }
 
@@ -2306,7 +2464,7 @@ export struct TabWeb {
     if (url.startsWith('http') === false) {
       return
     }
-    const js = this.buildPrivacyScript()
+    const js = this.buildPrivacyScript(url)
     if (js !== '') {
       this.tab.controller.runJavaScript(js).catch(() => {
       })
@@ -2358,6 +2516,8 @@ export struct TabWeb {
       usingCache: false
     }
     httpRequest.request(request.getRequestUrl(), options).then((resp: http.HttpResponse) => {
+      // 该请求已被 SchemeHandler 接管，onInterceptRequest 不会回调，此处补记保证日志完整
+      this.recordNetworkRequest(request.getRequestUrl(), false)
       this.deliverProxyResponse(resp, resourceHandler)
     }).catch(() => {
       try {

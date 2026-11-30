@@ -1,6 +1,8 @@
 {
   "apiType": "stageMode",
   "buildOption": {
+    // 项目自身无 C++ 代码（无 src/main/cpp）；扫码核 @ohos/zxing 是纯 ArkTS 移植版，
+    // 不带预编译 so，因此不再需要按 ABI 排除 native 库。
     "resOptions": {
       "copyCodeResource": {
         "enable": false

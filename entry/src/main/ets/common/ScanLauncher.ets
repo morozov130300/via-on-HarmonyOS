@@ -7,7 +7,7 @@ import { buildSearchUrl, isUrlLike, normalizeUrl } from './SearchEngines'
 //
 // 后端 A（系统 ScanKit）：设备具备 SystemCapability.Multimedia.Scan.ScanBarcode 时用
 //   startScanForResult 拉起系统扫码界面——远距离码、小码自动放大是系统 CV 能力，自己实现不了。
-// 后端 B（自建）：系统扫码不可用时回落到 OpenHarmonyQrScanner（Camera Kit 取流 + zxing-cpp 原生解码）。
+// 后端 B（自建）：系统扫码不可用时回落到 OpenHarmonyQrScanner（Camera Kit 取流 + @ohos/zxing 纯 ArkTS 解码）。
 //
 // 结果归一化只此一份：旧实现里 Index / MenuSheet / HomePage 各写一遍分流，行为已漂移
 // （有的判 localhost、有的不判），收敛到这里。

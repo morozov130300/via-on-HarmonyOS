@@ -1826,8 +1826,8 @@ export struct MenuSheet {
       return
     }
     const urls: string[] = []
-    const start = Math.max(0, tab.networkLogs.length - 64)
-    for (let i = tab.networkLogs.length - 1; i >= start; i--) {
+    // 原版 na.u1：遍历该标签全部日志取 media 类条目（不截 64，64 只是 log.html 的展示上限）
+    for (let i = tab.networkLogs.length - 1; i >= 0; i--) {
       const entry = tab.networkLogs[i]
       if (entry.media) {
         urls.push(entry.url)

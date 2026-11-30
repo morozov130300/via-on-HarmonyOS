@@ -5,6 +5,9 @@ import { util } from '@kit.ArkTS'
 // 鸿蒙侧：EntryAbility.extractEntryUrl（uia scheme want）→ AppStorage/emitter → Index.handleInternalCmd。
 
 export const UIA_CMD_EVENT_ID = 10004
+// 原版 q4.p.n → g6.n.t Snackbar「允许页面重定向到 %s 吗？」+「允许一次」：
+// TabWeb 内的导航拦截无法直接画宿主级 Snackbar，经此事件交给 Index 呈现。
+export const UIA_REDIRECT_EVENT_ID: number = 10012
 
 // 原版命令 → 动作对照（k6.u() 各分支）：
 // folder://X → k6.u 8567：书签文件夹（主页型 2/11 时 s1，否则 Z9）

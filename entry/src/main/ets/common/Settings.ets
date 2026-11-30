@@ -2,7 +2,7 @@ import { preferences } from '@kit.ArkData'
 import { window } from '@kit.ArkUI'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { resourceManager, i18n } from '@kit.LocalizationKit'
-import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF } from './Types'
+import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from './Types'
 import { builtinEngineId } from './SearchEngines'
 import { BrowserDb } from './Database'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
@@ -2092,7 +2092,94 @@ export class AppSettings {
     return this.adBlockOn
   }
 
+  // 原版 c8/na.W1(str)（na.java:1337-1340）：该页是否隐身
+  //   bVarE = 站点条目(host)；未启用 → 全局 w9/p.s()；启用 → bVarE.z(全局位) 取站点覆盖
+  // 全局隐身位不在 AppSettings（等价 w9/p.s() 由 TabStore.sessionIncognito 承载），故由调用方传入。
+  siteIncognitoEnabled(host: string, globalIncognito: boolean): boolean {
+    const site = this.getSiteSetting(host)
+    if (site === null || !site.enabled) {
+      return globalIncognito
+    }
+    if (site.incognitoMode === SITE_MODE_ON) {
+      return true
+    }
+    if (site.incognitoMode === SITE_MODE_OFF) {
+      return false
+    }
+    return globalIncognito
+  }
+
+  // 原版 c8/na.c1(str)：该页是否「返回不重载」（r4/d.G 走「插历史项 + loadUrl」的短路）
+  //   bVarE = 站点条目(host)；未启用 → 全局 k()=!bit134217728；启用 → n(k) 取站点覆盖
+  siteBackReloadAllowed(host: string): boolean {
+    const globalAllow = this.backReloadEnabled
+    const site = this.getSiteSetting(host)
+    if (site === null || !site.enabled) {
+      return globalAllow
+    }
+    if (site.backReloadMode === SITE_MODE_ON) {
+      return true
+    }
+    if (site.backReloadMode === SITE_MODE_OFF) {
+      return false
+    }
+    return globalAllow
+  }
+
+  // 原版 c8/na.J0 + w9/p.e()：站点剪贴板三态（1 允许 / 2 禁止 / 3 优先询问）
+  siteClipboardMode(host: string): number {
+    const site = this.getSiteSetting(host)
+    if (site !== null && site.enabled && site.clipboardMode !== SITE_MODE_DEFAULT) {
+      return site.clipboardMode
+    }
+    return this.clipboardState
+  }
+
+  // 原版 p8.d1(str)（p8.java:1432-1436）：该页是否允许重定向到任何页面。
+  //   zK = 全局 k() = !bit134217728；            // 全局「允许」
+  //   bVarE = 站点条目(host = a2.f(str))；
+  //   return (bVarE == null || !bVarE.s()) ? zK : bVarE.n(zK);
+  // 其中 s() = u(1, false)（条目 enabled 位）；n(z) = !u(1024, !z)，
+  // u(bit, z) = enabledFlags 有该位 ? flags 该位 : z。
+  // 展开：站点三态 = 允许(1) → bit1024 清位 → u=false → n=true；
+  //       站点三态 = 询问(2)/关闭 → bit1024 置位 → u=true → n=false；
+  //       三态 = 跟随全局(0) → 无 bit1024 → 取 !zK = askFirst。
+  siteRedirectAllowed(host: string): boolean {
+    // 全局「允许」= 不勾「优先询问」
+    const globalAllow = !this.redirectAskFirst
+    const site = this.getSiteSetting(host)
+    if (site === null || !site.enabled) {
+      return globalAllow
+    }
+    if (site.redirectMode === SITE_MODE_ON) {
+      return true
+    }
+    if (site.redirectMode === SITE_MODE_OFF || site.redirectMode === SITE_PERM_ASK) {
+      return false
+    }
+    // SITE_MODE_DEFAULT：跟随全局
+    return globalAllow
+  }
+
+  // 原版 e8/i.M()（e8/i.java:318-327）：
+  //   bVarE = 站点条目(host)；启用且 uaChoice != -1000 → 用站点 UA（-999 取自定义串 bVarE.c()）
+  //   否则回落到桌面模式 UA / 全局 uaKey。
   uaForHost(host: string): string | null {
+    const site = this.getSiteSetting(host)
+    if (site !== null && site.enabled && site.uaMode !== '') {
+      let siteUa: string | null = null
+      if (site.uaMode === 'custom') {
+        siteUa = site.customUa !== '' ? site.customUa : null
+      } else {
+        const def = uaByKey(site.uaMode)
+        siteUa = def !== null && def.ua !== '' ? def.ua : null
+      }
+      if (siteUa !== null) {
+        return this.simplifyUa ? simplifyUaString(siteUa) : siteUa
+      }
+      // 站点选了「默认」：回落系统 UA，不与全局叠加
+      return null
+    }
     const desktop = this.siteDesktopEnabled(host)
     if (desktop) {
       // 原版 r3/v3：电脑模式 UA 可选内置 {默认, Chrome(PC), IE11(PC), macOS} 或自定义
@@ -2505,34 +2592,54 @@ export class AppSettings {
     return result
   }
 
-  // 原版 f2580m0.T0(url)：站点缩放，无则 0
+  // 原版 f2580m0.T0(url) → ba/b.i(F0)：站点条目有缩放位则用站点值（d0 写的是同一份站点 DB）。
+  // 完整版把「站点详情页 fontZoom」与「字体大小页例外」分裂成两个存储，两边互相看不见；
+  // 此处以站点条目为准（原版唯一来源），siteFontZooms 仅作旧数据兜底。
   getSiteFontZoom(host: string): number {
+    const site = this.getSiteSetting(host)
+    if (site !== null && site.enabled && site.fontZoom > 0) {
+      return site.fontZoom
+    }
     const value = this.siteFontZooms.get(host)
     return value !== undefined ? value : 0
   }
 
   hasSiteFontZoom(host: string): boolean {
-    return this.siteFontZooms.get(host) !== undefined
+    return this.getSiteFontZoom(host) > 0
   }
 
-  // 原版 jb/l5.l(host, zoom)：规范化域名后写入（kb/c.a：trim + 小写）
+  // 原版 jb/l5.l(host, zoom)：kb.c 规范化 → ba/a.S(true) + d0(zoom) 写站点条目（唯一存储）
   setSiteFontZoom(host: string, zoom: number): void {
     const normalized = host.trim().toLowerCase()
     if (normalized === '' || zoom <= 0) {
       return
     }
-    this.siteFontZooms.set(normalized, zoom)
-    this.persistSiteFontZooms()
+    const site = this.obtainSiteSetting(normalized)
+    site.enabled = true
+    site.fontZoom = zoom
+    this.applySiteConf(site)
+    if (this.siteFontZooms.get(normalized) !== undefined) {
+      this.siteFontZooms.delete(normalized)
+      this.persistSiteFontZooms()
+    }
   }
 
-  // 原版 jb/l5.r(host)：移除站点缩放
+  // 原版 jb/l5.r(host)：d0(0)，空条目随删
   removeSiteFontZoom(host: string): void {
     const normalized = host.trim().toLowerCase()
-    if (this.siteFontZooms.get(normalized) === undefined) {
-      return
+    const site = this.getSiteSetting(normalized)
+    if (site !== null) {
+      site.fontZoom = 0
+      if (site.isEmptyConf()) {
+        this.removeSiteSetting(normalized)
+      } else {
+        this.applySiteConf(site)
+      }
     }
-    this.siteFontZooms.delete(normalized)
-    this.persistSiteFontZooms()
+    if (this.siteFontZooms.get(normalized) !== undefined) {
+      this.siteFontZooms.delete(normalized)
+      this.persistSiteFontZooms()
+    }
   }
 
   // 原版 jb/k5.s3：Collections.sort(hosts, new k8.p())——按域名标签从 TLD 往前逐段比较
@@ -2566,14 +2673,22 @@ export class AppSettings {
     return i11 - i10
   }
 
-  // 原版 jb/k5.s3：键排序后逐行展示
+  // 原版 jb/k5.s3 + ca/d.j()：取有缩放位的站点条目（含站点详情页写入的），旧 Map 兜底合并
   siteFontZoomHosts(): string[] {
-    const hosts: string[] = []
+    const seen: string[] = []
+    for (let i = 0; i < this.siteSettings.length; i++) {
+      const site = this.siteSettings[i]
+      if (site.enabled && site.fontZoom > 0) {
+        seen.push(site.host)
+      }
+    }
     this.siteFontZooms.forEach((zoom: number, host: string) => {
-      hosts.push(host)
+      if (seen.indexOf(host) < 0) {
+        seen.push(host)
+      }
     })
-    hosts.sort((a: string, b: string): number => AppSettings.compareDomainLabels(a, b))
-    return hosts
+    seen.sort((a: string, b: string): number => AppSettings.compareDomainLabels(a, b))
+    return seen
   }
 
   saveScript(script: UserScriptRec): void {

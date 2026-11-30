@@ -541,6 +541,86 @@ export function hostOf(url: string): string {
   return rest.toLowerCase()
 }
 
+// 原版 c6.a2.g(str)：取 URL 的 host（去 scheme、去路径、去端口），空串兜底
+export function hostOfUrl(url: string): string {
+  if (url === '') {
+    return ''
+  }
+  const schemeIndex = url.indexOf('://')
+  if (schemeIndex < 0) {
+    return ''
+  }
+  const start = schemeIndex + 3
+  let end = url.indexOf('/', start)
+  if (end < 0) {
+    end = url.length
+  }
+  let host = url.substring(start, end)
+  const colonIndex = host.indexOf(':')
+  if (colonIndex >= 0) {
+    host = host.substring(0, colonIndex)
+  }
+  return host
+}
+
+// 原版 c6.a2.p(str)：IP 字面量判定（含 '[' 或 ':' → true；四段纯数字 → true）
+function isIpLiteral(host: string): boolean {
+  if (host.indexOf('[') >= 0 || host.indexOf(':') >= 0) {
+    return true
+  }
+  let dots = 0
+  for (let i = 0; i < host.length; i++) {
+    const code = host.charCodeAt(i)
+    if (code === 46) {
+      dots++
+    } else if (code < 48 || code > 57) {
+      return false
+    }
+  }
+  return dots === 3
+}
+
+// 原版 c6.a2.c(str)：算「同源」比较键（注册域级别）。
+// 规则逐条照搬反编译实现：先取 host（g），IP 字面量或不足两段点则原样返回；
+// 特例 github.io 取三段；后缀属 com/net/org/gov/co/edu 取两段；其余再取三段。
+export function siteKeyOf(url: string): string {
+  const host = hostOfUrl(url)
+  if (host === '') {
+    return ''
+  }
+  if (isIpLiteral(host)) {
+    return host
+  }
+  const lastDot = host.lastIndexOf('.')
+  if (lastDot < 0) {
+    return host
+  }
+  const prevDot = lastDot > 0 ? host.lastIndexOf('.', lastDot - 1) : -1
+  if (prevDot < 0) {
+    return host
+  }
+  const tld = host.substring(lastDot + 1).toLowerCase()
+  const second = host.substring(prevDot + 1, lastDot).toLowerCase()
+  if (tld === 'io' && second === 'github') {
+    const third = prevDot > 0 ? host.lastIndexOf('.', prevDot - 1) : -1
+    if (third >= 0) {
+      return host.substring(third + 1)
+    }
+  } else {
+    const suffixes: string[] = ['com', 'net', 'org', 'gov', 'co', 'edu']
+    for (let i = 0; i < suffixes.length; i++) {
+      if (suffixes[i] === tld) {
+        return host.substring(prevDot + 1)
+      }
+    }
+    const third = prevDot > 0 ? host.lastIndexOf('.', prevDot - 1) : -1
+    if (third >= 0) {
+      return host.substring(third + 1)
+    }
+  }
+  return host
+}
+
 // 原版 i6/u.a：URLDecoder.decode(UTF-8)；解码失败或结果含 U+FFFD 时回退原文
 export function urlDecode(text: string): string {
   if (text !== '') {
