@@ -1,5 +1,5 @@
 import { AppBar } from '../components/AppBar'
-import { AppIcon } from '../components/AppIcon'
+import { ViaIcon } from '../components/ViaIcon'
 import { UiInsets } from '../common/Immersive'
 import { buildNavSlide } from './PageTransitions'
 import { RecordBackController } from './RecordTypes'
@@ -98,13 +98,16 @@ export struct RecordContainerPage {
         // ===== 顶栏 z（bb/i.a3 1:1）：紧贴状态栏，54dp 高 + 底部 2px 分割线 =====
         Row() {
           Stack({ alignContent: Alignment.Center }) {
-            // 原版返回键 drawable b2（x7.o.f13759r），沿用工程同语义返回图标
-            AppIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
+            // 原版返回键 drawable b2（x7.o.f13759r），media 位图必须走 ViaIcon 的 SRC_IN
+            // 着色（AppIcon=SymbolGlyph 仅收 sys.symbol 资源，喂 app.media 会渲染异常）
+            ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
           }
             .width(48)
             .height(52)
             .padding({ left: 13, right: 13 })
             .margin({ top: 1, bottom: 1 })
+            // 原版返回键 contentDescription = x7.u.C8（o1）「向上导航」
+            .accessibilityText($r('app.string.orig_o1'))
             .onClick(() => {
               this.handleBack()
             })

@@ -7,6 +7,7 @@ export struct SettingNavRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param rowValue: ResourceStr = ''
   @Param rowDesc: ResourceStr = ''
+  @Param searchId: string = ''
   @Event onTapRow: () => void = () => {}
   // 原版 a6/r 行背景 = drawable/p（state_pressed → @color/l=#30808080，两主题同值）
   @Local pressed: boolean = false
@@ -38,6 +39,7 @@ export struct SettingNavRow {
     .padding({ left: 16, right: 16, top: 20, bottom: 20 })
     .alignItems(HorizontalAlign.Start)
     .backgroundColor(this.pressed ? $r('app.color.dialog_btn_pressed') : Color.Transparent)
+    .id(this.searchId !== '' ? this.searchId : `settingNavRow_${this.rowLabel}`)
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
         this.pressed = true
@@ -55,6 +57,7 @@ export struct SettingNavRow {
 export struct SettingRadioRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param @Require isSelected: boolean = false
+  @Param searchId: string = ''
   @Event onTapRow: () => void = () => {}
   @Event onLongPressRow: () => void = () => {}
 
@@ -74,6 +77,7 @@ export struct SettingRadioRow {
     }
     .width('100%')
     .padding({ left: 28, right: 16, top: 12, bottom: 12 })
+    .id(this.searchId !== '' ? this.searchId : `settingRadioRow_${this.rowLabel}`)
     .onClick(() => {
       this.onTapRow()
     })
@@ -111,6 +115,7 @@ export struct SettingCheckRow {
   @Param rowDesc: ResourceStr = ''
   @Param @Require isChecked: boolean = false
   @Param labelMaxLines: number = 1
+  @Param searchId: string = ''
   @Event onCheckRow: (isOn: boolean) => void = (isOn: boolean) => {}
   @Param disabled: boolean = false
   @Local pressed: boolean = false
@@ -154,6 +159,7 @@ export struct SettingCheckRow {
     .alignItems(VerticalAlign.Center)
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .backgroundColor(this.pressed ? $r('app.color.dialog_btn_pressed') : Color.Transparent)
+    .id(this.searchId !== '' ? this.searchId : `settingCheckRow_${this.rowLabel}`)
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
         this.setPressed(true)

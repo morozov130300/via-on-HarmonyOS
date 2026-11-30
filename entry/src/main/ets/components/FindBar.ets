@@ -63,15 +63,19 @@ export struct FindBar {
           .fontColor($r('app.color.fg_secondary'))
           .maxLines(1)
       }
+      // 原版 f8/o.java:50/58/66：向上=jj「上一个」、向下=ji「下一个」、关闭=cancel
       AppIcon({ icon: $r('sys.symbol.chevron_up'), iconSize: 20 })
+        .accessibilityText($r('app.string.orig_jj'))
         .onClick(() => {
           this.jump(false)
         })
       AppIcon({ icon: $r('sys.symbol.chevron_down'), iconSize: 20 })
+        .accessibilityText($r('app.string.orig_ji'))
         .onClick(() => {
           this.jump(true)
         })
       AppIcon({ icon: $r('sys.symbol.xmark'), iconSize: 20, iconColor: $r('app.color.fg_secondary') })
+        .accessibilityText($r('app.string.cancel'))
         .onClick(() => {
           this.clear()
           this.onClose()

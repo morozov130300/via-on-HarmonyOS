@@ -795,6 +795,7 @@ export struct VideoPlayerOverlay {
         Row() {
           Column({ space: 8 }) {
             if (this.state.showChip) {
+              // 原版 v.java:475：倍速 chip 描述 qu「播放速度，当前 %1$s 倍」
               Row() {
                 Text(this.state.chipText)
                   .fontSize(11)
@@ -807,6 +808,7 @@ export struct VideoPlayerOverlay {
               .backgroundColor('#33000000')
               .justifyContent(FlexAlign.Center)
               .alignItems(VerticalAlign.Center)
+              .accessibilityText($r('app.string.orig_qu', this.state.chipText))
               .onClick(() => {
                 this.showSpeedMenu()
               })
@@ -826,7 +828,9 @@ export struct VideoPlayerOverlay {
               .backgroundColor('#33000000')
               .justifyContent(FlexAlign.Center)
               .alignItems(VerticalAlign.Center)
-              .accessibilityText(this.state.locked ? '解锁' : '锁定')
+              // 原版 v.java:365：锁定态播报 Wg(a0b)「解锁」/K7(ml)「锁定」
+              .accessibilityText(this.state.locked
+                ? $r('app.string.orig_a0b') : $r('app.string.orig_ml'))
               .onClick(() => {
                 this.state.toggleLock()
               })
@@ -844,7 +848,8 @@ export struct VideoPlayerOverlay {
               .backgroundColor('#33000000')
               .justifyContent(FlexAlign.Center)
               .alignItems(VerticalAlign.Center)
-              .accessibilityText('屏幕方向')
+              // 工程自有控件（原版 v.java 无对应描述），复用 screen_orientation 资源消灭硬编码
+              .accessibilityText($r('app.string.screen_orientation'))
               .onClick(() => {
                 this.showOrientationMenu()
               })

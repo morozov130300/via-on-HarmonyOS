@@ -881,10 +881,13 @@ export struct DownloadPage {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
       if (!this.editMode && !stateIsCompleted(item.state)) {
+        // 原版 DownloadTaskViewDelegate:379：活跃→N3「暂停」，其余→O3「恢复」
         Image(stateIsActive(item.state) ? $r('app.media.uia_dl_pause') : $r('app.media.uia_dl_resume'))
           .width(22)
           .height(22)
           .objectFit(ImageFit.Contain)
+          .accessibilityText(stateIsActive(item.state)
+            ? $r('app.string.orig_gp') : $r('app.string.orig_gq'))
           .onClick(() => {
             this.onIconTap(item)
           })
@@ -1006,9 +1009,10 @@ export struct DownloadPage {
             .width('100%')
           }
           if (this.visibleItems().length === 0) {
-            // 原版 b1.m4：空列表视图
+            // 原版 b1.m4：空列表视图（z8/r3.e 描述 hg「空空如也…」）
             Column() {
               Text($r('app.string.empty_downloads'))
+                .accessibilityText($r('app.string.empty_page_placeholder'))
                 .fontSize(14)
                 .fontColor($r('app.color.fg_secondary'))
             }

@@ -163,7 +163,8 @@ export function showViaConfirm(ctx: UIContext, opts: ViaConfirmOptions): void {
   ctx.getPromptAction().openCustomDialog(dialogContent, {
     isModal: true,
     autoCancel: opts.autoCancel !== undefined ? opts.autoCancel : true,
-    alignment: DialogAlignment.Center
+    alignment: DialogAlignment.Center,
+    maskColor: 'rgba(0,0,0,0.4)'
   }).catch((error: BusinessError): void => {
     if (content === dialogContent) {
       content = null

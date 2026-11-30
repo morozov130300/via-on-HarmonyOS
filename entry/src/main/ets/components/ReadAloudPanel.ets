@@ -338,13 +338,14 @@ export struct ReadAloudPanel {
                 .onClick(() => {
                   this.rewind()
                 })
-              // cd(Z)：播放/暂停
+              // cd(Z)：播放/暂停（j8/p.java:320 描述 N3 暂停/O3 恢复）
               Image(this.playing ? $r('app.media.uia_readaloud_pause') : $r('app.media.uia_readaloud_play'))
                 .height(48)
                 .layoutWeight(1)
                 .padding(13)
                 .objectFit(ImageFit.Contain)
                 .fillColor($r('app.color.search_toolbar_text'))
+                .accessibilityText(this.playing ? $r('app.string.orig_gp') : $r('app.string.orig_gq'))
                 .onClick(() => {
                   this.togglePlay(false)
                 })

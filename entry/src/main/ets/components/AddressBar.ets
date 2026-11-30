@@ -490,6 +490,8 @@ export struct AddressBar {
       .height('100%')
       .alignContent(Alignment.Center)
       .margin({ right: ICON_MARGIN })
+      // 原版 n0.s()（237/240/243）：停止态与刷新态均播报 M9「刷新网页」，主页态播报 Db「扫描二维码」
+      .accessibilityText(this.tab.isHomePage() ? $r('app.string.scan_qr') : $r('app.string.refresh_page'))
       .onClick(() => {
         this.onAction()
       })

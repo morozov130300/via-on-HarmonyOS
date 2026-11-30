@@ -142,19 +142,24 @@ export struct Toolbar {
     return count <= 99 ? String(count) : ':)'
   }
 
-  // 原版 g0.java:203/249 的 contentDescription：普通态播报标签总数，
-  // 横滑预览态播报「当前/总数」。原版用 getQuantityString 单复数，鸿蒙用「N 个标签页」。
+  // 原版 g0.java:203/249 的 contentDescription：普通态播报标签总数（plurals e，
+  // 鸿蒙用「N 个标签页」单元串等价）；横滑预览态播报 vr「第 %1$d 个标签，共 %2$d 个」。
   private tabAccessibilityText(): string {
     const total = this.tabStore.tabs.length
+    if (this.swipePreviewCur >= 0) {
+      try {
+        return this.getUIContext().getHostContext()!.resourceManager
+          .getStringSync($r('app.string.orig_vr', this.swipePreviewCur, total).id)
+      } catch (error) {
+        return `${this.swipePreviewCur}/${total}`
+      }
+    }
     let unit: string = ''
     try {
       unit = this.getUIContext().getHostContext()!.resourceManager
         .getStringSync($r('app.string.tab_count_unit').id)
     } catch (error) {
       unit = ''
-    }
-    if (this.swipePreviewCur >= 0) {
-      return `${this.swipePreviewCur}/${total}`
     }
     if (total > 99) {
       return String(total)
@@ -431,7 +436,7 @@ export struct Toolbar {
         .translate({ y: this.tabBounceY })
         // 原版 g0.java:203/249：标签栈 contentDescription 播报标签数/预览序号
         .accessibilityGroup(true)
-        .accessibilityText(this.tabAccessibilityText())
+        .accessibilityText(this.tabAccessibilityText() as string)
         // 原版 mark/via/common/widget/g0.java:181-185 g0.j()：
         //   ObjectAnimator.ofFloat(标签栈 f9648m, "translationY", 0f, -0.3f*height, 0f)
         //   .setDuration(280L) + setInterpolator(x8.h.b()) 即 PathInterpolator(0.2,0.2,0.8,0.8)。

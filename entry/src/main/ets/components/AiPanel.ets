@@ -958,12 +958,16 @@ export struct AiPanel {
         }
         Row() {
           if (this.multiSelect) {
+            // 多选态：删除（b9/r2:87 描述 f14215x→x「删除」）
             ViaIcon({ icon: $r('app.media.uia_ai_delete'), iconSize: 24, iconColor: $r('app.color.fg') })
+              .accessibilityText($r('app.string.delete'))
               .onClick(() => {
                 this.confirmDeleteSelected()
               })
           } else {
+            // 新建主题（b9/r2:87 描述 H8→o7「新主题」）
             ViaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 24, iconColor: $r('app.color.fg') })
+              .accessibilityText($r('app.string.ai_new_topic'))
               .onClick(() => {
                 this.t0('')
                 this.page = 1
@@ -1225,7 +1229,7 @@ export struct AiPanel {
           })
         if (this.sendVisible || this.busy) {
           if (this.busy) {
-            // S3(true)：停止
+            // S3(true)：停止（b9/a2:677 描述 ld→uy「停止」）
             Row() {
               ViaIcon({ icon: $r('app.media.uia_ic_stop'), iconSize: 20, iconColor: Color.White })
             }
@@ -1235,11 +1239,12 @@ export struct AiPanel {
             .backgroundColor($r('app.color.danger'))
             .justifyContent(FlexAlign.Center)
             .margin({ left: 6, right: 6, top: 4, bottom: 4 })
+            .accessibilityText($r('app.string.ai_stop_label'))
             .onClick(() => {
               this.engine.stop()
             })
           } else {
-            // S3(false)：发送
+            // S3(false)：发送（b9/a2:681 描述 jc→td「发送」）
             Row() {
               ViaIcon({ icon: $r('app.media.uia_ai_send'), iconSize: 20, iconColor: Color.White })
             }
@@ -1249,6 +1254,7 @@ export struct AiPanel {
             .backgroundColor(this.input === '' ? $r('app.color.divider') : $r('app.color.accent'))
             .justifyContent(FlexAlign.Center)
             .margin({ left: 6, right: 6, top: 4, bottom: 4 })
+            .accessibilityText($r('app.string.ai_send_label'))
             .onClick(() => {
               this.send()
             })
@@ -1421,35 +1427,34 @@ export struct AiPanel {
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.fg'))
-            .margin({ bottom: 8 })
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+            .margin({ bottom: 6 })
           ForEach(this.modelList(), (model: string) => {
-            Row() {
+            Row({ space: 24 }) {
+              Circle({ width: 16, height: 16 })
+                .fill(model === this.settings.aiModel ? $r('app.color.accent') : Color.Transparent)
+                .stroke(model === this.settings.aiModel ? Color.Transparent : $r('app.color.dialog_border'))
+                .strokeWidth(2)
               Text(model)
                 .fontSize(14)
                 .fontColor($r('app.color.fg'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
-              if (model === this.settings.aiModel) {
-                ViaIcon({ icon: $r('app.media.uia_ai_settings'), iconSize: 0, iconColor: Color.Transparent })
-                Radio({ value: model, group: 'ai_model' })
-                  .checked(model === this.settings.aiModel)
-                  .radioStyle({ checkedBackgroundColor: $r('app.color.accent') })
-              } else {
-                Radio({ value: model, group: 'ai_model' })
-                  .checked(false)
-                  .radioStyle({ checkedBackgroundColor: $r('app.color.accent') })
-              }
             }
             .width('100%')
-            .padding({ top: 10, bottom: 10 })
+            .padding({ left: 16, right: 16, top: 12, bottom: 12 })
             .onClick(() => {
               this.pickModel(model)
             })
           }, (model: string) => model)
         }
-        .width('100%')
-        .padding(16)
-        .borderRadius(18)
+        .width(computeDialogWidthVp())
+        .padding({ top: 12, bottom: 12 })
         .backgroundColor($r('app.color.dialog_bg'))
+        .borderRadius(18)
+        .border({ width: 1, color: $r('app.color.dialog_border') })
         .alignItems(HorizontalAlign.Center)
       }
     }

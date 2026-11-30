@@ -3279,6 +3279,66 @@
     {
       "name": "log_export_failed",
       "value": "日志导出失败"
+    },
+    {
+      "name": "orig_o1",
+      "value": "向上导航"
+    },
+    {
+      "name": "orig_e3",
+      "value": "关闭 %s 标签"
+    },
+    {
+      "name": "orig_fq",
+      "value": "清除文本"
+    },
+    {
+      "name": "orig_fs",
+      "value": "展开文本"
+    },
+    {
+      "name": "orig_fr",
+      "value": "折叠文本"
+    },
+    {
+      "name": "orig_gp",
+      "value": "暂停"
+    },
+    {
+      "name": "orig_gq",
+      "value": "恢复"
+    },
+    {
+      "name": "orig_hg",
+      "value": "空空如也…"
+    },
+    {
+      "name": "orig_i9",
+      "value": "退出"
+    },
+    {
+      "name": "orig_ji",
+      "value": "下一个"
+    },
+    {
+      "name": "orig_jj",
+      "value": "上一个"
+    },
+    {
+      "name": "orig_tx",
+      "value": "打开阅读模式"
+    },
+    {
+      "name": "orig_vr",
+      "value": "第 %1$d 个标签，共 %2$d 个"
+    },
+    {
+      "name": "orig_zf",
+      "value": "退出全屏模式"
+    },
+    {
+      "name": "orig_qu",
+      "value": "播放速度，当前 %1$s 倍"
     }
   ]
 }

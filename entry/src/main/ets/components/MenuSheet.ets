@@ -22,6 +22,7 @@ import { ZoomSlider } from './ZoomSlider'
 import { triggerTranslateEngine } from './TranslateMenu'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { UiInsets, applyStatusBarVisible } from '../common/Immersive'
+import { UiaDialogButton } from './UiaDialogButton'
 import { dialogTransition, menuTransition, menuTransitionTop, dimTransition } from '../common/Transitions'
 import { ViewSource } from '../common/ViewSource'
 import { TAB_BOUNCE_EVENT_ID } from './Toolbar'
@@ -284,48 +285,53 @@ export struct MenuSheet {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         Text(this.uaDialogTitle())
-          .fontSize(17)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-          .padding({ left: 20, top: 18, bottom: 8 })
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Scroll() {
           Column() {
             ForEach(UA_CHOICES, (choice: UaChoice) => {
-              Row({ space: 14 }) {
-                Circle({ width: 18, height: 18 })
-                  .fill(this.settings.uaKey === choice.key ? '#4C6FFF' : Color.Transparent)
-                  .stroke(this.settings.uaKey === choice.key ? '#4C6FFF' : '#8A8A8E')
-                  .strokeWidth(1.5)
+              Row({ space: 24 }) {
+                Circle({ width: 16, height: 16 })
+                  .fill(this.settings.uaKey === choice.key ? $r('app.color.accent') : Color.Transparent)
+                  .stroke(this.settings.uaKey === choice.key ? $r('app.color.accent') : $r('app.color.dialog_border'))
+                  .strokeWidth(2)
                 Text(choice.label)
-                  .fontSize(15)
+                  .fontSize(14)
                   .fontColor($r('app.color.fg'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
               }
               .width('100%')
-              .height(44)
-              .padding({ left: 20, right: 20 })
+              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
               .onClick(() => {
                 this.applyUaChoice(choice.key)
               })
             }, (choice: UaChoice) => choice.key)
             // 原版 z8.b4.e：固定 9 项后追加用户自定义 UA 列表（z8/b4.java:94-98）
             ForEach(this.settings.customUaList, (entry: CustomUaEntry) => {
-              Row({ space: 14 }) {
-                Circle({ width: 18, height: 18 })
+              Row({ space: 24 }) {
+                Circle({ width: 16, height: 16 })
                   .fill(this.settings.uaKey === 'custom' && this.settings.customUa === entry.ua
-                    ? '#4C6FFF' : Color.Transparent)
+                    ? $r('app.color.accent') : Color.Transparent)
                   .stroke(this.settings.uaKey === 'custom' && this.settings.customUa === entry.ua
-                    ? '#4C6FFF' : '#8A8A8E')
-                  .strokeWidth(1.5)
+                    ? $r('app.color.accent') : $r('app.color.dialog_border'))
+                  .strokeWidth(2)
                 Text(entry.title)
-                  .fontSize(15)
+                  .fontSize(14)
                   .fontColor($r('app.color.fg'))
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
               }
               .width('100%')
-              .height(44)
-              .padding({ left: 20, right: 20 })
+              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
               .onClick(() => {
                 this.settings.setCustomUa(entry.ua)
                 this.applyUaChoice('custom')
@@ -335,18 +341,18 @@ export struct MenuSheet {
           .width('100%')
         }
         .width('100%')
-        .padding({ bottom: 12 })
       }
-      .width('100%')
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
       .constraintSize({ maxHeight: '70%' })
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showUaDialog = false
@@ -764,7 +770,7 @@ export struct MenuSheet {
             .margin({ top: 2, bottom: 8 })
         }
       }
-      .width('100%')
+      .width(computeDialogWidthVp())
       .padding({ top: 12, bottom: 12 })
       .backgroundColor($r('app.color.dialog_bg'))
       .borderRadius(18)
@@ -784,60 +790,65 @@ export struct MenuSheet {
   @Builder
   ClearDataDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column({ space: 10 }) {
+      Column() {
         Text($r('app.string.clear_data'))
-          .fontSize(17)
+          .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         ForEach(CLEAR_DATA_ITEMS, (label: string, index: number) => {
-          Row({ space: 14 }) {
-            Circle({ width: 20, height: 20 })
+          Row({ space: 24 }) {
+            Circle({ width: 16, height: 16 })
               .fill(this.clearDataSelection[index] ? $r('app.color.accent') : Color.Transparent)
-              .stroke(this.clearDataSelection[index] ? $r('app.color.accent') : $r('app.color.fg_secondary'))
-              .strokeWidth(1.5)
+              .stroke(this.clearDataSelection[index] ? Color.Transparent : $r('app.color.dialog_border'))
+              .strokeWidth(2)
             Text(label)
-              .fontSize(15)
+              .fontSize(14)
               .fontColor($r('app.color.fg'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
           }
           .width('100%')
-          .height(42)
+          .padding({ left: 16, right: 16, top: 12, bottom: 12 })
           .onClick(() => {
             this.clearDataSelection[index] = !this.clearDataSelection[index]
           })
         }, (label: string) => label)
-        Row({ space: 24 }) {
-          Blank()
-          Text($r('app.string.cancel'))
-            .fontSize(15)
-            .fontColor($r('app.color.fg_secondary'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
+        Row() {
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
               this.showClearDataDialog = false
-            })
-          Text($r('app.string.confirm'))
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.accent'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
               this.applyClearData()
               this.showClearDataDialog = false
-            })
+              this.onClose()
+            }
+          })
         }
         .width('100%')
-        .margin({ top: 6 })
+        .margin({ left: 16, right: 16, top: 12 })
       }
-      .width('100%')
-      .padding(24)
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showClearDataDialog = false
@@ -870,27 +881,30 @@ export struct MenuSheet {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         Text($r('app.string.orig_bf'))
-          .fontSize(17)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-          .padding({ left: 20, top: 18, bottom: 8 })
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Column() {
           this.DlManagerRow('内建下载器', 'builtin')
         }
         .width('100%')
-        .padding({ bottom: 12 })
       }
-      .width('100%')
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
       .constraintSize({ maxHeight: '70%' })
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showDlManagerDialog = false
@@ -899,19 +913,20 @@ export struct MenuSheet {
 
   @Builder
   DlManagerRow(label: string, value: string) {
-    Row({ space: 14 }) {
-      Circle({ width: 18, height: 18 })
-        .fill(this.settings.dlManager === value ? '#4C6FFF' : Color.Transparent)
-        .stroke(this.settings.dlManager === value ? '#4C6FFF' : $r('app.color.fg_secondary'))
-        .strokeWidth(1)
+    Row({ space: 24 }) {
+      Circle({ width: 16, height: 16 })
+        .fill(this.settings.dlManager === value ? $r('app.color.accent') : Color.Transparent)
+        .stroke(this.settings.dlManager === value ? Color.Transparent : $r('app.color.dialog_border'))
+        .strokeWidth(2)
       Text(label)
-        .fontSize(15)
+        .fontSize(14)
         .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
     }
     .width('100%')
-    .height(48)
-    .padding({ left: 20, right: 20 })
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .onClick(() => {
       // 原版 k6.a5（k6.java:2699-2706）：写 dlmanager → 应用下载器 → toast m4「已设置 %1$s 为 %2$s」
       this.settings.setDlManager(value)
@@ -929,29 +944,32 @@ export struct MenuSheet {
       Column() {
         // 原版弹窗标题 = kt「图像」（k6.O9 case17 d0(x7.u.f14235y6)），非「有图模式」
         Text('图像')
-          .fontSize(17)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-          .padding({ left: 20, top: 18, bottom: 8 })
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Column() {
           this.ImageModeRow(0, $r('app.string.image_mode'))
           this.ImageModeRow(1, $r('app.string.image_mode_block'))
           this.ImageModeRow(2, $r('app.string.image_mode_wifi'))
         }
         .width('100%')
-        .padding({ bottom: 12 })
       }
-      .width('100%')
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
       .constraintSize({ maxHeight: '70%' })
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showImageModeDialog = false
@@ -960,18 +978,20 @@ export struct MenuSheet {
 
   @Builder
   ImageModeRow(index: number, label: Resource) {
-    Row({ space: 14 }) {
-      Circle({ width: 18, height: 18 })
-        .fill(this.imageModeIndex() === index ? '#4C6FFF' : Color.Transparent)
-        .stroke(this.imageModeIndex() === index ? '#4C6FFF' : '#8A8A8E')
-        .strokeWidth(1.5)
+    Row({ space: 24 }) {
+      Circle({ width: 16, height: 16 })
+        .fill(this.imageModeIndex() === index ? $r('app.color.accent') : Color.Transparent)
+        .stroke(this.imageModeIndex() === index ? Color.Transparent : $r('app.color.dialog_border'))
+        .strokeWidth(2)
       Text(label)
-        .fontSize(15)
+        .fontSize(14)
         .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
     }
     .width('100%')
-    .height(44)
-    .padding({ left: 20, right: 20 })
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .onClick(() => {
       this.applyImageMode(index)
     })
@@ -981,12 +1001,16 @@ export struct MenuSheet {
   @Builder
   ReportDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column({ space: 10 }) {
+      Column() {
         Text($r('app.string.report_site'))
-          .fontSize(17)
+          .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         this.ReportCheckRow($r('app.string.report_reason_distracting'), this.reportFlag1, (checked: boolean) => {
           this.reportFlag1 = checked
         })
@@ -996,46 +1020,47 @@ export struct MenuSheet {
         this.ReportCheckRow($r('app.string.report_reason_broken'), this.reportFlag3, (checked: boolean) => {
           this.reportFlag3 = checked
         })
-        TextInput({ text: this.reportRemarks, placeholder: $r('app.string.report_remarks_hint') })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .placeholderColor($r('app.color.fg_secondary'))
-          .backgroundColor($r('app.color.surface'))
-          .width('100%')
-          .onChange((value: string) => {
-            this.reportRemarks = value
-          })
-        Row({ space: 24 }) {
-          Blank()
-          Text($r('app.string.cancel'))
-            .fontSize(15)
-            .fontColor($r('app.color.fg_secondary'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
-              this.showReportDialog = false
-            })
-          Text($r('app.string.confirm'))
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.accent'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
-              this.submitReport()
+        Row() {
+          TextInput({ text: this.reportRemarks, placeholder: $r('app.string.report_remarks_hint') })
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .placeholderColor($r('app.color.fg_secondary'))
+            .backgroundColor($r('app.color.surface'))
+            .width('100%')
+            .onChange((value: string) => {
+              this.reportRemarks = value
             })
         }
         .width('100%')
-        .margin({ top: 6 })
+        .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+        Row() {
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
+              this.showReportDialog = false
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
+              this.submitReport()
+            }
+          })
+        }
+        .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
       }
-      .width('100%')
-      .padding(24)
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showReportDialog = false
@@ -1044,17 +1069,20 @@ export struct MenuSheet {
 
   @Builder
   ReportCheckRow(label: Resource, checked: boolean, onToggle: (checked: boolean) => void) {
-    Row({ space: 14 }) {
-      Circle({ width: 20, height: 20 })
+    Row({ space: 24 }) {
+      Circle({ width: 16, height: 16 })
         .fill(checked ? $r('app.color.accent') : Color.Transparent)
-        .stroke(checked ? $r('app.color.accent') : $r('app.color.fg_secondary'))
-        .strokeWidth(1.5)
+        .stroke(checked ? Color.Transparent : $r('app.color.dialog_border'))
+        .strokeWidth(2)
       Text(label)
-        .fontSize(15)
+        .fontSize(14)
         .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
     }
     .width('100%')
-    .height(42)
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .onClick(() => {
       onToggle(!checked)
     })
@@ -1066,11 +1094,14 @@ export struct MenuSheet {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         Text($r('app.string.screen_orientation'))
-          .fontSize(17)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-          .padding({ left: 20, top: 18, bottom: 8 })
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Column() {
           this.OrientationRow(0, $r('app.string.orientation_system'))
           this.OrientationRow(1, $r('app.string.orientation_auto'))
@@ -1078,18 +1109,18 @@ export struct MenuSheet {
           this.OrientationRow(3, $r('app.string.orientation_landscape'))
         }
         .width('100%')
-        .padding({ bottom: 12 })
       }
-      .width('100%')
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
       .constraintSize({ maxHeight: '70%' })
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showOrientationDialog = false
@@ -1098,18 +1129,20 @@ export struct MenuSheet {
 
   @Builder
   OrientationRow(index: number, label: Resource) {
-    Row({ space: 14 }) {
-      Circle({ width: 18, height: 18 })
-        .fill(this.orientationIndex === index ? '#4C6FFF' : Color.Transparent)
-        .stroke(this.orientationIndex === index ? '#4C6FFF' : '#8A8A8E')
-        .strokeWidth(1.5)
+    Row({ space: 24 }) {
+      Circle({ width: 16, height: 16 })
+        .fill(this.orientationIndex === index ? $r('app.color.accent') : Color.Transparent)
+        .stroke(this.orientationIndex === index ? Color.Transparent : $r('app.color.dialog_border'))
+        .strokeWidth(2)
       Text(label)
-        .fontSize(15)
+        .fontSize(14)
         .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
     }
     .width('100%')
-    .height(44)
-    .padding({ left: 20, right: 20 })
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .onClick(() => {
       this.applyOrientationChoice(index)
     })
@@ -1119,67 +1152,78 @@ export struct MenuSheet {
   @Builder
   AddHomeFavDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column({ space: 12 }) {
+      Column() {
         Text($r('app.string.add_home_fav'))
-          .fontSize(17)
+          .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Text('标题')
           .fontSize(13)
           .fontColor($r('app.color.fg_secondary'))
           .width('100%')
-        TextInput({ text: this.addHomeFavTitle })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .backgroundColor($r('app.color.surface'))
-          .width('100%')
-          .onChange((value: string) => {
-            this.addHomeFavTitle = value
-          })
+          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+        Row() {
+          TextInput({ text: this.addHomeFavTitle })
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .backgroundColor($r('app.color.surface'))
+            .width('100%')
+            .onChange((value: string) => {
+              this.addHomeFavTitle = value
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, bottom: 4 })
         Text('网址')
           .fontSize(13)
           .fontColor($r('app.color.fg_secondary'))
           .width('100%')
-        TextInput({ text: this.addHomeFavUrl })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .backgroundColor($r('app.color.surface'))
-          .width('100%')
-          .onChange((value: string) => {
-            this.addHomeFavUrl = value
-          })
-        Row({ space: 24 }) {
-          Blank()
-          Text($r('app.string.cancel'))
-            .fontSize(15)
-            .fontColor($r('app.color.fg_secondary'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
-              this.showAddHomeFavDialog = false
-            })
-          Text($r('app.string.confirm'))
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.accent'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
-              this.submitAddHomeFav()
+          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+        Row() {
+          TextInput({ text: this.addHomeFavUrl })
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .backgroundColor($r('app.color.surface'))
+            .width('100%')
+            .onChange((value: string) => {
+              this.addHomeFavUrl = value
             })
         }
         .width('100%')
-        .margin({ top: 6 })
+        .padding({ left: 16, right: 16, bottom: 4 })
+        Row() {
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
+              this.showAddHomeFavDialog = false
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
+              this.submitAddHomeFav()
+            }
+          })
+        }
+        .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
       }
-      .width('100%')
-      .padding(24)
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showAddHomeFavDialog = false
@@ -1190,67 +1234,78 @@ export struct MenuSheet {
   @Builder
   AddBookmarkDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column({ space: 12 }) {
+      Column() {
         Text($r('app.string.add_bookmark'))
-          .fontSize(17)
+          .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Text('标题')
           .fontSize(13)
           .fontColor($r('app.color.fg_secondary'))
           .width('100%')
-        TextInput({ text: this.addBookmarkTitle })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .backgroundColor($r('app.color.surface'))
-          .width('100%')
-          .onChange((value: string) => {
-            this.addBookmarkTitle = value
-          })
+          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+        Row() {
+          TextInput({ text: this.addBookmarkTitle })
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .backgroundColor($r('app.color.surface'))
+            .width('100%')
+            .onChange((value: string) => {
+              this.addBookmarkTitle = value
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, bottom: 4 })
         Text('网址')
           .fontSize(13)
           .fontColor($r('app.color.fg_secondary'))
           .width('100%')
-        TextInput({ text: this.addBookmarkUrl })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .backgroundColor($r('app.color.surface'))
-          .width('100%')
-          .onChange((value: string) => {
-            this.addBookmarkUrl = value
-          })
-        Row({ space: 24 }) {
-          Blank()
-          Text($r('app.string.cancel'))
-            .fontSize(15)
-            .fontColor($r('app.color.fg_secondary'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
-              this.showAddBookmarkDialog = false
-            })
-          Text($r('app.string.confirm'))
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.accent'))
-            .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-            .onClick(() => {
-              this.submitAddBookmark()
+          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+        Row() {
+          TextInput({ text: this.addBookmarkUrl })
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .backgroundColor($r('app.color.surface'))
+            .width('100%')
+            .onChange((value: string) => {
+              this.addBookmarkUrl = value
             })
         }
         .width('100%')
-        .margin({ top: 6 })
+        .padding({ left: 16, right: 16, bottom: 4 })
+        Row() {
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
+              this.showAddBookmarkDialog = false
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
+              this.submitAddBookmark()
+            }
+          })
+        }
+        .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
       }
-      .width('100%')
-      .padding(24)
-      .borderRadius(20)
-      .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.5)', offsetY: 4 })
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('rgba(0,0,0,0.2)')
+    .backgroundColor('rgba(0,0,0,0.4)')
     .transition(dimTransition(240))
     .onClick(() => {
       this.showAddBookmarkDialog = false
@@ -1536,32 +1591,60 @@ export struct MenuSheet {
     }
   }
 
+  // 菜单条目内容（GridCellBody 主体抽出，便于按描述类型分支挂 accessibilityText——
+  // 该属性重载只收 string / Resource 单类型，不接受联合）
+  @Builder
+  CellContent(icon: Resource, iconColor: ResourceColor, iconName: string, label: Resource,
+    labelOverride: ResourceStr | null, labelColor: ResourceColor | null, textZoom: number) {
+    ViaIcon({ icon: icon, iconSize: 24, iconColor: iconColor, iconName: iconName })
+    Text(labelOverride === null ? label : labelOverride)
+      .fontSize(11 * textZoom / 100)
+      .fontColor(labelColor === null ? $r('app.color.menu_text') : labelColor)
+      .maxLines(2)
+  }
+
   @Builder
   GridCellBody(icon: Resource, label: Resource, enabled: boolean, action: () => void, longPress: () => void = () => {},
     iconColor: ResourceColor = $r('app.color.menu_icon'), labelOverride: ResourceStr | null = null,
     labelColor: ResourceColor | null = null, accessibilityText: string = '', iconName: string = '') {
-    Column({ space: 4 }) {
-      ViaIcon({ icon: icon, iconSize: 24, iconColor: iconColor, iconName: iconName })
-      Text(labelOverride === null ? label : labelOverride)
-        .fontSize(11 * this.settings.textZoom / 100)
-        .fontColor(labelColor === null ? $r('app.color.menu_text') : labelColor)
-        .maxLines(2)
-        .accessibilityText(accessibilityText)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .alignItems(HorizontalAlign.Center)
-    .opacity(enabled ? 1 : 0.35)
-    .onClick(() => {
-      if (enabled) {
-        action()
+    if (accessibilityText === '') {
+      // 原版 h8/c.java:48：菜单条目描述默认 = 条目标签（aVar.a()）
+      Column({ space: 4 }) {
+        this.CellContent(icon, iconColor, iconName, label, labelOverride, labelColor, this.settings.textZoom)
       }
-    })
-    // 工具箱切页依赖 Swiper 内建左右滑动；长按应与点击并行，避免普通点击被自定义识别器抢占。
-    .parallelGesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
-      longPress()
-    }), GestureMask.Normal)
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+      .opacity(enabled ? 1 : 0.35)
+      .accessibilityText(label)
+      .onClick(() => {
+        if (enabled) {
+          action()
+        }
+      })
+      .parallelGesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
+        longPress()
+      }), GestureMask.Normal)
+    } else {
+      Column({ space: 4 }) {
+        this.CellContent(icon, iconColor, iconName, label, labelOverride, labelColor, this.settings.textZoom)
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+      .opacity(enabled ? 1 : 0.35)
+      .accessibilityText(accessibilityText)
+      .onClick(() => {
+        if (enabled) {
+          action()
+        }
+      })
+      .parallelGesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
+        longPress()
+      }), GestureMask.Normal)
+    }
   }
 
   @Builder
@@ -1577,6 +1660,8 @@ export struct MenuSheet {
       .height(38)
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
+      // 原版 i8/k:75（l3）：退出应用键 contentDescription「退出」（N4/i9）
+      .accessibilityText($r('app.string.orig_i9'))
       .onClick(() => {
         this.exitApp()
       })
@@ -1588,6 +1673,8 @@ export struct MenuSheet {
       .height(38)
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
+      // 原版 i8/k:115（o3）：关闭菜单键 contentDescription「取消」（cancel）
+      .accessibilityText($r('app.string.cancel'))
       .onClick(() => {
         this.onClose()
       })

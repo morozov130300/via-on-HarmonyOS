@@ -915,20 +915,23 @@ export struct SettingsCustomPage {
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
           .width('100%')
-          .padding({ left: 18, top: 16, bottom: 6 })
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         ForEach(LOGO_TYPES_R, (_label: Resource, index: number) => {
-          Row({ space: 12 }) {
+          Row({ space: 24 }) {
             Circle({ width: 16, height: 16 })
               .fill(this.settings.homeLogoType === index ? $r('app.color.accent') : Color.Transparent)
-              .stroke(this.settings.homeLogoType === index ? $r('app.color.accent') : $r('app.color.fg_secondary'))
-              .strokeWidth(1.5)
+              .stroke(this.settings.homeLogoType === index ? Color.Transparent : $r('app.color.dialog_border'))
+              .strokeWidth(2)
             Text(LOGO_TYPES_R[index])
               .fontSize(14)
               .fontColor($r('app.color.fg'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
           }
           .width('100%')
-          .height(38)
-          .padding({ left: 18, right: 18 })
+          .padding({ left: 16, right: 16, top: 12, bottom: 12 })
           .onClick(() => {
             this.settings.setHomeLogoType(index)
             this.logoDialogShow = false
@@ -946,7 +949,7 @@ export struct SettingsCustomPage {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
-      .padding({ top: 4, bottom: 8 })
+      .padding({ top: 12, bottom: 12 })
     }
     .width('100%')
     .height('100%')
@@ -962,19 +965,27 @@ export struct SettingsCustomPage {
     Stack({ alignContent: Alignment.Center }) {
       Column({ space: 12 }) {
         Text(this.textKind === 'html' ? $r('app.string.orig_kn') : $r('app.string.orig_y9'))
-          .fontSize(14)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
           .width('100%')
-        TextArea({ text: this.textDraft })
-          .fontSize(14)
-          .height(this.textKind === 'html' ? 110 : 70)
-          .backgroundColor(Color.Transparent)
-          .fontColor($r('app.color.fg'))
-          .caretColor($r('app.color.accent'))
-          .padding(0)
-          .onChange((value: string) => {
-            this.textDraft = value
-          })
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
+        Row() {
+          TextArea({ text: this.textDraft })
+            .fontSize(14)
+            .height(this.textKind === 'html' ? 110 : 70)
+            .backgroundColor(Color.Transparent)
+            .fontColor($r('app.color.fg'))
+            .caretColor($r('app.color.accent'))
+            .padding(0)
+            .width('100%')
+            .onChange((value: string) => {
+              this.textDraft = value
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16 })
         Row() {
           Blank().layoutWeight(1)
           UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
@@ -992,9 +1003,10 @@ export struct SettingsCustomPage {
           } })
         }
         .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
       }
       .width(this.dialogWidth())
-      .padding(16)
+      .padding({ top: 12, bottom: 12 })
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
@@ -1013,13 +1025,17 @@ export struct SettingsCustomPage {
     Stack({ alignContent: Alignment.Center }) {
       Column({ space: 12 }) {
         Text(this.confirmKind === 'clear' ? $r('app.string.orig_dv') : $r('app.string.orig_rw'))
-          .fontSize(15)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
           .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Text(this.confirmKind === 'clear' ? $r('app.string.orig_dw') : $r('app.string.orig_g8'))
-          .fontSize(13)
-          .fontColor($r('app.color.fg_secondary'))
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
           .width('100%')
+          .padding({ left: 16, right: 16 })
         Row() {
           Blank().layoutWeight(1)
           UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
@@ -1047,9 +1063,10 @@ export struct SettingsCustomPage {
           } })
         }
         .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
       }
       .width(this.dialogWidth())
-      .padding(16)
+      .padding({ top: 12, bottom: 12 })
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))

@@ -185,7 +185,8 @@ export struct SettingsSearchPage {
       isModal: true,
       backgroundColor: Color.Transparent,
       autoCancel: true,
-      alignment: DialogAlignment.Center
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
     }).then((dialogId: number) => {
       this.suggestDialogId = dialogId
     }).catch((error: BusinessError) => {
@@ -200,23 +201,31 @@ export struct SettingsSearchPage {
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
       Text($r('app.string.orig_ni'))
-        .fontSize(13)
-        .fontColor($r('app.color.fg_secondary'))
+        .fontSize(14)
+        .fontColor($r('app.color.fg'))
+        .width('100%')
+        .padding({ left: 16, right: 16 })
       ForEach(SettingsSearchPage.SUGGEST_ITEMS, (item: SuggestItem, index: number) => {
-        Row() {
+        Row({ space: 24 }) {
           Text(item.label)
-            .fontSize(15)
+            .fontSize(14)
             .fontColor($r('app.color.fg'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
           Checkbox()
             .select(this.suggestChecks[index])
+            .selectedColor($r('app.color.accent'))
             .onChange((value: boolean) => {
               this.suggestChecks[index] = value
             })
         }
         .width('100%')
-        .height(42)
+        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
         .onClick(() => {
           this.suggestChecks[index] = !this.suggestChecks[index]
         })
@@ -232,10 +241,10 @@ export struct SettingsSearchPage {
         } })
       }
       .width('100%')
-      .margin({ top: 4 })
+      .margin({ left: 16, right: 16, top: 12 })
     }
     .width('100%')
-    .padding(20)
+    .padding({ top: 12, bottom: 12 })
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
@@ -277,7 +286,8 @@ export struct SettingsSearchPage {
       isModal: true,
       backgroundColor: Color.Transparent,
       autoCancel: true,
-      alignment: DialogAlignment.Center
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
     }).then((dialogId: number) => {
       this.engineDialogId = dialogId
     }).catch((error: BusinessError) => {
@@ -292,23 +302,36 @@ export struct SettingsSearchPage {
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
       Text('用 %s 代表搜索词，例如：https://example.com/search?q=%s')
-        .fontSize(13)
-        .fontColor($r('app.color.fg_secondary'))
-      TextInput({ placeholder: $r('app.string.name_label'), text: this.engineNameInput })
-        .width('100%')
-        .height(44)
         .fontSize(14)
-        .onChange((value: string) => {
-          this.engineNameInput = value
-        })
-      TextInput({ placeholder: 'https://example.com/search?q=%s', text: this.engineTemplateInput })
+        .fontColor($r('app.color.fg'))
         .width('100%')
-        .height(44)
-        .fontSize(14)
-        .onChange((value: string) => {
-          this.engineTemplateInput = value
-        })
+        .padding({ left: 16, right: 16 })
+      Row() {
+        TextInput({ placeholder: $r('app.string.name_label'), text: this.engineNameInput })
+          .width('100%')
+          .height(44)
+          .fontSize(14)
+          .onChange((value: string) => {
+            this.engineNameInput = value
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
+      Row() {
+        TextInput({ placeholder: 'https://example.com/search?q=%s', text: this.engineTemplateInput })
+          .width('100%')
+          .height(44)
+          .fontSize(14)
+          .onChange((value: string) => {
+            this.engineTemplateInput = value
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
       Row() {
         Blank().layoutWeight(1)
         UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
@@ -331,9 +354,10 @@ export struct SettingsSearchPage {
         })
       }
       .width('100%')
+      .margin({ left: 16, right: 16, top: 12 })
     }
     .width('100%')
-    .padding(20)
+    .padding({ top: 12, bottom: 12 })
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })

@@ -115,12 +115,13 @@ export struct ReadAloudFloat {
         .onClick(() => {
           this.onAction(4)
         })
-      // 原版 f9671j：播放/暂停（setPlaying 切 cu/cw）
+      // 原版 f9671j：播放/暂停（setPlaying 切 cu/cw；k1.java:214 描述 N3 暂停/O3 恢复）
       Image(this.playing ? $r('app.media.uia_readaloud_pause') : $r('app.media.uia_readaloud_play'))
         .width(36)
         .height(36)
         .margin({ top: 7, bottom: 7 })
         .objectFit(ImageFit.Contain)
+        .accessibilityText(this.playing ? $r('app.string.orig_gp') : $r('app.string.orig_gq'))
         .onClick(() => {
           this.onAction(this.playing ? 2 : 1)
         })

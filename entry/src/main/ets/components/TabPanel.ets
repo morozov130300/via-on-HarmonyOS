@@ -193,7 +193,8 @@ export struct TabPanel {
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
                 AppIcon({ icon: $r('sys.symbol.xmark'), iconSize: 20, iconColor: PANEL_FG })
-                  .accessibilityText(tab.isHomePage() ? '关闭主页标签' : `关闭 ${this.rowTitle(tab)} 标签`)
+                  // 原版 f8.y:106 m2(e3)：contentDescription =「关闭 %s 标签」（%s=行标题）
+                  .accessibilityText($r('app.string.orig_e3', this.rowTitle(tab)))
                   .onClick(() => {
                     this.rowTapSuppressed = true
                     // 原版 na.M/f0：单关入恢复库 + snackbar「已关闭 %1$s」（标题）
@@ -300,7 +301,8 @@ export struct TabPanel {
         }
         .width('100%')
         .height(32)
-        .accessibilityText('新建标签')
+        // 原版 f8/l0:155（m3(ad)）：新建标签 ImageView contentDescription「新建标签」
+        .accessibilityText($r('app.string.orig_ad'))
         .justifyContent(FlexAlign.Center)
         .onClick(() => {
           // 原版隐身会话中新建标签同为隐身（k6.cb/l8 会话模型）

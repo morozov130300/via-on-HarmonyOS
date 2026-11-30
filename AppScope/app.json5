@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "cn.edu.whut.uia",
     "vendor": "example",
-    // 版本号采用 8 位规则：版本名数字拼接 + 五位功能迭代序号；当前 7.5.0 / 75000008
-    "versionCode": 75000008,
+    // 版本号采用 8 位规则：版本名数字拼接 + 五位功能迭代序号；当前 7.5.0 / 75000012
+    "versionCode": 75000012,
     "versionName": "7.5.0",
     "buildVersion": "1",
     "icon": "$media:layered_image",

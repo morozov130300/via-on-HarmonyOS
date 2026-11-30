@@ -197,7 +197,8 @@ export struct SyncPage {
       isModal: true,
       backgroundColor: Color.Transparent,
       autoCancel: true,
-      alignment: DialogAlignment.Center
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
     }).then((dialogId: number) => {
       this.fieldDialogId = dialogId
     }).catch((error: BusinessError) => {
@@ -211,16 +212,23 @@ export struct SyncPage {
       Text(this.fieldTitle(fieldKey))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
-      TextInput({
-        placeholder: fieldKey === 'webdav_url' ? 'https://example.com/dav' : '',
-        text: this.fieldDraft
-      })
         .width('100%')
-        .height(44)
-        .fontSize(14)
-        .onChange((value: string) => {
-          this.fieldDraft = value
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
+      Row() {
+        TextInput({
+          placeholder: fieldKey === 'webdav_url' ? 'https://example.com/dav' : '',
+          text: this.fieldDraft
         })
+          .width('100%')
+          .height(44)
+          .fontSize(14)
+          .onChange((value: string) => {
+            this.fieldDraft = value
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
       Row() {
         Blank().layoutWeight(1)
         UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
@@ -234,7 +242,7 @@ export struct SyncPage {
       .width('100%')
     }
     .width('100%')
-    .padding(20)
+    .padding({ top: 12, bottom: 12 })
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })

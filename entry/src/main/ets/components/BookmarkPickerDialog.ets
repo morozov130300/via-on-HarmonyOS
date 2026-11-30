@@ -4,6 +4,7 @@ import { BookmarkRec, BookmarkFolderRec } from '../common/Types'
 import { BrowserDb } from '../common/Database'
 import { dialogTransition } from '../common/Transitions'
 import { ViaIcon } from './ViaIcon'
+import { UiaDialogButton } from './UiaDialogButton'
 
 // 原版 a8/k.T1()（a8/k.java:197-206）：
 //   int iMin  = min(g6.y.p(I())*4/5, g6.y.h(I(), 450.0f));   // 宽
@@ -224,7 +225,7 @@ export struct BookmarkPickerDialog {
                 }
                 Column({ space: 2 }) {
                   Text(entry.title.trim() === '' ? '无标题' : entry.title)
-                    .fontSize(15)
+                    .fontSize(14)
                     .fontColor($r('app.color.fg'))
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -258,13 +259,9 @@ export struct BookmarkPickerDialog {
       // 原版无按钮，靠外点/返回键取消；此处给出显式取消入口
       Row() {
         Blank()
-        Text('关闭')
-          .fontSize(15)
-          .fontColor($r('app.color.accent'))
-          .padding({ left: 16, right: 16, top: 10, bottom: 12 })
-          .onClick(() => {
-            this.onDismiss()
-          })
+        UiaDialogButton({ label: '关闭', onAction: () => {
+          this.onDismiss()
+        } })
       }
       .width('100%')
     }

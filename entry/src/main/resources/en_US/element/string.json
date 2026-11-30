@@ -3279,6 +3279,66 @@
     {
       "name": "log_export_failed",
       "value": "Log export failed"
+    },
+    {
+      "name": "orig_o1",
+      "value": "Navigation up"
+    },
+    {
+      "name": "orig_e3",
+      "value": "Close %s"
+    },
+    {
+      "name": "orig_fq",
+      "value": "Clear text"
+    },
+    {
+      "name": "orig_fs",
+      "value": "Expand text"
+    },
+    {
+      "name": "orig_fr",
+      "value": "Collapse text"
+    },
+    {
+      "name": "orig_gp",
+      "value": "Pause"
+    },
+    {
+      "name": "orig_gq",
+      "value": "Resume"
+    },
+    {
+      "name": "orig_hg",
+      "value": "Empty"
+    },
+    {
+      "name": "orig_i9",
+      "value": "Exit"
+    },
+    {
+      "name": "orig_ji",
+      "value": "Find next"
+    },
+    {
+      "name": "orig_jj",
+      "value": "Find last"
+    },
+    {
+      "name": "orig_qu",
+      "value": "Playback speed, %1$s times"
+    },
+    {
+      "name": "orig_tx",
+      "value": "Show reader"
+    },
+    {
+      "name": "orig_vr",
+      "value": "Tab %1$d of %2$d"
+    },
+    {
+      "name": "orig_zf",
+      "value": "Exit full-screen mode"
     }
   ]
 }

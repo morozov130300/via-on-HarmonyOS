@@ -81,6 +81,8 @@ export struct UserScriptsPage {
       title: $r('app.string.scripts'),
       rightText2: this.anyScriptWithUrl() ? $r('app.string.update_btn') : '',
       rightIcon: $r('sys.symbol.plus'),
+      // 原版 ua/t.java:103：添加键描述 f14190v0→ba「添加脚本」
+      rightIconDesc: $r('app.string.add_script'),
       onBack: () => {
         this.navPathStack.pop()
       },
@@ -227,7 +229,8 @@ export struct UserScriptsPage {
                     .layoutWeight(1)
                   SettingCheckControl({
                     isChecked: script.enabled,
-                    disabled: !this.settings.scriptEnabled || script.code === '',
+                    // 原版全局关闭仅降低整行透明度，单脚本开关仍可独立操作；空脚本不可启用。
+                    disabled: script.code === '',
                     onChange: (isOn: boolean): void => {
                       script.enabled = isOn
                       this.settings.saveScript(script)

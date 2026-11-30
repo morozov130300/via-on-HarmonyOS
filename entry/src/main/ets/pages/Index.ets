@@ -1,5 +1,6 @@
 import { TabItem, RuleSubEntry, BookmarkFolderRec } from '../common/Types'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
+import { UiaDialogButton } from '../components/UiaDialogButton'
 import { AppSettings, SavedTab, applyOrientationSetting } from '../common/Settings'
 import { ensureBuiltinTranslateScript } from '../common/BuiltinScripts'
 import { LogFileService } from '../common/LogFileService'
@@ -2256,6 +2257,8 @@ struct Index {
     .backgroundColor('#FFFFFF')
     .shadow({ radius: 12, color: 'rgba(0,0,0,0.26)', offsetY: 2 })
     .opacity(this.fabAlpha)
+    // 原版 settings/helper/a.java:65：FAB 描述 it「向上、下、左、右拖动悬浮球可设置对应动作」
+    .accessibilityText($r('app.string.orig_it'))
     .margin({
       left: this.fabFreeDrag ? 0 : (this.fabAlignLeft ? this.fabMargin : 0),
       right: this.fabFreeDrag ? 0 : (this.fabAlignRight ? this.fabMargin : 0),
@@ -3043,7 +3046,7 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        .backgroundColor('rgba(0,0,0,0.2)')
+        .backgroundColor('rgba(0,0,0,0.4)')
         .transition(dimTransition(240))
         .onClick(() => {
           this.showBookmarkPicker = false
@@ -3798,64 +3801,74 @@ struct DownloadConfirmOverlay {
 
   build() {
     Column() {
-      Column({ space: 16 }) {
+      Column({ space: 12 }) {
         Text($r('app.string.download_confirm_title'))
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
-        TextInput({ text: this.fileName })
-          .height(40)
-          .fontSize(14)
-          .backgroundColor($r('app.color.surface'))
-          .fontColor($r('app.color.fg'))
-          .caretColor($r('app.color.accent'))
-          .onChange((value: string) => {
-            this.fileName = value
-          })
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
+        Row() {
+          TextInput({ text: this.fileName })
+            .height(40)
+            .fontSize(14)
+            .backgroundColor($r('app.color.surface'))
+            .fontColor($r('app.color.fg'))
+            .caretColor($r('app.color.accent'))
+            .width('100%')
+            .onChange((value: string) => {
+              this.fileName = value
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16 })
         if (this.info.size > 0) {
           Text($r('app.string.file_size_label', this.sizeText(this.info.size)))
-            .fontSize(13)
-            .fontColor($r('app.color.fg_secondary'))
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .width('100%')
+            .padding({ left: 16, right: 16 })
         }
         if (this.info.size > DownloadConfirmOverlay.COPY_LINK_THRESHOLD) {
           Text($r('app.string.copy_link'))
-            .fontSize(13)
+            .fontSize(14)
             .fontColor($r('app.color.accent'))
+            .width('100%')
+            .padding({ left: 16, right: 16 })
             .onClick(() => {
               this.copyUrl()
             })
         }
-        Row({ space: 12 }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .height(36)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.surface'))
-            .fontColor($r('app.color.fg'))
-            .onClick(() => {
+        Row() {
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
               this.cancel()
-            })
-          Button($r('app.string.download_btn'))
-            .fontSize(14)
-            .height(36)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.accent'))
-            .fontColor(Color.White)
-            .onClick(() => {
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.download_btn'),
+            onAction: (): void => {
               this.confirm()
-            })
+            }
+          })
         }
         .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
       }
-      .width('100%')
-      .padding(20)
-      .borderRadius(16)
-      .backgroundColor($r('app.color.page_bg'))
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
     }
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('rgba(0,0,0,0.5)')
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor('rgba(0,0,0,0.4)')
     .onClick(() => {
       this.cancel()
     })
@@ -3923,23 +3936,32 @@ struct SavePageDialog {
 
   build() {
     Column() {
-      Column({ space: 16 }) {
+      Column({ space: 12 }) {
         Text($r('app.string.save_page_title'))
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
-        TextInput({ text: this.name, placeholder: $r('app.string.save_page_name_hint') })
-          .height(40)
-          .fontSize(14)
-          .backgroundColor($r('app.color.surface'))
-          .fontColor($r('app.color.fg'))
-          .caretColor($r('app.color.accent'))
-          .onChange((value: string) => {
-            this.name = value
-          })
-        Row({ space: 8 }) {
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
+        Row() {
+          TextInput({ text: this.name, placeholder: $r('app.string.save_page_name_hint') })
+            .height(40)
+            .fontSize(14)
+            .backgroundColor($r('app.color.surface'))
+            .fontColor($r('app.color.fg'))
+            .caretColor($r('app.color.accent'))
+            .width('100%')
+            .onChange((value: string) => {
+              this.name = value
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16 })
+        Row({ space: 24 }) {
           Checkbox()
             .select(this.pdf)
+            .selectedColor($r('app.color.accent'))
             .onChange((value: boolean) => {
               this.pdf = value
             })
@@ -3948,37 +3970,36 @@ struct SavePageDialog {
             .fontColor($r('app.color.fg'))
         }
         .width('100%')
-        Row({ space: 12 }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .height(36)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.surface'))
-            .fontColor($r('app.color.fg'))
-            .onClick(() => {
+        .padding({ left: 16, right: 16 })
+        Row() {
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
               this.onCancel()
-            })
-          Button($r('app.string.confirm'))
-            .fontSize(14)
-            .height(36)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.accent'))
-            .fontColor(Color.White)
-            .onClick(() => {
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
               this.onConfirm(this.name, this.pdf)
-            })
+            }
+          })
         }
         .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
       }
-      .width('100%')
-      .padding(20)
-      .borderRadius(16)
-      .backgroundColor($r('app.color.page_bg'))
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
     }
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('rgba(0,0,0,0.5)')
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor('rgba(0,0,0,0.4)')
     .onClick(() => {
       this.onCancel()
     })

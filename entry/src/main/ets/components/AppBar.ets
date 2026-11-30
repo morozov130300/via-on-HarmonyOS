@@ -10,6 +10,9 @@ export interface AppBarSlots {
   rightIcon?: Resource | null
   rightText2?: ResourceStr
   rightIcon2?: Resource | null
+  // 原版各页面为右上动作键设置 contentDescription（如 ua/t:103 加号键=ba「添加脚本」）
+  rightIconDesc?: Resource
+  rightIcon2Desc?: Resource
   onBack?: () => void
   onRight?: () => void
   onRight2?: () => void
@@ -37,6 +40,8 @@ export class AppBar {
   @Trace rightIcon: Resource | null = null
   @Trace rightText2: ResourceStr = ''
   @Trace rightIcon2: Resource | null = null
+  @Trace rightIconDesc: Resource | null = null
+  @Trace rightIcon2Desc: Resource | null = null
   private owner: object | null = null
   private backAction: (() => void) | null = null
   private rightAction: (() => void) | null = null
@@ -70,6 +75,8 @@ export class AppBar {
     this.rightIcon = slots.rightIcon ?? null
     this.rightText2 = slots.rightText2 ?? ''
     this.rightIcon2 = slots.rightIcon2 ?? null
+    this.rightIconDesc = slots.rightIconDesc ?? null
+    this.rightIcon2Desc = slots.rightIcon2Desc ?? null
     this.backAction = slots.onBack ?? null
     this.rightAction = slots.onRight ?? null
     this.rightAction2 = slots.onRight2 ?? null
@@ -85,6 +92,8 @@ export class AppBar {
     this.backAction = null
     this.rightAction = null
     this.rightAction2 = null
+    this.rightIconDesc = null
+    this.rightIcon2Desc = null
     this.visible = false
   }
 
@@ -151,6 +160,18 @@ export struct AppBarHeader {
     this.dividerHeight = this.getUIContext().px2vp(2)
   }
 
+  // 右侧动作键描述（Resource → string；accessibilityText 重载不接受联合类型）
+  private descText(desc: Resource | null): string {
+    if (desc === null) {
+      return ''
+    }
+    try {
+      return this.getUIContext().getHostContext()!.resourceManager.getStringSync(desc)
+    } catch (error) {
+      return ''
+    }
+  }
+
   build() {
     if (this.bar.visible) {
       Column() {
@@ -161,6 +182,8 @@ export struct AppBarHeader {
             .height(52)
             .padding({ left: 13, right: 13 })
             .margin({ top: 1, bottom: 1 })
+            // 原版 widget/f.java:330（标题栏 z 返回键）：C8→o1「向上导航」
+            .accessibilityText($r('app.string.orig_o1'))
             .onClick(() => {
               this.bar.fireBack()
             })
@@ -184,6 +207,7 @@ export struct AppBarHeader {
               .height(52)
               .padding({ left: 13, right: 13 })
               .margin({ top: 1, bottom: 1 })
+              .accessibilityText(this.descText(this.bar.rightIcon2Desc))
               .onClick(() => {
                 this.bar.fireRight2()
               })
@@ -209,6 +233,7 @@ export struct AppBarHeader {
               .height(52)
               .padding({ left: 13, right: 13 })
               .margin({ top: 1, bottom: 1 })
+              .accessibilityText(this.descText(this.bar.rightIconDesc))
               .onClick(() => {
                 this.bar.fireRight()
               })

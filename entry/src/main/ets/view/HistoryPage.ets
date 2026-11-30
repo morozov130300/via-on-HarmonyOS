@@ -131,7 +131,9 @@ export struct HistoryPage {
           })
         if (this.visibleItems().length === 0) {
           Column() {
+            // 原版 z8/r3.e：空态文本描述 hg「空空如也…」（empty_page_placeholder 同值）
             Text($r('app.string.empty_history'))
+              .accessibilityText($r('app.string.empty_page_placeholder'))
               .fontSize(14)
               .fontColor($r('app.color.fg_secondary'))
           }
@@ -209,6 +211,39 @@ export struct HistoryPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      // 原版 n8.b 拖选热区（db/n.java:518 p(±48dp)：LTR 下为行右缘 48dp 无把手热区）。
+      // 仅多选态渲染、PanGesture 只挂热区——非多选态整行点击/长按不受任何手势仲裁影响。
+      if (this.selecting) {
+        Column()
+          .width(48)
+          .height('100%')
+          .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
+            .onActionStart(() => {
+              if (!this.selecting) {
+                return
+              }
+              // 原版 n8.b.n(true, row)：快照初始选中态 → 翻转锚点行 → 进入拖选态
+              const anchor = this.rowIndexOf(item.id)
+              if (anchor < 0) {
+                return
+              }
+              this.dragSnapshot = this.snapshotSelection()
+              this.dragAnchorIndex = anchor
+              this.toggleSelect(item.id)
+              this.dragTargetSelected = this.isSelected(item.id)
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              if (!this.selecting || this.dragAnchorIndex < 0) {
+                return
+              }
+              const steps = Math.round(px2vp(event.offsetY) / 56)
+              this.applyDragRange(this.dragAnchorIndex + steps)
+            })
+            .onActionEnd(() => {
+              this.dragAnchorIndex = -1
+              this.dragSnapshot = []
+            }))
+      }
     }
     .width('100%')
     .height(56)
@@ -240,24 +275,6 @@ export struct HistoryPage {
       .onAction(() => {
         this.menuRowId = item.id
       }))
-    // 拖选（n8.b 左缘拖选等价）：选中态下纵向拖动按行扩展选择区间
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 14 })
-      .onActionStart(() => {
-        if (this.selecting) {
-          this.dragAnchorIndex = this.rowIndexOf(item.id)
-          this.dragAnchorSelected = this.isSelected(item.id)
-        }
-      })
-      .onActionUpdate((event: GestureEvent) => {
-        if (!this.selecting || this.dragAnchorIndex < 0) {
-          return
-        }
-        const steps = Math.round(px2vp(event.offsetY) / 56)
-        this.applyDragRange(this.dragAnchorIndex + steps)
-      })
-      .onActionEnd(() => {
-        this.dragAnchorIndex = -1
-      }), GestureMask.IgnoreInternal)
   }
 
   @Builder
@@ -465,7 +482,6 @@ export struct HistoryPage {
   private exitSelection(): void {
     this.selecting = false
     this.selectedIds = []
-    this.dragAnchorIndex = -1
   }
 
   private isSelected(id: number): boolean {
@@ -501,9 +517,11 @@ export struct HistoryPage {
     this.selectedIds = ids
   }
 
-  // 拖选（n8.b）：锚点行 + 拖动步数决定区间，按锚点初值统一选中/取消
+  // 拖选（原版 n8.b mode0 r()）：热区拖动时锚点行 + 触点步数决定区间，区间内统一设为
+  // 锚点行翻转后的状态；拖出区间的行恢复拖选开始时的快照选中态（n8.b f10249w）。
   private dragAnchorIndex: number = -1
-  private dragAnchorSelected: boolean = false
+  private dragTargetSelected: boolean = false
+  private dragSnapshot: boolean[] = []
 
   private rowIndexOf(id: number): number {
     const items = this.visibleItems()
@@ -515,6 +533,15 @@ export struct HistoryPage {
     return -1
   }
 
+  private snapshotSelection(): boolean[] {
+    const items = this.visibleItems()
+    const snapshot: boolean[] = []
+    for (let i = 0; i < items.length; i++) {
+      snapshot.push(this.isSelected(items[i].id))
+    }
+    return snapshot
+  }
+
   private applyDragRange(target: number): void {
     const items = this.visibleItems()
     const from = Math.min(Math.max(this.dragAnchorIndex, 0), items.length - 1)
@@ -522,15 +549,12 @@ export struct HistoryPage {
     const lo = Math.min(from, to)
     const hi = Math.max(from, to)
     const next: number[] = []
-    for (let i = 0; i < this.selectedIds.length; i++) {
-      const id = this.selectedIds[i]
-      const idx = this.rowIndexOf(id)
-      if (idx < lo || idx > hi) {
-        next.push(id)
-      }
-    }
-    for (let i = lo; i <= hi; i++) {
-      if (this.dragAnchorSelected) {
+    for (let i = 0; i < items.length; i++) {
+      if (i >= lo && i <= hi) {
+        if (this.dragTargetSelected) {
+          next.push(items[i].id)
+        }
+      } else if (this.dragSnapshot[i]) {
         next.push(items[i].id)
       }
     }
