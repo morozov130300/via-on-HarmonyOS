@@ -1322,6 +1322,7 @@ export struct MenuSheet {
     if (context === undefined) {
       return
     }
+    this.onClose()
     scanBarcode.startScanForResult(context).then((data: scanBarcode.ScanResult) => {
       const scanned = data.originalValue.trim()
       if (scanned === '') {
@@ -1330,7 +1331,6 @@ export struct MenuSheet {
       const target = isUrlLike(scanned) ? normalizeUrl(scanned)
         : buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), scanned)
       this.tabStore.navigate(target)
-      this.onClose()
     }).catch((error: BusinessError) => {
       console.error(`scan failed: ${error.code}`)
     })
