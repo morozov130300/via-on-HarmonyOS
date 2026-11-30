@@ -1,3 +1,4 @@
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { buildNavSlide } from './PageTransitions'
 import { SiteSetting, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
@@ -19,6 +20,23 @@ import { hostOf } from '../common/SearchEngines'
 
 // 原版 z8/f.c() zh：字体缩放预览诗
 const FONT_ZOOM_PREVIEW: string = '莫忧世事兼身事，须著人间比梦间。'
+
+// 网站设定页各值行标识：@Builder 只收稳定标识，标签/值一律在 Builder 内经 this 读取，
+// 否则按值传参的状态变化不会刷新 UI（官方 arkts-builder「按值传递参数」）
+const SITE_ROW_FONT_SIZE: string = 'fontSize'
+const SITE_ROW_UA: string = 'ua'
+const SITE_ROW_DESKTOP: string = 'desktop'
+const SITE_ROW_IMAGE: string = 'image'
+const SITE_ROW_JS: string = 'js'
+const SITE_ROW_AD_BLOCK: string = 'adBlock'
+const SITE_ROW_INCOGNITO: string = 'incognito'
+const SITE_ROW_MIC: string = 'mic'
+const SITE_ROW_CAMERA: string = 'camera'
+const SITE_ROW_CLIPBOARD: string = 'clipboard'
+const SITE_ROW_OPEN_APP: string = 'openApp'
+const SITE_ROW_REDIRECT: string = 'redirect'
+const SITE_ROW_GEO: string = 'geo'
+const SITE_ROW_BACK_RELOAD: string = 'backReload'
 
 // 原版 w6.m3/v5.l3 输入归一化：含 "://" 截 host（i6/i0.e），再 ba/c.f（trim + 小写）
 function normalizeHostInput(input: string): string {
@@ -154,12 +172,9 @@ export struct SiteConfDetailPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 
@@ -182,15 +197,15 @@ export struct SiteConfDetailPage {
 
             this.SectionHeader('内容')
             // q(14, ua 字体大小, i(F0)/i(0) + fc)
-            this.ValueRow('字体大小', this.fontZoom > 0 ? `${this.fontZoom}%` : withDefaultSuffix(`${this.settings.textZoom}%`), () => {
+            this.ValueRow(SITE_ROW_FONT_SIZE, () => {
               this.openZoomDialog()
             })
             // q(2, bh 浏览器标识, e4 选择)
-            this.ValueRow('浏览器标识', this.uaValue(), () => {
+            this.ValueRow(SITE_ROW_UA, () => {
               this.openUaDialog()
             })
             // q(3, aj 电脑模式, K3 三态)
-            this.ValueRow('电脑模式', this.triValueOf(this.desktopMode, '打开', '关闭', this.settings.desktopAllSites === 1 ? '打开' : '关闭'), () => {
+            this.ValueRow(SITE_ROW_DESKTOP, () => {
               this.openTriDialog('电脑模式', this.settings.desktopAllSites === 1 ? '打开' : '关闭',
                 ['打开', '关闭'], this.desktopMode, (mode: number): void => {
                   this.desktopMode = mode
@@ -198,14 +213,14 @@ export struct SiteConfDetailPage {
                 })
             })
             // q(4, kt 图像, P3 三态)
-            this.ValueRow('图像', this.triValueOf(this.imageMode, '允许', '已禁止', this.globalImageLabel()), () => {
+            this.ValueRow(SITE_ROW_IMAGE, () => {
               this.openTriDialog('图像', this.globalImageLabel(), ['允许', '禁止'], this.imageMode, (mode: number): void => {
                 this.imageMode = mode
                 this.persist()
               })
             })
             // q(6, lx JavaScript, R3 三态)
-            this.ValueRow('JavaScript', this.triValueOf(this.jsMode, '允许', '已禁止', this.settings.jsEnabled ? '允许' : '已禁止'), () => {
+            this.ValueRow(SITE_ROW_JS, () => {
               this.openTriDialog('JavaScript', this.settings.jsEnabled ? '允许' : '已禁止',
                 ['允许', '禁止'], this.jsMode, (mode: number): void => {
                   this.jsMode = mode
@@ -214,7 +229,7 @@ export struct SiteConfDetailPage {
             })
             this.SectionHeader('基本')
             // q(5, ct 广告拦截, F3 三态)
-            this.ValueRow('广告拦截', this.triValueOf(this.adBlockMode, '打开', '关闭', this.settings.adBlockOn ? '打开' : '关闭'), () => {
+            this.ValueRow(SITE_ROW_AD_BLOCK, () => {
               this.openTriDialog('广告拦截', this.settings.adBlockOn ? '打开' : '关闭',
                 ['打开', '关闭'], this.adBlockMode, (mode: number): void => {
                   this.adBlockMode = mode
@@ -222,7 +237,7 @@ export struct SiteConfDetailPage {
                 })
             })
             // q(8, a8 隐身, Q3 三态)
-            this.ValueRow('隐身', this.triValueOf(this.incognitoMode, '打开', '关闭', '关闭'), () => {
+            this.ValueRow(SITE_ROW_INCOGNITO, () => {
               // 原版全局隐身位 s() 默认关（webflag bit64 未置位）
               this.openTriDialog('隐身', '关闭', ['打开', '关闭'], this.incognitoMode, (mode: number): void => {
                 this.incognitoMode = mode
@@ -231,36 +246,37 @@ export struct SiteConfDetailPage {
             })
             this.SectionHeader('权限')
             // q(11, nn 麦克风, U3 四态)
-            this.ValueRow('麦克风', this.permValueOf(this.micMode, this.settings.micAskFirst ? '优先询问' : '已禁止'), () => {
-              this.openPermDialog('麦克风', this.settings.micAskFirst ? '优先询问' : '已禁止', this.micMode, (mode: number): void => {
-                this.micMode = mode
-                this.persist()
-              })
+            this.ValueRow(SITE_ROW_MIC, () => {
+              this.openPermDialog('麦克风', this.settings.micAskFirst ? '优先询问' : '已禁止', this.micMode,
+                (mode: number): void => {
+                  this.micMode = mode
+                  this.persist()
+                })
             })
             // q(12, d6 摄像头, H3 四态)
-            this.ValueRow('摄像头', this.permValueOf(this.cameraMode, this.settings.cameraAskFirst ? '优先询问' : '已禁止'), () => {
-              this.openPermDialog('摄像头', this.settings.cameraAskFirst ? '优先询问' : '已禁止', this.cameraMode, (mode: number): void => {
-                this.cameraMode = mode
-                this.persist()
-              })
+            this.ValueRow(SITE_ROW_CAMERA, () => {
+              this.openPermDialog('摄像头', this.settings.cameraAskFirst ? '优先询问' : '已禁止', this.cameraMode,
+                (mode: number): void => {
+                  this.cameraMode = mode
+                  this.persist()
+                })
             })
             // q(7, dx 剪贴板, I3 四态)
-            this.ValueRow('剪贴板', this.permValueOf(this.clipboardMode, this.globalClipboardLabel()), () => {
+            this.ValueRow(SITE_ROW_CLIPBOARD, () => {
               this.openPermDialog('剪贴板', this.globalClipboardLabel(), this.clipboardMode, (mode: number): void => {
                 this.clipboardMode = mode
                 this.persist()
               })
             })
             // q(9, oz 打开应用, a4 四态)
-            this.ValueRow('打开应用', this.permValueOf(this.openAppMode, this.globalOpenAppLabel()), () => {
+            this.ValueRow(SITE_ROW_OPEN_APP, () => {
               this.openPermDialog('打开应用', this.globalOpenAppLabel(), this.openAppMode, (mode: number): void => {
                 this.openAppMode = mode
                 this.persist()
               })
             })
             // q(10, q5 页面重定向, b4 三态)
-            this.ValueRow('页面重定向', this.triValueOf(this.redirectMode, '允许', '重定向到非同源页面前先询问',
-              this.settings.redirectAskFirst ? '重定向到非同源页面前先询问' : '允许'), () => {
+            this.ValueRow(SITE_ROW_REDIRECT, () => {
               this.openTriDialog('页面重定向', this.settings.redirectAskFirst ? '重定向到非同源页面前先询问' : '允许',
                 ['允许', '重定向到非同源页面前先询问'], this.redirectMode, (mode: number): void => {
                   this.redirectMode = mode
@@ -268,16 +284,16 @@ export struct SiteConfDetailPage {
                 })
             })
             // q(13, mh 位置信息, T3 四态)
-            this.ValueRow('位置信息', this.permValueOf(this.geoMode, this.settings.geoAskFirst ? '优先询问' : '已禁止'), () => {
-              this.openPermDialog('位置信息', this.settings.geoAskFirst ? '优先询问' : '已禁止', this.geoMode, (mode: number): void => {
-                this.geoMode = mode
-                this.persist()
-              })
+            this.ValueRow(SITE_ROW_GEO, () => {
+              this.openPermDialog('位置信息', this.settings.geoAskFirst ? '优先询问' : '已禁止', this.geoMode,
+                (mode: number): void => {
+                  this.geoMode = mode
+                  this.persist()
+                })
             })
             this.SectionHeader('高级')
             // q(15, r4 返回不重载, O3 三态)
-            this.ValueRow('返回不重载', this.triValueOf(this.backReloadMode, '打开', '关闭',
-              this.settings.backReloadEnabled ? '打开' : '关闭'), () => {
+            this.ValueRow(SITE_ROW_BACK_RELOAD, () => {
               this.openTriDialog('返回不重载', this.settings.backReloadEnabled ? '打开' : '关闭',
                 ['打开', '关闭'], this.backReloadMode, (mode: number): void => {
                   this.backReloadMode = mode
@@ -401,15 +417,16 @@ export struct SiteConfDetailPage {
       .padding({ left: 16, right: 16, top: 12, bottom: 4 })
   }
 
-  // a6.q 值行（G3 全部 !zS 禁用态：未启用网站设定时置灰且不可点）
+  // a6.q 值行（G3 全部 !zS 禁用态：未启用网站设定时置灰且不可点）。
+  // 标签与值随状态变化，必须在 Builder 内经 this 读取：@Builder 按值传参不刷新（官方 arkts-builder）。
   @Builder
-  ValueRow(label: string, value: string, onTap: () => void) {
+  ValueRow(row: string, onTap: () => void) {
     Column() {
-      Text(label)
+      Text(this.rowLabel(row))
         .fontSize(15)
         .fontColor(this.confEnabled ? $r('app.color.fg') : $r('app.color.fg_secondary'))
         .maxLines(1)
-      Text(value)
+      Text(this.rowValue(row))
         .fontSize(13)
         .fontColor($r('app.color.fg_secondary'))
         .maxLines(1)
@@ -426,6 +443,75 @@ export struct SiteConfDetailPage {
       }
       onTap()
     })
+  }
+
+  private rowLabel(row: string): string {
+    switch (row) {
+      case SITE_ROW_FONT_SIZE:
+        return '字体大小'
+      case SITE_ROW_UA:
+        return '浏览器标识'
+      case SITE_ROW_DESKTOP:
+        return '电脑模式'
+      case SITE_ROW_IMAGE:
+        return '图像'
+      case SITE_ROW_JS:
+        return 'JavaScript'
+      case SITE_ROW_AD_BLOCK:
+        return '广告拦截'
+      case SITE_ROW_INCOGNITO:
+        return '隐身'
+      case SITE_ROW_MIC:
+        return '麦克风'
+      case SITE_ROW_CAMERA:
+        return '摄像头'
+      case SITE_ROW_CLIPBOARD:
+        return '剪贴板'
+      case SITE_ROW_OPEN_APP:
+        return '打开应用'
+      case SITE_ROW_REDIRECT:
+        return '页面重定向'
+      case SITE_ROW_GEO:
+        return '位置信息'
+      default:
+        return '返回不重载'
+    }
+  }
+
+  // u4.N3/M3/L3/a4/I3/H3/T3/U3/O3/b4 的每行值文案
+  private rowValue(row: string): string {
+    switch (row) {
+      case SITE_ROW_FONT_SIZE:
+        // i(F0)/i(0) + fc
+        return this.fontZoom > 0 ? `${this.fontZoom}%` : withDefaultSuffix(`${this.settings.textZoom}%`)
+      case SITE_ROW_UA:
+        return this.uaValue()
+      case SITE_ROW_DESKTOP:
+        return this.triValueOf(this.desktopMode, '打开', '关闭', this.settings.desktopAllSites === 1 ? '打开' : '关闭')
+      case SITE_ROW_IMAGE:
+        return this.triValueOf(this.imageMode, '允许', '已禁止', this.globalImageLabel())
+      case SITE_ROW_JS:
+        return this.triValueOf(this.jsMode, '允许', '已禁止', this.settings.jsEnabled ? '允许' : '已禁止')
+      case SITE_ROW_AD_BLOCK:
+        return this.triValueOf(this.adBlockMode, '打开', '关闭', this.settings.adBlockOn ? '打开' : '关闭')
+      case SITE_ROW_INCOGNITO:
+        return this.triValueOf(this.incognitoMode, '打开', '关闭', '关闭')
+      case SITE_ROW_MIC:
+        return this.permValueOf(this.micMode, this.settings.micAskFirst ? '优先询问' : '已禁止')
+      case SITE_ROW_CAMERA:
+        return this.permValueOf(this.cameraMode, this.settings.cameraAskFirst ? '优先询问' : '已禁止')
+      case SITE_ROW_CLIPBOARD:
+        return this.permValueOf(this.clipboardMode, this.globalClipboardLabel())
+      case SITE_ROW_OPEN_APP:
+        return this.permValueOf(this.openAppMode, this.globalOpenAppLabel())
+      case SITE_ROW_REDIRECT:
+        return this.triValueOf(this.redirectMode, '允许', '重定向到非同源页面前先询问',
+          this.settings.redirectAskFirst ? '重定向到非同源页面前先询问' : '允许')
+      case SITE_ROW_GEO:
+        return this.permValueOf(this.geoMode, this.settings.geoAskFirst ? '优先询问' : '已禁止')
+      default:
+        return this.triValueOf(this.backReloadMode, '打开', '关闭', this.settings.backReloadEnabled ? '打开' : '关闭')
+    }
   }
 
   // u4.N3/M3/L3 值文案：0 → f4(全局值)；1 → 阳性；2 → 阴性
@@ -1013,6 +1099,7 @@ export struct DesktopModePage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -1061,15 +1148,10 @@ export struct DesktopModePage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
-  }
-
   }
 
   build() {
@@ -1463,6 +1545,7 @@ export struct UaExceptionPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -1511,13 +1594,10 @@ export struct UaExceptionPage {
   }
 
   private consumeTarget(params: string): void {
-    consumeSearchTarget(this.getUIContext(), params, {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      } as SearchTargetHost)
-  }
-
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
+    consumeSearchTarget(this.getUIContext(), params, host)
   }
 
   build() {
@@ -2042,6 +2122,7 @@ export struct ImageSettingPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -2090,13 +2171,10 @@ export struct ImageSettingPage {
   }
 
   private consumeTarget(params: string): void {
-    consumeSearchTarget(this.getUIContext(), params, {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      } as SearchTargetHost)
-  }
-
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
+    consumeSearchTarget(this.getUIContext(), params, host)
   }
 
   build() {
@@ -2562,6 +2640,7 @@ export struct JavaScriptSettingPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -2610,13 +2689,10 @@ export struct JavaScriptSettingPage {
   }
 
   private consumeTarget(params: string): void {
-    consumeSearchTarget(this.getUIContext(), params, {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      } as SearchTargetHost)
-  }
-
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
+    consumeSearchTarget(this.getUIContext(), params, host)
   }
 
   build() {

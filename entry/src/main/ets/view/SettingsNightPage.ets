@@ -1,3 +1,4 @@
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { TOAST_SHORT } from '../common/ToastDuration'
 import { i18n } from '@kit.LocalizationKit'
 import { AppSettings } from '../common/Settings'
@@ -123,12 +124,9 @@ export struct SettingsNightPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 

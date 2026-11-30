@@ -1,3 +1,4 @@
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { dialogTransition } from '../common/Transitions'
@@ -190,12 +191,9 @@ export struct SettingsToolbarPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 
@@ -607,7 +605,8 @@ export struct SettingsToolbarPage {
   @Builder
   ActionRow(action: number) {
     // a6/i 行：上下 20dp / 左右 16dp，14sp attr ac；选中 accent，未选中 fg；
-    // 按压底 drawable p（#30808080），无圆角（原版全宽行）
+    // 按压底 drawable p（#30808080），无圆角（原版全宽行）。
+    // 选中态读 this.pickerValue：@Builder 按值传参不刷新，选中高亮必须经 this 取得
     Row() {
       Text(this.resourceText(ACTION_NAME_KEYS[action], ACTION_NAME_KEYS[action]))
         .fontSize(14)

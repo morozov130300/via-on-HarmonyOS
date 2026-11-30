@@ -1,3 +1,4 @@
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { CopilotStore, AiBackend, presetBackend, AI_PRESET_ORDER_ZH } from '../common/CopilotStore'
 import { AppSettings } from '../common/Settings'
 import { SettingRadioRow } from '../components/SettingRows'
@@ -144,12 +145,9 @@ export struct SettingsAiProvidersPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 

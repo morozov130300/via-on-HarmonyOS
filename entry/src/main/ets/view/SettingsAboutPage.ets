@@ -78,12 +78,9 @@ export struct SettingsAboutPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 

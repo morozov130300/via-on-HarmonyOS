@@ -792,11 +792,11 @@ export struct SettingsCustomPage {
     Scroll() {
       Row() {
         // 项 0：默认
-        this.PaletteCell('', PALETTE_DEFAULT, this.paletteSelectedDefault())
+        this.PaletteCell('', PALETTE_DEFAULT)
         // 项 1：图片
-        this.PaletteCell('', PALETTE_IMAGE, false)
+        this.PaletteCell('', PALETTE_IMAGE)
         ForEach(HOME_BG_COLORS, (colorHex: string) => {
-          this.PaletteCell(colorHex, PALETTE_COLOR, this.paletteSelectedColor(colorHex))
+          this.PaletteCell(colorHex, PALETTE_COLOR)
         }, (colorHex: string) => colorHex)
       }
     }
@@ -814,15 +814,16 @@ export struct SettingsCustomPage {
   //   → 48dp 实心圆，色块 36dp 压在上面露出一圈半透明灰环；未选中为 drawable/o 按压反馈。
   //   默认项 src = m(context, 0, attr/a9, 1)：透明填充 + attr/a9 1dp 描边。
   //   图片项 src = n(context)：透明底 attr/a9 2dp 描边 + 内缩的相册图标（attr/a9 着色）。
+  // 选中态必须经 this 计算：@Builder 按值传参不刷新（官方 arkts-builder「按值传递参数」）
   @Builder
-  PaletteCell(colorHex: string, kind: number, selected: boolean) {
+  PaletteCell(colorHex: string, kind: number) {
     Stack() {
       // 选中背景环（48dp，色块/圆环 36dp 压在上面露一圈）
       Column()
         .width(48)
         .height(48)
         .borderRadius(24)
-        .backgroundColor(selected ? $r('app.color.palette_selected') : Color.Transparent)
+        .backgroundColor(this.paletteCellSelected(colorHex, kind) ? $r('app.color.palette_selected') : Color.Transparent)
       if (kind === PALETTE_IMAGE) {
         // 原版 n()：LayerDrawable = 透明圆(attr/a9 描边 2dp) + 相册图标(attr/a9 着色)
         Column()
@@ -860,6 +861,16 @@ export struct SettingsCustomPage {
       this.settings.setHomeBgColor(colorHex)
       this.bgPalette = true
     })
+  }
+
+  private paletteCellSelected(colorHex: string, kind: number): boolean {
+    if (kind === PALETTE_DEFAULT) {
+      return this.paletteSelectedDefault()
+    }
+    if (kind === PALETTE_IMAGE) {
+      return false
+    }
+    return this.paletteSelectedColor(colorHex)
   }
 
   // 原版 LinearLayoutPagerManager.N2()：round(容器宽 / 列数)；

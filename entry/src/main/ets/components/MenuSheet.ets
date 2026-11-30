@@ -5,14 +5,13 @@ import { print, BusinessError, emitter } from '@kit.BasicServicesKit'
 import { productViewManager } from '@kit.AppGalleryKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { webview } from '@kit.ArkWeb'
-import { scanBarcode } from '@kit.ScanKit'
-import { deviceInfo } from '@kit.BasicServicesKit'
 import { http } from '@kit.NetworkKit'
 import { window } from '@kit.ArkUI'
 import { AppSettings, applyOrientationSetting, UA_MODE_DEFAULT } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
-import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl } from '../common/SearchEngines'
+import { hostOf } from '../common/SearchEngines'
+import { ScanAttempt, ScanOutcome, canUseSystemScanner, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { RemoteConfig } from '../common/RemoteConfig'
 import { scriptPatternMatches } from '../common/ScriptMatch'
 import { isMenuId, MENU_DEFAULT_ORDER, menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
@@ -490,8 +489,7 @@ export struct MenuSheet {
       case 'incognito':
         return this.tabStore.sessionIncognito
       case 'pc_mode':
-        // 原版 i8/k：电脑模式激活态读取全局 requestdesktopsite，而不是当前站点例外
-        return this.settings.desktopAllSites === 1
+        return this.settings.siteDesktopEnabled(hostOf(tab.url))
       case 'fullscreen':
         return this.settings.fullScreen
       case 'ua':
@@ -499,7 +497,7 @@ export struct MenuSheet {
       case 'font_size':
         return this.settings.textZoom !== 100
       case 'adblock':
-        return this.settings.adBlockOn
+        return this.settings.siteAdBlockEnabled(hostOf(tab.url))
       case 'game_mode':
         return this.settings.gameMode
       default:
@@ -1011,15 +1009,9 @@ export struct MenuSheet {
           .width('100%')
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
           .margin({ bottom: 6 })
-        this.ReportCheckRow($r('app.string.report_reason_distracting'), this.reportFlag1, (checked: boolean) => {
-          this.reportFlag1 = checked
-        })
-        this.ReportCheckRow($r('app.string.report_reason_dangerous'), this.reportFlag2, (checked: boolean) => {
-          this.reportFlag2 = checked
-        })
-        this.ReportCheckRow($r('app.string.report_reason_broken'), this.reportFlag3, (checked: boolean) => {
-          this.reportFlag3 = checked
-        })
+        this.ReportCheckRow(1, $r('app.string.report_reason_distracting'))
+        this.ReportCheckRow(2, $r('app.string.report_reason_dangerous'))
+        this.ReportCheckRow(3, $r('app.string.report_reason_broken'))
         Row() {
           TextInput({ text: this.reportRemarks, placeholder: $r('app.string.report_remarks_hint') })
             .fontSize(14)
@@ -1068,11 +1060,12 @@ export struct MenuSheet {
   }
 
   @Builder
-  ReportCheckRow(label: Resource, checked: boolean, onToggle: (checked: boolean) => void) {
+  ReportCheckRow(which: number, label: Resource) {
+    // checked 经 this 读取：@Builder 按值传参不刷新，勾选圈必须绑定状态字段本身
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
-        .fill(checked ? $r('app.color.accent') : Color.Transparent)
-        .stroke(checked ? Color.Transparent : $r('app.color.dialog_border'))
+        .fill(this.reportChecked(which) ? $r('app.color.accent') : Color.Transparent)
+        .stroke(this.reportChecked(which) ? Color.Transparent : $r('app.color.dialog_border'))
         .strokeWidth(2)
       Text(label)
         .fontSize(14)
@@ -1084,8 +1077,28 @@ export struct MenuSheet {
     .width('100%')
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .onClick(() => {
-      onToggle(!checked)
+      this.toggleReport(which)
     })
+  }
+
+  private reportChecked(which: number): boolean {
+    if (which === 1) {
+      return this.reportFlag1
+    }
+    if (which === 2) {
+      return this.reportFlag2
+    }
+    return this.reportFlag3
+  }
+
+  private toggleReport(which: number): void {
+    if (which === 1) {
+      this.reportFlag1 = !this.reportFlag1
+    } else if (which === 2) {
+      this.reportFlag2 = !this.reportFlag2
+    } else {
+      this.reportFlag3 = !this.reportFlag3
+    }
   }
 
   // 原版屏幕方向四选一：跟随系统/自动/竖屏/横屏
@@ -1312,27 +1325,27 @@ export struct MenuSheet {
     })
   }
 
-  // 原版同款：扫码结果按网址/搜索词分流
+  // 原版同款：扫码入口。系统 ScanKit 优先，能力缺失时交给宿主弹自建取景器
   private startScan(): void {
-    if (deviceInfo.osFullName.startsWith('OpenHarmony')) {
+    if (!canUseSystemScanner()) {
       this.onOpenHarmonyScan()
       return
     }
-    const context = this.getUIContext().getHostContext()
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     if (context === undefined) {
       return
     }
     this.onClose()
-    scanBarcode.startScanForResult(context).then((data: scanBarcode.ScanResult) => {
-      const scanned = data.originalValue.trim()
-      if (scanned === '') {
+    scanWithSystem(context).then((attempt: ScanAttempt) => {
+      if (attempt.outcome === ScanOutcome.UNAVAILABLE) {
+        this.onOpenHarmonyScan()
         return
       }
-      const target = isUrlLike(scanned) ? normalizeUrl(scanned)
-        : buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), scanned)
-      this.tabStore.navigate(target)
-    }).catch((error: BusinessError) => {
-      console.error(`scan failed: ${error.code}`)
+      const target = resolveScanTarget(attempt.text, this.settings.engineKey,
+        this.settings.activeEngineTemplate())
+      if (target !== '') {
+        this.tabStore.navigate(target)
+      }
     })
   }
 

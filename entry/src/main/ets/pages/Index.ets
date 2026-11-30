@@ -46,11 +46,11 @@ import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
 import { window, mediaquery, display } from '@kit.ArkUI'
 import { fileIo } from '@kit.CoreFileKit'
-import { BusinessError, emitter, pasteboard, deviceInfo } from '@kit.BasicServicesKit'
+import { BusinessError, emitter, pasteboard } from '@kit.BasicServicesKit'
 import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit'
 import { util } from '@kit.ArkTS'
-import { scanBarcode } from '@kit.ScanKit'
 import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, extractUrlsFromText } from '../common/SearchEngines'
+import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { RemoteConfig } from '../common/RemoteConfig'
@@ -2756,13 +2756,11 @@ struct Index {
                         this.showSearch = true
                       },
                       onScanResult: (text: string) => {
-                        const scanned = text.trim()
-                        if (scanned === '') {
-                          return
+                        const target = resolveScanTarget(text, this.settings.engineKey,
+                          this.settings.activeEngineTemplate())
+                        if (target !== '') {
+                          this.tabStore.navigate(target)
                         }
-                        const target = isUrlLike(scanned) || scanned.toLowerCase().startsWith('localhost') ? normalizeUrl(scanned)
-                          : buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), scanned)
-                        this.tabStore.navigate(target)
                       },
                       onLogoTap: () => {
                         // 原版 logo 点击 via.cmd(257)→ja(true)→aa(null)：打开书签管理页（RecordContainerFragment 标签 1）
@@ -2959,14 +2957,11 @@ struct Index {
           context: this.getUIContext().getHostContext() as common.UIAbilityContext,
           onResult: (scanned: string): void => {
             this.showOpenHarmonyScanner = false
-            const value = scanned.trim()
-            if (value === '') {
-              return
+            const target = resolveScanTarget(scanned, this.settings.engineKey,
+              this.settings.activeEngineTemplate())
+            if (target !== '') {
+              this.tabStore.navigate(target)
             }
-            const target = isUrlLike(value) || value.toLowerCase().startsWith('localhost')
-              ? normalizeUrl(value)
-              : buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), value)
-            this.tabStore.navigate(target)
           },
           onClose: (): void => {
             this.showOpenHarmonyScanner = false
@@ -2982,7 +2977,8 @@ struct Index {
             this.showMenu = false
           },
           onOpenHarmonyScan: (): void => {
-            this.startScan()
+            // 菜单已判定系统扫码不可用时直接弹自建取景器，不再绕回 startScan 重试一遍
+            this.showOpenHarmonyScanner = true
           },
           onOpenPage: (page: string) => {
             this.showMenu = false
@@ -3377,27 +3373,24 @@ struct Index {
     this.mainNavStack.pushPathByName('bookmarks', JSON.stringify(param), true)
   }
 
-  // 原版 k6.ga()：扫码结果按网址/搜索词分流（与 MenuSheet.startScan 同一管线）
+  // 原版 k6.ga()：扫码入口。系统 ScanKit 优先（手机走系统界面），能力缺失时回落自建取景器
   private startScan(): void {
-    if (deviceInfo.osFullName.startsWith('OpenHarmony')) {
-      this.showMenu = false
-      this.showOpenHarmonyScanner = true
-      return
-    }
-    const context = this.getUIContext().getHostContext()
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     if (context === undefined) {
       return
     }
-    scanBarcode.startScanForResult(context).then((data: scanBarcode.ScanResult) => {
-      const scanned = data.originalValue.trim()
-      if (scanned === '') {
+    this.showMenu = false
+    scanWithSystem(context).then((attempt: ScanAttempt) => {
+      if (attempt.outcome === ScanOutcome.UNAVAILABLE) {
+        this.showOpenHarmonyScanner = true
         return
       }
-      const target = isUrlLike(scanned) || scanned.toLowerCase().startsWith('localhost') ? normalizeUrl(scanned)
-        : buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), scanned)
-      this.tabStore.navigate(target)
-    }).catch((error: BusinessError) => {
-      console.error(`scan failed: ${error.code}`)
+      // CANCELLED / EMPTY 都无需动作
+      const target = resolveScanTarget(attempt.text, this.settings.engineKey,
+        this.settings.activeEngineTemplate())
+      if (target !== '') {
+        this.tabStore.navigate(target)
+      }
     })
   }
 
@@ -3407,8 +3400,7 @@ struct Index {
   private startReadAloud(): void {
     const tab = this.tabStore.current()
     // 原版 na.e1(url)：全局 JS 开关（webflag 位8）被网站设定 JavaScript 覆盖（ca.d 按 host 查 ba.b.B(zT)）
-    const siteSetting = this.settings.getSiteSetting(hostOf(tab.url))
-    const jsEnabled = siteSetting !== null ? siteSetting.javaScript : this.settings.jsEnabled
+    const jsEnabled = this.settings.siteJavaScriptEnabled(hostOf(tab.url))
     if (!jsEnabled) {
       this.getUIContext().getPromptAction().showToast({
         message: $r('app.string.read_aloud_js_disabled'), duration: 1500

@@ -1,3 +1,4 @@
+import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { TOAST_SHORT } from '../common/ToastDuration'
 import { AppSettings } from '../common/Settings'
 import { buildNavSlide } from './PageTransitions'
@@ -104,12 +105,9 @@ export struct SiteAllPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 
@@ -428,6 +426,7 @@ export struct FontSizePage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -476,15 +475,10 @@ export struct FontSizePage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
-  }
-
   }
 
   build() {
@@ -846,6 +840,14 @@ const PERM_SHAPE_ASK: number = 1
 const PERM_SHAPE_TOGGLE: number = 2
 const PERM_SHAPE_SINGLE: number = 3
 
+// Cookies 页（jb/i0）两行标识：只作稳定选择符传参，状态始终经 this 读取
+const COOKIE_ROW_MAIN: string = 'cookies'
+const COOKIE_ROW_THIRD_PARTY: string = 'cookies_3rd'
+
+// 例外分组标题标识（同上：只传标识，文案在 Builder 内取）
+const GROUP_DENIED: string = 'denied'
+const GROUP_ALLOWED: string = 'allowed'
+
 @ComponentV2
 export struct PermissionPage {
   private settings: AppSettings = AppSettings.getInstance()
@@ -869,6 +871,7 @@ export struct PermissionPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -917,13 +920,10 @@ export struct PermissionPage {
   }
 
   private consumeTarget(params: string): void {
-    consumeSearchTarget(this.getUIContext(), params, {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      } as SearchTargetHost)
-  }
-
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
+    consumeSearchTarget(this.getUIContext(), params, host)
   }
 
   build() {
@@ -951,18 +951,9 @@ export struct PermissionPage {
                   this.setGlobalAsk(isOn)
                 }
               })
-            } else if (this.permShape(this.pageKind) === PERM_SHAPE_TOGGLE) {
-              // q3.p3 / c1.p3：a6.n 开关行（含动态值）
-              this.ToggleValueRow(this.permTitle(this.pageKind), this.globalValueText(),
-                this.globalToggleOn(), (isOn: boolean) => {
-                  this.setGlobalToggle(isOn)
-                })
             } else {
-              // z5：单开关行（无例外分组）
-              this.ToggleValueRow('振动', this.globalValueText(),
-                this.settings.vibrateEnabled, (isOn: boolean) => {
-                  this.settings.setVibrateEnabled(isOn)
-                })
+              // q3.p3 / c1.p3：a6.n 开关行（含动态值）；z5：单开关行（无例外分组）
+              this.GlobalToggleRow()
             }
             if (this.permShape(this.pageKind) !== PERM_SHAPE_SINGLE) {
               // a6.e 添加例外网站（lb.b + Rd 加号图标）
@@ -1133,10 +1124,13 @@ export struct PermissionPage {
     }
   }
 
-  private globalToggleOn(): boolean {
+  // 全局开关态：q3 p() = k() = 允许；c1 = bit512；z5 = bit1073741824
+  private globalToggleState(): boolean {
     if (this.pageKind === 'redirect') {
-      // q3：p() = m2().k() = 允许
       return !this.settings.redirectAskFirst
+    }
+    if (this.pageKind === 'vibrate') {
+      return this.settings.vibrateEnabled
     }
     return this.settings.backReloadEnabled
   }
@@ -1145,6 +1139,8 @@ export struct PermissionPage {
     if (this.pageKind === 'redirect') {
       // q3：t(z) → N(z) = c(134217728, !z)
       this.settings.setRedirectAskFirst(!on)
+    } else if (this.pageKind === 'vibrate') {
+      this.settings.setVibrateEnabled(on)
     } else {
       this.settings.setBackReloadEnabled(on)
     }
@@ -1281,7 +1277,7 @@ export struct PermissionPage {
   // q3/c1 两态页为 允许|打开 : 例外
   private groupAllowedHeader(): string {
     if (this.pageKind === 'redirect') {
-      return this.globalToggleOn() ? '允许' : '例外'
+      return this.globalToggleState() ? '允许' : '例外'
     }
     if (this.pageKind === 'backreload') {
       return this.settings.backReloadEnabled ? '打开' : '例外'
@@ -1301,10 +1297,11 @@ export struct PermissionPage {
     return this.settings.micAskFirst ? '例外' : '允许'
   }
 
+  // a6.m 分组标题。只传稳定选择符，文案在 Builder 内按当前状态取（传字符串会按值丢失刷新）
   @Builder
-  GroupHeader(label: string) {
+  GroupHeader(which: string) {
     // a6.m：12sp 粗体 accent，padH16 T12 B4
-    Text(label)
+    Text(this.groupHeaderText(which))
       .fontSize(12)
       .fontWeight(FontWeight.Bold)
       .fontColor($r('app.color.accent'))
@@ -1312,8 +1309,13 @@ export struct PermissionPage {
       .padding({ left: 16, right: 16, top: 12, bottom: 4 })
   }
 
+  private groupHeaderText(which: string): string {
+    return which === GROUP_DENIED ? '已禁止' : this.groupAllowedHeader()
+  }
+
+  // a6.q 站点行。副标签随站点权限态变化，必须在 Builder 内读取
   @Builder
-  SiteRow(host: string, subLabel: string) {
+  SiteRow(host: string) {
     Column() {
       Text(host)
         .fontSize(14)
@@ -1321,8 +1323,8 @@ export struct PermissionPage {
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
-      if (subLabel !== '') {
-        Text(subLabel)
+      if (this.siteRowSubLabel(host) !== '') {
+        Text(this.siteRowSubLabel(host))
           .fontSize(12)
           .fontColor($r('app.color.fg_secondary'))
           .maxLines(1)
@@ -1338,47 +1340,53 @@ export struct PermissionPage {
     })
   }
 
+  private siteRowSubLabel(host: string): string {
+    return this.sitePermMode(this.settings.getSiteSetting(host)) === SITE_PERM_ASK ? '优先询问' : ''
+  }
+
   @Builder
   ExceptionGroups() {
     // 第一组：cx 已禁止（state2）
     if (this.groupDeniedHosts().length > 0) {
-      this.GroupHeader('已禁止')
+      this.GroupHeader(GROUP_DENIED)
       ForEach(this.groupDeniedHosts(), (host: string) => {
-        this.SiteRow(host, '')
+        this.SiteRow(host)
       }, (host: string) => `d-${host}`)
     }
     // 第二组：允许|例外（state3 + state1），state3 行带 优先询问 副标签
     if (this.groupAllowedHosts().length > 0) {
-      this.GroupHeader(this.groupAllowedHeader())
+      this.GroupHeader(GROUP_ALLOWED)
       ForEach(this.groupAllowedHosts(), (host: string) => {
-        this.SiteRow(host, this.sitePermMode(this.settings.getSiteSetting(host)) === SITE_PERM_ASK ? '优先询问' : '')
+        this.SiteRow(host)
       }, (host: string) => `a-${host}`)
     }
   }
 
+  // 全局开关行：q3（页面重定向）/ c1（返回不重载）/ z5（振动）。
+  // 状态与文案一律在 Builder 内经 this 读取——@Builder 按值传参会丢失刷新，
+  // 多个参数时也不刷新（官方 arkts-builder「按值传递参数」/「两个或两个以上参数」），
+  // 故不得把 isOn/value 当参数传入。
   @Builder
-  ToggleValueRow(label: string, value: string, isOn: boolean, change: (isOn: boolean) => void) {
+  GlobalToggleRow() {
     Row({ space: 12 }) {
       Column() {
-        Text(label)
+        Text(this.permTitle(this.pageKind))
           .fontSize(15)
           .fontColor($r('app.color.fg'))
           .maxLines(1)
-        if (value !== '') {
-          Text(value)
-            .fontSize(13)
-            .fontColor($r('app.color.fg_secondary'))
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .margin({ top: 2 })
-        }
+        Text(this.globalValueText())
+          .fontSize(13)
+          .fontColor($r('app.color.fg_secondary'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .margin({ top: 2 })
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       SettingCheckControl({
-        isChecked: isOn,
+        isChecked: this.globalToggleState(),
         onChange: (state: boolean): void => {
-          change(state)
+          this.setGlobalToggle(state)
         }
       })
     }
@@ -1472,7 +1480,7 @@ export struct PermissionPage {
     const shape = this.permShape(this.pageKind)
     let mode: number
     if (shape === PERM_SHAPE_TOGGLE) {
-      mode = this.globalToggleOn() ? 2 : 1
+      mode = this.globalToggleState() ? 2 : 1
     } else if (shape === PERM_SHAPE_ASK) {
       // 全局已禁止 → 例外=允许(1)；全局优先询问 → 例外=禁止(2)
       mode = this.globalAskOn() ? 2 : 1
@@ -1771,6 +1779,7 @@ export struct CookiesSettingPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -1819,13 +1828,10 @@ export struct CookiesSettingPage {
   }
 
   private consumeTarget(params: string): void {
-    consumeSearchTarget(this.getUIContext(), params, {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      } as SearchTargetHost)
-  }
-
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
+    consumeSearchTarget(this.getUIContext(), params, host)
   }
 
   build() {
@@ -1835,15 +1841,9 @@ export struct CookiesSettingPage {
         Scroll(this.scroller) {
           Column() {
             // n(1, eg Cookies, h3(zI3)=eh 允许网站保存和读取 Cookie 数据 / cx, zI3)
-            this.ToggleValueRow('Cookies', this.settings.cookiesEnabled ? '允许网站保存和读取 Cookie 数据' : '已禁止',
-              this.settings.cookiesEnabled, (isOn: boolean) => {
-                this.settings.setCookiesEnabled(isOn)
-              }, false)
+            this.CookieRow(COOKIE_ROW_MAIN)
             // n(2, cs 拦截第三方 Cookies, checked=j3()=!C()，!zI3 时禁用)
-            this.ToggleValueRow('拦截第三方 Cookies', '',
-              this.settings.cookiesBlockThirdParty, (isOn: boolean) => {
-                this.settings.setCookiesBlockThirdParty(isOn)
-              }, !this.settings.cookiesEnabled)
+            this.CookieRow(COOKIE_ROW_THIRD_PARTY)
           }
           .width('100%')
           .padding({ bottom: 20 })
@@ -1885,16 +1885,17 @@ export struct CookiesSettingPage {
     })
   }
 
+  // n(1)/n(2)：Cookies 两行开关。状态/文案/禁用位一律经 this 读取（@Builder 按值传参不刷新）。
   @Builder
-  ToggleValueRow(label: string, value: string, isOn: boolean, change: (isOn: boolean) => void, disabled: boolean) {
+  CookieRow(which: string) {
     Row({ space: 12 }) {
       Column() {
-        Text(label)
+        Text(which === COOKIE_ROW_MAIN ? 'Cookies' : '拦截第三方 Cookies')
           .fontSize(15)
-          .fontColor(disabled === true ? $r('app.color.fg_secondary') : $r('app.color.fg'))
+          .fontColor(this.cookieRowDisabled(which) ? $r('app.color.fg_secondary') : $r('app.color.fg'))
           .maxLines(1)
-        if (value !== '') {
-          Text(value)
+        if (which === COOKIE_ROW_MAIN) {
+          Text(this.settings.cookiesEnabled ? '允许网站保存和读取 Cookie 数据' : '已禁止')
             .fontSize(13)
             .fontColor($r('app.color.fg_secondary'))
             .maxLines(2)
@@ -1905,11 +1906,16 @@ export struct CookiesSettingPage {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       SettingCheckControl({
-        isChecked: isOn,
-        disabled: disabled,
+        isChecked: this.cookieRowChecked(which),
+        disabled: this.cookieRowDisabled(which),
         onChange: (state: boolean): void => {
-          if (disabled !== true) {
-            change(state)
+          if (this.cookieRowDisabled(which)) {
+            return
+          }
+          if (which === COOKIE_ROW_MAIN) {
+            this.settings.setCookiesEnabled(state)
+          } else {
+            this.settings.setCookiesBlockThirdParty(state)
           }
         }
       })
@@ -1917,6 +1923,15 @@ export struct CookiesSettingPage {
     .width('100%')
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .alignItems(VerticalAlign.Center)
+  }
+
+  private cookieRowChecked(which: string): boolean {
+    return which === COOKIE_ROW_MAIN ? this.settings.cookiesEnabled : this.settings.cookiesBlockThirdParty
+  }
+
+  // j3() = !C()：全局 Cookies 关闭时第二行整行禁用（原版 c() 逻辑）
+  private cookieRowDisabled(which: string): boolean {
+    return which === COOKIE_ROW_THIRD_PARTY && !this.settings.cookiesEnabled
   }
 }
 
@@ -1937,6 +1952,7 @@ export struct PopupSettingPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -1985,13 +2001,10 @@ export struct PopupSettingPage {
   }
 
   private consumeTarget(params: string): void {
-    consumeSearchTarget(this.getUIContext(), params, {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      } as SearchTargetHost)
-  }
-
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
+    consumeSearchTarget(this.getUIContext(), params, host)
   }
 
   build() {
@@ -2075,6 +2088,7 @@ export struct AdBlockExceptionPage {
     }, this)
   }
 
+  private scroller: Scroller = new Scroller()
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -2123,13 +2137,10 @@ export struct AdBlockExceptionPage {
   }
 
   private consumeTarget(params: string): void {
-    consumeSearchTarget(this.getUIContext(), params, {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      } as SearchTargetHost)
-  }
-
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
+    consumeSearchTarget(this.getUIContext(), params, host)
   }
 
   build() {

@@ -92,12 +92,9 @@ export struct SyncPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 
@@ -174,7 +171,7 @@ export struct SyncPage {
       SettingNavRow({ rowLabel: '跳转到华为云空间', searchId: 'mark_via_settings_AccountFragment_4', rowValue: '在系统云空间中管理同步数据', onTapRow: () => {
         this.openCloudSpace()
       } })
-      SettingNavRow({ rowLabel: '立即备份', rowValue: this.syncing, searchId: 'mark_via_settings_AccountFragment_5' ? '正在同步…' : '手动同步书签、历史与设置', onTapRow: () => {
+      SettingNavRow({ rowLabel: '立即备份', rowValue: this.syncing ? '正在同步…' : '手动同步书签、历史与设置', searchId: 'mark_via_settings_AccountFragment_5', onTapRow: () => {
         this.syncNow()
       } })
 
@@ -202,13 +199,13 @@ export struct SyncPage {
       SettingNavRow({ rowLabel: '服务器地址', searchId: 'mark_via_syncing_SyncingFragment_2', rowValue: this.settings.webdavUrl === '' ? '未设置' : this.settings.webdavUrl, onTapRow: () => {
         this.editField('webdav_url')
       } })
-      SettingNavRow({ rowLabel: '账号',, searchId: 'mark_via_syncing_SyncingFragment_3' rowValue: this.settings.webdavUser === '' ? '未设置' : this.settings.webdavUser, onTapRow: () => {
+      SettingNavRow({ rowLabel: '账号', searchId: 'mark_via_syncing_SyncingFragment_3', rowValue: this.settings.webdavUser === '' ? '未设置' : this.settings.webdavUser, onTapRow: () => {
         this.editField('webdav_user')
       } })
       SettingNavRow({ rowLabel: $r('app.string.orig_ke'), rowValue: this.settings.webdavPwd === '' ? '未设置' : '已设置', onTapRow: () => {
         this.editField('webdav_pwd')
       } })
-      SettingNavRow({ rowLabel: '立即备份', rowValue: this.working, searchId: 'mark_via_syncing_SyncingFragment_4' ? '正在备份…' : '上传书签、历史与设置到 WebDAV 服务器', onTapRow: () => {
+      SettingNavRow({ rowLabel: '立即备份', rowValue: this.working ? '正在备份…' : '上传书签、历史与设置到 WebDAV 服务器', searchId: 'mark_via_syncing_SyncingFragment_4', onTapRow: () => {
         this.webdavBackup()
       } })
       SettingNavRow({ rowLabel: $r('app.string.read_aloud_resume'), searchId: 'mark_via_syncing_SyncingFragment_5', rowValue: '从 WebDAV 服务器下载并恢复数据', onTapRow: () => {

@@ -17,8 +17,6 @@ import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
 import { menuKeyToNumericId } from '../common/MenuItems'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { menuKeyToNumericId } from '../common/MenuItems'
-import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN, isMenuId, menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { buildNavSlide } from './PageTransitions'
@@ -470,12 +468,9 @@ export struct SettingsMenuPage {
   }
 
   private consumeTarget(params: string): void {
-    const host: SearchTargetHost = {
-      scroller: this.scroller,
-      showHighlight: (x: number, y: number, w: number, h: number): void => {
-        this.showHighlight(x, y, w, h)
-      }
-    }
+    const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
+      this.showHighlight(x, y, w, h)
+    })
     consumeSearchTarget(this.getUIContext(), params, host)
   }
 

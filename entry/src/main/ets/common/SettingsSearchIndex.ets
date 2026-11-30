@@ -1,10 +1,10 @@
 // 设置内搜索：全部设置条目的集中索引（对齐原版 7.5.0 mark/via/settings/search 48 个 provider）
+import { i18n } from '@kit.LocalizationKit'
 // 条目 = { label: 展示文案, desc: 副标题(可选), crumbs: 面包屑, keywords: 额外关键词,
 //          route: 点击结果跳转的路由名, params: 路由参数, targetId: 目标页内行定位 id }
 // targetId 与各设置子页中行的 searchId 一一对应；params 支持
 // {"target": "..."}（行定位）、{"section": "..."}（定制页分区）、{"syncMode": 0|1}（同步页）
 import { isChineseChar, buildTokenSets, PinyinTokens } from './Pinyin'
-import { i18n } from '@kit.LocalizationKit'
 
 export class SettingsIndexEntry {
   label: ResourceStr
@@ -659,7 +659,7 @@ let cacheLocale: string = ''
 let cacheItems: SearchItem[] = []
 
 function buildSearchItems(context: Context): SearchItem[] {
-  const locale = i18n.System.getLanguage()
+  const locale: string = i18n.System.getSystemLanguage()
   if (locale === cacheLocale && cacheItems.length > 0) {
     return cacheItems
   }

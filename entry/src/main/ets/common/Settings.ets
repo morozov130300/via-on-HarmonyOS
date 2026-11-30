@@ -2,7 +2,7 @@ import { preferences } from '@kit.ArkData'
 import { window } from '@kit.ArkUI'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { resourceManager, i18n } from '@kit.LocalizationKit'
-import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS } from './Types'
+import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF } from './Types'
 import { builtinEngineId } from './SearchEngines'
 import { BrowserDb } from './Database'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
@@ -2057,9 +2057,43 @@ export class AppSettings {
     this.setHomeAdvArea(0)
   }
 
-  uaForHost(host: string): string | null {
+  siteDesktopEnabled(host: string): boolean {
     const site = this.getSiteSetting(host)
-    const desktop = this.desktopAllSites === 1 || (site !== null && site.pcMode)
+    if (site !== null && site.enabled && site.desktopMode !== SITE_MODE_DEFAULT) {
+      return site.desktopMode === SITE_MODE_ON
+    }
+    return this.desktopAllSites === 1
+  }
+
+  siteJavaScriptEnabled(host: string): boolean {
+    const site = this.getSiteSetting(host)
+    if (site !== null && site.enabled && site.javaScriptMode !== SITE_MODE_DEFAULT) {
+      return site.javaScriptMode === SITE_MODE_ON
+    }
+    return this.jsEnabled
+  }
+
+  siteImagesEnabled(host: string, onWifi: boolean): boolean {
+    const site = this.getSiteSetting(host)
+    if (site !== null && site.enabled && site.imageMode !== SITE_MODE_DEFAULT) {
+      return site.imageMode === SITE_MODE_ON
+    }
+    if (this.wifiOnlyImages) {
+      return onWifi
+    }
+    return !this.noImage
+  }
+
+  siteAdBlockEnabled(host: string): boolean {
+    const site = this.getSiteSetting(host)
+    if (site !== null && site.enabled && site.adBlockMode !== SITE_MODE_DEFAULT) {
+      return site.adBlockMode === SITE_MODE_ON
+    }
+    return this.adBlockOn
+  }
+
+  uaForHost(host: string): string | null {
+    const desktop = this.siteDesktopEnabled(host)
     if (desktop) {
       // 原版 r3/v3：电脑模式 UA 可选内置 {默认, Chrome(PC), IE11(PC), macOS} 或自定义
       let ua: string | null = null
@@ -2236,14 +2270,21 @@ export class AppSettings {
   // 原版 jb/u4 各三态弹窗写入路径：写 SiteConf 新字段的同时同步旧布尔字段，
   // 保证既有 Web 层消费者（TabWeb/AdBlock/MenuSheet）行为一致
   applySiteConf(site: SiteSetting): void {
-    const globalDesktop = this.desktopAllSites === 1
-    site.pcMode = site.desktopMode === 1 || (site.desktopMode === 0 && globalDesktop)
-    const globalNoImage = this.noImage
-    site.noImage = site.imageMode === 2 || (site.imageMode === 0 && globalNoImage)
-    // allowAds = 该站点不拦截广告：覆盖关闭(2) 或 跟随时全局关闭
-    site.allowAds = site.adBlockMode === 2 || (site.adBlockMode === 0 && !this.adBlockOn)
-    site.javaScript = site.javaScriptMode === 1 || (site.javaScriptMode === 0 && this.jsEnabled)
+    site.pcMode = this.resolveSiteMode(site.desktopMode, this.desktopAllSites === 1)
+    site.noImage = !this.resolveSiteMode(site.imageMode, !this.noImage)
+    site.allowAds = !this.resolveSiteMode(site.adBlockMode, this.adBlockOn)
+    site.javaScript = this.resolveSiteMode(site.javaScriptMode, this.jsEnabled)
     this.upsertSiteSetting(site)
+  }
+
+  private resolveSiteMode(mode: number, globalValue: boolean): boolean {
+    if (mode === SITE_MODE_ON) {
+      return true
+    }
+    if (mode === SITE_MODE_OFF) {
+      return false
+    }
+    return globalValue
   }
 
   // 原版 ca/d.i(str)：取站点条目，无则新建（不落盘，由 applySiteConf/upsert 提交）

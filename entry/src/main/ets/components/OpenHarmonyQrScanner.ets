@@ -1,76 +1,20 @@
 import camera from '@ohos.multimedia.camera'
 import image from '@ohos.multimedia.image'
-import {
-  BarcodeFormat,
-  BinaryBitmap,
-  DecodeHintType,
-  GlobalHistogramBinarizer,
-  HybridBinarizer,
-  InvertedLuminanceSource,
-  MultiFormatReader,
-  RGBLuminanceSource
-} from '@ohos/zxing'
+import { BarcodeReader, Binarizer, Format, Options } from '@harmony-lib/zxing'
+import { common2D } from '@kit.ArkGraphics2D'
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { taskpool } from '@kit.ArkTS'
 
-// 扫码专用轻量解码（taskpool 后台执行）：
-// - TRY_HARDER 单次解码即覆盖 4 个旋转方向，不像库级联把旋转放在最后逐向白跑
-// - 宽幅帧取中心方裁剪（码在取景中心），≥720 宽再 2× 降采样，二值化开销最低
-// - Global 先行（快），Hybrid 兜底（光照不均时 Global 整帧失败靠它救）
-// - 反色码极罕见：仅按帧序每 3 帧试一次反色，砍掉多数无码帧的第二遍全图解码
-@Concurrent
-function decodeQrFast(y: Uint8ClampedArray, width: number, height: number, stride: number,
-  tryInverted: boolean): string {
-  let src = y
-  let w = width
-  let h = height
-  let st = stride
-  if (w >= 720) {
-    const dw = w >> 1
-    const dh = h >> 1
-    const out = new Uint8ClampedArray(dw * dh)
-    for (let dy = 0; dy < dh; dy++) {
-      const r0 = dy * 2 * st
-      const r1 = r0 + st
-      const dst = dy * dw
-      for (let dx = 0; dx < dw; dx++) {
-        const c0 = dx * 2
-        const c1 = c0 + 1
-        out[dst + dx] = (src[r0 + c0] + src[r0 + c1] + src[r1 + c0] + src[r1 + c1]) >> 2
-      }
-    }
-    src = out
-    w = dw
-    h = dh
-    st = dw
-  }
-  const lum = new RGBLuminanceSource(src, w, h, st, h)
-  const reader = new MultiFormatReader()
-  const hints: Map<DecodeHintType, Object> = new Map()
-  hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE])
-  hints.set(DecodeHintType.TRY_HARDER, [])
-  reader.setHints(hints)
-  try {
-    return reader.decodeWithState(new BinaryBitmap(new GlobalHistogramBinarizer(lum))).getText()
-  } catch (_error) {
-    try {
-      return reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(lum))).getText()
-    } catch (_error2) {
-      if (!tryInverted) {
-        return ''
-      }
-      const inv = new InvertedLuminanceSource(lum)
-      try {
-        return reader.decodeWithState(new BinaryBitmap(new GlobalHistogramBinarizer(inv))).getText()
-      } catch (_error3) {
-        return reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(inv))).getText()
-      }
-    }
-  }
-}
-
-// OpenHarmony 设备专用扫码器：预览流经 ImageReceiver 直取 Y 平面，taskpool 后台解码
+// OpenHarmony 设备专用扫码器（无 ScanKit 时兜底）：
+// Camera Kit 预览流经 ImageReceiver 直取 Y 平面 → 原样包成 PixelMap → zxing-cpp 原生解码。
+//
+// 解码核 @harmony-lib/zxing 的 libzxingcpp.so 只认两种 PixelMap 格式（ARM64 反汇编 readBitmap
+// 里仅 cmp #6 / cmp #3 两个分支）：6=ALPHA_8 按 rowStride×height 读入直接当灰度、3=RGBA_8888。
+// NV21/NV12/RGB_565 一律抛 Unsupported image format。故这里把相机 Y 平面零转换塞进 ALPHA_8
+// （省掉 Y→RGBA 的 4 倍带宽与转换），仅当设备建不出 ALPHA_8 PixelMap 时才降级扩成 RGBA。
+//
+// 相比旧的自建实现（taskpool 里跑 ArkTS 版 zxing：降采样 + Global/Hybrid 二值化 + 反色多路重试），
+// 解码全程在 native 线程池（napi_create_async_work），不占 ArkTS 主线程、不吃 taskpool 名额。
 @ComponentV2
 export struct OpenHarmonyQrScanner {
   @Param @Require context: common.UIAbilityContext
@@ -90,11 +34,27 @@ export struct OpenHarmonyQrScanner {
   private cameraStarting: boolean = false
   private reading: boolean = false
   private lastDecodeAt: number = 0
-  private frameSeq: number = 0
   private permissionGranted: boolean = false
   private zoomRange: number[] = [1, 1]
   private systemZoom: boolean = false
   private gestureBaseZoom: number = 1
+  // ALPHA_8 建型失败后置位，后续帧直接走 RGBA 兜底，避免每帧重试
+  private lumFormatFailed: boolean = false
+  // 只扫二维码、单结果即停；tryDownscale 交给 native 做，比 ArkTS 侧手工降采样省一次全图遍历
+  private reader: BarcodeReader = new BarcodeReader(new Options(
+    new Set<Format>([Format.QR_CODE]),
+    false, // tryHarder：关，靠 tryDownscale 保证速度
+    true, // tryRotate：取帧方向随设备持握变化，交给 native 转身最省事
+    false, // tryInvert：反色码极罕见，关掉省一整遍全图解码
+    true, // tryDownscale：大图自动降采样
+    false, // tryDenoise
+    false, // isPure：真实取景有背景干扰
+    Binarizer.LOCAL_AVERAGE, // 光照不均比全局直方图稳
+    3, // downscaleFactor
+    500, // downscaleThreshold
+    2, // minLineCount
+    1 // maxNumberOfSymbols：拿到一个就返回
+  ))
 
   aboutToAppear(): void {
     this.requestCameraPermission()
@@ -221,7 +181,7 @@ export struct OpenHarmonyQrScanner {
     return best
   }
 
-  // 双指捏合缩放：硬件变焦优先；不支持时软件变焦（视觉放大 + 解码中心裁剪）
+  // 双指捏合缩放：硬件变焦优先；不支持时软件变焦（视觉放大 + 解码 ROI 裁剪）
   private applyZoom(scale: number): void {
     const max = this.systemZoom ? this.zoomRange[1] : 5
     const ratio = Math.min(max, Math.max(1, this.gestureBaseZoom * scale))
@@ -234,18 +194,66 @@ export struct OpenHarmonyQrScanner {
     this.zoomRatio = Math.round(ratio * 10) / 10
   }
 
-  // 软件变焦：从 Y 平面裁出中心 1/ratio 区域（含行跨度处理）
-  private cropYPlane(yuv: Uint8ClampedArray, width: number, height: number, stride: number): Uint8ClampedArray {
+  // 软件变焦不进像素拷贝：只把取景中心区域框给原生解码，省掉每帧一次手动裁剪
+  private centerRoi(width: number, height: number): common2D.Rect {
     const cw = Math.floor(width / this.zoomRatio)
     const ch = Math.floor(height / this.zoomRatio)
-    const x0 = Math.floor((width - cw) / 2)
-    const y0 = Math.floor((height - ch) / 2)
-    const out = new Uint8ClampedArray(cw * ch)
-    for (let y = 0; y < ch; y++) {
-      const src = (y0 + y) * stride + x0
-      out.set(yuv.subarray(src, src + cw), y * cw)
+    const left = Math.floor((width - cw) / 2)
+    const top = Math.floor((height - ch) / 2)
+    const rect: common2D.Rect = {
+      left: left,
+      top: top,
+      right: left + cw,
+      bottom: top + ch
     }
-    return out
+    return rect
+  }
+
+  // Y 平面 → 单通道 PixelMap：stride 有行尾填充时先压紧成紧凑灰度，其余零转换直通
+  private async toLumPixelMap(yuv: Uint8ClampedArray, width: number, height: number,
+    stride: number): Promise<image.PixelMap> {
+    const count = width * height
+    const tight = new Uint8Array(count)
+    if (stride === width && yuv.byteOffset === 0) {
+      tight.set(yuv.subarray(0, count))
+    } else {
+      for (let y = 0; y < height; y++) {
+        const from = y * stride
+        tight.set(yuv.subarray(from, from + width), y * width)
+      }
+    }
+    // ALPHA_8 每行按 4 字节对齐，行宽非 4 倍数时建型会错位，直接降级
+    if (!this.lumFormatFailed && width % 4 === 0) {
+      try {
+        const lumOptions: image.InitializationOptions = {
+          size: { width: width, height: height },
+          srcPixelFormat: image.PixelMapFormat.ALPHA_8,
+          pixelFormat: image.PixelMapFormat.ALPHA_8,
+          editable: false
+        }
+        return await image.createPixelMap(tight.buffer as ArrayBuffer, lumOptions)
+      } catch (error) {
+        this.lumFormatFailed = true
+        console.warn(`ALPHA_8 pixelmap unavailable, fallback RGBA: ${(error as BusinessError).code}`)
+      }
+    }
+    // 兜底：亮度铺成 RGBA（R=G=B=Y），原生读进去自己再转灰度
+    const rgba = new Uint8Array(count * 4)
+    for (let i = 0; i < count; i++) {
+      const value = tight[i]
+      const offset = i * 4
+      rgba[offset] = value
+      rgba[offset + 1] = value
+      rgba[offset + 2] = value
+      rgba[offset + 3] = 255
+    }
+    const rgbaOptions: image.InitializationOptions = {
+      size: { width: width, height: height },
+      srcPixelFormat: image.PixelMapFormat.RGBA_8888,
+      pixelFormat: image.PixelMapFormat.RGBA_8888,
+      editable: false
+    }
+    return await image.createPixelMap(rgba.buffer as ArrayBuffer, rgbaOptions)
   }
 
   // 排空最新帧：节流/解码占用时不读帧会让接收队列积满、预览流帧率崩塌
@@ -260,7 +268,7 @@ export struct OpenHarmonyQrScanner {
     }
   }
 
-  // 帧到达即读最新帧投递后台解码；reading 防重入，节流控制解码频率
+  // 帧到达即读最新帧投递原生解码；reading 防重入，节流控制解码频率
   private async onFrameArrival(): Promise<void> {
     if (this.stopped || this.imageReceiver === undefined) {
       return
@@ -271,6 +279,7 @@ export struct OpenHarmonyQrScanner {
     }
     this.reading = true
     let captured: image.Image | undefined = undefined
+    let pixelMap: image.PixelMap | undefined = undefined
     try {
       const now = Date.now()
       if (now - this.lastDecodeAt < 50) {
@@ -289,24 +298,32 @@ export struct OpenHarmonyQrScanner {
       const yuv = new Uint8ClampedArray(component.byteBuffer)
       await captured.release()
       captured = undefined
-      const plane = !this.systemZoom && this.zoomRatio > 1
-        ? this.cropYPlane(yuv, width, height, stride) : yuv
-      const planeWidth = plane === yuv ? width : Math.floor(width / this.zoomRatio)
-      const planeHeight = plane === yuv ? height : Math.floor(height / this.zoomRatio)
-      const task = new taskpool.Task(decodeQrFast, plane, planeWidth, planeHeight,
-        plane === yuv ? stride : planeWidth, this.frameSeq % 3 === 0)
-      this.frameSeq++
-      task.setTransferList([plane.buffer])
-      const decodeStart = Date.now()
-      const text = await taskpool.execute(task) as string
-      console.info(`OH scan decode ${Date.now() - decodeStart}ms plane=${planeWidth}x${planeHeight} hit=${text !== ''}`)
-      if (!this.stopped && text !== '') {
-        this.stopCamera()
-        this.onResult(text)
+      if (this.stopped) {
+        return
       }
-    } catch (_error) {
+      pixelMap = await this.toLumPixelMap(yuv, width, height, stride)
+      const roi = !this.systemZoom && this.zoomRatio > 1 ? this.centerRoi(width, height) : undefined
+      const results = await this.reader.read(pixelMap, roi, 0)
+      console.info(`OH scan decode ${this.reader.lastReadTime}ms plane=${width}x${height} ` +
+        `roi=${roi === undefined ? 'full' : 'center'} hit=${results.length > 0}`)
+      const value = results.length > 0 && results[0].text !== undefined ? results[0].text : ''
+      if (!this.stopped && value !== '') {
+        this.stopCamera()
+        this.onResult(value)
+      }
+    } catch (error) {
       // 无码帧属正常轮询；相机异常已在 startCamera 上报
+      const businessError = error as BusinessError
+      if (businessError.code !== undefined) {
+        console.error(`OH scan frame failed: ${businessError.code} ${businessError.message ?? ''}`)
+      }
     } finally {
+      if (pixelMap !== undefined) {
+        try {
+          await pixelMap.release()
+        } catch (_error) {
+        }
+      }
       if (captured !== undefined) {
         try {
           await captured.release()

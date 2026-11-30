@@ -6,8 +6,8 @@ import { webview, WebNetErrorList } from '@kit.ArkWeb'
 import { http } from '@kit.NetworkKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
-import { detectBarcode, scanBarcode } from '@kit.ScanKit'
 import { fileIo } from '@kit.CoreFileKit'
+import { decodeImageFile } from '../common/QrImageDecoder'
 import { TabItem, NetworkLogEntry, globMatches, parseJsonArray, SiteSetting, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { dialogTransition } from '../common/Transitions'
@@ -311,13 +311,7 @@ export struct TabWeb {
 
   // 原版 w9/p.H()：(r&&x) || (!r&&q)；q=noImage 取反、r=wifiOnlyImages、x=onWifi
   private imageAllowedNow(): boolean {
-    if (this.siteNoImage()) {
-      return false
-    }
-    if (this.settings.wifiOnlyImages) {
-      return NetMonitor.getInstance().onWifi
-    }
-    return !this.settings.noImage
+    return this.settings.siteImagesEnabled(hostOf(this.tab.url), NetMonitor.getInstance().onWifi)
   }
 
   // 划词菜单：过滤系统翻译项，追加自定义「搜索/查找/翻译」。
@@ -455,8 +449,8 @@ export struct TabWeb {
         // 原版 k6.i9：f2586p0.setBackgroundColor(0) —— WebView 背景透明，主页壁纸
         // 由外壳绘制透出；普通网页自绘白底不受影响
         .backgroundColor(Color.Transparent)
-        // 原版 jb/y4.java:167 全局 JS 开关（与脚本启用 scriptEnabled 为两个独立设置）
-        .javaScriptAccess(this.settings.jsEnabled)
+        // 原版 e8/i.M：站点 JavaScript 覆盖优先于全局设置
+        .javaScriptAccess(this.settings.siteJavaScriptEnabled(hostOf(this.tab.url)))
         .domStorageAccess(true)
         .databaseAccess(true)
         .fileAccess(true)
@@ -1563,14 +1557,6 @@ export struct TabWeb {
     return h.length === 1 ? `0${h}` : h
   }
 
-  private siteNoImage(): boolean {
-    const setting = this.settings.getSiteSetting(hostOf(this.tab.url))
-    if (setting !== null) {
-      return setting.noImage
-    }
-    return false
-  }
-
   // 原版 e8/i.M()：内部页 100；有站点缩放（ba.b.i(F0)）用站点值否则全局 F0()；
   // liveZoom>0 时为 qb 弹窗拖动实时预览（k6.g.onProgressChanged setTextZoom）
   private textZoomForTab(url: string): number {
@@ -1870,7 +1856,7 @@ export struct TabWeb {
         this.showPageInfo(link)
       }
     })
-    if (pageHttp && this.settings.adBlockOn) {
+    if (pageHttp && this.settings.siteAdBlockEnabled(hostOf(this.tab.url))) {
       // (23, aa) 标记广告：Q3 case23 → C9() 注入元素选择器（条件 b1=广告拦截开启）
       sheets.push({
         title: '标记广告',
@@ -1985,7 +1971,7 @@ export struct TabWeb {
   }
 
   // 原版 Q3 case34 → Pa → Ea(str,2)：下载图片后识码（k6 t1 911 结果弹窗：确定=当前页打开、复制）。
-  // ArkTS：http 拉图落盘 cache → detectBarcode.decode 识码 → 结果弹窗，用后即删临时文件
+  // ArkTS：http 拉图落盘 cache → decodeImageFile（系统 detectBarcode 优先，无 ScanKit 时库解码）→ 结果弹窗，用后即删临时文件
   private scanQrFromImage(src: string): void {
     if (!src.startsWith('http')) {
       return
@@ -2003,17 +1989,15 @@ export struct TabWeb {
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
       fileIo.writeSync(file.fd, data)
       fileIo.closeSync(file)
-      const input: detectBarcode.InputImage = { uri: `file://${path}` }
-      detectBarcode.decode(input).then((results: Array<scanBarcode.ScanResult>) => {
+      decodeImageFile(path).then((value: string) => {
         try {
           fileIo.unlinkSync(path)
         } catch (error) {
           console.error('remove qr temp image failed')
         }
-        if (results.length === 0 || results[0].originalValue === '') {
+        if (value === '') {
           return
         }
-        const value = results[0].originalValue
         showViaConfirm(this.getUIContext(), {
           title: '提示',
           message: value,
@@ -2033,6 +2017,11 @@ export struct TabWeb {
           }
         })
       }).catch(() => {
+        try {
+          fileIo.unlinkSync(path)
+        } catch (error) {
+          console.error('remove qr temp image failed')
+        }
         console.error('decode qr image failed')
       })
     }).catch(() => {

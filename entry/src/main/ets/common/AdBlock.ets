@@ -1198,11 +1198,7 @@ export class AdBlocker {
 
   // 匹配入口：返回命中的拦截/例外规则（供占位与拦截页区分）
   matchFilter(url: string, requestBits: number, pageUrl: string): NetFilter | null {
-    if (this.settings === null || !this.settings.adBlockOn || !this.loaded) {
-      return null
-    }
-    const pageSetting = this.settings.getSiteSetting(hostOf(pageUrl))
-    if (pageSetting !== null && pageSetting.allowAds) {
+    if (this.settings === null || !this.settings.siteAdBlockEnabled(hostOf(pageUrl)) || !this.loaded) {
       return null
     }
     return this.engine.match(url, requestBits, pageUrl)
@@ -1219,11 +1215,7 @@ export class AdBlocker {
 
   // x4/a.h()：元素隐藏 CSS（na.E0 的 uia_inject_blocker.css 等价）
   cssForPage(pageUrl: string): string {
-    if (this.settings === null || !this.settings.adBlockOn) {
-      return ''
-    }
-    const pageSetting = this.settings.getSiteSetting(hostOf(pageUrl))
-    if (pageSetting !== null && pageSetting.allowAds) {
+    if (this.settings === null || !this.settings.siteAdBlockEnabled(hostOf(pageUrl))) {
       return ''
     }
     return this.cosmetic.cssForHost(hostOf(pageUrl))

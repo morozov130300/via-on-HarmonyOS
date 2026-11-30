@@ -24,7 +24,7 @@ import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
-import { detectBarcode, scanBarcode } from '@kit.ScanKit'
+import { decodeImageFile } from '../common/QrImageDecoder'
 
 const SEARCH_DEBOUNCE_MS: number = 100
 
@@ -262,15 +262,13 @@ export struct DownloadPage {
       return
     }
     this.qrCache.set(item.id, '')
-    // ScanKit detectBarcode.decode：uri 输入（file:// 沙箱路径）
-    detectBarcode.decode({ uri: `file://${item.path}` })
-      .then((results: Array<scanBarcode.ScanResult>) => {
-      let text = ''
-      if (results.length > 0) {
-        text = results[0].originalValue
+    // 系统 detectBarcode 优先，无 ScanKit 时回落库解码（见 QrImageDecoder）
+    decodeImageFile(item.path).then((text: string) => {
+      if (text === '') {
+        this.qrCache.delete(item.id)
+        return
       }
       this.qrCache.set(item.id, text)
-      return
     }).catch(() => {
       this.qrCache.delete(item.id)
     })

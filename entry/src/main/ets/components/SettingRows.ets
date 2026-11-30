@@ -7,46 +7,11 @@ export struct SettingNavRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param rowValue: ResourceStr = ''
   @Param rowDesc: ResourceStr = ''
-  @Param searchId: string = ''
-  @Event onTapRow: () => void = () => {}
+  // 搜索定位行 id（与 SettingsSearchIndex 的 targetId 一致）
+  @Param searchId: string = ''
+  @Event onTapRow: () => void = () => {}
   // 原版 a6/r 行背景 = drawable/p（state_pressed → @color/l=#30808080，两主题同值）
-  @Local pressed: boolean = false
-
-  @Monitor('highlighted')
-  onHighlightChange(): void {
-    if (!this.highlighted) {
-      return
-    }
-    // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
-    this.hlAlpha = 0.333
-    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-      this.hlAlpha = 0.098
-    })
-    setTimeout(() => {
-      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-        this.hlAlpha = 0.333
-      })
-    }, 450)
-    setTimeout(() => {
-      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-        this.hlAlpha = 0
-      })
-    }, 900)
-    setTimeout(() => {
-      this.onHighlightDone()
-    }, 1800)
-  }
-
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
-  @Builder
-  HlRect() {
-    Rect()
-      .width('100%')
-      .height('100%')
-      .radius(18)
-      .fill($r('app.color.search_highlight'))
-      .opacity(this.hlAlpha)
-  }
+  @Local pressed: boolean = false
 
   build() {
     // 原版 a6/o.java：padding 左右 16 / 上下 20dp；标题 14sp（dimen a_）单行；
@@ -75,7 +40,7 @@ export struct SettingNavRow {
     .padding({ left: 16, right: 16, top: 20, bottom: 20 })
     .alignItems(HorizontalAlign.Start)
     .backgroundColor(this.pressed ? $r('app.color.dialog_btn_pressed') : Color.Transparent)
-    .id(this.searchId !== '' ? this.searchId : `settingNavRow_${this.rowLabel}`)
+    .id(this.searchId !== '' ? this.searchId : `settingNavRow_${this.rowLabel}`)
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
         this.pressed = true
@@ -93,45 +58,9 @@ export struct SettingNavRow {
 export struct SettingRadioRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param @Require isSelected: boolean = false
-  @Param searchId: string = ''
-  @Event onTapRow: () => void = () => {}
-  @Event onLongPressRow: () => void = () => {}
-
-  @Monitor('highlighted')
-  onHighlightChange(): void {
-    if (!this.highlighted) {
-      return
-    }
-    // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
-    this.hlAlpha = 0.333
-    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-      this.hlAlpha = 0.098
-    })
-    setTimeout(() => {
-      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-        this.hlAlpha = 0.333
-      })
-    }, 450)
-    setTimeout(() => {
-      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-        this.hlAlpha = 0
-      })
-    }, 900)
-    setTimeout(() => {
-      this.onHighlightDone()
-    }, 1800)
-  }
-
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
-  @Builder
-  HlRect() {
-    Rect()
-      .width('100%')
-      .height('100%')
-      .radius(18)
-      .fill($r('app.color.search_highlight'))
-      .opacity(this.hlAlpha)
-  }
+  @Param searchId: string = ''
+  @Event onTapRow: () => void = () => {}
+  @Event onLongPressRow: () => void = () => {}
 
   build() {
     // 原版 v.xml + w5.d：16dp 圆形复选框 + drawablePadding 24 + 文字 14sp（dimen a_）；
@@ -149,7 +78,7 @@ export struct SettingRadioRow {
     }
     .width('100%')
     .padding({ left: 28, right: 16, top: 12, bottom: 12 })
-    .id(this.searchId !== '' ? this.searchId : `settingRadioRow_${this.rowLabel}`)
+    .id(this.searchId !== '' ? this.searchId : `settingRadioRow_${this.rowLabel}`)
     .onClick(() => {
       this.onTapRow()
     })
@@ -187,51 +116,15 @@ export struct SettingCheckRow {
   @Param rowDesc: ResourceStr = ''
   @Param @Require isChecked: boolean = false
   @Param labelMaxLines: number = 1
-  @Param searchId: string = ''
+  @Param searchId: string = ''
   @Event onCheckRow: (isOn: boolean) => void = (isOn: boolean) => {}
   @Param disabled: boolean = false
-  @Local pressed: boolean = false
+  @Local pressed: boolean = false
 
   private setPressed(on: boolean): void {
     // 原版 a6/o.java 的行是高亮由 drawable 状态选择器（android:background 的 state_pressed）
     // 直接切换，无过渡时长、无插值器；故这里同步赋值，不引入补间动画。
     this.pressed = on
-  }
-
-  @Monitor('highlighted')
-  onHighlightChange(): void {
-    if (!this.highlighted) {
-      return
-    }
-    // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
-    this.hlAlpha = 0.333
-    this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-      this.hlAlpha = 0.098
-    })
-    setTimeout(() => {
-      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-        this.hlAlpha = 0.333
-      })
-    }, 450)
-    setTimeout(() => {
-      this.getUIContext().animateTo({ duration: 450, curve: Curve.Linear }, () => {
-        this.hlAlpha = 0
-      })
-    }, 900)
-    setTimeout(() => {
-      this.onHighlightDone()
-    }, 1800)
-  }
-
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
-  @Builder
-  HlRect() {
-    Rect()
-      .width('100%')
-      .height('100%')
-      .radius(18)
-      .fill($r('app.color.search_highlight'))
-      .opacity(this.hlAlpha)
   }
 
   build() {
@@ -267,7 +160,7 @@ export struct SettingCheckRow {
     .alignItems(VerticalAlign.Center)
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .backgroundColor(this.pressed ? $r('app.color.dialog_btn_pressed') : Color.Transparent)
-    .id(this.searchId !== '' ? this.searchId : `settingCheckRow_${this.rowLabel}`)
+    .id(this.searchId !== '' ? this.searchId : `settingCheckRow_${this.rowLabel}`)
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
         this.setPressed(true)
