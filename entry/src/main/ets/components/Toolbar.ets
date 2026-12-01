@@ -69,6 +69,10 @@ export struct Toolbar {
   // colorMode 这类非状态量变化时 Text 不会重算（曾出现图标白/数字仍 #232323 的分裂）。
   @Computed
   get toolbarAccent(): ResourceColor {
+    const epoch: number = this.settings.colorEpoch
+    if (epoch < 0) {
+      return '#FFFFFF'
+    }
     if (this.settings.isNightActive()) {
       return '#9F9F9F'
     }
@@ -392,8 +396,7 @@ export struct Toolbar {
         .padding({ left: 12, right: 0 })
       }
       if (this.showNavButtons('back')) {
-        // 原版 g0.g()/k6.f.a()：图标不做禁用态灰化，可后退与否由点击分支
-        // U8()（可退则退、不可退非主页则关标签）实时判断，故此处恒可点。
+        // 原版 g0.g()/k6.f.a()：不可后退时按钮仍可点，由 U8() 决定后退或关闭当前标签。
         this.ToolButton('back', $r('app.media.uia_ic_back'), true, () => {
           this.onBack()
         })

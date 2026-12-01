@@ -1711,6 +1711,10 @@ struct Index {
     AppStorage.setOrCreate('uia_menu_size_vp', this.menuAvailableSizeVp())
     AppStorage.setOrCreate('uia_menu_side_gap_vp', this.menuSideGapVp())
     AppStorage.setOrCreate('uia_menu_layout', this.effectiveLayout())
+    // 标签面板（原版 f8/l0 的父容器 f9815o）由 BELOW(顶栏)/ABOVE(底栏) 规则夹住：
+    // 面板贴的是内容区上下沿而非屏幕边缘，故一并发布实测栏高。
+    AppStorage.setOrCreate('uia_top_bar_height_vp', this.topBarHeightVp)
+    AppStorage.setOrCreate('uia_bottom_bar_height_vp', this.bottomBarHeightVp)
   }
 
   // 原版 k6.c4 动画帧 + Z7 落定：底栏容器背景取动画值 animatedToolbarBg（ArgbEvaluator
@@ -2552,6 +2556,9 @@ struct Index {
         }
       },
       onTabs: () => {
+        // 原版 Q9()（k6.java:4023）：打开标签面板前同样按 N8()/gravity/max_height 计算窗口参数，
+        // 故与菜单一致先发布尺寸再挂载面板。
+        this.publishMenuMetrics()
         this.showTabPanel = true
       },
       onMenu: () => {
@@ -2732,7 +2739,8 @@ struct Index {
       // 原版 c8/y7：主页背景图由外壳全屏绘制（f2942r ImageView），网页透明
       // （k6.i9 f2586p0.setBackgroundColor(0)），工具栏 Z7 透明分支直接透出同一张图。
       // 主页场景在此全屏画一次；HomePage 不再自绘（避免 cover 裁切不一致出现接缝）。
-      if (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
+      if (this.shouldDrawHomeWallpaper()
+        && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
         Image(this.homeBackgroundImageUrl())
           .width('100%')
           .height('100%')
@@ -3376,6 +3384,13 @@ struct Index {
 
   private isSettingsStackActive(): boolean {
     return this.mainNavStack.getAllPathName().some((name: string): boolean => name.startsWith('settings'))
+  }
+
+  private shouldDrawHomeWallpaper(): boolean {
+    if (!this.isSettingsStackActive()) {
+      return true
+    }
+    return this.mainNavStack.getAllPathName().includes('settingsCustom')
   }
 
   private homeCssBackgroundUrl(): string {

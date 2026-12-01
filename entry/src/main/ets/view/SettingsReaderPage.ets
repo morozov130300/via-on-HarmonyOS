@@ -142,6 +142,7 @@ export struct SettingsReaderPage {
               .fontColor($r('app.color.accent'))
               .width('100%')
               .padding({ left: 16, right: 16, top: 18, bottom: 8 })
+              .id('ssi_o5_m10003')
             // 原版 g8/j.d/l/k：横向 LinearLayout（padH 16）五个 weight=1 色块，
             // 高 42dp、圆角 18dp（x8.h.e = dimen ae）、描边恒 2dp：
             // 选中色 = accent（x8.h.j），未选中 = #30808080（color o）；
@@ -174,6 +175,7 @@ export struct SettingsReaderPage {
               .fontColor($r('app.color.fg'))
               .width('100%')
               .padding({ left: 16, right: 16, top: 20 })
+              .id('ssi_o5_2')
             Row() {
               Text(`${this.settings.readerFontSize}px`)
                 .fontSize(13)

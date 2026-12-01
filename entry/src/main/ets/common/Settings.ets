@@ -755,7 +755,8 @@ export class AppSettings {
     }
     try {
       // 值未变化时不调用：setColorMode 即便同值也会触发全局 configuration change → 页面重建卡顿
-      const target = this.isNightActive()
+      // 跟随系统时必须保持 NOT_SET，否则深色态会固定应用配置，系统切回浅色时收不到有效切换。
+      const target = this.nightMode2 === 1
         ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
         : ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
       if (this.lastAppliedColorMode === target) {

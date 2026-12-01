@@ -427,30 +427,126 @@ export class BackupSettings {
     return records
   }
 
-  // 单个 siteConf 序列化（ba/c.l：enabled 非零才写、flags 恒写）
+  // 单个 siteConf 序列化（ba/c.l 1:1 = y9/c.l）：
+  //   uastring（非空才写）、uachoice（≠-1000 才写）、enabled（≠0 才写）、textsize（≠0 才写）、flags（恒写）
+  // 位集对应原版 enabledFlags/flags；U(bit,on,val) 同步写两个位集。
   static siteConfRecord(site: SiteSetting): Record<string, Object> {
-    // ba/b 位集：f2102c=enabled、f2103d=flags；U(bit,on,val) 同步写两个位集
+    const conf: Record<string, Object> = {}
+    if (site.customUa !== '') {
+      conf['uastring'] = site.customUa
+    }
+    if (site.uaMode !== '') {
+      // 原版 uachoice：-999 = 自定义 UA，内置项为负索引；本工程以 key 字符串存在，
+      // 导出时按 UA_TABLE 下标取 -idx，custom 映射 -999（ba/c.l + z8/b4 表位一致）。
+      conf['uachoice'] = site.uaMode === 'custom' ? -999 : -BackupSettings.uaIndex(site.uaMode)
+    }
     let enabled = 0
     let flags = 0
-    // S(1)：启用总开关
-    enabled = BackupSettings.bit(enabled, 1, true)
-    flags = BackupSettings.bit(flags, 1, true)
-    // Z(2)：JavaScript（ba/b.Z；禁用走 H(2) 清两个位集）
-    enabled = BackupSettings.bit(enabled, 2, site.javaScript)
-    flags = BackupSettings.bit(flags, 2, site.javaScript)
-    // X(4)：图像（本工程 noImage 取反；禁用走 H(4)）
-    enabled = BackupSettings.bit(enabled, 4, !site.noImage)
-    flags = BackupSettings.bit(flags, 4, !site.noImage)
-    // M(16)：广告拦截（allowAds=true 表示站点放行 → H(16) 清位）
-    const blockAds = !site.allowAds
+    // S(1)：启用总开关（ba/b.S）
+    enabled = BackupSettings.bit(enabled, 1, site.enabled)
+    flags = BackupSettings.bit(flags, 1, site.enabled)
+    // Z(2)：JavaScript
+    const jsOn = site.javaScriptMode !== 0 ? site.javaScriptMode === 1 : site.javaScript
+    enabled = BackupSettings.bit(enabled, 2, jsOn)
+    flags = BackupSettings.bit(flags, 2, jsOn)
+    // X(4)：图像
+    const imgOn = site.imageMode !== 0 ? site.imageMode === 1 : !site.noImage
+    enabled = BackupSettings.bit(enabled, 4, imgOn)
+    flags = BackupSettings.bit(flags, 4, imgOn)
+    // M(16)：广告拦截（allowAds=true 表示站点放行 → 清位）
+    const blockAds = site.adBlockMode !== 0 ? site.adBlockMode === 1 : !site.allowAds
     enabled = BackupSettings.bit(enabled, 16, blockAds)
     flags = BackupSettings.bit(flags, 16, blockAds)
-    const conf: Record<string, Object> = {}
+    // R(8)：电脑模式（ba/b bit8）
+    if (site.desktopMode !== 0) {
+      enabled = BackupSettings.bit(enabled, 8, true)
+      flags = BackupSettings.bit(flags, 8, site.desktopMode === 1)
+    }
+    // Y(32)：隐身（ba/b bit32）
+    if (site.incognitoMode !== 0) {
+      enabled = BackupSettings.bit(enabled, 32, true)
+      flags = BackupSettings.bit(flags, 32, site.incognitoMode === 1)
+    }
+    // I(131072)：返回不重载
+    if (site.backReloadMode !== 0) {
+      enabled = BackupSettings.bit(enabled, 131072, true)
+      flags = BackupSettings.bit(flags, 131072, site.backReloadMode === 1)
+    }
+    // F(1024)：页面重定向（允许=1 清位；优先询问/关闭=2 → 置位）
+    if (site.redirectMode !== 0) {
+      enabled = BackupSettings.bit(enabled, 1024, true)
+      flags = BackupSettings.bit(flags, 1024, site.redirectMode !== 1)
+    }
+    // N(24576/16384/8192)：剪贴板三态（ba/b.N）
+    const clip = BackupSettings.clipboardBits(site.clipboardMode)
+    enabled = BackupSettings.bit(enabled, clip[0], true)
+    enabled = enabled & ~clip[1]
+    flags = BackupSettings.bit(flags, clip[2], true)
+    flags = flags & ~clip[3]
+    // O(192/128/64)：打开应用三态（ba/b.O）
+    const openApp = BackupSettings.openAppBits(site.openAppMode)
+    enabled = BackupSettings.bit(enabled, openApp[0], true)
+    enabled = enabled & ~openApp[1]
+    flags = BackupSettings.bit(flags, openApp[2], true)
+    flags = flags & ~openApp[3]
+    // 位置/摄像头/麦克风（jb/j2、t、u2）：site=3 优先询问 → 置位；site=1/2 → 清位
+    const askTri: number[] = [site.geoMode, site.cameraMode, site.micMode]
+    const askBitsArr: number[] = [2, 8388608, 16777216]
+    for (let i = 0; i < 3; i++) {
+      if (askTri[i] === 0) {
+        continue
+      }
+      enabled = BackupSettings.bit(enabled, askBitsArr[i], true)
+      flags = BackupSettings.bit(flags, askBitsArr[i], askTri[i] === 3)
+    }
     if (enabled !== 0) {
       conf['enabled'] = enabled
     }
+    if (site.fontZoom !== 0) {
+      conf['textsize'] = site.fontZoom
+    }
     conf['flags'] = flags
     return conf
+  }
+
+  // 内置 UA key → 原版负索引（UA_TABLE 顺序即 z8/b4 顺序）
+  private static uaIndex(key: string): number {
+    const keys = ['default', 'android_phone', 'android_tablet', 'win_chrome', 'win_ie11',
+      'mac', 'iphone', 'ipad', 'symbian']
+    const idx = keys.indexOf(key)
+    return idx < 0 ? 0 : idx
+  }
+
+  // 原版 ba/b.N(i10) 剪贴板三态（y9/b.java:88-99），U(bit,on,val)=enabled写on/flags写val：
+  //   1 允许 → U(16384,false,false) + U(8192,true,false)
+  //   2 禁止 → U(16384,false,false) + U(8192,true,true)
+  //   3 询问 → U(16384,true,true) + U(8192,false,false)
+  // 返回 [enabled置位, enabled清位, flags置位, flags清位]
+  private static clipboardBits(mode: number): number[] {
+    if (mode === 1) {
+      return [8192, 16384, 0, 8192 | 16384]
+    }
+    if (mode === 2) {
+      return [8192, 16384, 8192, 16384]
+    }
+    if (mode === 3) {
+      return [16384, 8192, 16384, 8192]
+    }
+    return [0, 24576, 0, 24576]
+  }
+
+  // 原版 ba/b.O(i10) 打开应用三态（y9/b.java:105-116）：位 64 允许 / 128 询问
+  private static openAppBits(mode: number): number[] {
+    if (mode === 1) {
+      return [64, 128, 0, 64 | 128]
+    }
+    if (mode === 2) {
+      return [64, 128, 64, 128]
+    }
+    if (mode === 3) {
+      return [128, 64, 128, 64]
+    }
+    return [0, 192, 0, 192]
   }
 
   // l9/j：全站 siteConf map（host → ba/c.l）
@@ -702,6 +798,39 @@ export class BackupSettings {
   // ba/b.u：enabledFlags(bit) 置位时读 flags(bit)，否则取默认
   private static siteBit(enabled: number, flags: number, bit: number, def: boolean): boolean {
     return (enabled & bit) !== 0 ? (flags & bit) !== 0 : def
+  }
+
+  // 原版 ba/b.u(bit, z)：位存在于 enabledFlags 才取 flags 值，否则用默认 z
+  private static siteBitRaw(enabled: number, flags: number, bit: number): boolean {
+    return (enabled & bit) !== 0 && (flags & bit) !== 0
+  }
+
+  // 原版 ba/b 三态位 → 0 跟随 / 1 置位 / 2 清位
+  private static siteTri(enabled: number, flags: number, bit: number): number {
+    if ((enabled & bit) === 0) {
+      return 0
+    }
+    return (flags & bit) !== 0 ? 1 : 2
+  }
+
+  // 原版 ba/b.N()/O() 反解：bitAsk 置位 → 3 优先询问；bitAllow 置位 → 2；
+  // bitAllow 清位但位存在 → 1；都无 → 0 跟随
+  private static clipTri(enabled: number, flags: number, bitAllow: number, bitAsk: number): number {
+    if ((enabled & bitAsk) !== 0) {
+      return (flags & bitAsk) !== 0 ? 3 : 0
+    }
+    if ((enabled & bitAllow) !== 0) {
+      return (flags & bitAllow) !== 0 ? 2 : 1
+    }
+    return 0
+  }
+
+  // 位置/摄像头/麦克风：位存在 → flags 置位 3（优先询问）/ 清位 2（已禁止）；无位 → 0
+  private static askTri(enabled: number, flags: number, bit: number): number {
+    if ((enabled & bit) === 0) {
+      return 0
+    }
+    return (flags & bit) !== 0 ? 3 : 2
   }
 
   // 导入 settings.txt；readFile 读取 ZIP 内附属文件（script-*.txt / filters-*.txt /
@@ -1170,10 +1299,39 @@ export class BackupSettings {
           const enabled = BackupSettings.getNumber(confObj, 'enabled', 0)
           const flags = BackupSettings.getNumber(confObj, 'flags', 0)
           const site = new SiteSetting(host)
+          // 原版 ba/b.u(bit, z)：enabledFlags 有该位 → 取 flags 该位，否则取全局默认 z
+          site.enabled = BackupSettings.siteBitRaw(enabled, flags, 1)
           site.javaScript = BackupSettings.siteBit(enabled, flags, 2, true)
           site.noImage = !BackupSettings.siteBit(enabled, flags, 4, true)
           site.allowAds = !BackupSettings.siteBit(enabled, flags, 16, true)
-          // uastring/uachoice/textsize：本工程 SiteSetting 无对应字段，跳过
+          site.desktopMode = BackupSettings.siteTri(enabled, flags, 8)
+          site.incognitoMode = BackupSettings.siteTri(enabled, flags, 32)
+          site.backReloadMode = BackupSettings.siteTri(enabled, flags, 131072)
+          site.redirectMode = BackupSettings.siteTri(enabled, flags, 1024)
+          site.clipboardMode = BackupSettings.clipTri(enabled, flags, 8192, 16384)
+          site.openAppMode = BackupSettings.clipTri(enabled, flags, 64, 128)
+          site.geoMode = BackupSettings.askTri(enabled, flags, 2)
+          site.cameraMode = BackupSettings.askTri(enabled, flags, 8388608)
+          site.micMode = BackupSettings.askTri(enabled, flags, 16777216)
+          // uastring / uachoice / textsize（ba/c.i）
+          const uaString = BackupSettings.getString(confObj, 'uastring', '')
+          const uaChoice = BackupSettings.getNumber(confObj, 'uachoice', -1000)
+          if (uaChoice === -999) {
+            site.uaMode = 'custom'
+            site.customUa = uaString
+          } else if (uaChoice !== -1000) {
+            const presetKeys = ['default', 'android_phone', 'android_tablet', 'win_chrome', 'win_ie11',
+              'mac', 'iphone', 'ipad', 'symbian']
+            const idx = -uaChoice
+            if (idx >= 1 && idx < presetKeys.length) {
+              site.uaMode = presetKeys[idx]
+              site.customUa = ''
+            }
+          }
+          const textSize = BackupSettings.getNumber(confObj, 'textsize', 0)
+          if (textSize > 0) {
+            site.fontZoom = textSize
+          }
           let replaced = false
           for (let k = 0; k < sites.length; k++) {
             if (sites[k].host === host) {
@@ -1191,11 +1349,27 @@ export class BackupSettings {
       for (let i = 0; i < sites.length; i++) {
         const entry: Record<string, Object> = {}
         entry['host'] = sites[i].host
+        entry['enabled'] = sites[i].enabled
         entry['pcMode'] = sites[i].pcMode
         entry['noImage'] = sites[i].noImage
         entry['allowAds'] = sites[i].allowAds
         entry['forceDark'] = sites[i].forceDark
         entry['javaScript'] = sites[i].javaScript
+        entry['fontZoom'] = sites[i].fontZoom
+        entry['uaMode'] = sites[i].uaMode
+        entry['customUa'] = sites[i].customUa
+        entry['desktopMode'] = sites[i].desktopMode
+        entry['imageMode'] = sites[i].imageMode
+        entry['javaScriptMode'] = sites[i].javaScriptMode
+        entry['adBlockMode'] = sites[i].adBlockMode
+        entry['incognitoMode'] = sites[i].incognitoMode
+        entry['backReloadMode'] = sites[i].backReloadMode
+        entry['redirectMode'] = sites[i].redirectMode
+        entry['clipboardMode'] = sites[i].clipboardMode
+        entry['openAppMode'] = sites[i].openAppMode
+        entry['geoMode'] = sites[i].geoMode
+        entry['cameraMode'] = sites[i].cameraMode
+        entry['micMode'] = sites[i].micMode
         payload.push(entry)
       }
       kv['siteSettings'] = JSON.stringify(payload)

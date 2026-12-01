@@ -258,6 +258,10 @@ export struct AddressBar {
   // @Computed 保证同一次 build 中多图标取值一致（对齐底栏 toolbarAccent 的做法）。
   @Computed
   get chromeIcon(): ResourceColor {
+    const epoch: number = this.settings.colorEpoch
+    if (epoch < 0) {
+      return '#FFFFFF'
+    }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
     const bgHex = resolveColorHex(toolbarBackgroundColor(this.tab, this.settings), ctx)
     return chromeIconColor(bgHex, this.settings.isNightActive())
@@ -265,6 +269,10 @@ export struct AddressBar {
 
   @Computed
   get chromeText(): ResourceColor {
+    const epoch: number = this.settings.colorEpoch
+    if (epoch < 0) {
+      return '#FFFFFF'
+    }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
     const bgHex = resolveColorHex(toolbarBackgroundColor(this.tab, this.settings), ctx)
     return chromeTextColor(bgHex, this.settings.isNightActive())

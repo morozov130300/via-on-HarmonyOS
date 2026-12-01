@@ -308,7 +308,7 @@ export struct SiteSettingsPage {
     if (!this.settings.cookiesEnabled) {
       return '已禁止'
     }
-    return this.settings.cookiesBlockThirdParty ? '允许' : '允许（第三方除外）'
+    return this.settings.cookiesBlockThirdParty ? '允许（第三方除外）' : '允许'
   }
 
   // y4.m3(i)：1 → c8 允许 / 2 → cx 已禁止 / 3 → ch 优先询问

@@ -3,6 +3,7 @@ import { AppSettings, SavedTab } from './Settings'
 import { ClosedTabsStore, ClosedBatchResult, ClosedSingleResult } from './ClosedTabsStore'
 import { emitter } from '@kit.BasicServicesKit'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { hostOf } from './SearchEngines'
 
 const BLANK_URL: string = 'about:blank'
 // 主页模式=书签：新标签打开书签页（原版 uia://bookmark）
@@ -346,7 +347,11 @@ export class TabStore {
   }
 
   newTabAt(url: string, background: boolean): boolean {
-    const tab = new TabItem(this.nextTabId, false)
+    const settings = AppSettings.getInstance()
+    // 原版 na.g1(url, …) 建标签前按 p8.X1(url) 判定该站点是否隐身；
+    // 站点隐身 = 整 WebView 实例级隔离（incognitoMode），不能只在历史/恢复库层面过滤。
+    const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
+    const tab = new TabItem(this.nextTabId, siteIncognito)
     this.nextTabId = this.nextTabId + 1
     tab.initialUrl = url
     tab.url = url
@@ -361,7 +366,9 @@ export class TabStore {
   // 原版加载的是 "view-source:"+原URL；ArkWeb 未提供 view-source 协议渲染（WebView 族同
   // 限制），故正文由调用方以纯文本 HTML 生成后传入 file:// 地址，插入位置与原版一致。
   newTabAtAfterCurrent(url: string): boolean {
-    const tab = new TabItem(this.nextTabId, false)
+    const settings = AppSettings.getInstance()
+    const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
+    const tab = new TabItem(this.nextTabId, siteIncognito)
     this.nextTabId = this.nextTabId + 1
     tab.initialUrl = url
     tab.url = url
@@ -373,8 +380,12 @@ export class TabStore {
   }
 
   // 关闭标签入恢复库（原版 na.M：非隐身非主页标签关闭时写入 na.h 恢复库）
+  private isPrivateForRecords(tab: TabItem): boolean {
+    return tab.incognito || AppSettings.getInstance().siteIncognitoEnabled(hostOf(tab.url), false)
+  }
+
   private closeInfoOf(tab: TabItem): ClosedSingleResult | null {
-    if (tab.incognito || tab.isHomePage() || tab.url === '') {
+    if (this.isPrivateForRecords(tab) || tab.isHomePage() || tab.url === '') {
       return null
     }
     // 原版 na.K1 → na.f0：关闭成功才记「最近关闭」，供前进到底重开（na.U0/W0）
@@ -420,7 +431,7 @@ export class TabStore {
     const urls: string[] = []
     const titles: string[] = []
     for (let i = 0; i < removed.length; i++) {
-      if (removed[i].incognito || removed[i].isHomePage() || removed[i].url === '') {
+      if (this.isPrivateForRecords(removed[i]) || removed[i].isHomePage() || removed[i].url === '') {
         continue
       }
       const entry = ClosedTabsStore.getInstance().add(removed[i].url, removed[i].title)
@@ -638,7 +649,7 @@ export class TabStore {
     const current = this.tabs[this.currentIndex]
     for (let i = 0; i < this.tabs.length; i++) {
       const tab = this.tabs[i]
-      if (tab.incognito || tab.isHomePage() || tab.url === '' || tab.url === 'about:blank' || tab.pendingWindow) {
+      if (this.isPrivateForRecords(tab) || tab.isHomePage() || tab.url === '' || tab.url === 'about:blank' || tab.pendingWindow) {
         continue
       }
       if (i === this.currentIndex) {
@@ -646,7 +657,7 @@ export class TabStore {
       }
       saved.push(new SavedTab(tab.url, false, tab.title))
     }
-    if (current !== undefined && current.incognito) {
+    if (current !== undefined && this.isPrivateForRecords(current)) {
       activeIndex = saved.length
     }
     settings.saveTabsSnapshotSync(saved, activeIndex)

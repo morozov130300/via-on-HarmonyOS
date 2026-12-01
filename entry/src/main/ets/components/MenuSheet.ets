@@ -510,6 +510,10 @@ export struct MenuSheet {
   // 用字面 hex 而非 $r('app.color.accent') 是为了绕开 ViaIcon 的运行时解析链路：
   // getColorSync 一旦失败会回退 0xFFFFFFFF（纯白），把强调色显示成白图标。
   private menuAccent(): ResourceColor {
+    const epoch: number = this.settings.colorEpoch
+    if (epoch < 0) {
+      return '#6F8DE1'
+    }
     return this.settings.isNightActive() ? '#617AC1' : '#6F8DE1'
   }
 
@@ -1629,7 +1633,8 @@ export struct MenuSheet {
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      .opacity(enabled ? 1 : 0.35)
+      // 原版 Android View 禁用态对整项 setAlpha(0.5f)，图标与文字同步变淡。
+      .opacity(enabled ? 1 : 0.5)
       .accessibilityText(label)
       .onClick(() => {
         if (enabled) {
@@ -1647,7 +1652,8 @@ export struct MenuSheet {
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      .opacity(enabled ? 1 : 0.35)
+      // 原版 Android View 禁用态对整项 setAlpha(0.5f)，图标与文字同步变淡。
+      .opacity(enabled ? 1 : 0.5)
       .accessibilityText(accessibilityText)
       .onClick(() => {
         if (enabled) {

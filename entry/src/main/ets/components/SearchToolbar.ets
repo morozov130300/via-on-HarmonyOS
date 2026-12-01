@@ -41,6 +41,10 @@ export struct SearchToolbar {
   // 夜间 a2 #beffffff、亮背景 a1 #de000000、暗背景白色（与顶栏 chromeTextColor 同口径）。
   @Computed
   get footerIconTint(): string {
+    const epoch: number = this.settings.colorEpoch
+    if (epoch < 0) {
+      return '#FFFFFF'
+    }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
     const bgHex = resolveColorHex(toolbarBackgroundColor(this.tab, this.settings), ctx)
     return chromeTextColor(bgHex, this.settings.isNightActive()) as string

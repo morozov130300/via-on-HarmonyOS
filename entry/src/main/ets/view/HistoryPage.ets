@@ -116,9 +116,9 @@ export struct HistoryPage {
           .placeholderColor($r('app.color.fg_secondary'))
           .fontColor($r('app.color.fg'))
           .caretColor($r('app.color.accent'))
-          .backgroundColor($r('app.color.surface'))
-          .borderRadius(17)
-          .margin({ left: 12, right: 12, top: 5, bottom: 5 })
+          .backgroundColor(Color.Transparent)
+          .borderRadius(0)
+          .margin({ left: 32, right: 16, top: 5, bottom: 5 })
           .onChange((value: string) => {
             this.query = value
             if (this.searchTimer >= 0) {
@@ -246,8 +246,8 @@ export struct HistoryPage {
       }
     }
     .width('100%')
-    .height(56)
-    .padding({ left: 16, right: 16 })
+    .height('auto')
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
     .opacity(this.isSelected(item.id) || !this.selecting ? 1 : 0.5)
     .onClick(() => {
       if (this.selecting) {

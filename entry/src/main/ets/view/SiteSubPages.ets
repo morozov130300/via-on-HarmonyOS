@@ -532,10 +532,11 @@ export struct FontSizePage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+            .id('ssi_k5_1')
 
             // a6.n 强制缩放（a6.o：pad 16/20，右侧圆形复选框）
             SettingCheckRow({
-              rowLabel: $r('app.string.orig_jr'), searchId: 'ssi_k5_1',
+              rowLabel: $r('app.string.orig_jr'), searchId: 'ssi_k5_3',
               isChecked: this.settings.forceZoom,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setForceZoom(isOn)
@@ -553,6 +554,7 @@ export struct FontSizePage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+            .id('ssi_k5_2')
             .onClick(() => {
               this.openAddHostDialog()
             })
@@ -937,6 +939,7 @@ export struct PermissionPage {
               SettingNavRow({
                 rowLabel: this.permTitle(this.pageKind),
                 rowValue: this.globalValueText(),
+                searchId: this.permGlobalSearchId(),
                 onTapRow: () => {
                   this.openGlobalTriState()
                 }
@@ -946,6 +949,7 @@ export struct PermissionPage {
               SettingCheckRow({
                 rowLabel: this.permTitle(this.pageKind),
                 rowDesc: this.globalValueText(),
+                searchId: this.permGlobalSearchId(),
                 isChecked: this.globalAskOn(),
                 onCheckRow: (isOn: boolean) => {
                   this.setGlobalAsk(isOn)
@@ -967,6 +971,7 @@ export struct PermissionPage {
               }
               .width('100%')
               .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+              .id(this.permAddSearchId())
               .onClick(() => {
                 this.openAddDialog()
               })
@@ -1031,6 +1036,58 @@ export struct PermissionPage {
   }
 
   // ---- jb/e0 同构族的每 kind 常量（文案来源见 values-zh-rCN strings.xml 资源名注释）----
+
+  // ---- 搜索定位 id（SettingsSearchLocator：目标页按 id 测量行矩形后高亮）----
+  // 对应原版 hVar.b(1, …) 的页面首行；c8 无索引，故返回空串。
+  private permGlobalSearchId(): string {
+    const kind = this.pageKind
+    if (kind === 'clipboard') {
+      return 'ssi_e0_1'
+    }
+    if (kind === 'openapp') {
+      return 'ssi_f3_1'
+    }
+    if (kind === 'geo') {
+      return 'ssi_j2_1'
+    }
+    if (kind === 'camera') {
+      return 'ssi_t_1'
+    }
+    if (kind === 'mic') {
+      return 'ssi_u2_1'
+    }
+    if (kind === 'redirect') {
+      return 'ssi_q3_1'
+    }
+    if (kind === 'vibrate') {
+      return 'ssi_z5_1'
+    }
+    return 'ssi_c1_1'
+  }
+
+  // 对应原版 hVar.b(2, f14312z0 = 添加例外网站) 的页面第二行
+  private permAddSearchId(): string {
+    const kind = this.pageKind
+    if (kind === 'clipboard') {
+      return 'ssi_e0_2'
+    }
+    if (kind === 'openapp') {
+      return 'ssi_f3_2'
+    }
+    if (kind === 'geo') {
+      return 'ssi_j2_2'
+    }
+    if (kind === 'camera') {
+      return 'ssi_t_2'
+    }
+    if (kind === 'mic') {
+      return 'ssi_u2_2'
+    }
+    if (kind === 'redirect') {
+      return 'ssi_q3_2'
+    }
+    return 'ssi_c1_2'
+  }
 
   private permShape(kind: string): number {
     if (kind === 'clipboard' || kind === 'openapp') {
@@ -1210,6 +1267,7 @@ export struct PermissionPage {
   private setSitePermMode(host: string, mode: number): void {
     // 原版写入路径统一为 S(true) + 对应位；mode 0 = 清除覆盖，空站点条目随删（f0.s 等）
     const site = this.settings.obtainSiteSetting(host)
+    site.enabled = true
     if (this.pageKind === 'clipboard') {
       site.clipboardMode = mode
     } else if (this.pageKind === 'openapp') {
@@ -1393,6 +1451,7 @@ export struct PermissionPage {
     .width('100%')
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .alignItems(VerticalAlign.Center)
+    .id(this.permGlobalSearchId())
   }
 
   // ---- 弹窗（w5.k 复刻）----
@@ -1923,6 +1982,7 @@ export struct CookiesSettingPage {
     .width('100%')
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .alignItems(VerticalAlign.Center)
+    .id(which === COOKIE_ROW_MAIN ? 'ssi_i0_1' : 'ssi_i0_2')
   }
 
   private cookieRowChecked(which: string): boolean {
@@ -2168,6 +2228,7 @@ export struct AdBlockExceptionPage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+            .id('ssi_i_2')
             .onClick(() => {
               this.openAddDialog()
             })
@@ -2313,9 +2374,10 @@ export struct AdBlockExceptionPage {
     })
   }
 
-  // i.q3 listener / j.l(str, z)：M(z) → bit16；mode 0 = 跟随全局（清覆盖，空条目随删）
+  // i.q3 listener / j.l(str, z)：S(true) → M(z) → bit16；mode 0 = 跟随全局（清覆盖，空条目随删）
   private setSiteAdblockMode(host: string, mode: number): void {
     const site = this.settings.obtainSiteSetting(host)
+    site.enabled = true
     site.adBlockMode = mode
     if (mode === SITE_MODE_DEFAULT && site.isEmptyConf()) {
       this.settings.removeSiteSetting(host)
@@ -2509,10 +2571,11 @@ export struct AdBlockExceptionPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // j3：l(host, !zP)——全局开 → 站点放行(2)；全局关 → 站点拦截(1)
+            // j3：l(host, !zP)——S(true) 置启用位；全局开 → 站点放行(2)；全局关 → 站点拦截(1)
             const host = normalizeHostInput(this.addHostInput)
             if (host !== '') {
               const site = this.settings.obtainSiteSetting(host)
+              site.enabled = true
               site.adBlockMode = this.settings.adBlockOn ? SITE_MODE_OFF : SITE_MODE_ON
               this.settings.applySiteConf(site)
             }

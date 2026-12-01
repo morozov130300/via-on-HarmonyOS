@@ -306,7 +306,7 @@ function g_hb_o5_l3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.reader_mode')]
   return [
     new SettingsIndexEntry($r('app.string.reader_confirm'), 'settingsReader', crumbs, [] as string[], 'ssi_o5_1'),
-    new SettingsIndexEntry($r('app.string.text_size'), 'fontSettings', crumbs, ['字号', 'font size'], 'ssi_o5_2'),
+    new SettingsIndexEntry($r('app.string.text_size'), 'settingsReader', crumbs, ['字号', 'font size'], 'ssi_o5_2'),
     new SettingsIndexEntry($r('app.string.custom_reader_css'), 'readerCss', crumbs, [] as string[], 'ssi_o5_3'),
     new SettingsIndexEntry($r('app.string.appearance'), 'settingsReader', crumbs, [] as string[], 'ssi_o5_m10003'),
   ]
@@ -437,7 +437,7 @@ function g_hb_v4_o3(): SettingsIndexEntry[] {
 function g_hb_c8_g3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.orig_to'), '视频播放器手势']
   return [
-    new SettingsIndexEntry($r('app.string.orig_hq'), 'settingsGesture', crumbs, [] as string[], 'ssi_c8_0'),
+    new SettingsIndexEntry($r('app.string.orig_hq'), 'settingsGesture', crumbs, [] as string[], 'ssi_v4_4'),
   ]
 }
 
@@ -505,9 +505,9 @@ function g_c9_x_b3(): SettingsIndexEntry[] {
 function g_hb_y4_g3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.privacy')]
   return [
-    new SettingsIndexEntry($r('app.string.do_not_track'), 'settingsPrivacy', crumbs, ['DNT'], 'ssi_y4_1'),
-    new SettingsIndexEntry($r('app.string.disable_webrtc'), 'settingsPrivacy', crumbs, [] as string[], 'ssi_y4_6'),
-    new SettingsIndexEntry($r('app.string.do_not_sell'), 'settingsPrivacy', crumbs, ['GPC'], 'ssi_y4_4'),
+    new SettingsIndexEntry($r('app.string.do_not_track'), 'settingsPrivacy', crumbs, ['DNT'], 'ssi_y4_p1'),
+    new SettingsIndexEntry($r('app.string.disable_webrtc'), 'settingsPrivacy', crumbs, [] as string[], 'ssi_y4_p6'),
+    new SettingsIndexEntry($r('app.string.do_not_sell'), 'settingsPrivacy', crumbs, ['GPC'], 'ssi_y4_p4'),
   ]
 }
 

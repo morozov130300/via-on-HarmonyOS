@@ -15,7 +15,7 @@ import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
 import { BrowserDb } from '../common/Database'
 import { TabStore } from '../common/TabStore'
-import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf } from '../common/SearchEngines'
+import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf } from '../common/SearchEngines'
 import { RedirectControl } from '../common/RedirectControl'
 import { Reader, READER_THEME_COLORS } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
@@ -86,6 +86,12 @@ interface ScriptRunMsg {
   text?: string
 }
 
+// ArkWeb ProtectedResourceType 实际取值（SDK component/web.d.ts:1794 declare enum ProtectedResourceType）。
+// onPermissionRequest 的 getAccessibleResource() 返回的是这些鸿蒙串，不是原版 Android 的
+// android.webkit.resource.*；直接比 Android 串会导致三个分支全部落空 → 空桶 → 静默 deny。
+const PROTECTED_RES_VIDEO: string = 'TYPE_VIDEO_CAPTURE'
+const PROTECTED_RES_AUDIO: string = 'TYPE_AUDIO_CAPTURE'
+
 // 划词菜单自定义项 id（过滤系统 TRANSLATE 项后追加）：
 // 搜索=划词搜索（k6.C → Ua(str,false,true)）、查找=页内查找（k6.C → ob）、翻译=划词翻译面板
 const EDIT_MENU_ID_UIA_SEARCH: string = 'uia_search'
@@ -152,6 +158,11 @@ export struct TabWeb {
   private db: BrowserDb = BrowserDb.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   @Local privacyScripts: Array<ScriptItem> = []
+  @Computed
+  get activeNightMode(): boolean {
+    const epoch: number = this.settings.colorEpoch
+    return epoch >= 0 && this.settings.isNightActive()
+  }
   private schemeHandler: webview.WebSchemeHandler = new webview.WebSchemeHandler()
   private viaBridge: ViaBridge = new ViaBridge()
   // 原版 o5/a：window.via_gm GM_* 分派桥（每 tab 一实例，宿主回调 1:1 k6.s）
@@ -450,6 +461,8 @@ export struct TabWeb {
   build() {
     Stack() {
       Web({ src: 'about:blank', controller: this.tab.controller, incognitoMode: this.tab.incognito })
+        // 站点隐身（ba/b bit32）已由 TabStore.newTabAt 在建标签时并入 tab.incognito，
+        // 故此处 incognitoMode 即等同原版「该站点整 WebView 实例隔离」。
         // 原版 k6.i9：f2586p0.setBackgroundColor(0) —— WebView 背景透明，主页壁纸
         // 由外壳绘制透出；普通网页自绘白底不受影响
         .backgroundColor(Color.Transparent)
@@ -465,8 +478,8 @@ export struct TabWeb {
         .textZoomRatio(this.textZoomForTab(this.tab.url))
         // 原版 e8/i.java:233-239 L()：z11 = d() && Z()，即「夜间生效」且「nightcss 开启」
         // 才强制网页暗色。只看 nightcss 会把明亮模式下的正常网页也压成黑底（真机实测整页变黑）。
-        .darkMode(this.settings.isNightActive() && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off)
-        .forceDarkAccess(this.settings.isNightActive() && this.settings.nightCss)
+        .darkMode(this.activeNightMode && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off)
+        .forceDarkAccess(this.activeNightMode && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // 原版 k6:1487 registerJavaScriptProxy：window.via 桥
         .javaScriptProxy({
@@ -485,6 +498,12 @@ export struct TabWeb {
         // 分发器（v:// 全家 + 特殊 scheme），再走 V9 外部拉起，都不消费才进 Web 正常加载。
         .onLoadIntercept((event: OnLoadInterceptEvent) => {
           const url = event.data.getRequestUrl()
+          if (event.data.isMainFrame() && isStrictHttp(url)) {
+            this.applyBackForwardCache(this.tab.url)
+            // UA 是 WebView 级设置，子框架导航不能覆盖主页面的 UA。
+            // 拦截时设置是否覆盖当前请求受 ArkWeb 实际时序约束。
+            this.applyUa(url)
+          }
           // 原版 k6.java:8592-8596：file:// 且后缀 pdf → 打开 PDF 查看器（za.g，参数 pdfPath）
           if (url.startsWith('file://') && this.urlPdfExtension(url)) {
             this.openPdfPreview(url)
@@ -546,6 +565,7 @@ export struct TabWeb {
         .onControllerAttached(() => {
           this.setupSchemeHandler()
           this.applyAdvancedSettings()
+          this.applyBackForwardCache(this.tab.url)
           // 原版 k6:1487 registerJavaScriptProxy 之外的第二个桥：window.via_gm（o5/a.call）
           // ArkWeb 属性式 javaScriptProxy 仅支持注册一个对象，via_gm 走 controller 注册
           try {
@@ -576,6 +596,7 @@ export struct TabWeb {
             return
           }
           this.tab.url = event.url
+          this.applyBackForwardCache(event.url)
           this.tabStore.snapshot(this.settings)
           this.tab.loading = event.url !== 'about:blank' && event.url !== ''
           // 原版 k6.b5 的窗口待定标记随首个真实页面 commit 失效
@@ -696,16 +717,14 @@ export struct TabWeb {
           const autoGrant: string[] = []
           const askRes: string[] = []
           for (const res of resources) {
-            if (res === 'android.webkit.resource.PROTECTED_MEDIA_ID') {
-              autoGrant.push(res)
-            } else if (res === 'android.webkit.resource.AUDIO_CAPTURE') {
+            if (res === PROTECTED_RES_AUDIO) {
               const mode = this.sitePermModeFor(host, this.settings.micAskFirst, (_s: SiteSetting): number => _s.micMode)
               if (mode === SITE_MODE_ON) {
                 autoGrant.push(res)
               } else if (mode === SITE_PERM_ASK) {
                 askRes.push(res)
               }
-            } else if (res === 'android.webkit.resource.VIDEO_CAPTURE') {
+            } else if (res === PROTECTED_RES_VIDEO) {
               const mode = this.sitePermModeFor(host, this.settings.cameraAskFirst, (_s: SiteSetting): number => _s.cameraMode)
               if (mode === SITE_MODE_ON) {
                 autoGrant.push(res)
@@ -713,7 +732,7 @@ export struct TabWeb {
                 askRes.push(res)
               }
             }
-            // 未知资源：不进任何桶（y0.p 丢弃语义）
+            // 未知资源（TYPE_SENSOR / TYPE_MIDI_SYSEX）不进任何桶（y0.p 丢弃语义）
           }
           if (autoGrant.length === 0 && askRes.length === 0) {
             event.request.deny()
@@ -781,21 +800,31 @@ export struct TabWeb {
         // 站点 geoMode / 全局 geoAskFirst 分流：禁止→立即拒绝；允许→直接放行+系统定位权限；
         // 其余→弹「允许网站访问地理位置」询问框，勾选「不再询问」写入网站设定
         .onGeolocationShow((event: OnGeolocationShowEvent) => {
-          const pageUrl = this.tab.url
-          // 原版 i6/i0.e(str)：取 scheme:// 后到首个 '/' 的 host:port
-          const host = this.permRequestHost(pageUrl)
+          // 原版 c8/v1.h 使用定位请求的 origin，而不是当前顶层页面 URL。
+          const host = hostOfUrl(event.origin).toLowerCase()
+          if (host === '') {
+            event.geolocation.invoke(event.origin, false, false)
+            return
+          }
           const mode = this.sitePermModeFor(host, this.settings.geoAskFirst, (_s: SiteSetting): number => _s.geoMode)
           if (mode === SITE_MODE_OFF) {
             event.geolocation.invoke(event.origin, false, false)
             return
           }
           if (mode === SITE_MODE_ON) {
-            event.geolocation.invoke(event.origin, true, true)
-            this.requestGeoSystemPermission(host)
+            this.requestGeoSystemPermission((granted: boolean): void => {
+              event.geolocation.invoke(event.origin, granted, granted)
+            })
+            return
+          }
+          // 不能覆盖仍在等待用户选择的请求，否则前一个 ArkWeb 回调永远得不到结果。
+          if (this.geoInvoke !== null) {
+            event.geolocation.invoke(event.origin, false, false)
             return
           }
           // 询问分支（y0.h:179-194）：d0(mg 允许网站访问地理位置).J(u9 %1$s 想要使用你的位置信息。)
           //   .w(rh 不再询问,false).V(f 允许).P(z 拒绝)
+          this.permRemember = false
           this.geoPendingOrigin = event.origin
           this.geoPageOrigin = host
           this.geoInvoke = (origin: string, allow: boolean, retain: boolean): void => {
@@ -823,6 +852,7 @@ export struct TabWeb {
           }).then((dialogId: number) => {
             this.geoDialogId = dialogId
           }).catch((_error: BusinessError) => {
+            this.finishGeoDialog(false, false)
             console.error('open geo dialog failed')
           })
         })
@@ -833,13 +863,18 @@ export struct TabWeb {
           }
         })
         // 原版 p4/c.java:55 onCreateWindow：新窗口 = 新标签，controller 绑定到新标签
+        .onConfirm((event: OnConfirmEvent): boolean => {
+          this.showJavaScriptConfirm(event.url, event.message, event.result)
+          return true
+        })
+        // 原版 k6.L：仅全局「优先询问」且非用户手势触发的 window.open 被拦截并询问。
+        // 拒绝时明确向 ArkWeb 报告不创建窗口；允许时将新 controller 绑定到新标签。
         .onWindowNew((event: OnWindowNewEvent) => {
-          const newTab = this.tabStore.openWindowTab()
-          try {
-            event.handler.setWebController(newTab.controller)
-          } catch (error) {
-            console.error('setWebController for new window failed')
+          if (this.settings.popupAskFirst && !event.isUserTrigger) {
+            this.askPopupCreation(event)
+            return
           }
+          this.openPopupTab(event)
         })
         // 原版 p4/c.java:110 onReceivedIcon：捕获站点图标供标签列表使用
         .onFaviconReceived((event: OnFaviconReceivedEvent) => {
@@ -1120,9 +1155,9 @@ export struct TabWeb {
     const site = this.settings.obtainSiteSetting(host)
     site.enabled = true
     for (const res of askedRes) {
-      if (res === 'android.webkit.resource.AUDIO_CAPTURE') {
+      if (res === PROTECTED_RES_AUDIO) {
         site.micMode = mode
-      } else if (res === 'android.webkit.resource.VIDEO_CAPTURE') {
+      } else if (res === PROTECTED_RES_VIDEO) {
         site.cameraMode = mode
       }
     }
@@ -1133,10 +1168,10 @@ export struct TabWeb {
   // 用户已授权则直接 grant；系统拒绝则从集合剔除后 grant 余下（y0.G），全空则 deny
   private grantWithSystemPermission(request: PermissionRequest, wanted: string[]): void {
     const sysPerms: Permissions[] = []
-    if (wanted.includes('android.webkit.resource.AUDIO_CAPTURE')) {
+    if (wanted.includes(PROTECTED_RES_AUDIO)) {
       sysPerms.push('ohos.permission.MICROPHONE' as Permissions)
     }
-    if (wanted.includes('android.webkit.resource.VIDEO_CAPTURE')) {
+    if (wanted.includes(PROTECTED_RES_VIDEO)) {
       sysPerms.push('ohos.permission.CAMERA' as Permissions)
     }
     if (sysPerms.length === 0) {
@@ -1151,13 +1186,13 @@ export struct TabWeb {
     abilityAccessCtrl.createAtManager().requestPermissionsFromUser(context, sysPerms)
       .then((result: PermissionRequestResult) => {
         const granted: string[] = []
-        const micOk = !wanted.includes('android.webkit.resource.AUDIO_CAPTURE') || this.sysPermGranted(result, 'ohos.permission.MICROPHONE')
-        const camOk = !wanted.includes('android.webkit.resource.VIDEO_CAPTURE') || this.sysPermGranted(result, 'ohos.permission.CAMERA')
+        const micOk = !wanted.includes(PROTECTED_RES_AUDIO) || this.sysPermGranted(result, 'ohos.permission.MICROPHONE')
+        const camOk = !wanted.includes(PROTECTED_RES_VIDEO) || this.sysPermGranted(result, 'ohos.permission.CAMERA')
         for (const res of wanted) {
-          if (res === 'android.webkit.resource.AUDIO_CAPTURE' && !micOk) {
+          if (res === PROTECTED_RES_AUDIO && !micOk) {
             continue
           }
-          if (res === 'android.webkit.resource.VIDEO_CAPTURE' && !camOk) {
+          if (res === PROTECTED_RES_VIDEO && !camOk) {
             continue
           }
           granted.push(res)
@@ -1189,11 +1224,11 @@ export struct TabWeb {
   private permResourceLine(res: string): string {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const rm = context.resourceManager
-    if (res === 'android.webkit.resource.AUDIO_CAPTURE') {
+    if (res === PROTECTED_RES_AUDIO) {
       return rm.getStringByNameSync('perm_res_item', rm.getStringByNameSync('perm_mic_label'),
         rm.getStringByNameSync('perm_mic_desc'))
     }
-    if (res === 'android.webkit.resource.VIDEO_CAPTURE') {
+    if (res === PROTECTED_RES_VIDEO) {
       return rm.getStringByNameSync('perm_res_item', rm.getStringByNameSync('perm_camera_label'),
         rm.getStringByNameSync('perm_camera_desc'))
     }
@@ -1335,14 +1370,17 @@ export struct TabWeb {
     .transition(dialogTransition())
   }
 
-  // 原版 y0.h 允许分支后续：callback.invoke(true) 后 Q(str) 申请系统定位权限（ACCESS_FINE_LOCATION）
-  private requestGeoSystemPermission(_host: string): void {
+  // 先取得鸿蒙系统权限，再向 ArkWeb 返回结果；系统拒绝时不能向网页报告允许。
+  private requestGeoSystemPermission(callback: (granted: boolean) => void): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const perms: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCATION' as Permissions]
+    const permission = 'ohos.permission.APPROXIMATELY_LOCATION'
+    const perms: Permissions[] = [permission as Permissions]
     abilityAccessCtrl.createAtManager().requestPermissionsFromUser(context, perms)
-      .then((_result: PermissionRequestResult) => {
+      .then((result: PermissionRequestResult) => {
+        callback(this.sysPermGranted(result, permission))
       })
       .catch(() => {
+        callback(false)
       })
   }
 
@@ -1362,16 +1400,16 @@ export struct TabWeb {
     }
     const origin = this.geoPendingOrigin
     if (allow) {
-      // 原版 y0.I：invoke(origin,true,retain) + Q(str) 系统定位权限
-      invoke(origin, true, remember)
-      if (remember && this.geoPageOrigin !== '') {
-        // 原版 y0.I→S：允许记忆 = f=1
-        const site = this.settings.obtainSiteSetting(this.geoPageOrigin)
-        site.enabled = true
-        site.geoMode = SITE_MODE_ON
-        this.settings.upsertSiteSetting(site)
-      }
-      this.requestGeoSystemPermission(this.geoPageOrigin)
+      const host = this.geoPageOrigin
+      this.requestGeoSystemPermission((granted: boolean): void => {
+        invoke(origin, granted, granted && remember)
+        if (granted && remember && host !== '') {
+          const site = this.settings.obtainSiteSetting(host)
+          site.enabled = true
+          site.geoMode = SITE_MODE_ON
+          this.settings.upsertSiteSetting(site)
+        }
+      })
     } else {
       // 原版 y0.H：invoke(origin,false,false)——retain 恒 false
       invoke(origin, false, false)
@@ -1745,6 +1783,18 @@ export struct TabWeb {
     this.tab.sniffedMedia = next
   }
 
+  // BFCache 是 ArkWeb 对原版保留 WebView 栈的近似：网页不满足缓存条件或内存不足时仍可能重载。
+  private applyBackForwardCache(url: string): void {
+    try {
+      const options = new webview.BackForwardCacheOptions()
+      options.size = this.settings.siteBackReloadAllowed(hostOf(url)) ? 5 : 0
+      options.timeToLive = 600
+      this.tab.controller.setBackForwardCacheOptions(options)
+    } catch (error) {
+      console.error('set back-forward cache options failed')
+    }
+  }
+
   private applyAdvancedSettings(): void {
     try {
       webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
@@ -1773,6 +1823,78 @@ export struct TabWeb {
   }
 
   private lastAppliedUa: string = ''
+
+  private showJavaScriptConfirm(url: string, message: string, result: JsResult): void {
+    const host = hostOf(url)
+    const text = host === '' ? message : `${host}\n${message}`
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.app_name'),
+      message: text,
+      autoCancel: false,
+      primaryButton: {
+        value: $r('app.string.cancel'),
+        action: (): void => {
+          result.handleCancel()
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.confirm'),
+        action: (): void => {
+          result.handleConfirm()
+        }
+      },
+      cancel: (): void => {
+        result.handleCancel()
+      }
+    })
+  }
+
+  private openPopupTab(event: OnWindowNewEvent): void {
+    const newTab = this.tabStore.openWindowTab()
+    try {
+      event.handler.setWebController(newTab.controller)
+    } catch (error) {
+      const index = this.tabStore.tabs.findIndex((tab: TabItem): boolean => tab.id === newTab.id)
+      if (index >= 0) {
+        this.tabStore.closeTab(index)
+      }
+      this.rejectPopup(event)
+      console.error('setWebController for new window failed')
+    }
+  }
+
+  private askPopupCreation(event: OnWindowNewEvent): void {
+    const host = hostOf(this.tab.url)
+    const prompt = host === '' ? '允许页面打开弹出窗口吗？' : `允许 ${host} 打开弹出窗口吗？`
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.app_name'),
+      message: prompt,
+      autoCancel: false,
+      primaryButton: {
+        value: $r('app.string.cancel'),
+        action: (): void => {
+          this.rejectPopup(event)
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.confirm'),
+        action: (): void => {
+          this.openPopupTab(event)
+        }
+      },
+      cancel: (): void => {
+        this.rejectPopup(event)
+      }
+    })
+  }
+
+  private rejectPopup(event: OnWindowNewEvent): void {
+    try {
+      event.handler.setWebController(null as never)
+    } catch (error) {
+      console.error('reject popup controller failed')
+    }
+  }
 
   private applyUa(url: string): void {
     const ua = this.settings.uaForHost(hostOf(url))
@@ -1803,7 +1925,7 @@ export struct TabWeb {
   }
 
   private saveHistory(url: string): void {
-    if (this.tab.incognito || !url.startsWith('http')) {
+    if (this.tab.incognito || this.settings.siteIncognitoEnabled(hostOf(url), false) || !url.startsWith('http')) {
       return
     }
     const title = this.tab.title !== '' ? this.tab.title : url
@@ -2373,53 +2495,49 @@ export struct TabWeb {
     })
   }
 
-  // 原版 c8/ra.a/b/c（k6.Ja runAt=1 注入）：剪贴板三态。
-  //   c（允许）→ 仅补 navigator.clipboard 缺失时的 execCommand 兜底；
-  //   b（禁止）→ writeText/write 一律 NotAllowedError，并拦原生 copy 事件；
-  //   a（优先询问）→ 每次写入前 confirm「是否从 %DOMAIN% 复制文本？」。
-  // 原版把三段拼成一段压缩 JS 注入，此处按同一语义逐项实现（含 iframe 递归覆盖）。
+  // 原版 c8/ra.a/b/c 的网页 Clipboard API 补丁。平台没有宿主级剪贴板读写授权钩子，
+  // 因此该脚本只影响网页写入 API 和 copy 事件；原生选择菜单/宿主 pasteboard 不受它控制。
   private clipboardGuardJs(host: string): string {
     const mode = this.settings.siteClipboardMode(host)
-    if (mode === 1) {
-      return ''
-    }
     if (mode === 2) {
-      // 原版 ra.b：直接拒绝，不弹任何提示
       return '(function(){if(window.__uia_clip_deny__)return;window.__uia_clip_deny__=!0;' +
-        'var R=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
-        'var f=function(w){try{var n=w.navigator;if(!n)return;var c=n.clipboard;' +
-        'if(c){c.writeText=R;c.write=R}else{try{Object.defineProperty(n,"clipboard",' +
-        '{value:{writeText:R,write:R},configurable:!0})}catch(e){n.clipboard={writeText:R,write:R}}}}catch(e){}};' +
-        'var g=function(d){if(!d)return;d.addEventListener("copy",function(e){e.preventDefault();' +
-        'e.stopImmediatePropagation()},{capture:!0,passive:!1});d.addEventListener("cut",function(e){' +
-        'e.preventDefault();e.stopImmediatePropagation()},{capture:!0,passive:!1})};' +
-        'g(document);f(window);' +
-        'try{var a=document.getElementsByTagName("iframe");' +
-        'for(var i=0;i<a.length;i++){try{g(a[i].contentDocument);f(a[i].contentWindow)}catch(e){}}}catch(e){}' +
-        '})();'
+        'var permit=false,R=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
+        'try{var n=navigator,c=n.clipboard;if(c){["writeText","write"].forEach(function(k){' +
+        'var f=c[k];if(typeof f!=="function")return;c[k]=function(v){if(!permit)return R();' +
+        'permit=false;return f.call(c,v)}})}else{' +
+        'Object.defineProperty(n,"clipboard",{value:{writeText:R,write:R},configurable:!0})}}catch(e){}' +
+        'document.addEventListener("contextmenu",function(){permit=true},{passive:!0});' +
+        'document.addEventListener("mousedown",function(){permit=false},{passive:!0});' +
+        'document.addEventListener("copy",function(e){if(permit){permit=false;return}' +
+        'e.preventDefault();e.stopImmediatePropagation()},{capture:!0,passive:!1});})();'
     }
-    // 原版 ra.a：优先询问（文案 = 是否从 %DOMAIN% 复制文本？）
-    const rm = (this.getUIContext().getHostContext() as common.UIAbilityContext).resourceManager
-    let text = '是否从 %DOMAIN% 复制文本？'
-    try {
-      text = rm.getStringByNameSync('clip_ask_message')
-    } catch (error) {
-      console.error('read clip ask message failed')
+    if (mode === 3) {
+      // ArkWeb 的 confirm 回调返回 true 后由宿主调用 JsResult，写入仍交给原生 Clipboard API。
+      const promptMessage = JSON.stringify(`是否从 ${host} 复制文本？`)
+      return '(function(){if(window.__uia_clip_ask__)return;window.__uia_clip_ask__=!0;' +
+        'var M=' + promptMessage + ',inside=false,permit=false,deny=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
+        'var ask=function(){if(permit){permit=false;return true}return window.confirm(M)};' +
+        'var wrap=function(c,name){var original=c[name];if(typeof original!=="function")return;' +
+        'c[name]=function(v){if(!ask())return deny();inside=true;' +
+        'try{return original.call(c,v)}finally{inside=false}}};' +
+        'try{var c=navigator.clipboard;if(c){wrap(c,"writeText");wrap(c,"write")}}catch(e){}' +
+        'document.addEventListener("contextmenu",function(){permit=true},{passive:!0});' +
+        'document.addEventListener("mousedown",function(){permit=false},{passive:!0});' +
+        'document.addEventListener("copy",function(e){if(!inside&&!ask()){' +
+        'e.preventDefault();e.stopImmediatePropagation()}},{capture:!0,passive:!1})})();'
     }
-    const message = text.replace('%DOMAIN%', host)
-    return '(function(){if(window.__uia_clip_ask__)return;window.__uia_clip_ask__=!0;' +
-      'var M=' + JSON.stringify(message) + ';' +
-      'var q=function(){try{return window.confirm(M)}catch(e){return!1}};' +
-      'var P=function(){return q()?Promise.resolve():Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
-      'var f=function(w){try{var n=w.navigator;if(!n)return;var c=n.clipboard;' +
-      'if(c){c.writeText=P;c.write=P}else{try{Object.defineProperty(n,"clipboard",' +
-      '{value:{writeText:P,write:P},configurable:!0})}catch(e){n.clipboard={writeText:P,write:P}}}}catch(e){}};' +
-      'var g=function(d){if(!d)return;d.addEventListener("copy",function(e){if(!q()){e.preventDefault();' +
-      'e.stopImmediatePropagation()}},{capture:!0,passive:!1})};' +
-      'g(document);f(window);' +
-      'try{var a=document.getElementsByTagName("iframe");' +
-      'for(var i=0;i<a.length;i++){try{g(a[i].contentDocument);f(a[i].contentWindow)}catch(e){}}}catch(e){}' +
-      '})();'
+    // 原版 ra.c：仅当引擎没有 navigator.clipboard 时安装 execCommand 兼容实现
+    return '(function(){if(navigator&&"clipboard"in navigator&&navigator.clipboard)return;' +
+      'if(window.__uia_clip_allow__)return;window.__uia_clip_allow__=!0;' +
+      'var e=function(t){return new Promise(function(ok,no){try{if(!document.hasFocus())' +
+      'return no(new Error("Document not focused"));var a=document.createElement("textarea");' +
+      'a.value=t;Object.assign(a.style,{position:"fixed",top:0,left:0,width:"1px",height:"1px",opacity:0});' +
+      'document.body.appendChild(a);a.select();var r=document.execCommand("copy");' +
+      'document.body.removeChild(a);r?ok():no(new Error("execCommand failed"))}catch(x){no(x)}})};' +
+      'var c={writeText:e,write:function(v){var a=Array.isArray(v)?v:[v];' +
+      'return Promise.all(a.flatMap(function(x){return(x.types||[]).indexOf("text/plain")>=0?' +
+      '[x.getType("text/plain").then(function(y){return y.text()})]:[]})).then(function(a){return e(a.join("\\n"))})}};' +
+      'try{Object.defineProperty(navigator,"clipboard",{value:c,configurable:!0})}catch(x){navigator.clipboard=c}})();'
   }
 
   // 隐私设置注入脚本：defineProperty 只读属性，页面脚本无法读取真实值或提前缓存。

@@ -10,8 +10,6 @@ import { UiInsets } from '../common/Immersive'
 import { ACCELERATE_CURVE, BEZIER_0202_CURVE, dimTransition, dialogTransition } from '../common/Transitions'
 import { computeDialogWidthVp } from './ViaDialogCard'
 
-const PANEL_FG: ResourceColor = '#E6E6E6'
-
 // 原版 f8/l0.java:400-404 面板高度动画：
 //   ValueAnimator.ofInt(旧高, 旧高, 新高) —— 三值关键帧（0 / 0.5 / 1）
 //   setInterpolator(x8.h.b() = PathInterpolator(0.2,0.2,0.8,0.8))、setDuration(350L)
@@ -59,6 +57,47 @@ export struct TabPanel {
   // 原版 f8/y.java：favicon 加载失败回退 e9 默认图标（tint k.f13662h）
   @Local faviconFailed: Record<number, boolean> = {}
 
+  // 原版取色全部走主题属性，明暗两套自动切换，无硬编码：
+  //   当前标签文字 = v8.h.j() = ?attr/a8 = colorPrimary（#6F8DE1 / #617AC1）
+  //   其余标签文字 = v8.h.o() = ?attr/ad（#DE000000 / #BEFFFFFF）
+  //   图标 tint    = b0.java:57 r3.n() = ?attr/a_（#232323 / #9F9F9F）
+  @Computed
+  get panelTextColor(): ResourceColor {
+    return $r('app.color.appbar_text')
+  }
+
+  @Computed
+  get panelIconColor(): ResourceColor {
+    return $r('app.color.appbar_icon')
+  }
+
+  @Computed
+  get panelCurrentTextColor(): ResourceColor {
+    return $r('app.color.accent')
+  }
+
+  // 原版 ItemTouchHelper.A() 拖拽中行底色 = f.b(ctx, w7.m.f13738b) = color/l = #30808080；
+  // 松手 c() → f.e(ctx, w7.o.f13786e) = drawable q（按下态 #30808080，常态透明）。
+  private static readonly ROW_PRESS_BG: string = '#30808080'
+  // 原版 f8/l0.java:364-366 l3()：列表高 = min(max(0, max_height - 48dp - 8dp*2), 48dp*条数)。
+  // 上下各 dimen af = 8dp（w7.n.f13764q）。
+  private static readonly LIST_VERTICAL_PAD: number = 8
+  // 原版 b0.java:45/57：图标列与关闭列宽 = w7.n.A / w7.n.B = dimen b_ / ba = 48dp。
+  private static readonly ROW_SIDE_COL: number = 48
+  // 原版 b0.java:45：图标列 .M(13dp) = setPaddingRelative(13,...)——内边距非外边距，
+  //   48 - 13*2 = 22dp 内容区正好容纳 22dp 图形；整行本身无左右内边距。
+  private static readonly ROW_ICON_PAD: number = 13
+  // 原版 b0.java:57：关闭图标 marginStart = 14dp（N(1,14)）。
+  private static readonly ROW_CLOSE_PAD: number = 14
+  // 原版 y.java:78-79：favicon 绘制边长 = w7.n.f13753f = dimen i = 22dp。
+  private static readonly ROW_ICON_SIZE: number = 22
+  // 原版 b0.java:28：文字字号 = v8.h.q() = w7.n.f13759l = dimen a_ = 14（sp）。
+  private static readonly ROW_TEXT_SIZE: number = 14
+  // 原版 l0.java:299：底部「新建标签」ImageView 高 = w7.n.B = dimen ba = 48dp。
+  private static readonly ADD_ROW_HEIGHT: number = 48
+  // 原版 f8/c.java:63：iE = v8.h.e() = f.d(ctx, n.f13763p) = dimen ae = 18dp。
+  private static readonly PANEL_RADIUS: number = 18
+
   aboutToAppear(): void {
     // 关闭标签入恢复库依赖 ClosedTabsStore（EntryAbility 已注入 AppContextHolder）
     ClosedTabsStore.getInstance().ensureInit().catch((error: BusinessError) => {
@@ -104,8 +143,9 @@ export struct TabPanel {
   }
 
   private targetPanelHeight(): number {
-    const listMaxHeight: number = Math.max(0, this.maxPanelHeight() - 48 - 20)
-    return Math.min(this.tabStore.tabs.length * 48, listMaxHeight)
+    const listMaxHeight: number = Math.max(0,
+      this.maxPanelHeight() - TabPanel.ADD_ROW_HEIGHT - TabPanel.LIST_VERTICAL_PAD * 2)
+    return Math.min(this.tabStore.tabs.length * TabPanel.ADD_ROW_HEIGHT, listMaxHeight)
   }
 
   build() {
@@ -126,32 +166,40 @@ export struct TabPanel {
         Scroll() {
           Column() {
             ForEach(this.tabStore.tabs, (tab: TabItem, index: number) => {
-              Row({ space: 16 }) {
+              // 原版 b0.java:43-66 行结构：水平 LinearLayout，整行无内边距、无间距——
+              //   图标列宽 dimen b_(48dp)、内边距 13dp；文字 TextView weight=1；
+              //   关闭列宽 dimen ba(48dp)、marginStart 14dp。
+              Row() {
                 // 原版 f8/y.b()：行首图标 = 标签 icon ?: favicon ?: e9 默认（无隐身月亮）；
                 // onTouch ACTION_DOWN → startDrag（f8/l0.b3）
                 Column() {
                   if (tab.isHomePage()) {
-                    // 原版主页标签 favicon 为地球图标 22dp（f8/y.java iD=22dp）
-                    ViaIcon({ icon: $r('app.media.uia_ic_globe'), iconSize: 22, iconColor: PANEL_FG })
+                    // 原版主页标签走默认 e9 网页图标（无公开地球图标位）
+                    ViaIcon({ icon: $r('app.media.uia_ic_globe'),
+                      iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else if (tab.icon !== null) {
                     // 原版 p4/c.java:110 onReceivedIcon：优先显示捕获的站点图标
                     Image(tab.icon)
-                      .width(22)
-                      .height(22)
+                      .width(TabPanel.ROW_ICON_SIZE)
+                      .height(TabPanel.ROW_ICON_SIZE)
                       .objectFit(ImageFit.Contain)
                   } else if (this.faviconFailed[tab.id] === true) {
                     // 原版 e9（L1）默认网页图标
-                    ViaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: PANEL_FG })
+                    ViaIcon({ icon: $r('app.media.uia_ic_webpage'),
+                      iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else {
                     Image(this.faviconUrl(tab.url))
-                      .width(22)
-                      .height(22)
+                      .width(TabPanel.ROW_ICON_SIZE)
+                      .height(TabPanel.ROW_ICON_SIZE)
                       .objectFit(ImageFit.Contain)
                       .onError(() => {
                         this.faviconFailed[tab.id] = true
                       })
                   }
                 }
+                .width(TabPanel.ROW_SIDE_COL)
+                .height('100%')
+                .padding({ left: TabPanel.ROW_ICON_PAD, right: TabPanel.ROW_ICON_PAD })
                 .justifyContent(FlexAlign.Center)
                 // 原版 y.java:108 行首图标 ACTION_DOWN → l0.b3（<2 不启动）→ ItemTouchHelper.H 拖拽重排
                 .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
@@ -185,30 +233,50 @@ export struct TabPanel {
                     this.dragFromIndex = -1
                     this.dragToIndex = -1
                   }))
+                // 原版 b0.java:27-35：14sp（dimen a_）、单行、垂直居中；fadingEdge 24dp 无 ArkUI 等价
                 Text(tab.isHomePage() ? $r('app.string.home_page') : this.rowTitle(tab))
-                  .fontSize(16)
+                  .fontSize(TabPanel.ROW_TEXT_SIZE)
                   .fontWeight(index === this.tabStore.currentIndex ? FontWeight.Bold : FontWeight.Normal)
-                  .fontColor(index === this.tabStore.currentIndex ? $r('app.color.accent') : PANEL_FG)
+                  .fontColor(index === this.tabStore.currentIndex
+                    ? this.panelCurrentTextColor : this.panelTextColor)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
-                AppIcon({ icon: $r('sys.symbol.xmark'), iconSize: 20, iconColor: PANEL_FG })
-                  // 原版 f8.y:106 m2(e3)：contentDescription =「关闭 %s 标签」（%s=行标题）
-                  .accessibilityText($r('app.string.orig_e3', this.rowTitle(tab)))
-                  .onClick(() => {
-                    this.rowTapSuppressed = true
-                    // 原版 na.M/f0：单关入恢复库 + snackbar「已关闭 %1$s」（标题）
-                    const info = this.tabStore.closeTab(index)
-                    if (info !== null) {
-                      this.showUndoSingle(info)
-                    }
-                    // 原版 closeTab → o3()：条数变化后做 350ms 三值高度动画
-                    this.refreshPanelHeight()
-                  })
+                // 原版 b0.java:57：关闭 ImageView 宽 dimen b_(48dp)、marginStart 14dp、
+                //   22dp 图形（drawable p 88px@xxxhdpi 按 FIT_CENTER）、tint ?attr/a_
+                Column() {
+                  AppIcon({ icon: $r('sys.symbol.xmark'),
+                    iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
+                }
+                .width(TabPanel.ROW_SIDE_COL)
+                .height('100%')
+                .margin({ left: TabPanel.ROW_CLOSE_PAD })
+                .justifyContent(FlexAlign.Center)
+                // 原版 f8.y:106 m2(e3)：contentDescription =「关闭 %s 标签」（%s=行标题）
+                .accessibilityText($r('app.string.orig_e3', this.rowTitle(tab)))
+                .onClick(() => {
+                  this.rowTapSuppressed = true
+                  // 原版 na.M/f0：单关入恢复库 + snackbar「已关闭 %1$s」（标题）
+                  const info = this.tabStore.closeTab(index)
+                  if (info !== null) {
+                    this.showUndoSingle(info)
+                  }
+                  // 原版 closeTab → o3()：条数变化后做 350ms 三值高度动画
+                  this.refreshPanelHeight()
+                })
               }
               .width('100%')
-              .height(48)
-              .padding({ left: 16, right: 16 })
+              // 原版 y.java:116 行高 = dimen ba(48dp)；b0 行底色 = drawable q
+              //   （按下态 #30808080，其它态透明）
+              .height(TabPanel.ADD_ROW_HEIGHT)
+              .stateStyles({
+                pressed: {
+                  .backgroundColor(TabPanel.ROW_PRESS_BG)
+                },
+                normal: {
+                  .backgroundColor(Color.Transparent)
+                }
+              })
               .translate({ x: this.swipeOffsets[tab.id] ?? 0 })
               .onClick(() => {
                 if (this.rowTapSuppressed) {
@@ -293,17 +361,19 @@ export struct TabPanel {
         .align(Alignment.Bottom)
         .scrollBar(BarState.Off)
 
-        // 原版新建 ImageView 宽 = MATCH_PARENT、高 = 32dp，整行都是点击/长按热区。
+        // 原版 f8/l0.java:299-304 底部「新建标签」ImageView：
+        //   FrameLayout.LayoutParams(MATCH_PARENT, dimen ba = 48dp)、padding 全 13dp（E(13dp)）、
+        //   图 drawable aw（22dp 固有）FIT_CENTER、tint ?attr/a_、底色 drawable q。
         Row() {
-          ViaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 24, iconColor: PANEL_FG })
-            .width(26)
-            .height(32)
+          ViaIcon({ icon: $r('app.media.uia_ic_add'),
+            iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
         }
         .width('100%')
-        .height(32)
-        // 原版 f8/l0:155（m3(ad)）：新建标签 ImageView contentDescription「新建标签」
+        .height(TabPanel.ADD_ROW_HEIGHT)
+        // 原版 f8/l0.java:145（a3）：contentDescription「新建标签」（w7.u.P）
         .accessibilityText($r('app.string.orig_ad'))
         .justifyContent(FlexAlign.Center)
+        .padding(TabPanel.ROW_ICON_PAD)
         .onClick(() => {
           // 原版隐身会话中新建标签同为隐身（k6.cb/l8 会话模型）
           this.tabStore.newTab(this.tabStore.sessionIncognito)
@@ -313,27 +383,41 @@ export struct TabPanel {
           .onAction(() => {
             this.openClosedTabs()
           }))
-        .padding({ top: 10, bottom: 10 })
       }
-      // 原版 f8/c.java:79：面板内容 FrameLayout.LayoutParams(width=N8(), height=WRAP, gravity)。
-      // 竖屏 N8()=窗口短边=全宽；横屏时宽受限且贴右缘（alignContent BottomEnd 已保证）。
-      // 原版面板悬于底部工具栏之上，工具栏保持可见。
-      // 原版圆角：贴底时只圆上侧两角；布局1贴顶时圆下侧两角（镜像）。
+      // 原版 f8/c.java:59-66 A1()：面板根 View 的 FrameLayout.LayoutParams(
+      //   width = N8(), height = WRAP, gravity = (W0==1 ? 48 : 80) | 8388613)，
+      //   横向永远贴右缘；纵向贴底（布局1贴顶）。
+      // 原版圆角（c.java:63-65 经 g.d(top,bottom) = e(top,top,bottom,bottom)）：
+      //   iE = v8.h.e() = dimen ae = 18dp；贴底只圆上两角，贴顶只圆下两角。
+      // 原版底色（c.java:64）：g().h(e.a(G(), w7.k.f13724d))，w7.k.f13724d = ?attr/a4，
+      //   浅色 #EBFFFFFF、深色 #CC000000（半透明），不是不透明的 menu_bg。
+      // 原版内边距（l0.java:305 S(...)）：上下各 dimen af = 8dp。
       .width(this.panelWidthVp() > 0 ? this.panelWidthVp() : '100%')
       .onAreaChange((_old: Area, newArea: Area) => {
         this.panelWidth = Number(newArea.width)
       })
       .constraintSize({ maxHeight: this.maxPanelHeight() })
-      .padding({ top: 10, bottom: 10 })
-      .margin(this.menuLayoutTop() ? { top: 48 } : { bottom: 80 })
-      .backgroundColor($r('app.color.menu_bg'))
+      .padding({ top: TabPanel.LIST_VERTICAL_PAD, bottom: TabPanel.LIST_VERTICAL_PAD })
+      // 原版面板父容器 f9815o 由 BELOW(顶栏)/ABOVE(底栏) 规则夹住：面板贴的是内容区
+      // 上下沿，不是屏幕边缘，故留出实测栏高（Index 经 AppStorage 发布）。
+      .margin(this.menuLayoutTop() ? { top: this.topBarHeightVp() } : { bottom: this.bottomBarHeightVp() })
+      .backgroundColor($r('app.color.url_input_panel_bg_translucent'))
       .borderRadius(this.menuLayoutTop()
-        ? { bottomLeft: 16, bottomRight: 16 }
-        : { topLeft: 16, topRight: 16 })
+        ? { bottomLeft: TabPanel.PANEL_RADIUS, bottomRight: TabPanel.PANEL_RADIUS }
+        : { topLeft: TabPanel.PANEL_RADIUS, topRight: TabPanel.PANEL_RADIUS })
           // 面板进出转场绑定在 Index 的条件挂载边界，内部列不承担进出动画。
     }
     .width('100%')
     .height('100%')
+  }
+
+  // 原版面板夹在顶栏与底栏之间（f9815o 的 BELOW/ABOVE 规则）。
+  private topBarHeightVp(): number {
+    return AppStorage.get<number>('uia_top_bar_height_vp') ?? 48
+  }
+
+  private bottomBarHeightVp(): number {
+    return AppStorage.get<number>('uia_bottom_bar_height_vp') ?? 48
   }
 
   // 原版 Cb() 传入 max_height = 应用根容器实测高度 - 16px（转换为vp）。

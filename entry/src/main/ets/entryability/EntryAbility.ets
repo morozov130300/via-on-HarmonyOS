@@ -437,16 +437,7 @@ export default class EntryAbility extends UIAbility {
       this.applyClearOnExit();
     });
 
-    // 仅在当前 colorMode 与目标不一致时才调用 setColorMode：
-    // 值相同时调用仍会触发全局 configuration change → 页面重建 → 启动黑屏
-    try {
-      const current = this.context.config.colorMode;
-      if (current !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
-        this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-      }
-    } catch (err) {
-      Logger.error('testTag', 'Failed to set colorMode. Cause:', JSON.stringify(err));
-    }
+    // 应用主题由 AppSettings 按手动模式/跟随系统状态统一设置，避免启动时再强制覆写系统模式。
   }
 
   private setupWindow(windowStage: window.WindowStage): void {

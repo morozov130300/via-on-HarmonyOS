@@ -843,6 +843,7 @@ export struct SiteConfDetailPage {
             this.geoMode = SITE_MODE_DEFAULT
             this.cameraMode = SITE_MODE_DEFAULT
             this.micMode = SITE_MODE_DEFAULT
+            this.settings.removeLegacySiteFontZoom(this.host)
             this.settings.removeSiteSetting(this.host)
             this.closeResetDialog()
           })
@@ -1162,7 +1163,7 @@ export struct DesktopModePage {
           Column() {
             // n(1, aj 电脑模式, m())
             SettingCheckRow({
-              rowLabel: $r('app.string.pc_mode'), searchId: 'mark_via_settings_site_DesktopModeSettingsFragment_1',
+              rowLabel: $r('app.string.pc_mode'), searchId: 'ssi_r0_1',
               isChecked: this.settings.desktopAllSites === 1,
               onCheckRow: (isOn: boolean): void => {
                 this.settings.setDesktopAllSites(isOn ? 1 : 0)
@@ -1178,6 +1179,7 @@ export struct DesktopModePage {
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
             .width('100%')
+            .id('ssi_r0_2')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
             .onClick(() => {
               this.openAddDialog()
@@ -1290,9 +1292,10 @@ export struct DesktopModePage {
     return result
   }
 
-  // s0.l(str, z)：R(z) → bit8；mode 0 跟随（空条目随删）
+  // s0.l(str, z)：S(true) 置启用位（ba/b.S）→ R(z) → bit8；mode 0 跟随（空条目随删）
   private setSiteMode(host: string, mode: number): void {
     const site = this.settings.obtainSiteSetting(host)
+    site.enabled = true
     site.desktopMode = mode
     if (mode === SITE_MODE_DEFAULT && site.isEmptyConf()) {
       this.settings.removeSiteSetting(host)
@@ -1622,6 +1625,7 @@ export struct UaExceptionPage {
             .width('100%')
             .padding({ left: 16, right: 16, top: 13, bottom: 13 })
             .alignItems(HorizontalAlign.Start)
+            .id('ssi_v5_1')
             .onClick(() => {
               this.navPathStack.pushPathByName('uaPage', '', true)
             })
@@ -1636,6 +1640,7 @@ export struct UaExceptionPage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+            .id('ssi_v5_2')
             .onClick(() => {
               this.openAddDialog()
             })
@@ -1745,9 +1750,10 @@ export struct UaExceptionPage {
     return def !== null ? def.label : site.uaMode
   }
 
-  // w5.l(str, cVar)：e0(uaMode) + Q(customUa)
+  // w5.l(str, cVar)：S(true) 置启用位 → e0(uaMode) + Q(customUa)
   private setSiteUa(host: string, key: string, ua: string): void {
     const site = this.settings.obtainSiteSetting(host)
+    site.enabled = true
     site.uaMode = key
     site.customUa = ua
     if (key === '' && site.isEmptyConf()) {
@@ -2199,6 +2205,7 @@ export struct ImageSettingPage {
             .width('100%')
             .padding({ left: 16, right: 16, top: 13, bottom: 13 })
             .alignItems(HorizontalAlign.Start)
+            .id('ssi_n1_1')
             .onClick(() => {
               this.openGlobalDialog()
             })
@@ -2213,6 +2220,7 @@ export struct ImageSettingPage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+            .id('ssi_n1_2')
             .onClick(() => {
               this.openAddDialog()
             })
@@ -2325,6 +2333,7 @@ export struct ImageSettingPage {
 
   private setSiteMode(host: string, mode: number): void {
     const site = this.settings.obtainSiteSetting(host)
+    site.enabled = true
     site.imageMode = mode
     if (mode === SITE_MODE_DEFAULT && site.isEmptyConf()) {
       this.settings.removeSiteSetting(host)
@@ -2703,7 +2712,7 @@ export struct JavaScriptSettingPage {
           Column() {
             // n(1, lx JavaScript, z10 ? m0 允许网页运行 JavaScript : cx, z10)
             SettingCheckRow({
-              rowLabel: 'JavaScript', searchId: 'mark_via_settings_site_JavaScriptSettingsFragment_1',
+              rowLabel: 'JavaScript', searchId: 'ssi_y1_1',
               rowDesc: this.settings.jsEnabled ? $r('app.string.orig_m0') : $r('app.string.orig_cx'),
               isChecked: this.settings.jsEnabled,
               onCheckRow: (isOn: boolean): void => {
@@ -2721,6 +2730,7 @@ export struct JavaScriptSettingPage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+            .id('ssi_y1_2')
             .onClick(() => {
               this.openAddDialog()
             })
@@ -2821,6 +2831,7 @@ export struct JavaScriptSettingPage {
 
   private setSiteMode(host: string, mode: number): void {
     const site = this.settings.obtainSiteSetting(host)
+    site.enabled = true
     site.javaScriptMode = mode
     if (mode === SITE_MODE_DEFAULT && site.isEmptyConf()) {
       this.settings.removeSiteSetting(host)
