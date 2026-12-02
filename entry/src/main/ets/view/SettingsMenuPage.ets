@@ -20,6 +20,7 @@ import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchL
 import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN, isMenuId, menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 
 const KIND_ACTIVE: string = 'active'
 const KIND_SEPARATOR_TOP: string = 'sep_top'
@@ -52,6 +53,7 @@ class FlatMenuItem {
 export struct SettingsMenuPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   // 单一扁平数组：sep_top → active… → sep_bottom → pool…（与 i8/s.y3 同构）
@@ -562,6 +564,18 @@ export struct SettingsMenuPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanUpdate(event)
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+          this.navPathStack.pop()
+        })
+      }))
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })

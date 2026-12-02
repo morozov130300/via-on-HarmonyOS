@@ -382,6 +382,8 @@ export struct SearchOverlay {
   // 对应 C3 uiflags bit2（zB2 = U0!=0）：非默认时图标/文字按背景亮度反色，
   // 输入条底色直接用该背景色（I3:762-776）。
   @Param toolbarBg: string = ''
+  @Param nightActive: boolean = false
+  @Param themeEpoch: number = 0
   @Local inputText: string = ''
   @Local rows: SuggestRow[] = []
   @Local showExpandEditor: boolean = false
@@ -431,21 +433,46 @@ export struct SearchOverlay {
 
   // 原版 x8.h.c(I())：正常面板底色 —— 亮白/暗黑（z8.l.d() 走 a2 实色，否则 a3 半透）。
   // bit2 自定义背景色时输入条底色直接用该背景色（I3:776）。
+  private panelThemeColor(colorResource: Resource): ResourceColor {
+    const epoch: number = this.themeEpoch
+    if (epoch < 0) {
+      return '#FFFFFF'
+    }
+    try {
+      return getContext(this).resourceManager.getColorSync(colorResource.id)
+    } catch (error) {
+      return colorResource
+    }
+  }
+
   private panelBg(): ResourceColor {
-    if (this.toolbarBg !== '') {
+    const epoch: number = this.themeEpoch
+    if (epoch >= 0 && this.hasCustomBg()) {
       return this.toolbarBg
     }
-    return $r('app.color.url_input_panel_bg')
+    return this.panelThemeColor($r('app.color.url_input_panel_bg'))
   }
 
   // 原版 I3:762-775（bit2/zB2）：自定义背景色时输入行整体反色 ——
   // 图标 x7.t0/r0/s0/v0 经 g6.y.S 染 fgOnCustomBg、文字/输入框/chip 同色。
   // 无自定义背景时输入行走主题 attr ac（日 #de000000 / 夜 #beffffff），此处经资源自适应。
+  // 原版 v8.h.o() 读 ?attr/ad（0x7F040028），非 ac：
+  // Theme.App 日间 ad=@color/a1=#DE000000、夜间 ad=@color/a2=#BEFFFFFF。
+  // utils/g 的 l() 设 1dp 描边，k0 用 o() 取色，故 chip 描边近纯黑/近纯白。
+  private chipBorderColor(): ResourceColor {
+    const epoch: number = this.themeEpoch
+    if (epoch < 0) {
+      return '#DE000000'
+    }
+    return this.nightActive ? '#BEFFFFFF' : '#DE000000'
+  }
+
   private inputFg(): ResourceColor {
     if (this.hasCustomBg()) {
       return this.fgOnCustomBg()
     }
-    return $r('app.color.fg')
+    const epoch: number = this.themeEpoch
+    return epoch >= 0 ? this.panelThemeColor($r('app.color.url_input_text')) : $r('app.color.url_input_text')
   }
 
   // 原版 I3:771 g6.y.S(t0, r0, s0, v0)：bit2 时四个输入行图标染前景色
@@ -453,13 +480,15 @@ export struct SearchOverlay {
     if (this.hasCustomBg()) {
       return this.fgOnCustomBg()
     }
-    return $r('app.color.url_input_icon_tint')
+    const epoch: number = this.themeEpoch
+    return epoch >= 0 ? this.panelThemeColor($r('app.color.url_input_icon_tint')) : $r('app.color.url_input_icon_tint')
   }
 
   // 原版 k0.C1 bit2（zB2）：uiflags 由 k6.oa z11 = (U0!=0 && !n0.d()) 计算；
   // bit4（z12 = z10 && !z11 && b9()）：圆角卡模式 —— 非自定义色且窗口背景开启时生效
   private hasCustomBg(): boolean {
-    return this.toolbarBg !== ''
+    const epoch: number = this.themeEpoch
+    return epoch >= 0 && !this.nightActive && this.toolbarBg !== ''
   }
 
   // 原版 S3()（bit4 圆角卡）：输入条底色 View 圆角 —— g6.g.e(左上,右上,右下,左下)；
@@ -580,7 +609,7 @@ export struct SearchOverlay {
         }, (row: SuggestRow, index: number) => `${row.type}_${row.text}_${index}`)
       }
       .width('100%')
-      .backgroundColor($r('app.color.url_input_panel_bg'))
+      .backgroundColor(this.panelThemeColor($r('app.color.url_input_panel_bg')))
       .borderRadius(this.listRadius())
       .clip(true)
     }
@@ -649,7 +678,7 @@ export struct SearchOverlay {
           .maxLines(1)
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .margin({ left: 4, right: 4 })
-          .border({ width: 1, color: this.inputFg() })
+          .border({ width: 1, color: this.chipBorderColor() })
           .borderRadius(4)
       }
       // 3) 输入框：16sp、正文与 hint 同色 ?attr/ac、透明底、IME Go
@@ -807,7 +836,7 @@ export struct SearchOverlay {
       // 左图标：按 ka/a.d() 类型 —— 收藏1(bt)/书签2(b5)/标签页4(dw)/历史8,32(c_)/其它(de)
       Stack() {
         ViaIcon({ icon: this.suggestIcon(row.type), iconSize: URL_ICON_SIZE,
-          iconColor: $r('app.color.url_input_icon_tint') })
+          iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
       }
       .width(URL_BAR_HEIGHT)
       .height(URL_BAR_HEIGHT)
@@ -823,7 +852,7 @@ export struct SearchOverlay {
         if (row.sub !== '') {
           Text(row.sub)
             .fontSize(11)
-            .fontColor($r('app.color.url_input_sub_text'))
+            .fontColor(this.panelThemeColor($r('app.color.url_input_sub_text')))
             .maxLines(1)
             .width('100%')
         }
@@ -833,7 +862,7 @@ export struct SearchOverlay {
       // 右箭头：填入文本（a.q()），贴底布局时旋转 -90°
       Stack() {
         ViaIcon({ icon: $r('app.media.uia_ic_sug_fill'), iconSize: URL_ICON_SIZE,
-          iconColor: $r('app.color.url_input_icon_tint') })
+          iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
           .rotate({ angle: this.barAtTop ? 0 : -90 })
       }
       .width(URL_BAR_HEIGHT)
@@ -871,7 +900,8 @@ export struct SearchOverlay {
   // 原版 a1.xml：建议行文字色 = ?attr/ac（日 @color/a1 #de000000 / 夜 @color/a2 #beffffff），
   // 副文字 = ?attr/ad（日 #8a000000 / 夜 #99ffffff）——均经主题资源自适应，非 fg 通用色
   private rowTextFg(): ResourceColor {
-    return $r('app.color.url_input_text')
+    const epoch: number = this.themeEpoch
+    return epoch >= 0 ? this.panelThemeColor($r('app.color.url_input_text')) : $r('app.color.url_input_text')
   }
 
   private suggestIcon(type: number): Resource {
@@ -1097,11 +1127,11 @@ export struct SearchOverlay {
       }
       .width('100%')
       .height(URL_BAR_HEIGHT)
-      .backgroundColor($r('app.color.url_input_panel_bg'))
+      .backgroundColor(this.panelThemeColor($r('app.color.url_input_panel_bg')))
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.url_input_panel_bg'))
+    .backgroundColor(this.panelThemeColor($r('app.color.url_input_panel_bg')))
   }
 
   private applyExpandDraft(go: boolean): void {

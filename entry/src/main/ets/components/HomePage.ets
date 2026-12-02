@@ -864,12 +864,13 @@ export struct HomePage {
   }
 
   private strokeColor(): string {
-    // 原版 i6/o.java:138-145,209：str20 = !isNight ? str13 : string4
-    // str13 = rgba(233, 233, 233, r)；string4 = isLight ? rgba(0,0,0,r) : rgba(255,255,255,r)
-    // α = config.r()（searchBarStrokeAlpha，r8/d.java:140 ↔ homePillStrokeOpacity）
-    // accentColor/config.a() 不参与描边（o.java 全文无 config.a()），主题色绝不用于描边
+    // 原版 c6/h0.java:173-178 构造两个候选色：
+    //   str27 = rgba(233, 233, 233, α)
+    //   string2 = isLight ? rgba(0, 0, 0, α) : rgba(255, 255, 255, α)
+    // 再经 h0.java:254-261 按夜间标志 z11 取值：z11(夜间) → str27；否则 → string2。
+    // α = config.r() = searchBarStrokeAlpha（f0.searchBarStrokeAlpha，默认 24 → 0.24）。
     const alpha = this.settings.homePillStrokeOpacity / 100
-    if (!this.isNight()) {
+    if (this.isNight()) {
       return `rgba(233, 233, 233, ${alpha})`
     }
     return this.homeIsLight()

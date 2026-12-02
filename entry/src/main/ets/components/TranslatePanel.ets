@@ -670,6 +670,14 @@ export struct TranslatePanel {
     })
   }
 
+  private themeIconFilter(colorResource: Resource): number[] {
+    const color: number = getContext(this).resourceManager.getColorSync(colorResource.id)
+    const red: number = ((color >>> 16) & 0xFF) / 255
+    const green: number = ((color >>> 8) & 0xFF) / 255
+    const blue: number = (color & 0xFF) / 255
+    return [0, 0, 0, 0, red, 0, 0, 0, 0, green, 0, 0, 0, 0, blue, 0, 0, 0, 1, 0]
+  }
+
   @Styles
   normalBtn() {
     .backgroundColor($r('app.color.translate_btn_bg'))
@@ -792,7 +800,7 @@ export struct TranslatePanel {
               .height(48)
               .padding(12)
               .objectFit(ImageFit.Contain)
-              .fillColor($r('app.color.translate_icon'))
+              .colorFilter(this.themeIconFilter($r('app.color.translate_icon')))
               .accessibilityText(this.state.inputText.length > 0
                 ? $r('app.string.translate_clear_text') : $r('app.string.translate_exit'))
               .onClick(() => {
@@ -839,7 +847,7 @@ export struct TranslatePanel {
                 .height(48)
                 .padding(12)
                 .objectFit(ImageFit.Contain)
-                .fillColor($r('app.color.translate_icon'))
+                .colorFilter(this.themeIconFilter($r('app.color.translate_icon')))
                 .accessibilityText($r('app.string.copy_text'))
                 .onClick(() => {
                   this.copyResult()
@@ -870,7 +878,7 @@ export struct TranslatePanel {
               .height(48)
               .padding(14)
               .objectFit(ImageFit.Contain)
-              .fillColor($r('app.color.translate_icon'))
+              .colorFilter(this.themeIconFilter($r('app.color.translate_icon')))
               .accessibilityText($r('app.string.translate_swap_language'))
               .onClick(() => {
                 this.state.swap()

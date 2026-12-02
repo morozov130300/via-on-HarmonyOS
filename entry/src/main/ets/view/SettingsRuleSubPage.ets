@@ -7,6 +7,7 @@ import { RuleSubManager } from '../common/RuleSubscriptions'
 import { AdBlocker } from '../common/AdBlock'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -49,6 +50,7 @@ export function relativeUpdateTime(ts: number): string {
 export struct SettingsRuleSubPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // ForEach 数据源必须是本页可观测状态：settings 是普通成员（非 @Param/@Local），
   // 数组整体替换不会触发本页重建。故页面持有一份镜像，所有增删改后同步回写。
   @Local subs: RuleSubEntry[] = []
@@ -163,6 +165,18 @@ export struct SettingsRuleSubPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanUpdate(event)
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+          this.navPathStack.pop()
+        })
+      }))
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口

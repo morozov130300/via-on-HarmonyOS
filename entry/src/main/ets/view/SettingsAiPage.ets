@@ -4,6 +4,7 @@ import { AppSettings } from '../common/Settings'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 
 // 原版 a9/o：AI 设置页（两行：AI 服务提供商 / AI 提示词）
 // j3()：行1 = ai_provider + 当前服务商名（空则「无」）；行2 = ai_prompts（无值）
@@ -12,6 +13,7 @@ export struct SettingsAiPage {
   private settings: AppSettings = AppSettings.getInstance()
   private store: CopilotStore = CopilotStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local providerName: string = ''
@@ -120,6 +122,18 @@ export struct SettingsAiPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanUpdate(event)
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+          this.navPathStack.pop()
+        })
+      }))
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })

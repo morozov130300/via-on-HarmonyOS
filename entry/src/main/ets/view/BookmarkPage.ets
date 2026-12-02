@@ -128,7 +128,9 @@ export struct BookmarkPage {
   build() {
     Stack() {
         Column() {
-          this.SearchField()
+          if (this.query.trim() !== '' || this.visibleFolders().length + this.visibleBookmarks().length > 0) {
+            this.SearchField()
+          }
           List({ space: 0 }) {
             ForEach(this.visibleFolders(), (folder: BookmarkFolderRec) => {
               ListItem() {

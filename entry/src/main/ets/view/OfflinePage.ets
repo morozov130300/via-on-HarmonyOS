@@ -656,8 +656,9 @@ export struct OfflinePage {
   build() {
     Stack() {
       Column() {
-        // 搜索框（原版 eb.B3：顶部 EditText，hint 搜索）
-        Row({ space: 8 }) {
+        // 原版 eb.b3：搜索词非空或离线列表非空时显示搜索栏。
+        if (this.searchText.length > 0 || this.items.length > 0) {
+          Row({ space: 8 }) {
             AppIcon({ icon: $r('sys.symbol.magnifyingglass'), iconSize: 16,
               iconColor: $r('app.color.fg_secondary') })
             TextInput({ placeholder: $r('app.string.search') })
@@ -672,7 +673,8 @@ export struct OfflinePage {
           }
           .width('100%')
           .padding({ left: 16, right: 16, top: 6, bottom: 6 })
-          if (this.items.length === 0) {
+        }
+        if (this.items.length === 0) {
             // 原版 eb.V2：空视图（hg + or）
             Column({ space: 8 }) {
               Text($r('app.string.empty_page_placeholder'))

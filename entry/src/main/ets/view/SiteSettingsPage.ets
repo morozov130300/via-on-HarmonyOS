@@ -4,6 +4,7 @@ import { uaByKey } from '../common/UaTable'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 
 // 原版 jb/y4（网站设定根页，r8-map-id 751751c2）：
 // j3() 行清单 + o3() 每行导航到独立子页（case 1 w6 / 2 n1 / 3 v5 / 4 e0 / 5 j2 / 6 t / 7 u2 /
@@ -13,6 +14,7 @@ import { buildNavSlide } from './PageTransitions'
 export struct SiteSettingsPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
@@ -259,6 +261,18 @@ export struct SiteSettingsPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
+    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanUpdate(event)
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+          this.navPathStack.pop()
+        })
+      }))
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })

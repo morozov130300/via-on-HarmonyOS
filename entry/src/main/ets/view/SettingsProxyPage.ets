@@ -4,6 +4,7 @@ import { dialogTransition } from '../common/Transitions'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -15,6 +16,7 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 @ComponentV2
 export struct SettingsProxyPage {
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   private manager: ProxyManager = ProxyManager.getInstance()
@@ -145,6 +147,18 @@ export struct SettingsProxyPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanUpdate(event)
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+          this.navPathStack.pop()
+        })
+      }))
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口

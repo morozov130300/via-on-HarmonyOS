@@ -52,7 +52,7 @@ import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit
 import { util } from '@kit.ArkTS'
 import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, extractUrlsFromText } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
-import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
+import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { RemoteConfig } from '../common/RemoteConfig'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor } from '../common/Immersive'
@@ -424,6 +424,24 @@ struct Index {
         AppStorage.delete('uia_redirect_request')
         this.applyRedirectAllowOnce(tabId, targetUrl)
       })
+    })
+    // 原版 p8.w1(str)：站点设定页带 changed&1 返回时——
+    //   1. 清该 WebView 的站点配置缓存标记（c8/i.f2217e 置 null）→ ArkWeb 无此标记，
+    //      但 .javaScriptAccess/.imageAccess/.textZoomRatio 等均为响应式属性，settings 变更即重建；
+    //   2. L0().s() → 重新应用站点设置（UA 由 onLoadIntercept/onPageBegin 的 applyUa 重设）；
+    //   3. reload() 让新设置立刻生效。
+    emitter.on({ eventId: UIA_SITE_CONF_CHANGED_EVENT_ID }, () => {
+      const tabs = this.tabStore.tabs
+      for (let i = 0; i < tabs.length; i++) {
+        if (tabs[i].isHomePage()) {
+          continue
+        }
+        try {
+          tabs[i].controller.refresh()
+        } catch (error) {
+          console.error('reload after site conf change failed')
+        }
+      }
     })
     emitter.on({ eventId: DOWNLOAD_CONFIRM_EVENT_ID }, (event: emitter.EventData) => {
       const data = event.data as Record<string, Object>
@@ -2739,8 +2757,7 @@ struct Index {
       // 原版 c8/y7：主页背景图由外壳全屏绘制（f2942r ImageView），网页透明
       // （k6.i9 f2586p0.setBackgroundColor(0)），工具栏 Z7 透明分支直接透出同一张图。
       // 主页场景在此全屏画一次；HomePage 不再自绘（避免 cover 裁切不一致出现接缝）。
-      if (this.shouldDrawHomeWallpaper()
-        && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
+      if (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
         Image(this.homeBackgroundImageUrl())
           .width('100%')
           .height('100%')
@@ -2954,6 +2971,8 @@ struct Index {
             // 原版 k6.oa U0：工具栏当前背景色（theme-color 适配）；等于默认色时传空串
             // （bit2 zB2 = U0!=0 && 非夜间强制），面板据此反色并复用背景色
             toolbarBg: this.toolbarCustomBg(),
+            nightActive: this.settings.isNightActive(),
+            themeEpoch: this.settings.colorEpoch,
             onClose: () => {
               this.showSearch = false
             }
@@ -3386,11 +3405,17 @@ struct Index {
     return this.mainNavStack.getAllPathName().some((name: string): boolean => name.startsWith('settings'))
   }
 
-  private shouldDrawHomeWallpaper(): boolean {
-    if (!this.isSettingsStackActive()) {
-      return true
-    }
-    return this.mainNavStack.getAllPathName().includes('settingsCustom')
+  private isSettingsRouteName(name: string): boolean {
+    return name.startsWith('settings') || name.startsWith('ai') ||
+      name === 'siteSettings' || name === 'rules' || name === 'userScripts' ||
+      name === 'webScripts' || name === 'menuCustom' || name === 'toolbarCustom' ||
+      name === 'longPressCustom' || name === 'uaPage' || name === 'uaEditPage' ||
+      name === 'fontPage' || name === 'syncPage' || name === 'licensePage' ||
+      name === 'readerCss' || name === 'homeCss' || name === 'keyboardShortcuts' ||
+      name === 'siteAll' || name === 'fontSettings' || name === 'permissionPage' ||
+      name === 'cookiesSetting' || name === 'popupSetting' || name === 'adBlockException' ||
+      name === 'siteDetail' || name === 'desktopMode' || name === 'uaException' ||
+      name === 'imageSetting' || name === 'jsSetting' || name === 'sslWhitelist'
   }
 
   private homeCssBackgroundUrl(): string {

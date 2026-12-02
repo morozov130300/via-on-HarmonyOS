@@ -95,59 +95,40 @@ export struct RecordContainerPage {
   build() {
     NavDestination() {
       Column() {
-        // ===== 顶栏 z（bb/i.a3 1:1）：紧贴状态栏，54dp 高 + 底部 2px 分割线 =====
+        Blank()
+          .width('100%')
+          .height(this.insets.top)
+        // 原版 bb.i：返回键与三个标签共用同一行，标签紧接返回键排列。
         Row() {
           Stack({ alignContent: Alignment.Center }) {
-            // 原版返回键 drawable b2（x7.o.f13759r），media 位图必须走 ViaIcon 的 SRC_IN
-            // 着色（AppIcon=SymbolGlyph 仅收 sys.symbol 资源，喂 app.media 会渲染异常）
             ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
           }
             .width(48)
-            .height(52)
+            .height(54)
             .padding({ left: 13, right: 13 })
-            .margin({ top: 1, bottom: 1 })
-            // 原版返回键 contentDescription = x7.u.C8（o1）「向上导航」
             .accessibilityText($r('app.string.orig_o1'))
             .onClick(() => {
               this.handleBack()
             })
+          ForEach(RECORD_TABS, (tab: RecordTabSpec, idx: number) => {
+            Text(tab.label)
+              .fontSize(14)
+              .fontColor(idx === this.currentIndex ? $r('app.color.fg') : $r('app.color.fg_tertiary'))
+              .fontWeight(FontWeight.Medium)
+              .maxLines(1)
+              .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+              .onClick(() => {
+                this.tabsController.changeIndex(idx)
+              })
+          }, (tab: RecordTabSpec) => `tab${tab.page}`)
           Blank()
             .layoutWeight(1)
         }
         .width('100%')
         .height(54)
-        .padding({ top: this.insets.top })
         Divider()
           .vertical(false)
           .strokeWidth(2)
-          .color($r('app.color.appbar_divider'))
-
-        // ===== TabLayout（指示器透明 bb/i.f3:141；文字三态 TabLayout.m()）=====
-        Row() {
-          ForEach(RECORD_TABS, (tab: RecordTabSpec, idx: number) => {
-            Text(tab.label)
-              .fontSize(14)
-              // selected 全不透明 / 未选中 α150 半透明（textColorPrimary 同色，
-              // TabLayout.m()：default 态 = 同色 α150 ≈ 0.59）
-              .fontColor(idx === this.currentIndex ? $r('app.color.fg') : $r('app.color.fg_tertiary'))
-              // sans-serif-medium（非加粗，TabLayout 构造 291-292）
-              .fontWeight(FontWeight.Medium)
-              .maxLines(1)
-              // tab 左右 padding 12dp（f4292z=12）；宽自适应（E=false）
-              .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-              .onClick(() => {
-                // 原版 TabLayout.b onClick：setCurrentItem(target)（159-171），
-                // Tabs.onChange 回写 currentIndex 保持双向同步
-                this.tabsController.changeIndex(idx)
-              })
-          }, (tab: RecordTabSpec) => `tab${tab.page}`)
-        }
-        .width('100%')
-        .height(44)
-        .padding({ bottom: 2 })
-        Divider()
-          .vertical(false)
-          .strokeWidth(1)
           .color($r('app.color.appbar_divider'))
 
         // ===== ViewPager2（bb/i.d FragmentStateAdapter，可横滑）=====

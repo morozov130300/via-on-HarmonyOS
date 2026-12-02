@@ -6,6 +6,7 @@ import { AppSettings } from '../common/Settings'
 import { FontEntry, FontStore } from '../common/FontStore'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { SettingRadioRow } from '../components/SettingRows'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -20,6 +21,7 @@ export struct FontPage {
   private settings: AppSettings = AppSettings.getInstance()
   private store: FontStore = FontStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local entries: FontEntry[] = []

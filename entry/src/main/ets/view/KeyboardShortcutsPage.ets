@@ -1,5 +1,6 @@
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 
 // 原版 ra/i.java：键盘快捷键静态列表页（14 项，无交互）
 // 行布局 r/f/a3.xml：横向居中、padH 16dp、padV 12dp、ripple 背景；
@@ -17,6 +18,7 @@ class ShortcutItem {
 @ComponentV2
 export struct KeyboardShortcutsPage {
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   // 原版 ra/i.X1 列表顺序与文案（x7.u.O/F9/E9/A9/B9/z9/p3/j/H/F/D9/M9/e0/c）

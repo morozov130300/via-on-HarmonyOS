@@ -14,6 +14,7 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiInsets } from '../common/Immersive'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { fileIo, picker } from '@kit.CoreFileKit'
 import { curves } from '@kit.ArkUI'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -95,6 +96,7 @@ class CustomParam {
 export struct SettingsCustomPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   private insets: UiInsets = UiInsets.getInstance()
@@ -137,6 +139,16 @@ export struct SettingsCustomPage {
     return computeDialogWidthVp()
   }
 
+  private homeImageUrl(): string {
+    const path = this.settings.homeBgImage
+    return path.startsWith('file://') ? path : `file://${path}`
+  }
+
+  private homeBgOverlayAlpha(): string {
+    const alpha = Math.round(this.settings.homeBgOpacity * 2.55)
+    return alpha.toString(16).padStart(2, '0')
+  }
+
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.customize'),
@@ -156,11 +168,29 @@ export struct SettingsCustomPage {
         Column() {
           AppBarSpacer()
           Column() {
-            // 原版预览为带边距圆角描边卡片（非全宽贴合）
-            HomePage({ onSearchTap: () => {
-            } })
+            // 预览卡片内直接绘制壁纸，供透明的 HomePage 内容透出。
+            Stack() {
+              if (this.settings.homeBgImage !== '') {
+                Image(this.homeImageUrl())
+                  .width('100%')
+                  .height('100%')
+                  .objectFit(ImageFit.Cover)
+                  .hitTestBehavior(HitTestMode.None)
+                Column()
+                  .width('100%')
+                  .height('100%')
+                  .backgroundColor(`#${this.homeBgOverlayAlpha()}000000`)
+                  .hitTestBehavior(HitTestMode.None)
+              }
+              HomePage({ onSearchTap: () => {
+              } })
+                .width('100%')
+                .height('100%')
+            }
+            .width('100%')
+            .height('100%')
           }
-          // 原版 d9/q.java:412-427：scale 0.95 + 18dp 圆角裁切，无描边
+          // 原版预览卡片：缩放裁切，图像与主页内容共用圆角区域。
           .width('95%')
           .layoutWeight(1)
           .borderRadius(18)
@@ -205,6 +235,18 @@ export struct SettingsCustomPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanUpdate(event)
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+          this.navPathStack.pop()
+        })
+      }))
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
@@ -1121,12 +1163,16 @@ export struct SettingsCustomPage {
         if (result.photoUris.length === 0) {
           return
         }
-        // 原版 z8.b.c()：把 Picker Uri 拷贝为应用私有 png 再落盘，避免临时授权失效。
-        // 文件名带时间戳：固定 bg.png/logo.png 会让 homeBgImage/homeLogoImage 字符串
-        // 不变 → @Trace 不触发刷新，且 Image 按 URL 缓存旧图 → 新图不实时生效。
+        // 将 Picker 临时 Uri 复制到私有目录，并保留源图格式，避免非 PNG 字节被误标成 PNG。
         const old = isLogo ? this.settings.homeLogoImage : this.settings.homeBgImage
         const dir = `${context.filesDir}/home`
-        const dest = `${dir}/${isLogo ? 'logo' : 'bg'}_${Date.now()}.png`
+        const uriPath = result.photoUris[0].split('?')[0]
+        const uriName = uriPath.substring(uriPath.lastIndexOf('/') + 1)
+        const dotIndex = uriName.lastIndexOf('.')
+        const rawExtension = dotIndex >= 0 ? uriName.substring(dotIndex).toLowerCase() : '.img'
+        const extension = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.heic', '.heif'].includes(rawExtension)
+          ? rawExtension : '.img'
+        const dest = `${dir}/${isLogo ? 'logo' : 'bg'}_${Date.now()}${extension}`
         try {
           if (!fileIo.accessSync(dir)) {
             fileIo.mkdirSync(dir, true)

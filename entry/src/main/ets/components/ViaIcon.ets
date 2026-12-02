@@ -15,16 +15,17 @@ export struct ViaIcon {
   @Param imageDraggable: boolean = true
   // 原版前进图标为 rotate 180° 的返回图标（drawable/a3.xml：<rotate drawable=@drawable/b2 ...>）
   @Param rotateDeg: number = 0
+  @Local private settings: AppSettings = AppSettings.getInstance()
 
   // 等价原版 PorterDuff.SRC_IN 着色：图标本体是纯黑 alpha 蒙版 PNG（uia_ic_*/uia_menu_*），
   // RGB 整体替换为目标色、alpha 保留原图（与已验证可用的小组件卡片同口径 0~1 归一化）。
   // 旧写法把目标色塞进「alpha 系数列」（R' = r*A），r/g/b 又没归一化到 0~1，
   // 结果通道值被钳到 255 → 所有图标恒为白色，浅色底上直接看不见（真机实测）。
-  // colorEpoch（@Trace）参与计算：夜间切换 applyAppTheme 时自增，驱动本矩阵按新
-  // colorMode 重算；否则 @Computed 只依赖恒定的 $r 引用对象，深浅切换后缓存旧色。
+  // 通过本组件的 @Local 状态依赖主题代数，确保 V2 能观察颜色资源变化。
   @Computed
   get tintMatrix(): number[] {
-    const c: number = this.resolveColor(AppSettings.getInstance().colorEpoch);
+    const epoch: number = this.settings.colorEpoch
+    const c: number = this.resolveColor(epoch)
     const r: number = ((c >>> 16) & 0xFF) / 255;
     const g: number = ((c >>> 8) & 0xFF) / 255;
     const b: number = (c & 0xFF) / 255;

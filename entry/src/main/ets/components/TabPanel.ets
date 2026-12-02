@@ -87,8 +87,10 @@ export struct TabPanel {
   // 原版 b0.java:45：图标列 .M(13dp) = setPaddingRelative(13,...)——内边距非外边距，
   //   48 - 13*2 = 22dp 内容区正好容纳 22dp 图形；整行本身无左右内边距。
   private static readonly ROW_ICON_PAD: number = 13
-  // 原版 b0.java:57：关闭图标 marginStart = 14dp（N(1,14)）。
+  // 原版 b0.java:57：关闭图标 .N(1,14) = setPaddingRelative(14,...)——内边距非外边距，
+  //   48 - 14*2 = 20dp 内容区，22dp 图形经 FIT_CENTER 缩到 20dp。
   private static readonly ROW_CLOSE_PAD: number = 14
+  private static readonly ROW_CLOSE_ICON: number = 20
   // 原版 y.java:78-79：favicon 绘制边长 = w7.n.f13753f = dimen i = 22dp。
   private static readonly ROW_ICON_SIZE: number = 22
   // 原版 b0.java:28：文字字号 = v8.h.q() = w7.n.f13759l = dimen a_ = 14（sp）。
@@ -242,15 +244,16 @@ export struct TabPanel {
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
-                // 原版 b0.java:57：关闭 ImageView 宽 dimen b_(48dp)、marginStart 14dp、
-                //   22dp 图形（drawable p 88px@xxxhdpi 按 FIT_CENTER）、tint ?attr/a_
+                // 原版 b0.java:57：关闭 ImageView 宽 dimen b_(48dp)、
+                //   .N(1,14) = setPaddingRelative(14,14,14,14) —— 同样是**内边距**，
+                //   48-14*2 = 20dp 内容区，22dp 图形经 FIT_CENTER 缩到 20dp。
                 Column() {
                   AppIcon({ icon: $r('sys.symbol.xmark'),
-                    iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
+                    iconSize: TabPanel.ROW_CLOSE_ICON, iconColor: this.panelIconColor })
                 }
                 .width(TabPanel.ROW_SIDE_COL)
                 .height('100%')
-                .margin({ left: TabPanel.ROW_CLOSE_PAD })
+                .padding({ left: TabPanel.ROW_CLOSE_PAD, right: TabPanel.ROW_CLOSE_PAD })
                 .justifyContent(FlexAlign.Center)
                 // 原版 f8.y:106 m2(e3)：contentDescription =「关闭 %s 标签」（%s=行标题）
                 .accessibilityText($r('app.string.orig_e3', this.rowTitle(tab)))

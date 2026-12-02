@@ -8,6 +8,8 @@ import { BrowserDb } from './Database'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
 import { RemoteConfig } from './RemoteConfig'
 import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN } from './MenuItems'
+import { emitter } from '@kit.BasicServicesKit'
+import { UIA_SITE_CONF_CHANGED_EVENT_ID } from './DeepLink'
 
 // 原版 f4/Q0 语义：orientation 存 1..4（1=跟随系统 2=自动 3=竖屏 4=横屏）
 // 鸿蒙枚举对照（官方 bpta-multi-device-window-direction）：
@@ -346,6 +348,9 @@ export class AppSettings {
   @Trace vibrateEnabled: boolean = false
   // 返回不重载（jb/c1：bit512），默认 打开
   @Trace backReloadEnabled: boolean = true
+
+  // 站点设定变更合并发射标记（原版 p8.w1 的 changed&1 通知去抖）
+  private siteConfPendingEmit: boolean = false
 
   static getInstance(): AppSettings {
     if (AppSettings.instance === null) {
@@ -690,14 +695,15 @@ export class AppSettings {
   // 原版 w9/k m0(z)（BrowserApp::onConfigurationChanged → shouldNightMode2Change）：
   // 仅跟随系统态(2/3)时随系统深浅切换 2↔3，持久化并重设主题
   onSystemConfigChange(systemDark: boolean): void {
-    if (this.nightMode2 !== 2 && this.nightMode2 !== 3) {
-      return
+    if (this.nightMode2 === 2 || this.nightMode2 === 3) {
+      if (systemDark !== (this.nightMode2 === 3)) {
+        this.nightMode2 = systemDark ? 3 : 2
+        this.flushKey('nightMode2', this.nightMode2)
+      }
     }
-    if (systemDark !== (this.nightMode2 === 3)) {
-      this.nightMode2 = systemDark ? 3 : 2
-      this.flushKey('nightMode2', this.nightMode2)
-      this.applyAppTheme()
-    }
+    // 主题资源色通过 colorMode 解析；配置更新后让已缓存的图标滤镜重新取色。
+    this.notifyNightChanged()
+    this.bumpColorEpoch()
   }
 
   // 颜色模式变化后由 applyAppTheme 调用：自增代数触发 UI 侧 @Computed 重算
@@ -748,25 +754,23 @@ export class AppSettings {
   }
 
   applyAppTheme(): void {
+    if (this.appContext !== null) {
+      try {
+        // 值未变化时不调用：setColorMode 即便同值也会触发全局 configuration change → 页面重建卡顿
+        // 跟随系统时必须保持 NOT_SET，否则深色态会固定应用配置，系统切回浅色时收不到有效切换。
+        const target = this.nightMode2 === 1
+          ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
+          : ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
+        if (this.lastAppliedColorMode !== target) {
+          this.lastAppliedColorMode = target
+          this.appContext.setColorMode(target)
+        }
+      } catch (error) {
+        console.error('set color mode failed')
+      }
+    }
     this.notifyNightChanged()
     this.bumpColorEpoch()
-    if (this.appContext === null) {
-      return
-    }
-    try {
-      // 值未变化时不调用：setColorMode 即便同值也会触发全局 configuration change → 页面重建卡顿
-      // 跟随系统时必须保持 NOT_SET，否则深色态会固定应用配置，系统切回浅色时收不到有效切换。
-      const target = this.nightMode2 === 1
-        ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
-        : ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
-      if (this.lastAppliedColorMode === target) {
-        return
-      }
-      this.lastAppliedColorMode = target
-      this.appContext.setColorMode(target)
-    } catch (error) {
-      console.error('set color mode failed')
-    }
   }
 
   addNightListener(cb: () => void): void {
@@ -2363,6 +2367,23 @@ export class AppSettings {
     site.allowAds = !this.resolveSiteMode(site.adBlockMode, this.adBlockOn)
     site.javaScript = this.resolveSiteMode(site.javaScriptMode, this.jsEnabled)
     this.upsertSiteSetting(site)
+    // 原版 y9.c.a(base, override) 语义：设置变更后，任何「站点级设置已改」都需要让当前页面
+    // 重新应用（p8.w1 的 changed&1 → reload）。挂在写入总入口，
+    // 覆盖单站点页、所有例外页、字体缩放、权限记忆等全部路径。
+    this.notifySiteConfChanged()
+  }
+
+  // 站点级设定变更通知（原版 p8.w1(str) 的 changed&1 分支）
+  private notifySiteConfChanged(): void {
+    if (this.siteConfPendingEmit) {
+      return
+    }
+    this.siteConfPendingEmit = true
+    // 合并同一帧内的多次写入（一次滑动/连续勾选只 reload 一次）
+    setTimeout((): void => {
+      this.siteConfPendingEmit = false
+      emitter.emit({ eventId: UIA_SITE_CONF_CHANGED_EVENT_ID }, { data: {} })
+    }, 0)
   }
 
   private resolveSiteMode(mode: number, globalValue: boolean): boolean {
@@ -2641,6 +2662,16 @@ export class AppSettings {
       this.siteFontZooms.delete(normalized)
       this.persistSiteFontZooms()
     }
+  }
+
+  // 单站点页的重置也必须清掉旧版独立 Map 数据，否则新站点条目删除后会被遗留缩放重新激活。
+  removeLegacySiteFontZoom(host: string): void {
+    const normalized = host.trim().toLowerCase()
+    if (this.siteFontZooms.get(normalized) === undefined) {
+      return
+    }
+    this.siteFontZooms.delete(normalized)
+    this.persistSiteFontZooms()
   }
 
   // 原版 jb/k5.s3：Collections.sort(hosts, new k8.p())——按域名标签从 TLD 往前逐段比较

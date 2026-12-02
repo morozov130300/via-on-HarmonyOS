@@ -6,6 +6,7 @@ import { LogFileService } from '../common/LogFileService'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { SettingCheckRow, SettingNavRow } from '../components/SettingRows'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 
 // 原版实验页（hb/y1，标题 u.R4 = 实验），行序 i3()：
 // 1. 皮肤行（a6.q，标题 u.Tc「皮肤」）→ k3：g6.i.g(lb.k) 进皮肤页
@@ -16,6 +17,7 @@ import { buildNavSlide } from './PageTransitions'
 export struct SettingsExperimentalPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // 导出中状态：防止重复触发导出
   @Local exportingLog: boolean = false
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
@@ -187,6 +189,18 @@ export struct SettingsExperimentalPage {
     .backgroundColor(this.settings.isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
+    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanUpdate(event)
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+          this.navPathStack.pop()
+        })
+      }))
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })

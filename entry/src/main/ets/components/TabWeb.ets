@@ -1822,6 +1822,24 @@ export struct TabWeb {
     }
   }
 
+  // 原版 p8.w1(str)：站点设定页带 changed&1 返回时——
+  //   1. 清掉本 WebView 的站点配置缓存标记（c8/i.f2217e tag 置 null），下次 Q() 重算；
+  //   2. L0().s() → 重新应用该站点全部设置；
+  //   3. reload() 让新设置立刻生效。
+  // ArkWeb 无「站点配置缓存标记」，但 .javaScriptAccess/.imageAccess/.textZoomRatio/.darkMode
+  // 等 WebAttribute 均为响应式属性，settings 值变化即触发重建；UA 走 controller 需显式重设，
+  // 故此处再调一次 applyUa，最后 reload。
+  reloadForSiteConfChange(): void {
+    if (this.tab.isHomePage()) {
+      return
+    }
+    try {
+      this.applyUa(this.tab.url)
+      this.tab.controller.refresh()
+    } catch (error) {
+      console.error('reload after site conf change failed')
+    }
+  }
   private lastAppliedUa: string = ''
 
   private showJavaScriptConfirm(url: string, message: string, result: JsResult): void {

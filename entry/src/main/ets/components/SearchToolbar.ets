@@ -211,7 +211,6 @@ export struct SearchToolbar {
             Image($r('app.media.uia_search_toolbar_add'))
               .width(24)
               .height(24)
-              .fillColor($r('app.color.search_toolbar_icon_tint'))
               .colorFilter(this.tintFilter(this.footerIconTint))
           }
           .width(48)

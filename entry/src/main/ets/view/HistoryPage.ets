@@ -109,7 +109,8 @@ export struct HistoryPage {
 
   build() {
     Column() {
-      TextInput({ placeholder: $r('app.string.search') })
+      if (this.query.length > 0 || this.items.length > 0) {
+        TextInput({ placeholder: $r('app.string.search') })
           .height(33)
           .fontSize(14)
           .placeholderFont({ size: 14 })
@@ -118,7 +119,7 @@ export struct HistoryPage {
           .caretColor($r('app.color.accent'))
           .backgroundColor(Color.Transparent)
           .borderRadius(0)
-          .margin({ left: 32, right: 16, top: 5, bottom: 5 })
+          .margin({ left: 12, right: 12, top: 5, bottom: 5 })
           .onChange((value: string) => {
             this.query = value
             if (this.searchTimer >= 0) {
@@ -129,7 +130,8 @@ export struct HistoryPage {
               this.reload()
             }, 100)
           })
-        if (this.visibleItems().length === 0) {
+      }
+      if (this.visibleItems().length === 0) {
           Column() {
             // 原版 z8/r3.e：空态文本描述 hg「空空如也…」（empty_page_placeholder 同值）
             Text($r('app.string.empty_history'))
@@ -179,7 +181,7 @@ export struct HistoryPage {
 
   @Builder
   ItemRow(item: HistoryRec) {
-    Row({ space: 12 }) {
+    Row({ space: 16 }) {
       if (this.selecting) {
         this.SelectCircle(item.id)
       }

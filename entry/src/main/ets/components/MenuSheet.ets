@@ -6,7 +6,7 @@ import { productViewManager } from '@kit.AppGalleryKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { webview } from '@kit.ArkWeb'
 import { http } from '@kit.NetworkKit'
-import { window } from '@kit.ArkUI'
+import { window, display } from '@kit.ArkUI'
 import { AppSettings, applyOrientationSetting, UA_MODE_DEFAULT } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
@@ -416,19 +416,18 @@ export struct MenuSheet {
 
   @Builder
   MainCell(id: string) {
-    // 图标与文案统一走 MenuItems 映射；.save 需在家页禁用走区分分支
+    // 原版 g8/k.x3 的 enabled 状态，按 id 单独同步；checked 状态不影响可用性。
     if (id === 'save') {
-      // 原版 i8/k:380-383：file:// 页禁用保存
-      this.GridCellBody($r('app.media.uia_menu_save'), $r('app.string.save'), this.saveEnabled(), () => {
+      this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.onClose()
         this.onSavePage()
       }, () => {
-      }, $r('app.color.menu_icon'), null, null, '', 'ic_menu_save')
+      }, $r('app.color.menu_icon'), null, null, '', menuSkinIconName(id))
     } else if (id === 'night_mode') {
       // 点击切换夜间模式，长按进夜间模式设置页（原版 O9 case1 / P9 case1）。
       // 原版 h8/c 绑定：可见文字用 d()（纯标题「夜间模式」），「已开启/已关闭」只进 contentDescription；
       // 激活时（f()）图标与文字染强调色（x8/h.j → colorPrimary #6f8de1/#617ac1）
-      this.GridCellBody(menuIcon(id), menuLabel(id), true, () => {
+      this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.menuAction(id)
       }, () => {
         this.onClose()
@@ -458,7 +457,7 @@ export struct MenuSheet {
     } else if (id === 'script') {
       // 原版 i8/k x3 id27（i8/k:419-423）：文案随勾选态变「脚本 已开启/已关闭」
       // （a1(lr/lq, uc)）并染强调色；勾选 = i0.s(url) && m2().D() && !wls(url) && p5.C(url)
-      this.GridCellBody(menuIcon(id), menuLabel(id), true, () => {
+      this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.scriptMenuAction()
       }, () => {
         this.menuLongPress(id)
@@ -468,7 +467,7 @@ export struct MenuSheet {
     } else {
       // 原版 i8/k x3：开启态条目染强调色（电脑模式/全屏/浏览器标识/字体大小/广告拦截/游戏模式/隐身）
       // 原版 h8/c.java:49-57 激活态图标与文案**同时**染 colorPrimary，二者必须同色
-      this.GridCellBody(menuIcon(id), menuLabel(id), true, () => {
+      this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.menuAction(id)
       }, () => {
         this.menuLongPress(id)
@@ -511,10 +510,7 @@ export struct MenuSheet {
   // getColorSync 一旦失败会回退 0xFFFFFFFF（纯白），把强调色显示成白图标。
   private menuAccent(): ResourceColor {
     const epoch: number = this.settings.colorEpoch
-    if (epoch < 0) {
-      return '#6F8DE1'
-    }
-    return this.settings.isNightActive() ? '#617AC1' : '#6F8DE1'
+    return epoch >= 0 && this.settings.isNightActive() ? '#617AC1' : '#6F8DE1'
   }
 
   // 原版 k6.P9（k6.java:5454-5556）：长按直达对应页面/弹窗（O9/P9 由 i8/k X2 按 flags 分发）
@@ -681,10 +677,69 @@ export struct MenuSheet {
     this.onOpenPage('webScripts')
   }
 
-  // 原版 i8/k:380-383：file:// 页禁用保存
-  private saveEnabled(): boolean {
+  // 原版 g8/k.x3：菜单项在当前 URL/页面状态下是否可用。
+  private menuItemEnabled(id: string): boolean {
     const tab = this.tabStore.current()
-    return !tab.isHomePage() && !tab.url.startsWith('file://')
+    const url: string = tab.url
+    const httpUrl: boolean = url.startsWith('http://') || url.startsWith('https://')
+    const homePage: boolean = tab.isHomePage()
+    const fileUrl: boolean = url.startsWith('file://') || homePage
+    const internalPage: boolean = this.isViaInternalPage(url) || homePage
+    switch (id) {
+      case 'save':
+        return !fileUrl
+      case 'translate':
+        return httpUrl
+      case 'view_source':
+        return httpUrl || fileUrl
+      case 'font_size':
+        return !fileUrl
+      case 'print':
+      case 'read_aloud':
+      case 'reading_mode':
+      case 'open_with':
+      case 'game_mode':
+        return !internalPage
+      case 'mark_ad': {
+        const host: string = hostOf(url)
+        return httpUrl && this.settings.siteAdBlockEnabled(host) && this.settings.siteJavaScriptEnabled(host)
+      }
+      case 'report_site':
+        return httpUrl
+      case 'screen_orientation':
+        return this.orientationChangeAvailable()
+      default:
+        return true
+    }
+  }
+
+  private orientationChangeAvailable(): boolean {
+    try {
+      const currentDisplay = display.getDefaultDisplaySync()
+      const density: number = currentDisplay.densityPixels > 0 ? currentDisplay.densityPixels : 1.0
+      const widthVp: number = currentDisplay.width / density
+      const heightVp: number = currentDisplay.height / density
+      return Math.min(widthVp, heightVp) < 600
+    } catch (error) {
+      return true
+    }
+  }
+
+  private isViaInternalPage(url: string): boolean {
+    if (!url.startsWith('file://')) {
+      return false
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const root: string = `file://${context.filesDir}/`
+    if (!url.startsWith(root)) {
+      return false
+    }
+    const relative: string = url.substring(root.length).split('?')[0].split('#')[0]
+    const internalFiles: string[] = [
+      'homepage.html', 'homepage2.html', 'bookmarks.html', 'folder.html', 'history.html',
+      'catalog.html', 'log.html', 'res.html', 'save.html', 'blank.html', 'images.html'
+    ]
+    return internalFiles.indexOf(relative) >= 0
   }
 
   // 原版三态标签：有图模式/无图模式/仅 Wi-Fi 有图
@@ -1633,8 +1688,8 @@ export struct MenuSheet {
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      // 原版 Android View 禁用态对整项 setAlpha(0.5f)，图标与文字同步变淡。
-      .opacity(enabled ? 1 : 0.5)
+      // 原版 g8/c：菜单项 disabled 时 alpha=0.35。
+      .opacity(enabled ? 1 : 0.35)
       .accessibilityText(label)
       .onClick(() => {
         if (enabled) {
@@ -1642,7 +1697,9 @@ export struct MenuSheet {
         }
       })
       .parallelGesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
-        longPress()
+        if (enabled) {
+          longPress()
+        }
       }), GestureMask.Normal)
     } else {
       Column({ space: 4 }) {
@@ -1652,8 +1709,8 @@ export struct MenuSheet {
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      // 原版 Android View 禁用态对整项 setAlpha(0.5f)，图标与文字同步变淡。
-      .opacity(enabled ? 1 : 0.5)
+      // 原版 g8/c：菜单项 disabled 时 alpha=0.35。
+      .opacity(enabled ? 1 : 0.35)
       .accessibilityText(accessibilityText)
       .onClick(() => {
         if (enabled) {
@@ -1661,7 +1718,9 @@ export struct MenuSheet {
         }
       })
       .parallelGesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
-        longPress()
+        if (enabled) {
+          longPress()
+        }
       }), GestureMask.Normal)
     }
   }
