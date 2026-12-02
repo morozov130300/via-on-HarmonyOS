@@ -29,3 +29,4 @@ screenshot_*
 !/local.properties
 # 反编译包内的 Android 构建元数据属于构建垃圾
 **/META-INF/com/android/build/
+.bitfun/
