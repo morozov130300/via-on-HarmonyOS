@@ -145,7 +145,6 @@ export struct BookmarkPage {
           }
           .width('100%')
           .layoutWeight(1)
-          .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
           .onItemDragStart((event: ItemDragInfo, index: number) => {
             return this.dragItemBuilder(this.dragTitle(index))
           })
@@ -244,6 +243,10 @@ export struct BookmarkPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      // 原版 cb.i0 + l8.b：多选态行尾 48dp 拖选热区（l8.b.p(LTR ? -48dp : +48dp)）
+      if (this.selecting) {
+        this.DragStrip(this.rowIndexOf(`f${folder.id}`))
+      }
     }
     .width('100%')
     .height(this.detailMode ? 58 : 43)
@@ -312,6 +315,10 @@ export struct BookmarkPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      // 原版 cb.i0 + l8.b：多选态行尾 48dp 拖选热区（l8.b.p(LTR ? -48dp : +48dp)）
+      if (this.selecting) {
+        this.DragStrip(this.rowIndexOf(`b${item.id}`))
+      }
     }
     .width('100%')
     .height(this.detailMode ? 58 : 43)
@@ -345,6 +352,38 @@ export struct BookmarkPage {
       .onAction(() => {
         this.menuRowKey = `b${item.id}`
       }))
+  }
+
+  // 原版 cb.i0 + l8.b（RowGesture）：多选态行尾 48dp 热区，纵向拖动按步长扩展选择区间。
+  // 原版只认热区内的 ACTION_DOWN（l8.b.j(view, x)：LTR 下 x ≥ 宽 - 56dp），
+  // 故热区仅在多选态渲染，非多选态整行点击/长按完全不受影响。
+  @Builder
+  DragStrip(index: number) {
+    Column()
+      .width(48)
+      .height('100%')
+      .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
+        .onActionStart(() => {
+          if (!this.selecting || index < 0) {
+            return
+          }
+          // 原版 l8.b.n(true, row)：快照初始选中态 → 翻转锚点行 → 进入拖选态
+          this.dragSnapshot = this.snapshotSelection()
+          this.dragAnchorIndex = index
+          this.toggleSelect(this.rowAt(index))
+          this.dragTargetSelected = this.isSelected(this.rowAt(index))
+        })
+        .onActionUpdate((event: GestureEvent) => {
+          if (!this.selecting || this.dragAnchorIndex < 0) {
+            return
+          }
+          const steps = Math.round(px2vp(event.offsetY) / 54)
+          this.applyDragRange(this.dragAnchorIndex + steps)
+        })
+        .onActionEnd(() => {
+          this.dragAnchorIndex = -1
+          this.dragSnapshot = []
+        }))
   }
 
   @Builder
@@ -800,6 +839,79 @@ export struct BookmarkPage {
     }
     if (!this.isSelected(key)) {
       next.push(key)
+    }
+    this.selectedKeys = next
+  }
+
+  // ===== 拖选（原版 cb.i0 + l8.b，等价 db.n 的 n8.b 实现）=====
+  // 行索引按「文件夹在前、书签在后」的可见顺序（与原版 adapter 展平顺序一致）。
+  private dragAnchorIndex: number = -1
+  private dragTargetSelected: boolean = false
+  private dragSnapshot: boolean[] = []
+
+  // 行 key（f{id} / b{id}）按可见顺序取
+  private rowKeyAt(index: number): string {
+    const folders = this.visibleFolders()
+    if (index < folders.length) {
+      return `f${folders[index].id}`
+    }
+    const bookmarks = this.visibleBookmarks()
+    const idx = index - folders.length
+    return idx >= 0 && idx < bookmarks.length ? `b${bookmarks[idx].id}` : ''
+  }
+
+  private rowAt(index: number): string {
+    return this.rowKeyAt(index)
+  }
+
+  private rowIndexOf(key: string): number {
+    const folders = this.visibleFolders()
+    for (let i = 0; i < folders.length; i++) {
+      if (`f${folders[i].id}` === key) {
+        return i
+      }
+    }
+    const bookmarks = this.visibleBookmarks()
+    for (let i = 0; i < bookmarks.length; i++) {
+      if (`b${bookmarks[i].id}` === key) {
+        return folders.length + i
+      }
+    }
+    return -1
+  }
+
+  private snapshotSelection(): boolean[] {
+    const total = this.visibleFolders().length + this.visibleBookmarks().length
+    const snapshot: boolean[] = []
+    for (let i = 0; i < total; i++) {
+      snapshot.push(this.isSelected(this.rowKeyAt(i)))
+    }
+    return snapshot
+  }
+
+  // 原版 l8.b.r()：区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
+  private applyDragRange(target: number): void {
+    const total = this.visibleFolders().length + this.visibleBookmarks().length
+    if (total === 0) {
+      return
+    }
+    const from = Math.min(Math.max(this.dragAnchorIndex, 0), total - 1)
+    const to = Math.min(Math.max(target, 0), total - 1)
+    const lo = Math.min(from, to)
+    const hi = Math.max(from, to)
+    const next: string[] = []
+    for (let i = 0; i < total; i++) {
+      const key = this.rowKeyAt(i)
+      if (key === '') {
+        continue
+      }
+      if (i >= lo && i <= hi) {
+        if (this.dragTargetSelected) {
+          next.push(key)
+        }
+      } else if (this.dragSnapshot[i] === true) {
+        next.push(key)
+      }
     }
     this.selectedKeys = next
   }

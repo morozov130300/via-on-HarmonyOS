@@ -2,6 +2,7 @@ import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchL
 import { AppSettings } from '../common/Settings'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SiteSetting, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
 import { dialogTransition } from '../common/Transitions'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
@@ -316,16 +317,32 @@ export struct SiteConfDetailPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
         this.settingsEdgeBackTracker.onPanStart(event)
       })
       .onActionUpdate((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanUpdate(event)
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
       })
       .onActionEnd((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
           this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
         })
       }))
     .id('searchRoot')
@@ -1214,16 +1231,32 @@ export struct DesktopModePage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
         this.settingsEdgeBackTracker.onPanStart(event)
       })
       .onActionUpdate((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanUpdate(event)
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
       })
       .onActionEnd((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
           this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
         })
       }))
     .id('searchRoot')
@@ -1717,16 +1750,32 @@ export struct UaExceptionPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
         this.settingsEdgeBackTracker.onPanStart(event)
       })
       .onActionUpdate((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanUpdate(event)
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
       })
       .onActionEnd((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
           this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
         })
       }))
     .id('searchRoot')
@@ -2321,16 +2370,32 @@ export struct ImageSettingPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
         this.settingsEdgeBackTracker.onPanStart(event)
       })
       .onActionUpdate((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanUpdate(event)
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
       })
       .onActionEnd((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
           this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
         })
       }))
     .id('searchRoot')
@@ -2844,16 +2909,32 @@ export struct JavaScriptSettingPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
         this.settingsEdgeBackTracker.onPanStart(event)
       })
       .onActionUpdate((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanUpdate(event)
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
       })
       .onActionEnd((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
           this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
         })
       }))
     .id('searchRoot')

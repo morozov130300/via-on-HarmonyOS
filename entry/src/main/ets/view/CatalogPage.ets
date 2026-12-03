@@ -1,5 +1,7 @@
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { TabStore } from '../common/TabStore'
 
 // 原版 u9/c.f()（154-172）+ u9/c.e()（140-152）+ u9/d.b()（57-74）的站点目录页：
@@ -65,6 +67,9 @@ const TAG_GLYPH: string = 'M6 0 L0 0 L0 7 L7 7 L7 1 Z M0 0 L2 0 L0 2 Z M5 1.5 A1
 export struct CatalogPage {
   private navPathStack: NavPathStack = new NavPathStack()
   private tabStore: TabStore = TabStore.getInstance()
+  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
+
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
@@ -97,6 +102,34 @@ export struct CatalogPage {
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
+          this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
     .customTransition((operation: NavigationOperation, isEnter: boolean):

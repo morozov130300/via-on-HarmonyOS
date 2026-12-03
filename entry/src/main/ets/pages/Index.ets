@@ -59,7 +59,7 @@ import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindo
 import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
 import { computeDialogWidthVp } from '../components/ViaDialogCard'
-import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
+import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
 
 const EXIT_INTERVAL: number = 1500
@@ -2762,6 +2762,8 @@ struct Index {
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
+          // 原版 x8.l.c(f9812e, f9820t)：标签面板弹出时网页容器与壁纸 ImageView 一并 30px 模糊。
+          .blur(this.showTabPanel && this.settings.isBlurEffect() ? px2vp(30) : 0)
           .hitTestBehavior(HitTestMode.None)
         // 原版背景图不透明度遮罩画在壁纸 drawable 内（setWindowFilterColor → y7.b
         // layer1，g(i10)），随壁纸铺满全窗 —— 工具栏区域与视口统一，无色带接缝。
@@ -2853,6 +2855,13 @@ struct Index {
           // 游戏模式 / 全屏视频（原版 P1 隐藏双栏）时无栏可让位，内缩归零。
           .padding({ top: this.webTopPadding(), bottom: this.webBottomPadding() })
           .translate({ y: this.webViewportTranslate() })
+          // 原版 z5.j():171 / x8.l.c()：标签面板弹出时网页层叠加 30px RenderEffect 模糊，
+          // 与压暗层 alpha 同帧（160ms）；关闭时 x8.l.b() 撤掉。模糊半径 30f 为 px，故转 vp。
+          .blur(this.showTabPanel && this.settings.isBlurEffect() ? px2vp(30) : 0)
+
+          // 压暗层 z5.f9814n 已按原版结构放回 TabPanel 内部：
+          //   原版它和面板 f9815o 是同一父节点 f9811c 的兄弟（先加入 → 在面板下方），
+          //   放在 Index 会与面板分属两层，点击先被全屏的面板容器接管，够不到压暗层。
 
           // 原版 y7：顶栏 f2604y0（RelativeLayout alignParentTop）与底栏 f2600w0
           // （alignParentBottom）是各自锚定边的兄弟视图——用全屏包裹容器分别贴顶/
@@ -2991,10 +3000,21 @@ struct Index {
       }
       if (this.showTabPanel) {
         TabPanel({
+          // 原版 q4.D7()（q4.java:3008-3016）——点压暗层的完整动作，顺序不可换：
+          //   ① if (x0().u0() <= 0) return false;   无可弹栈则什么都不做
+          //   ② G9()  （q4.java:3158-3172）恢复悬浮钮：alpha→1、translationY→0、160ms
+          //   ③ H7()  （q4.java:3183-3188）→ z5.i()（z5.java:87-100）压暗层 alpha→0、160ms
+          //   ④ x0().e1()  弹栈关闭面板本身
+          // ②③ 由 showTabPanel 置 false 后各自的退场转场承担；此前漏了 ②，故面板收起后
+          //   悬浮钮没有回来 —— 这正是「还有地方点击之后行为不对」。
           onClose: () => {
             this.showTabPanel = false
+            this.maybeShowFab()
           }
         })
+          // 原版面板本身**无 elevation / 无投影**：f8/l0 与 f8/c 全链路不调 setElevation，
+          // 也没有 shadow 型 drawable 背景（只有半透明底色 + 单侧 18dp 圆角）。面板周边的
+          //「阴影」完全来自外壳压暗层（见上方 Index 内的 #40808080 层），这里不得再补 shadow。
           // 原版 f8/c.java:57-70 A1()（标签面板 f8/l0 继承的 Fragment 转场，代码驱动，非窗口 anim）：
           //   z11 = (gravity & 80) == 80，即贴底布局 → true；贴顶（布局 1，gravity 48）→ false。
           //   进场：translationY (z11 ? +120 : -120) → 0

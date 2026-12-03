@@ -3,25 +3,27 @@ import { preferences } from '@kit.ArkData'
 import { util } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
 import { fileIo } from '@kit.CoreFileKit'
+import { i18n } from '@kit.LocalizationKit'
 
 // 原版 r9 包（远程配置）1:1 移植：
 //   a=ConfigSource 接口、b=空实现、c=FeatureToggle、d=解析、i=List 查询实现、
 //   j=抓取器、k=单例（17 键）、f=URL 常量、g=入口、h=fl1 位开关
 // 抓取编排在原版 mark/uia/Shell.java:54-57（R()）、应用在 Shell.java:156（k.q().t(new i(list))）
 
-// r9/f.java + z8/c0.f()（本包恒 true，即中国区）→ 唯一生效 URL；海外分支 us-c 保留 1:1 定义
-// 豁免项10：云控走原版服务与域名，禁止因更名改动
+// 原版按系统国家码区分中国区与海外端点
 const FEATURE_API_URL_CN: string = 'https://c.viayoo.com/api/frontend'
 const FEATURE_API_URL_GLOBAL: string = 'https://us-c.viayoo.com/api/frontend'
 // Shell.java:56 Authorization token 原样
 const FEATURE_API_TOKEN: string = 'default:production.5ae8018a613c7b4ef6297b23aaf7d5d18d16cac9a6636ae20d378aa2'
 // r9/j.java:114 User-Agent 原样
-const FEATURE_API_UA: string = 'Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36 Uia/7.4.0'
+const FEATURE_API_UA: string = 'Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36 Via/7.5.0'
 // r9/j.java:56 距上次抓取超 60000ms 才重新 POST
 const FETCH_INTERVAL_MS: number = 60000
 // r9/j.java:53 缓存文件 <filesDir>/features；w9/e.java SharedPreferences "features"（uid/last_fetched）
 const CACHE_FILE_NAME: string = 'features'
+const CACHE_FILE_NAME_CN: string = 'features_cn'
 const FEATURE_PREF_NAME: string = 'features'
+const LAST_FETCHED_KEY_CN: string = 'last_fetched_cn'
 // r9/k.java u() 内置 base64 白名单默认值（原样保留 base64，运行时解码）
 const WLB_B64: string = 'eW91a3UuY29tLGlxaXlpLmNvbSxtZ3R2LmNvbSxxcS5jb20='
 const WLR_B64: string = 'di5xcS5jb20seW91a3UuY29tLGlxaXlpLmNvbSxtZ3R2LmNvbSxiaWxpYmlsaS5jb20seGltYWxheWEuY29tLGZpbG0ucXEuY29t'
@@ -386,19 +388,23 @@ function isHttpUrl(text: string): boolean {
 // 网络异常向上抛（原版 Rx 错误分支不应用配置，保持默认值）
 async function fetchFeatureToggles(context: common.Context): Promise<FeatureToggle[]> {
   const store: preferences.Preferences = await preferences.getPreferences(context, FEATURE_PREF_NAME)
-  const cachePath: string = `${context.filesDir}/${CACHE_FILE_NAME}`
+  const isChina: boolean = i18n.System.getSystemRegion().toUpperCase() === 'CN'
+  const cacheFileName: string = isChina ? CACHE_FILE_NAME_CN : CACHE_FILE_NAME
+  const lastFetchedKey: string = isChina ? LAST_FETCHED_KEY_CN : 'last_fetched'
+  const endpoint: string = isChina ? FEATURE_API_URL_CN : FEATURE_API_URL_GLOBAL
+  const cachePath: string = `${context.filesDir}/${cacheFileName}`
   const cachedText: string | null = readCacheFile(cachePath)
   const cachedList: FeatureToggle[] = cachedText === null ? [] : parseToggles(cachedText)
-  const lastFetched: number = (await store.get('last_fetched', 0)) as number
+  const lastFetched: number = (await store.get(lastFetchedKey, 0)) as number
   let list: FeatureToggle[] = cachedList
   if (cachedList.length === 0 || Date.now() > lastFetched + FETCH_INTERVAL_MS) {
     const userId: string = await ensureUserId(store)
     const body: string = `{"userId":"${userId}"}`
-    const response: FetchResponse | null = await postFeatures(body)
+    const response: FetchResponse | null = await postFeatures(body, endpoint)
     if (response !== null && response.code === 200) {
       list = parseToggles(response.text)
       writeCacheFile(cachePath, response.text)
-      await store.put('last_fetched', Date.now())
+      await store.put(lastFetchedKey, Date.now())
       await store.flush()
     } else {
       list = cachedList
@@ -419,10 +425,10 @@ class FetchResponse {
 }
 
 // r9/j.java e(JSONObject)：POST，头部 Content-Type/Authorization/User-Agent 1:1
-async function postFeatures(body: string): Promise<FetchResponse | null> {
+async function postFeatures(body: string, endpoint: string): Promise<FetchResponse | null> {
   const request: http.HttpRequest = http.createHttp()
   try {
-    const response: http.HttpResponse = await request.request(FEATURE_API_URL_CN, {
+    const response: http.HttpResponse = await request.request(endpoint, {
       method: http.RequestMethod.POST,
       header: {
         'Content-Type': 'application/json',

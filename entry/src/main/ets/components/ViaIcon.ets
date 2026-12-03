@@ -21,6 +21,9 @@ export struct ViaIcon {
   // RGB 整体替换为目标色、alpha 保留原图（与已验证可用的小组件卡片同口径 0~1 归一化）。
   // 旧写法把目标色塞进「alpha 系数列」（R' = r*A），r/g/b 又没归一化到 0~1，
   // 结果通道值被钳到 255 → 所有图标恒为白色，浅色底上直接看不见（真机实测）。
+  // fillColor 仅对 SVG 图源生效（覆盖其内部填充色；对 PNG/位图无效）：
+  // SVG（如 uia_ic_free_select）不吃 colorFilter 矩阵，必须靠 fillColor 同步染成 iconColor，
+  // 否则 SVG 图标保持自身颜色、与 colorFilter 染色的 PNG 蒙版图标不同色。
   // 通过本组件的 @Local 状态依赖主题代数，确保 V2 能观察颜色资源变化。
   @Computed
   get tintMatrix(): number[] {
@@ -91,6 +94,7 @@ export struct ViaIcon {
         .width(this.iconSize)
         .height(this.iconSize)
         .objectFit(ImageFit.Contain)
+        .fillColor(this.iconColor)
         .colorFilter(this.tintMatrix)
         .rotate({ angle: this.rotateDeg })
         .draggable(this.imageDraggable)
@@ -99,6 +103,7 @@ export struct ViaIcon {
         .width(this.iconSize)
         .height(this.iconSize)
         .objectFit(ImageFit.Contain)
+        .fillColor(this.iconColor)
         .colorFilter(this.tintMatrix)
         .rotate({ angle: this.rotateDeg })
         .draggable(this.imageDraggable)

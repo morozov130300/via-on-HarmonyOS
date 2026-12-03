@@ -7,6 +7,8 @@ import { UiaIcon } from '../components/UiaIcon'
 import { AppIcon } from '../components/AppIcon'
 import { UiInsets } from '../common/Immersive'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { systemShare } from '@kit.ShareKit'
@@ -28,6 +30,9 @@ export struct ClosedTabsPage {
   private store: ClosedTabsStore = ClosedTabsStore.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
+  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
+
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local items: ClosedTabEntry[] = []
@@ -66,7 +71,6 @@ export struct ClosedTabsPage {
             }
             .width('100%')
             .layoutWeight(1)
-            .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
           }
           this.BottomBar()
         }
@@ -81,6 +85,34 @@ export struct ClosedTabsPage {
       .width('100%')
       .height('100%')
     }
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
+          this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      }))
     .hideTitleBar(true)
     .padding({ top: this.insets.top })
     .backgroundColor($r('app.color.page_bg'))

@@ -2,6 +2,8 @@ import { pdfService, pdfViewManager, PdfView } from '@kit.PDFKit'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 // 原版 za/g + mark/uia/common/widget/PdfViewer 的鸿蒙等价实现：
 // PDF Kit PdfView 组件承担 PdfRenderer 自绘渲染（分页/缩放/翻页），
@@ -155,6 +157,8 @@ function pdfBaseName(path: string): string {
 @ComponentV2
 export struct PdfViewerPage {
   private navPathStack: NavPathStack = new NavPathStack()
+  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local pdfPath: string = ''
@@ -180,6 +184,34 @@ export struct PdfViewerPage {
       .width('100%')
       .height('100%')
     }
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
+          this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      }))
     .hideTitleBar(true)
     .backgroundColor($r('app.color.page_bg'))
     .translate({ x: this.slideOffset })

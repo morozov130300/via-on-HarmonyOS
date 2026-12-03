@@ -1,6 +1,7 @@
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 // 原版 ra/i.java：键盘快捷键静态列表页（14 项，无交互）
 // 行布局 r/f/a3.xml：横向居中、padH 16dp、padV 12dp、ripple 背景；
@@ -83,6 +84,34 @@ export struct KeyboardShortcutsPage {
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
+          this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
     // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，

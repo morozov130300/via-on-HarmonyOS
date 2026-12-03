@@ -2125,6 +2125,9 @@ export struct MenuSheet {
   // 原版 s3：POST {url, reason(位1/2/4), title?, note?, locale}
   private submitReport(): void {
     const tab = this.tabStore.current()
+    if (tab.url === '') {
+      return
+    }
     let reason = 0
     if (this.reportFlag1) {
       reason = reason | 1
@@ -2135,6 +2138,10 @@ export struct MenuSheet {
     if (this.reportFlag3) {
       reason = reason | 4
     }
+    const note = this.reportRemarks.trim()
+    if (reason === 0 && note === '') {
+      return
+    }
     const body: Record<string, Object> = {
       'url': tab.url,
       'reason': reason,
@@ -2143,7 +2150,6 @@ export struct MenuSheet {
     if (tab.title !== '') {
       body['title'] = tab.title
     }
-    const note = this.reportRemarks.trim()
     if (note !== '') {
       body['note'] = note
     }
@@ -2152,7 +2158,7 @@ export struct MenuSheet {
       method: http.RequestMethod.POST,
       header: {
         'Authorization': REPORT_TOKEN,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json; charset=UTF-8'
       },
       extraData: JSON.stringify(body)
     }).then(() => {

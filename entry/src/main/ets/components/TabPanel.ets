@@ -7,7 +7,7 @@ import { AppIcon } from './AppIcon'
 import { ViaIcon } from './ViaIcon'
 import { BusinessError, pasteboard, emitter } from '@kit.BasicServicesKit'
 import { UiInsets } from '../common/Immersive'
-import { ACCELERATE_CURVE, BEZIER_0202_CURVE, dimTransition, dialogTransition } from '../common/Transitions'
+import { ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE, dimTransition, dialogTransition } from '../common/Transitions'
 import { computeDialogWidthVp } from './ViaDialogCard'
 
 // 原版 f8/l0.java:400-404 面板高度动画：
@@ -155,14 +155,48 @@ export struct TabPanel {
     // 宽 = N8() —— 与菜单同款：纵向贴底（布局1贴顶）、横向**贴右缘**。手机竖屏 N8()=短边
     // = 全宽无差异；横屏（宽>>面板宽）时必须贴右，居中是移植偏差。
     Stack({ alignContent: this.menuLayoutTop() ? Alignment.TopEnd : Alignment.BottomEnd }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        // dim 由 Index 上同一 Fragment 对话框转场同步驱动，点击空白关闭。
-        .backgroundColor('rgba(0,0,0,0.4)')
-        .onClick(() => {
-          this.onClose()
-        })
+      // ★ 原版 z5.f9814n 压暗层：在 f9811c(RelativeLayout) 里与面板 f9815o **同一个父节点**，
+      //   且 addView 顺序 f9814n(143) 先于 f9815o(144) → 压暗层在面板**下方**、
+      //   顶栏 f9816p(145)/底栏 f9817q(146) 再在其上（两栏不被压暗、仍可点）。
+      //   ArkUI 的 hitTestBehavior 只对同一父节点的兄弟生效，所以它必须与本面板
+      //   位于同一个 Stack 内；放到 Index 或包一层容器都够不到、点外面关不掉。
+      //   不设 hitTestBehavior（默认 Default）= 自身响应并阻塞兄弟节点，等价原版
+      //   View.setOnClickListener 消费掉这次点击（不会穿透到网页）。
+      // 三段式：顶栏占位 / 压暗块 / 底栏占位 —— 压暗块精确覆盖两栏之间的内容区，
+      //   与原版 BELOW(顶栏)+ABOVE(底栏) 一致，两栏本身不被压暗、仍可点击。
+      Column() {
+        Column()
+          .width('100%')
+          .height(this.topBarHeightVp())
+        Column()
+          .width('100%')
+          .layoutWeight(1)
+          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+          // 原版 z5.j():116 底色 = g().h(?attr/a8) = #40808080（0x70808080 仅 focused 态）。
+          // z5.java:171 alpha 动画终值 = 模糊生效 ? 0.5f : 1.0f，用底色折半等效 0x20。
+          .backgroundColor(this.settings.isBlurEffect() ? '#20808080' : '#40808080')
+          .transition(TransitionEffect.OPACITY.animation({
+            duration: 160,
+            curve: ACCELERATE_DECELERATE_CURVE
+          }))
+          // 原版 q4.java:1753 f9814n.setOnClickListener(this.D1)：
+          //   D1.a() 中 id==w7.p.J1（q4.java:488）→ q4.java:488 执行 D7()。
+          // D7()（q4.java:3008-3016）顺序固定：
+          //   ① x0().u0() <= 0 → return false（无可弹栈则什么都不做）；
+          //   ② G9()（q4.java:3158-3172）恢复悬浮钮：alpha→1、translationY→0、160ms；
+          //   ③ H7()（q4.java:3183-3188）→ z5.i()（z5.java:87-100）压暗层 alpha→0、160ms；
+          //   ④ x0().e1() 弹栈关闭面板本身。
+          .onClick(() => {
+            this.onClose()
+          })
+        Column()
+          .width('100%')
+          .height(this.bottomBarHeightVp())
+      }
+      .width('100%')
+      .height('100%')
+      // 容器自身不参与触摸测试、不阻塞兄弟节点；按键统一由中间压暗块消费。
+      .hitTestBehavior(HitTestMode.None)
 
       Column() {
         Scroll() {
@@ -396,6 +430,7 @@ export struct TabPanel {
       //   浅色 #EBFFFFFF、深色 #CC000000（半透明），不是不透明的 menu_bg。
       // 原版内边距（l0.java:305 S(...)）：上下各 dimen af = 8dp。
       .width(this.panelWidthVp() > 0 ? this.panelWidthVp() : '100%')
+      .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
       .onAreaChange((_old: Area, newArea: Area) => {
         this.panelWidth = Number(newArea.width)
       })
@@ -412,6 +447,7 @@ export struct TabPanel {
     }
     .width('100%')
     .height('100%')
+    .hitTestBehavior(HitTestMode.None)
   }
 
   // 原版面板夹在顶栏与底栏之间（f9815o 的 BELOW/ABOVE 规则）。

@@ -55,6 +55,10 @@ export struct HomePage {
   // （e8/i.java:124 OnTouchListener 挂 WebView 本体，主页不过滤）
   @Param onAutoHideTouch: (action: number, x: number, y: number) => void =
     (_action: number, _x: number, _y: number): void => {}
+  // 定制页预览态：原版 d0 滑动返回容器以 onInterceptTouchEvent 截获预览 WebView 的横滑
+  // （44dp 放大 slop），预览内横滑切换/指示层不响应、由页面级滑动返回接管；
+  // 竖滑（下拉联动）d0 不拦截，照常喂预览。
+  @Param preview: boolean = false
   // 横滑前进/后退状态机 + 指示层状态（原版主页与网页共用一个 GestureTouchEvent 实例）
   @Local swipeIndicatorVisible: boolean = false
   @Local swipeIndicatorShift: number = 0
@@ -63,6 +67,9 @@ export struct HomePage {
   private swipeNavWidth: number = 0
   private swipeNavHeight: number = 0
   private swipeNav: SwipeNavGesture = new SwipeNavGesture(4, px2vp(500))
+  // parallelGesture 的 PanGesture 参数载体：预览态运行期改为仅竖向
+  // （手势绑定不支持三目切换，动态改属性走 PanGestureOptions，见 FAQ 640）
+  private panOptions: PanGestureOptions = new PanGestureOptions({ fingers: 1, direction: PanDirection.All, distance: 5 })
   @Local favs: HomeFavRec[] = []
   @Local favColors: Record<string, string> = {}
   @Local searchShift: number = 0
@@ -147,6 +154,11 @@ export struct HomePage {
   }
 
   aboutToAppear(): void {
+    // 定制页预览态：横滑识别关闭（原版 d0 截获预览横滑，交给页面级滑动返回），
+    // 竖滑识别保留（原版 d0 不拦截竖向，下拉联动照常喂预览）。
+    if (this.preview) {
+      this.panOptions.setDirection(PanDirection.Vertical)
+    }
     // 原版 k6.java:4104 状态机宿主绑定（主页触点：TabStore 用当前标签导航）
     // （ArkTS 禁无类型对象字面量，用 lambda 字段逐项绑定，与 TabWeb 同款）
     this.swipeNav.onNavigate = (action: number): void => {
@@ -520,7 +532,7 @@ export struct HomePage {
     //   不触发搜索，仅喂状态机。
     // 原版主页与网页走同一 OnTouchListener → 同一 GestureTouchEvent：竖滑
     // （onAutoHideTouch）与横滑（swipeNav）在 down/move/up 全程并行喂入。
-    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.All, distance: 5 })
+    .parallelGesture(PanGesture(this.panOptions)
       .onActionStart((event: GestureEvent) => {
         const startPoint = this.gestureGlobalPoint(event)
         this.onAutoHideTouch(0, startPoint[0], startPoint[1])
@@ -742,9 +754,17 @@ export struct HomePage {
     )
   }
 
-  // 原版 r8/d.java:109 mVar.P(lVarJ.d())：isNight = 应用夜间模式（w9/k.java:863 d()：nightmode2 1/3）
+  // 原版 r8/d.java:109 mVar.P(lVarJ.d())：isNight = 应用夜间模式（w9/k.java:863 d()：nightmode2 1/3）。
+  // 鸿蒙侧应用配色跟随系统明暗（applyAppTheme 保持 NOT_SET，home_bg/home_text 等资源色按
+  // colorMode 解析），夜间「手动关」(0) 时系统切深色主页背景照样变暗；搜索框取色若仍只看
+  // isNightActive 会与已变暗的主页脱节。改为取应用实际深色态：夜间生效或（手动关且系统深）。
+  // 读 colorEpoch（@Trace，系统配置/夜间变化时自增）建立渲染依赖，保证系统明暗切换时重算。
   private isNight(): boolean {
-    return this.settings.isNightActive()
+    const epoch: number = this.settings.colorEpoch
+    if (this.settings.isNightActive()) {
+      return true
+    }
+    return epoch >= 0 && this.settings.nightMode2 === 0 && this.settings.getSystemDark()
   }
 
   // 原版 r8/d.java:147 mVar.I(bginfo.c() ? bginfo.d() : y.C(accentColor))：isLight。
@@ -763,20 +783,21 @@ export struct HomePage {
     return r * 0.299 + g * 0.587 + b * 0.114 >= 192
   }
 
-  // 搜索框背景（原版 i6/o.java:147-157,213 + r8/d.java:139）：
-  // str21 = !isNight ? (isLight ? 黑 : 白) : 白；α = config.n()（searchBarAlpha）
-  // 线条样式时 r8/d.java:139 把 config.n() 置 0 → rgba(...,0) 自然透明，非 CSS 特判
+  // 搜索框背景（原版 c6/h0.java b()：background str10 = isNight ? str2 : str28，媒体块 str28 同源）：
+  //   str28 = rgba(255,255,255,n)；str2 = isLight ? rgba(0,0,0,n) : rgba(255,255,255,n)
+  //   → 白天（系统浅色）恒 rgba(255,255,255,α)；夜间生效/系统深色时 isLight ? rgba(0,0,0,α) : rgba(255,255,255,α)
+  // 线条样式时 f0.O() 把 searchBarAlpha 置 0 → rgba(...,0) 自然透明，非 CSS 特判
   private pillBackground(): ResourceColor {
     if (HOME_PILL_STYLES[this.settings.homePillStyle] === '线条') {
       return Color.Transparent
     }
     const alpha = this.settings.homePillOpacity / 100
     if (this.isNight()) {
-      return `rgba(255, 255, 255, ${alpha})`
+      return this.homeIsLight()
+        ? `rgba(0, 0, 0, ${alpha})`
+        : `rgba(255, 255, 255, ${alpha})`
     }
-    return this.homeIsLight()
-      ? `rgba(0, 0, 0, ${alpha})`
-      : `rgba(255, 255, 255, ${alpha})`
+    return `rgba(255, 255, 255, ${alpha})`
   }
 
   // 原版 i6/o.java:357-370：#box_container 列数由 min-width 媒体查询逐级覆盖，

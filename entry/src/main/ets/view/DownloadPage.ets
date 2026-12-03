@@ -18,6 +18,8 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { UiInsets } from '../common/Immersive'
 import { buildNavSlide } from './PageTransitions'
+import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { filePreview } from '@kit.PreviewKit'
 import { common } from '@kit.AbilityKit'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
@@ -124,6 +126,8 @@ export struct DownloadPage {
   private navPathStack: NavPathStack = new NavPathStack()
   private insets: UiInsets = UiInsets.getInstance()
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   @Local slideOffset: string = '0'
   @Local items: DownloadRec[] = []
   @Local tab: number = 0
@@ -532,6 +536,53 @@ export struct DownloadPage {
   }
 
   // 原版 b1.s3 全选分支：全选 ↔ 取消全选
+  // ===== 拖选（原版 mark/via/download/m1 + l8.b）=====
+  private dragAnchorIndex: number = -1
+  private dragTargetSelected: boolean = false
+  private dragSnapshot: boolean[] = []
+
+  private rowIndexOf(id: number): number {
+    const visible = this.visibleItems()
+    for (let i = 0; i < visible.length; i++) {
+      if (visible[i].id === id) {
+        return i
+      }
+    }
+    return -1
+  }
+
+  private snapshotSelection(): boolean[] {
+    const visible = this.visibleItems()
+    const snapshot: boolean[] = []
+    for (let i = 0; i < visible.length; i++) {
+      snapshot.push(this.isSelected(visible[i].id))
+    }
+    return snapshot
+  }
+
+  // 原版 l8.b.r()：区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
+  private applyDragRange(target: number): void {
+    const visible = this.visibleItems()
+    if (visible.length === 0) {
+      return
+    }
+    const from = Math.min(Math.max(this.dragAnchorIndex, 0), visible.length - 1)
+    const to = Math.min(Math.max(target, 0), visible.length - 1)
+    const lo = Math.min(from, to)
+    const hi = Math.max(from, to)
+    const next: number[] = []
+    for (let i = 0; i < visible.length; i++) {
+      if (i >= lo && i <= hi) {
+        if (this.dragTargetSelected) {
+          next.push(visible[i].id)
+        }
+      } else if (this.dragSnapshot[i] === true) {
+        next.push(visible[i].id)
+      }
+    }
+    this.selected = next
+  }
+
   private toggleSelectAll(): void {
     const visible = this.visibleItems()
     if (this.selected.length > 0 && this.selected.length === visible.length) {
@@ -878,6 +929,34 @@ export struct DownloadPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      // 原版 mark/via/download/m1 + l8.b：编辑态行尾 48dp 拖选热区
+      if (this.editMode) {
+        Column()
+          .width(48)
+          .height('100%')
+          .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
+            .onActionStart(() => {
+              const index = this.rowIndexOf(item.id)
+              if (index < 0) {
+                return
+              }
+              this.dragSnapshot = this.snapshotSelection()
+              this.dragAnchorIndex = index
+              this.toggleSelect(item.id)
+              this.dragTargetSelected = this.isSelected(item.id)
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              if (this.dragAnchorIndex < 0) {
+                return
+              }
+              const steps = Math.round(px2vp(event.offsetY) / 62)
+              this.applyDragRange(this.dragAnchorIndex + steps)
+            })
+            .onActionEnd(() => {
+              this.dragAnchorIndex = -1
+              this.dragSnapshot = []
+            }))
+      }
       if (!this.editMode && !stateIsCompleted(item.state)) {
         // 原版 DownloadTaskViewDelegate:379：活跃→N3「暂停」，其余→O3「恢复」
         Image(stateIsActive(item.state) ? $r('app.media.uia_dl_pause') : $r('app.media.uia_dl_resume'))
@@ -1027,7 +1106,6 @@ export struct DownloadPage {
             }
             .width('100%')
             .layoutWeight(1)
-            .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
             .onScrollIndex((start: number, end: number) => {
               this.visibleStart = start
               this.visibleEnd = end
@@ -1074,6 +1152,34 @@ export struct DownloadPage {
       .width('100%')
       .height('100%')
     }
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
+      .onActionStart((event: GestureEvent): void => {
+        this.settingsEdgeBackTracker.onPanStart(event)
+      })
+      .onActionUpdate((event: GestureEvent): void => {
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
+      })
+      .onActionEnd((event: GestureEvent): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
+          this.navPathStack.pop()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      }))
     .hideTitleBar(true)
     .backgroundColor($r('app.color.page_bg'))
     .translate({ x: this.slideOffset })

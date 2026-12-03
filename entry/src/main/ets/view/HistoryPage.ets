@@ -167,7 +167,6 @@ export struct HistoryPage {
           }
           .width('100%')
           .layoutWeight(1)
-          .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
           .onReachEnd(() => {
             this.loadNextPage()
           })
@@ -219,6 +218,7 @@ export struct HistoryPage {
         Column()
           .width(48)
           .height('100%')
+          // distance 5 与 d0 的 8dp/0.18 触摸 slop 同量级；原版 l8.b 无速度门槛，仅按步长区间
           .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
             .onActionStart(() => {
               if (!this.selecting) {

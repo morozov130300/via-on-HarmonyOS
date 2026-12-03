@@ -210,6 +210,53 @@ export struct OfflinePage {
     }
   }
 
+  // ===== 拖选（原版 eb.t + l8.b）=====
+  private dragAnchorIndex: number = -1
+  private dragTargetSelected: boolean = false
+  private dragSnapshot: boolean[] = []
+
+  private rowIndexOf(path: string): number {
+    const visible = this.visibleItems()
+    for (let i = 0; i < visible.length; i++) {
+      if (visible[i].path === path) {
+        return i
+      }
+    }
+    return -1
+  }
+
+  private snapshotSelection(): boolean[] {
+    const visible = this.visibleItems()
+    const snapshot: boolean[] = []
+    for (let i = 0; i < visible.length; i++) {
+      snapshot.push(this.isSelected(visible[i].path))
+    }
+    return snapshot
+  }
+
+  // 原版 l8.b.r()：区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
+  private applyDragRange(target: number): void {
+    const visible = this.visibleItems()
+    if (visible.length === 0) {
+      return
+    }
+    const from = Math.min(Math.max(this.dragAnchorIndex, 0), visible.length - 1)
+    const to = Math.min(Math.max(target, 0), visible.length - 1)
+    const lo = Math.min(from, to)
+    const hi = Math.max(from, to)
+    const next: string[] = []
+    for (let i = 0; i < visible.length; i++) {
+      if (i >= lo && i <= hi) {
+        if (this.dragTargetSelected) {
+          next.push(visible[i].path)
+        }
+      } else if (this.dragSnapshot[i] === true) {
+        next.push(visible[i].path)
+      }
+    }
+    this.selected = next
+  }
+
   // ===== 打开（原版 eb.C3：0=当前标签 1=新标签 2=后台）=====
 
   private openEntry(entry: OfflineEntry, mode: number): void {
@@ -561,6 +608,35 @@ export struct OfflinePage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      // 原版 eb.t + l8.b：选择模式行尾 48dp 拖选热区（l8.b.p(LTR ? -48dp : +48dp)）
+      if (this.editMode) {
+        Column()
+          .width(48)
+          .height('100%')
+          .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
+            .onActionStart(() => {
+              const index = this.rowIndexOf(entry.path)
+              if (index < 0) {
+                return
+              }
+              // 原版 l8.b.n(true, row)：快照 → 翻转锚点行 → 进入拖选态
+              this.dragSnapshot = this.snapshotSelection()
+              this.dragAnchorIndex = index
+              this.toggleSelect(entry.path)
+              this.dragTargetSelected = this.isSelected(entry.path)
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              if (this.dragAnchorIndex < 0) {
+                return
+              }
+              const steps = Math.round(px2vp(event.offsetY) / 56)
+              this.applyDragRange(this.dragAnchorIndex + steps)
+            })
+            .onActionEnd(() => {
+              this.dragAnchorIndex = -1
+              this.dragSnapshot = []
+            }))
+      }
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 10, bottom: 10 })
@@ -698,7 +774,6 @@ export struct OfflinePage {
             }
             .width('100%')
             .layoutWeight(1)
-            .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
             .scrollBar(BarState.Off)
             .edgeEffect(EdgeEffect.Spring)
           }

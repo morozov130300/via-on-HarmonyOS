@@ -6,6 +6,7 @@ import { RecordBackController } from './RecordTypes'
 import { BookmarkPage } from './BookmarkPage'
 import { HistoryPage } from './HistoryPage'
 import { OfflinePage } from './OfflinePage'
+import { SWIPE_BACK_DIM, SwipeBackGesture, VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 // 原版 bb\i.java（RecordContainerFragment）1:1 移植——记录容器页：
 // 所有「打开记录」入口（主页 logo cmd257→ja(true)→aa(null)、工具栏7/8、菜单书签/历史/
@@ -13,29 +14,26 @@ import { OfflinePage } from './OfflinePage'
 // （n3(draggable,page)：1=书签 2=历史 3=离线页面，bb/i.java:157-161）。
 //
 // 结构（o8\h.java C1 + bb\i.java，竖直 LinearLayout，从状态栏下直接起）：
-//   LinearLayout(vertical)
-//   ├ z 顶栏（54dp：返回键 + 标题区空 + 右上「导出」动作 a3:264-269；底部 2px 分割线）
-//   ├ TabLayout（44dp：三标签文字；底部 2px padding = max(indicator=2, underline=0)）
-//   └ ViewPager2（三 Fragment：cb.e0 书签 / db.n 历史 / eb.s 离线页面）
-// TabLayout（com.tuyafeng.support.widget.TabLayout）：
-//   · setIndicatorColor(0)（bb/i.f3:141）→ 指示器透明（f4285s=0 → onDraw 不画）
-//   · 文字色 = textColorPrimary 三态 statelist：selected/pressed 全不透明、
-//     default α150 半透明（TabLayout 构造 316-318 m()）
-//   · 字号 14sp（A=14）、sans-serif-medium、非加粗（J=0，291 行 SDK≥21）、
-//     allCaps=false（bb/i.f3:144）、tab 左右 padding 12dp（f4292z=12）
-//   · 宽自适应不均分（E=false → LayoutParams(-2,-1)）
-//   · 底部 padding = max(indicatorHeight=2, underlineHeight=0) = 2px（r():569）
-//   · 指示器关闭后视觉上只剩「选中全色/未选中半透明」的文字差异
+//   d0 滑动返回容器（x.a0(fragment, 内容, true, true)，x.java:509-515）
+//   └ LinearLayout(vertical)
+//     ├ z 顶栏（54dp：返回键 + 三个标签；底部 2px 分割线）
+//     └ ViewPager2（三 Fragment：cb.e0 书签 / db.n 历史 / eb.s 离线页面）
+//
 // 顶栏 z（com.tuyafeng.support.widget.z）：
 //   · 返回键 = drawable r（x7.o.f13759r=0x7f080022=b2）+ contentDescription「向上导航」
 //     （x7.u.C8=0x7f100225=o1，values-zh-rCN:545），点击 = activity.onBackPressed（z.java:47-58）
-//   · 右上动作：图标 b2 + 文案 Sd（contentDescription），点击 → fragmentManager 弹出（c1()）
 //   · 底部 2px 分割线（z.java:262-267 onDraw）
 // 标签名称 m3()（bb/i.java:310-321）：1→u.f14026j=书签 / 2→u.H=历史 / 3→u.f13929c0=离线页面
 // 返回拦截（o8\h.V2 + bb\i.k3）：当前子页 W()=true（多选退出/清搜索/回上级文件夹）则不弹，
 // 否则弹出容器。子页按标签位经 RecordBackController 注入。
 // 本端路由：'bookmarks'/'history'/'offlinePage' 三个路由名都落到本页（router_map），
 // 默认标签由路由名决定 —— 等价原版三个 n3(true,page) 调用点。
+//
+// 滑动返回（bb/i.f1848s0 即 d0，手势本体见 common/SwipeBackGesture.ets）：
+//   · 手势闸门 bb/i.c3 + b：setGestureEnabled(可滑 && currentItem == 0)
+//     —— 只有停在第一页（书签）时整屏右滑才起返回，其余页右滑归 ViewPager 翻页。
+//   · 拖动中内容页 translateX = progress × 宽，露出区蒙层 α = 64/255 × (1 - progress)（d0.s()）
+//   · 抬手提交 = 内容归零 + 容器 pop（d0.b.e() → popBackStackImmediate，转场走 anim/i 右移 100%）
 
 class RecordTabSpec {
   // 原版 f2116t0 的 page 值（1=书签 2=历史 3=离线页面）
@@ -83,6 +81,11 @@ export struct RecordContainerPage {
   @Local currentIndex: number = 0
   // Tabs 初始索引（onReady 在 build 前不可用，用 @Local 承接）
   @Local initialIndex: number = 0
+  // 滑动返回：内容页拖动位移（vp）与露出区蒙层不透明度（原版 d0.f3714o / f3715p）
+  @Local dragOffset: number = 0
+  @Local dimAlpha: number = 0
+  private swipeBack: SwipeBackGesture = new SwipeBackGesture()
+  private contentWidth: number = 0
 
   // 原版 z.java 返回键：contentDescription「向上导航」，点击 = 容器返回
   private handleBack(): void {
@@ -92,88 +95,166 @@ export struct RecordContainerPage {
     this.navPathStack.pop()
   }
 
+  // 原版 d0 的 c.l 拖动回调：d0.k(view,...) → f3714o = |x| / 宽 → v(progress)
+  private onSwipeMove(offsetX: number, offsetY: number): void {
+    // bb/i.c3：只有停在第一页时父容器才接手势（否则右滑是 ViewPager 回翻）
+    if (this.currentIndex !== 0) {
+      return
+    }
+    const progress: number = this.swipeBack.onMove(offsetX, offsetY)
+    if (progress < 0) {
+      return
+    }
+    this.dragOffset = progress * this.contentWidth
+    this.dimAlpha = SWIPE_BACK_DIM * (1 - progress)
+  }
+
+  // d0.c.l 抬手：提交 = 内容归零 + pop（d0.b.e()）；否则按 d 的结算时长回弹
+  private onSwipeEnd(velocityX: number, velocityY: number): void {
+    if (this.currentIndex !== 0) {
+      return
+    }
+    const commit: boolean = this.swipeBack.onUp(velocityX, velocityY)
+    const duration: number = this.swipeBack.settleDuration(commit, velocityX)
+    if (commit) {
+      // d0.e()：先把视差位移归零，随后 popBackStackImmediate 由 anim/i 把整页右移 100%
+      this.dragOffset = 0
+      this.dimAlpha = 0
+      this.navPathStack.pop()
+      return
+    }
+    if (this.dragOffset !== 0) {
+      this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+        this.dragOffset = 0
+        this.dimAlpha = 0
+      })
+    }
+  }
+
+  // d0.c.j(0) → 取消：同样回弹
+  private onSwipeCancel(): void {
+    const duration: number = this.swipeBack.settleDuration(false, 0)
+    this.swipeBack.onCancel()
+    this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+      this.dragOffset = 0
+      this.dimAlpha = 0
+    })
+  }
+
   build() {
     NavDestination() {
-      Column() {
-        Blank()
+      Stack({ alignContent: Alignment.TopStart }) {
+        // 原版 d0.s()：露出区蒙层（dim 上限 64/255，随 progress 反比淡出）
+        Column()
           .width('100%')
-          .height(this.insets.top)
-        // 原版 bb.i：返回键与三个标签共用同一行，标签紧接返回键排列。
-        Row() {
-          Stack({ alignContent: Alignment.Center }) {
-            ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
-          }
-            .width(48)
-            .height(54)
-            .padding({ left: 13, right: 13 })
-            .accessibilityText($r('app.string.orig_o1'))
-            .onClick(() => {
-              this.handleBack()
-            })
-          ForEach(RECORD_TABS, (tab: RecordTabSpec, idx: number) => {
-            Text(tab.label)
-              .fontSize(14)
-              .fontColor(idx === this.currentIndex ? $r('app.color.fg') : $r('app.color.fg_tertiary'))
-              .fontWeight(FontWeight.Medium)
-              .maxLines(1)
-              .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-              .onClick(() => {
-                this.tabsController.changeIndex(idx)
-              })
-          }, (tab: RecordTabSpec) => `tab${tab.page}`)
-          Blank()
-            .layoutWeight(1)
-        }
-        .width('100%')
-        .height(54)
-        Divider()
-          .vertical(false)
-          .strokeWidth(2)
-          .color($r('app.color.appbar_divider'))
+          .height('100%')
+          .backgroundColor(Color.Black)
+          .opacity(this.dimAlpha)
+          .hitTestBehavior(HitTestMode.None)
 
-        // ===== ViewPager2（bb/i.d FragmentStateAdapter，可横滑）=====
-        Tabs({ index: this.initialIndex, controller: this.tabsController }) {
-          TabContent() {
-            BookmarkPage({
-              backController: this.backController,
-              folderParamId: this.folderParamId,
-              folderParamName: this.folderParamName,
-              onRequestPop: (): void => {
-                this.navPathStack.pop()
-              }
-            })
+        Column() {
+          Blank()
+            .width('100%')
+            .height(this.insets.top)
+          // 原版 bb.i：返回键与三个标签共用同一行，标签紧接返回键排列。
+          Row() {
+            Stack({ alignContent: Alignment.Center }) {
+              ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
+            }
+              .width(48)
+              .height(54)
+              .padding({ left: 13, right: 13 })
+              .accessibilityText($r('app.string.orig_o1'))
+              .onClick(() => {
+                this.handleBack()
+              })
+            ForEach(RECORD_TABS, (tab: RecordTabSpec, idx: number) => {
+              Text(tab.label)
+                .fontSize(14)
+                .fontColor(idx === this.currentIndex ? $r('app.color.fg') : $r('app.color.fg_tertiary'))
+                .fontWeight(FontWeight.Medium)
+                .maxLines(1)
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+                .onClick(() => {
+                  this.tabsController.changeIndex(idx)
+                })
+            }, (tab: RecordTabSpec) => `tab${tab.page}`)
+            Blank()
+              .layoutWeight(1)
           }
-          TabContent() {
-            HistoryPage({
-              backController: this.backController,
-              onRequestPop: (): void => {
-                this.navPathStack.pop()
-              }
-            })
+          .width('100%')
+          .height(54)
+          Divider()
+            .vertical(false)
+            .strokeWidth(2)
+            .color($r('app.color.appbar_divider'))
+
+          // ===== ViewPager2（bb/i.d FragmentStateAdapter，可横滑）=====
+          Tabs({ index: this.initialIndex, controller: this.tabsController }) {
+            TabContent() {
+              BookmarkPage({
+                backController: this.backController,
+                folderParamId: this.folderParamId,
+                folderParamName: this.folderParamName,
+                onRequestPop: (): void => {
+                  this.navPathStack.pop()
+                }
+              })
+            }
+            TabContent() {
+              HistoryPage({
+                backController: this.backController,
+                onRequestPop: (): void => {
+                  this.navPathStack.pop()
+                }
+              })
+            }
+            TabContent() {
+              OfflinePage({
+                backController: this.backController,
+                onRequestPop: (): void => {
+                  this.navPathStack.pop()
+                }
+              })
+            }
           }
-          TabContent() {
-            OfflinePage({
-              backController: this.backController,
-              onRequestPop: (): void => {
-                this.navPathStack.pop()
-              }
-            })
-          }
+          .scrollable(true)
+          .animationDuration(0)
+          .barHeight(0)
+          .onChange((index: number) => {
+            // 原版 TabLayout.d.c()：ViewPager 落定页 → 文字选中态
+            this.currentIndex = index
+            this.backController.activeIndex = index
+          })
+          .layoutWeight(1)
+          .width('100%')
         }
-        .scrollable(true)
-        .animationDuration(0)
-        .barHeight(0)
-        .onChange((index: number) => {
-          // 原版 TabLayout.d.c()：ViewPager 落定页 → 文字选中态
-          this.currentIndex = index
-          this.backController.activeIndex = index
-        })
-        .layoutWeight(1)
         .width('100%')
+        .height('100%')
+        .backgroundColor($r('app.color.page_bg'))
+        .translate({ x: this.dragOffset })
+        .onAreaChange((_old: Area, area: Area) => {
+          this.contentWidth = Number(area.width)
+          this.swipeBack.setWidth(this.contentWidth)
+        })
       }
       .width('100%')
       .height('100%')
-      .backgroundColor($r('app.color.page_bg'))
+      // 原版 d0 挂在内容页外层：整屏（setEdgeSize(-2)）可起手，只接右滑
+      // parallelGesture 与 ViewPager2 横滑并存，方向闸门由 currentIndex 承担
+      .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
+        .onActionStart(() => {
+          this.swipeBack.onDown()
+        })
+        .onActionUpdate((event: GestureEvent) => {
+          this.onSwipeMove(event.offsetX, event.offsetY)
+        })
+        .onActionEnd((event: GestureEvent) => {
+          this.onSwipeEnd(event.velocityX, event.velocityY)
+        })
+        .onActionCancel(() => {
+          this.onSwipeCancel()
+        }))
     }
     .hideTitleBar(true)
     .backgroundColor($r('app.color.page_bg'))

@@ -51,7 +51,7 @@ export function applyImmersiveWindow(win: window.Window, showStatusBar: boolean,
 }
 
 /**
- * 窗口背景色同步页面底色（base #FFFFFF / dark #1C1B1D）。
+ * 窗口背景色同步页面底色（base #FFFFFF / dark #000000，原版夜间 windowBackground=@color/i 纯黑）。
  * 旋转时系统释放渲染缓存（RS DisableCacheForRotation），新尺寸首帧合成前露出窗口底色：
  * 默认白底叠深色页面即「旋转闪屏」。底色与页面一致后空帧不可见。
  * 夜间切换后由 applyImmersiveWindow 的调用方（EntryAbility/夜间监听）重跑本函数刷新。
@@ -62,7 +62,7 @@ export function applyWindowBackgroundColor(win: window.Window): void {
     if (ctx === undefined) {
       return
     }
-    // 资源按当前 colorMode 解析：dark 目录在夜间态返回 #1C1B1D，浅色态返回 #FFFFFF
+    // 资源按当前 colorMode 解析：dark 目录在夜间态返回 #000000，浅色态返回 #FFFFFF
     const color = ctx.resourceManager.getColorSync($r('app.color.page_bg').id)
     const to2 = (v: number): string => v.toString(16).padStart(2, '0')
     const hex = `#${to2((color >>> 16) & 0xFF)}${to2((color >>> 8) & 0xFF)}${to2(color & 0xFF)}`

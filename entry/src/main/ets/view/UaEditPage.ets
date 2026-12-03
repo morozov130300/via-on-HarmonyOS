@@ -5,6 +5,7 @@ import { CustomUaEntry, cleanUaInput } from '../common/UaTable'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 // 原版 hb/v1.java：自定义浏览器标识 新建/编辑页
 // 标题=新建(N)/编辑(D)；菜单=保存(ap)；返回时未保存 → 提示(g6) 修改的内容未保存，是否保存？(nt) [保存并退出(sa)/退出(i9)]
@@ -73,16 +74,32 @@ export struct UaEditPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
         this.settingsEdgeBackTracker.onPanStart(event)
       })
       .onActionUpdate((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanUpdate(event)
+        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
+        if (progress >= 0) {
+          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+        }
       })
       .onActionEnd((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanEnd(event, (): void => {
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        if (commit) {
           this.confirmExit()
+          return
+        }
+        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
+        })
+      })
+      .onActionCancel((): void => {
+        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
+        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+          this.slideOffset = '0'
         })
       }))
     .translate({ x: this.slideOffset })    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
