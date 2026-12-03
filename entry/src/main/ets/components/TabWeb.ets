@@ -1310,7 +1310,7 @@ export struct TabWeb {
             .fontSize(14)
             .fontColor($r('app.color.fg'))
             .width('100%')
-        })
+        }, (line: string) => line)
       }
       .alignItems(HorizontalAlign.Start)
       .width('100%')
