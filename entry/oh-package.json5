@@ -4,7 +4,7 @@
   "description": "Please describe the basic information.",
   "main": "",
   "author": "",
-  "license": "",
+  "license": "GPL-3.0-or-later",
   "dependencies": {
     "@ohos/zxing": "2.1.6"
   },
