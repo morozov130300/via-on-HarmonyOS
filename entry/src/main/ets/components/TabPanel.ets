@@ -168,6 +168,10 @@ export struct TabPanel {
         Column()
           .width('100%')
           .height(this.topBarHeightVp())
+          // 原版 z5.j():141-146：压暗层 f9814n 用 BELOW(顶栏)/ABOVE(底栏) 只夹内容区，
+          // 两栏压在其上保持可点。此占位柱若默认参与命中测试会把顶栏触摸吞掉，
+          // 必须放行（None）让触摸落到 Index 下层的真实顶栏。
+          .hitTestBehavior(HitTestMode.None)
         Column()
           .width('100%')
           .layoutWeight(1)
@@ -192,6 +196,9 @@ export struct TabPanel {
         Column()
           .width('100%')
           .height(this.bottomBarHeightVp())
+          // 同顶栏占位柱：放行触摸到真实底栏（原版底栏 f9817q 在压暗层之上仍可点，
+          // 标签键 case23 if(!D7()) Q9() 先关面板）。
+          .hitTestBehavior(HitTestMode.None)
       }
       .width('100%')
       .height('100%')

@@ -1715,7 +1715,8 @@ struct Index {
     return Math.min(shortVp - 96, 384)
   }
 
-  // 原版 k6.java:8557：贴边距 = 布局1（工具栏在上）时 48，其余 80
+  // 原版 q4.tb()（q4.java:3345-3361）：`int i10 = this.W0 == 1 ? 48 : 80;` —— 48/80 是
+  // Gravity.TOP/BOTTOM 常量而非 dp 间距，仅决定弹窗贴顶/贴底，不产生任何边距。
   menuSideGapVp(): number {
     return this.effectiveLayout() === LAYOUT_TOOLBAR_TOP ? 48 : 80
   }
@@ -2574,6 +2575,12 @@ struct Index {
         }
       },
       onTabs: () => {
+        // 面板已开时再次点击为关闭（原版压暗层外、工具栏标签键 toggle 弹栈关闭）
+        if (this.showTabPanel) {
+          this.showTabPanel = false
+          this.maybeShowFab()
+          return
+        }
         // 原版 Q9()（k6.java:4023）：打开标签面板前同样按 N8()/gravity/max_height 计算窗口参数，
         // 故与菜单一致先发布尺寸再挂载面板。
         this.publishMenuMetrics()
@@ -2863,6 +2870,24 @@ struct Index {
           //   原版它和面板 f9815o 是同一父节点 f9811c 的兄弟（先加入 → 在面板下方），
           //   放在 Index 会与面板分属两层，点击先被全屏的面板容器接管，够不到压暗层。
 
+          if (this.showTabPanel) {
+            TabPanel({
+              onClose: () => {
+                this.showTabPanel = false
+                this.maybeShowFab()
+              }
+            })
+              .transition(TransitionEffect.asymmetric(
+                TransitionEffect.OPACITY.animation({ duration: 160, curve: ACCELERATE_CURVE })
+                  .combine(TransitionEffect.translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
+                    ? -px2vp(120) : px2vp(120) })
+                    .animation({ duration: 160, curve: ACCELERATE_CURVE })),
+                TransitionEffect.OPACITY.animation({ duration: 160, curve: ACCELERATE_CURVE })
+                  .combine(TransitionEffect.translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
+                    ? -px2vp(120) : px2vp(120) })
+                    .animation({ duration: 160, curve: ACCELERATE_CURVE }))))
+          }
+
           // 原版 y7：顶栏 f2604y0（RelativeLayout alignParentTop）与底栏 f2600w0
           // （alignParentBottom）是各自锚定边的兄弟视图——用全屏包裹容器分别贴顶/
           // 贴底（不能靠 Stack 全局 alignContent，传统布局两栏同现会叠到同一边）。
@@ -2997,40 +3022,6 @@ struct Index {
         .hitTestBehavior(HitTestMode.None)
         // 同上：整块搜索面板随 FragmentTransaction 走 anim/c 进场（alpha 240ms 线性）
         .transition(fadeInTransition())
-      }
-      if (this.showTabPanel) {
-        TabPanel({
-          // 原版 q4.D7()（q4.java:3008-3016）——点压暗层的完整动作，顺序不可换：
-          //   ① if (x0().u0() <= 0) return false;   无可弹栈则什么都不做
-          //   ② G9()  （q4.java:3158-3172）恢复悬浮钮：alpha→1、translationY→0、160ms
-          //   ③ H7()  （q4.java:3183-3188）→ z5.i()（z5.java:87-100）压暗层 alpha→0、160ms
-          //   ④ x0().e1()  弹栈关闭面板本身
-          // ②③ 由 showTabPanel 置 false 后各自的退场转场承担；此前漏了 ②，故面板收起后
-          //   悬浮钮没有回来 —— 这正是「还有地方点击之后行为不对」。
-          onClose: () => {
-            this.showTabPanel = false
-            this.maybeShowFab()
-          }
-        })
-          // 原版面板本身**无 elevation / 无投影**：f8/l0 与 f8/c 全链路不调 setElevation，
-          // 也没有 shadow 型 drawable 背景（只有半透明底色 + 单侧 18dp 圆角）。面板周边的
-          //「阴影」完全来自外壳压暗层（见上方 Index 内的 #40808080 层），这里不得再补 shadow。
-          // 原版 f8/c.java:57-70 A1()（标签面板 f8/l0 继承的 Fragment 转场，代码驱动，非窗口 anim）：
-          //   z11 = (gravity & 80) == 80，即贴底布局 → true；贴顶（布局 1，gravity 48）→ false。
-          //   进场：translationY (z11 ? +120 : -120) → 0
-          //   退场：translationY 0 → (z11 ? +120 : -120)
-          // ★ 进场与退场**同号**：贴底从 +120 升起、收起再沉回 +120；贴顶从 -120 落下、
-          //   收起再升回 -120。ArkUI 的 TransitionEffect.translate(t) 在插入时是起始偏移、
-          //   删除时是结束偏移，因此两段必须传同一个值。此前退场取了反号，收起方向完全相反。
-          .transition(TransitionEffect.asymmetric(
-            TransitionEffect.OPACITY.animation({ duration: 160, curve: ACCELERATE_CURVE })
-              .combine(TransitionEffect.translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
-                ? -px2vp(120) : px2vp(120) })
-                .animation({ duration: 160, curve: ACCELERATE_CURVE })),
-            TransitionEffect.OPACITY.animation({ duration: 160, curve: ACCELERATE_CURVE })
-              .combine(TransitionEffect.translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
-                ? -px2vp(120) : px2vp(120) })
-                .animation({ duration: 160, curve: ACCELERATE_CURVE }))))
       }
       if (this.showOpenHarmonyScanner) {
         OpenHarmonyQrScanner({

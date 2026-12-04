@@ -168,7 +168,7 @@ export struct MenuSheet {
   //   min(短边-96dp, 384dp)。由 Index 经 AppStorage 'uia_menu_size_vp' 提供（含 384dp 宽限）。
   private menuWidthVp(): number {
     const size: number = AppStorage.get<number>('uia_menu_size_vp') ?? 0
-    return size > 0 ? size - 24 : 0  // 减去容器左右 margin 12+12
+    return size > 0 ? size : 0
   }
 
   // 原版 i8/k.java:8557-8558 gravity = i10 | 8388613（Gravity.END）+ i8/k.java:229-232 窗口参数：
@@ -198,24 +198,24 @@ export struct MenuSheet {
         this.DotsBar()
         this.BottomRow()
       }
-      // 原版 N8()：菜单宽 = min(容器宽,容器高)，大屏非布局0 时 min(短边-96, 384)。
+      // 原版 p7()/N8()：菜单宽 = min(容器宽,容器高)，大屏非布局0 时 min(短边-96, 384)。
       // ★ 必须给显式 width：容器原先只有 constraintSize.maxWidth，而内部 Grid/Button 全是
       //   width('100%')，百分比相对父宽、父宽又由内容决定 → 循环依赖，Column 塌成最小内容宽
       //   （表现为菜单变一条窄条、Grid 5 列挤成 1 列、文案被裁）。
-      // 原版 gravity 含 END：横向贴右缘，左右 margin 12 由窗口 x 偏移承担——竖屏全宽时
-      // 左右各 12 生效；横屏贴右时仅右缘留 12（左缘空白由压暗层填充，原版一致）。
+      // 原版窗口 attributes.width = N8() 全量、gravity 含 END（贴右缘），无左右 margin。
       .width(this.menuWidthVp() > 0 ? this.menuWidthVp() : '92%')
+      // 原版悬浮 Dialog 窗口不侵入系统栏：贴顶时窗口顶 = 状态栏底、贴底时窗口底 = 导航条顶，
+      // 无额外 +8/16 偏移；横屏贴右同理贴边。
       .margin({
-        left: 12,
-        right: 12,
-        top: this.menuLayout() === 1 ? (this.insets.top > 0 ? this.insets.top + 8 : 16) : 0,
-        bottom: this.menuLayout() === 1 ? 0 : (this.insets.bottom > 0 ? this.insets.bottom + 8 : 16)
+        top: this.menuLayout() === 1 ? this.insets.top : 0,
+        bottom: this.menuLayout() === 1 ? 0 : this.insets.bottom
       })
-      .borderRadius(24)
+      // 原版 drawable/u（v.xml）：corners radius = @dimen/ae = 18dp
+      .borderRadius(18)
       .clip(true)
-      .padding({ top: 8, bottom: 6 })
+      // 原版 drawable/u：1dp 描边 @color/o（#30808080），无阴影、无容器 padding
+      .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.menu_bg'))
-      .shadow({ radius: 24, color: 'rgba(0,0,0,0.4)', offsetY: 4 })
       // 原版按 gravity 选窗口动画：style r（gravity 含 80，贴底）→ anim/k|n；
       // style q（gravity 含 48，贴顶）→ anim/m|l。两者位移方向相反，必须分支。
       .transition(this.menuLayout() === 1 ? menuTransitionTop() : menuTransition())
@@ -378,6 +378,17 @@ export struct MenuSheet {
     return ids
   }
 
+  // 原版 g8/k.V1（V1:247-249）：R0 = 总条目数 > 5 ? 2 : 1（横向 GridLayoutManager
+  // 的 spanCount=行数，所有页恒同高）；网格高 = R0 × 行高（行高 ≈ 87dp：条目上下
+  // padding 15×2 + 图标 24 + drawablePadding 2 + 两行 11sp 文本）。
+  private gridRows(): number {
+    return this.mainItemIds().length > 5 ? 2 : 1
+  }
+
+  private gridHeightVp(): number {
+    return this.gridRows() * 87
+  }
+
   @Builder
   MainPager() {
     Swiper(this.swiperController) {
@@ -390,14 +401,16 @@ export struct MenuSheet {
           }, (menuId: string) => menuId)
         }
         .columnsTemplate('1fr 1fr 1fr 1fr 1fr')
-        .rowsTemplate(page.length > 5 ? '1fr 1fr' : '1fr')
+        .rowsTemplate(this.gridRows() > 1 ? '1fr 1fr' : '1fr')
         .rowsGap(6)
         .width('100%')
-        .height(174)
+        .height(this.gridHeightVp())
       }, (page: string[], index: number) => `page_${index}_${page.length}`)
     }
     .width('100%')
-    .height(174)
+    .height(this.gridHeightVp())
+    // 原版 g8/k.A1（A1:151）：网格 RecyclerView topMargin 12dp
+    .margin({ top: 12 })
     .loop(false)
     .indicator(false)
     .onChange((index: number) => {
@@ -1648,7 +1661,8 @@ export struct MenuSheet {
 
   @Builder
   DotsBar() {
-    // 原版 m1.java：半径 2dp、间距 4dp、仅一页时不渲染；
+    // 原版 m1.java：半径 2dp、间距 4dp、仅一页时不渲染；m1 自身高 4dp（onMeasure
+    // 半径×2），上/下边距 = 布局1（贴顶）? 4/2 : 2/4（g8/k.A1 A1:152 B/t）；
     // 选中色 = 主题 accent（attr ab），未选中 = #40808080（color a8）
     if (this.chunk(this.mainItemIds(), 10).length > 1) {
       Row({ space: 4 }) {
@@ -1659,7 +1673,11 @@ export struct MenuSheet {
       }
       .width('100%')
       .justifyContent(FlexAlign.Center)
-      .height(16)
+      .height(4)
+      .margin({
+        top: this.menuLayout() === 1 ? 4 : 2,
+        bottom: this.menuLayout() === 1 ? 2 : 4
+      })
     }
   }
 
@@ -1725,17 +1743,19 @@ export struct MenuSheet {
     }
   }
 
+  // 原版 g8/k.A1（A1:153,160-171）：底部行高 = f.d(w7.n.f13749b) = dimen b = 48dp；
+  // 两个图标 ImageView height MATCH_PARENT + padding 13dp（dimen a）→ 图标本体 ≈ 22dp
   @Builder
   BottomRow() {
     Row() {
-      // 原版底部行：Space(weight3) + 退出(weight1) + 关闭(weight1)（i8/k.java:185-200）
+      // 原版底部行：Space(weight3) + 退出(weight1) + 关闭(weight1)（g8/k.A1:159-174）
       Blank()
         .layoutWeight(3)
       Column() {
         ViaIcon({ icon: $r('app.media.uia_ic_exit'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
       }
       .layoutWeight(1)
-      .height(38)
+      .height(48)
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
       // 原版 i8/k:75（l3）：退出应用键 contentDescription「退出」（N4/i9）
@@ -1748,7 +1768,7 @@ export struct MenuSheet {
         ViaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
       }
       .layoutWeight(1)
-      .height(38)
+      .height(48)
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
       // 原版 i8/k:115（o3）：关闭菜单键 contentDescription「取消」（cancel）
@@ -1758,7 +1778,7 @@ export struct MenuSheet {
       })
     }
     .width('100%')
-    .height(38)
+    .height(48)
     .alignItems(VerticalAlign.Center)
   }
 

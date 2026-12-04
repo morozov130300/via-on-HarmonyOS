@@ -284,6 +284,16 @@
       "name": "catalog",
       "pageSourceFile": "src/main/ets/view/CatalogPage.ets",
       "buildFunction": "CatalogPageBuilder"
+    },
+    {
+      "name": "closedTabsMore",
+      "pageSourceFile": "src/main/ets/view/ClosedTabsMorePage.ets",
+      "buildFunction": "ClosedTabsMorePageBuilder"
+    },
+    {
+      "name": "rulePreview",
+      "pageSourceFile": "src/main/ets/view/RulePreviewPage.ets",
+      "buildFunction": "RulePreviewPageBuilder"
     }
   ]
 }
