@@ -2422,27 +2422,27 @@
     },
     {
       "name": "fold_auto_pc_mode",
-      "value": "展开后打开"
+      "value": "展开后打开电脑模式"
     },
     {
       "name": "fold_auto_pc_mode_desc",
-      "value": "展开折叠屏后自动打开电脑模式，当前页面不重新加载，后续打开的页面均按电脑模式发送请求"
+      "value": "当前页不重载，后续页面按电脑模式发请求"
     },
     {
       "name": "fold_auto_close_pc_mode",
-      "value": "合上后关闭"
+      "value": "合上后关闭电脑模式"
     },
     {
       "name": "fold_auto_close_pc_mode_desc",
-      "value": "合上折叠屏后自动关闭电脑模式"
+      "value": "合上后自动关闭电脑模式，当前页不重载"
     },
     {
       "name": "fold_pc_mode_current_page",
-      "value": "立即应用"
+      "value": "立即应用当前页面"
     },
     {
       "name": "fold_pc_mode_current_page_desc",
-      "value": "展开或合上导致电脑模式切换时，当前页面立即刷新应用新模式"
+      "value": "展开或合上切换电脑模式时，当前页立即刷新应用"
     },
     {
       "name": "log_export_done",

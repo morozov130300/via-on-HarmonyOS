@@ -2422,27 +2422,27 @@
     },
     {
       "name": "fold_auto_pc_mode",
-      "value": "Enable on unfold"
+      "value": "Enable PC mode on unfold"
     },
     {
       "name": "fold_auto_pc_mode_desc",
-      "value": "Automatically enable PC mode when the device is unfolded; the current page is not reloaded and pages opened afterwards send requests in PC mode"
+      "value": "The current page is not reloaded; subsequent pages send requests in PC mode"
     },
     {
       "name": "fold_auto_close_pc_mode",
-      "value": "Disable on fold"
+      "value": "Disable PC mode on fold"
     },
     {
       "name": "fold_auto_close_pc_mode_desc",
-      "value": "Automatically disable PC mode when the device is folded"
+      "value": "PC mode is turned off automatically after folding; the current page is not reloaded"
     },
     {
       "name": "fold_pc_mode_current_page",
-      "value": "Apply immediately"
+      "value": "Apply to current page immediately"
     },
     {
       "name": "fold_pc_mode_current_page_desc",
-      "value": "When unfolding or folding switches PC mode, the current page is refreshed immediately to apply the new mode"
+      "value": "When unfolding or folding switches PC mode, the current page is refreshed immediately"
     },
     {
       "name": "log_export_done",
