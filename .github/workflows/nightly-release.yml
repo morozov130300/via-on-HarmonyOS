@@ -1,0 +1,57 @@
+name: Nightly Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  nightly-release:
+    if: github.repository == 'morozov130300/via-on-HarmonyOS'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect new build artifacts
+        id: detect
+        env:
+          AFTER_SHA: ${{ github.event.after }}
+        run: |
+          versionName=$(grep -oP '"versionName"\s*:\s*"\K[^"]+' AppScope/app.json5)
+          versionCode=$(grep -oP '"versionCode"\s*:\s*\K[0-9]+' AppScope/app.json5)
+          tag="v${versionName}-nightly"
+          if git rev-parse --verify --quiet "refs/tags/$tag"; then
+            base=$(git rev-parse "refs/tags/$tag^{commit}")
+          else
+            base=$(git rev-list --max-parents=0 "$AFTER_SHA")
+          fi
+          mapfile -t apps < <(git diff --name-only --diff-filter=ACMR "$base" "$AFTER_SHA" -- '*.app' '*.hap')
+          if [ ${#apps[@]} -eq 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 本次推送中有变动的 .app/.hap 全部上传，一个不落
+          files=""
+          for app in "${apps[@]}"; do
+            if [ -n "$files" ]; then files+=$'\n'; fi
+            files+="$app"
+          done
+          echo "apps<<EOF" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$files" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=${versionName} (${versionCode}) nightly build" >> "$GITHUB_OUTPUT"
+
+      - name: Create prerelease
+        if: steps.detect.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.detect.outputs.tag }}
+          name: ${{ steps.detect.outputs.name }}
+          prerelease: true
+          files: ${{ steps.detect.outputs.apps }}

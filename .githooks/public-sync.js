@@ -7,8 +7,8 @@ const path = require('path')
 
 const LICENSE_HASH = 'fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0'
 const LICENSE_NOTICE = '本项目采用 GPL-3.0-or-later 许可证，详见 [LICENSE](LICENSE)。第三方内容仍受其各自的权利和许可证约束。'
-const sensitiveExact = ['.env', 'AGENTS.md', 'build-profile.json5', 'local.properties', 'via_v7.5.0_cn.apk']
-const sensitiveDirs = ['signing/', '.github/', 'via_v7.5.0反编译产物/']
+const sensitiveExact = ['.env', 'AGENTS.md', 'build-profile.json5', 'local.properties', 'via_v7.5.0_cn.apk', '.github/workflows/public-sync.yml']
+const sensitiveDirs = ['signing/', 'via_v7.5.0反编译产物/']
 const remote = process.env.PUBLIC_SYNC_REMOTE || 'public'
 const source = process.env.PUBLIC_SYNC_SOURCE || 'main'
 
