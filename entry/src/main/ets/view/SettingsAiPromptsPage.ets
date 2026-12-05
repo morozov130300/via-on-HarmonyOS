@@ -4,6 +4,9 @@ import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { BusinessError } from '@kit.BasicServicesKit'
+import { computeDialogWidthVp } from '../components/UiaDialogCard'
+import { ViaListDialog } from '../components/ViaListDialog'
 
 // 原版 a9/z：AI 提示词列表页
 // q3()：分组「系统提示词」(type1)/「消息模板」(type2)，组非空才显示组头
@@ -51,27 +54,59 @@ export struct SettingsAiPromptsPage {
     this.isEmpty = system.length === 0 && template.length === 0
   }
 
-  // 原版 a9/z.s3(view, null)：新建时弹「系统提示词/消息模板」选择
+  // 原版 a9/z.s3(view, null)：新建时弹「系统提示词/消息模板」选择（无标题纯文本列表）
   private pickNewType(): void {
-    const sheets: SheetInfo[] = [
-      {
-        title: $r('app.string.ai_system_prompts'),
-        action: (): void => {
-          this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ type: 1 }), true)
-        }
-      },
-      {
-        title: $r('app.string.ai_msg_templates'),
-        action: (): void => {
-          this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ type: 2 }), true)
-        }
+    this.menuItems = [$r('app.string.ai_system_prompts'), $r('app.string.ai_msg_templates')]
+    this.menuOnSelect = (index: number): void => {
+      this.closeMenuDialog()
+      if (index === 0) {
+        this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ type: 1 }), true)
+      } else {
+        this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ type: 2 }), true)
       }
-    ]
-    ActionSheet.show({
-      title: '',
-      message: '',
-      sheets: sheets
+    }
+    this.openMenuDialog()
+  }
+
+  // ---- 原版 w5.k 列表弹窗共享状态（本页两处菜单共用，一次只显示一个）----
+  @Local menuItems: ResourceStr[] = []
+  private menuOnSelect: (index: number) => void = (index: number) => {}
+  private menuDialogId: number = -1
+
+  private openMenuDialog(): void {
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.MenuDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.menuDialogId = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open prompts menu dialog failed: ${error.message}`)
     })
+  }
+
+  @Builder
+  MenuDialog() {
+    ViaListDialog({
+      items: this.menuItems,
+      onSelect: (index: number): void => {
+        this.menuOnSelect(index)
+      }
+    })
+  }
+
+  private closeMenuDialog(): void {
+    if (this.menuDialogId < 0) {
+      return
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.menuDialogId)
+    this.menuDialogId = -1
   }
 
   build() {
@@ -199,26 +234,18 @@ export struct SettingsAiPromptsPage {
 
   // 原版 a9/z.p3：长按弹「编辑/删除」列表对话框（w5.k.F 无标题两项）
   private itemMenu(item: AiSuggestion): void {
-    ActionSheet.show({
-      title: '',
-      message: '',
-      sheets: [
-        {
-          title: $r('app.string.ai_edit'),
-          action: (): void => {
-            this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ id: item.id }), true)
-          }
-        },
-        {
-          title: $r('app.string.ai_delete'),
-          action: (): void => {
-            this.store.deleteSuggestion(item.id).then(() => {
-              this.reload()
-            })
-          }
-        }
-      ]
-    })
+    this.menuItems = [$r('app.string.ai_edit'), $r('app.string.ai_delete')]
+    this.menuOnSelect = (index: number): void => {
+      this.closeMenuDialog()
+      if (index === 0) {
+        this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ id: item.id }), true)
+      } else {
+        this.store.deleteSuggestion(item.id).then(() => {
+          this.reload()
+        })
+      }
+    }
+    this.openMenuDialog()
   }
 }
 

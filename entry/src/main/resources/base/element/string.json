@@ -2421,6 +2421,30 @@
       "value": "暂无日志可导出"
     },
     {
+      "name": "fold_auto_pc_mode",
+      "value": "展开后打开"
+    },
+    {
+      "name": "fold_auto_pc_mode_desc",
+      "value": "展开折叠屏后自动打开电脑模式，当前页面不重新加载，后续打开的页面均按电脑模式发送请求"
+    },
+    {
+      "name": "fold_auto_close_pc_mode",
+      "value": "合上后关闭"
+    },
+    {
+      "name": "fold_auto_close_pc_mode_desc",
+      "value": "合上折叠屏后自动关闭电脑模式"
+    },
+    {
+      "name": "fold_pc_mode_current_page",
+      "value": "立即应用"
+    },
+    {
+      "name": "fold_pc_mode_current_page_desc",
+      "value": "展开或合上导致电脑模式切换时，当前页面立即刷新应用新模式"
+    },
+    {
       "name": "log_export_done",
       "value": "日志导出成功"
     },

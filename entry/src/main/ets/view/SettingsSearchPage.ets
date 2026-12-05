@@ -3,6 +3,7 @@ import { i18n } from '@kit.LocalizationKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { AppSettings } from '../common/Settings'
 import { SEARCH_ENGINES, SearchEngineDef, getBuiltinEngines } from '../common/SearchEngines'
+import { SearchEngineDialog } from '../components/SearchEngineDialog'
 import { dialogTransition } from '../common/Transitions'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
@@ -232,30 +233,67 @@ export struct SettingsSearchPage {
     return matched !== undefined ? matched.name : '百度'
   }
 
+  // 原版 hb/b6：搜索引擎选择走 w5.k 居中卡片单选窗（与地址栏长按/搜索面板同壳），
+  // 条目 = 按 locale 排序的内置引擎 + 自定义引擎，末尾「添加自定义搜索引擎」
+  private static readonly ADD_ENGINE_KEY = '__add_custom_engine__'
+  private pickDialogId: number = -1
+
   private pickEngine(): void {
-    const sheets: SheetInfo[] = []
-    // 原版 v2.b：内置引擎按 locale 排序展示
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.PickEngineDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.pickDialogId = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open engine pick dialog failed: ${error.message}`)
+    })
+  }
+
+  private closePickDialog(): void {
+    if (this.pickDialogId < 0) {
+      return
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.pickDialogId)
+    this.pickDialogId = -1
+  }
+
+  private pickEngineItems(): SearchEngineDef[] {
+    const items: SearchEngineDef[] = []
     const locale = i18n.System.getSystemLanguage()
     const engines = getBuiltinEngines(locale.startsWith('zh'), locale.startsWith('ru'))
     for (let i = 0; i < engines.length; i++) {
-      const engine = engines[i]
-      sheets.push({ title: engine.name, action: (): void => {
-        this.settings.setEngineKey(engine.key)
-      } })
+      items.push(engines[i])
     }
     for (let i = 0; i < this.settings.customEngines.length; i++) {
       const rec = this.settings.customEngines[i]
-      sheets.push({ title: rec.name, action: (): void => {
-        this.settings.setEngineKey(`custom:${rec.id}`)
-      } })
+      items.push(new SearchEngineDef(`custom:${rec.id}`, rec.name, rec.template, rec.id))
     }
-    sheets.push({ title: '添加自定义搜索引擎', action: (): void => {
-      this.inputCustomEngine()
-    } })
-    ActionSheet.show({
+    items.push(new SearchEngineDef(SettingsSearchPage.ADD_ENGINE_KEY, '添加自定义搜索引擎', '', 0))
+    return items
+  }
+
+  @Builder
+  PickEngineDialog() {
+    SearchEngineDialog({
       title: $r('app.string.search_engine'),
-      message: '选择默认搜索引擎',
-      sheets: sheets
+      items: this.pickEngineItems(),
+      selectedKey: this.settings.engineKey,
+      onSelect: (key: string): void => {
+        if (key === SettingsSearchPage.ADD_ENGINE_KEY) {
+          this.closePickDialog()
+          this.inputCustomEngine()
+          return
+        }
+        this.settings.setEngineKey(key)
+        this.closePickDialog()
+      }
     })
   }
 

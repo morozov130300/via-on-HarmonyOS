@@ -9,6 +9,7 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { dialogTransition } from '../common/Transitions'
+import { ViaListDialog } from '../components/ViaListDialog'
 
 // 原版 hb/y7.java：浏览器标识页
 // 列表 = 内置 UA（b4.b）+ 自定义 UA 追加；点击单选；长按自定义 → 编辑/删除（m3）
@@ -345,26 +346,59 @@ export struct UaPage {
     this.desktopDialogId = -1
   }
 
-  // 原版 m3：长按自定义 UA → [编辑, 删除]
+  // 原版 m3：长按自定义 UA → [编辑, 删除]（原版 w5.k.F 无标题纯文本列表）
   private showCustomMenu(entry: CustomUaEntry): void {
-    ActionSheet.show({
-      title: '选择操作',
-      message: '',
-      sheets: [
-        {
-          title: $r('app.string.edit'),
-          action: (): void => {
-            this.navPathStack.pushPathByName('uaEditPage', entry.title, true)
-          }
-        },
-        {
-          title: $r('app.string.delete'),
-          action: (): void => {
-            this.removeCustom(entry)
-          }
-        }
-      ]
+    this.menuItems = [$r('app.string.edit'), $r('app.string.delete')]
+    this.menuOnSelect = (index: number): void => {
+      this.closeMenuDialog()
+      if (index === 0) {
+        this.navPathStack.pushPathByName('uaEditPage', entry.title, true)
+      } else {
+        this.removeCustom(entry)
+      }
+    }
+    this.openMenuDialog()
+  }
+
+  // ---- 原版 w5.k 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
+  @Local menuItems: ResourceStr[] = []
+  private menuOnSelect: (index: number) => void = (index: number) => {}
+  private menuDialogId: number = -1
+
+  private openMenuDialog(): void {
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.MenuDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.menuDialogId = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open custom ua menu dialog failed: ${error.message}`)
     })
+  }
+
+  @Builder
+  MenuDialog() {
+    ViaListDialog({
+      items: this.menuItems,
+      onSelect: (index: number): void => {
+        this.menuOnSelect(index)
+      }
+    })
+  }
+
+  private closeMenuDialog(): void {
+    if (this.menuDialogId < 0) {
+      return
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.menuDialogId)
+    this.menuDialogId = -1
   }
 
   // 原版 k3：删除自定义；若为当前选中项则回退到列表首项（默认）

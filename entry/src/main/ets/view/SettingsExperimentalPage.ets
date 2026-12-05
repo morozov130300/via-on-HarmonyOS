@@ -1,6 +1,7 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { TOAST_SHORT } from '../common/ToastDuration'
 import { common } from '@kit.AbilityKit'
+import { display } from '@kit.ArkUI'
 import { AppSettings } from '../common/Settings'
 import { LogFileService } from '../common/LogFileService'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
@@ -21,6 +22,16 @@ export struct SettingsExperimentalPage {
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // 导出中状态：防止重复触发导出
   @Local exportingLog: boolean = false
+  // 仅可折叠设备（display.isFoldable()）显示折叠屏电脑模式相关开关
+  @Local isFoldableDevice: boolean = false
+
+  aboutToAppear(): void {
+    try {
+      this.isFoldableDevice = display.isFoldable()
+    } catch (error) {
+      console.error('display.isFoldable failed')
+    }
+  }
   // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
@@ -150,6 +161,36 @@ export struct SettingsExperimentalPage {
                   .showToast({ message: $r('app.string.orig_tv'), duration: TOAST_SHORT })
               }
             })
+            // 折叠屏电脑模式：仅可折叠设备显示（display.isFoldable()），三开关：
+            // 展开后打开 / 合上后关闭 / 立即应用
+            if (this.isFoldableDevice) {
+              SettingCheckRow({
+                rowLabel: $r('app.string.fold_auto_pc_mode'),
+                rowDesc: $r('app.string.fold_auto_pc_mode_desc'),
+                isChecked: this.settings.foldAutoPcMode,
+                onCheckRow: (isOn: boolean): void => {
+                  this.settings.setFoldAutoPcMode(isOn)
+                }
+              })
+              SettingCheckRow({
+                rowLabel: $r('app.string.fold_auto_close_pc_mode'),
+                rowDesc: $r('app.string.fold_auto_close_pc_mode_desc'),
+                isChecked: this.settings.foldAutoClosePcMode,
+                onCheckRow: (isOn: boolean): void => {
+                  this.settings.setFoldAutoClosePcMode(isOn)
+                }
+              })
+              SettingCheckRow({
+                rowLabel: $r('app.string.fold_pc_mode_current_page'),
+                rowDesc: $r('app.string.fold_pc_mode_current_page_desc'),
+                isChecked: this.settings.foldPcModeCurrentPage
+                  && (this.settings.foldAutoPcMode || this.settings.foldAutoClosePcMode),
+                disabled: !this.settings.foldAutoPcMode && !this.settings.foldAutoClosePcMode,
+                onCheckRow: (isOn: boolean): void => {
+                  this.settings.setFoldPcModeCurrentPage(isOn)
+                }
+              })
+            }
             // 日志开关：WARN/ERROR 级写盘；详细开关开启后 DEBUG/INFO 也写
             SettingCheckRow({
               rowLabel: $r('app.string.log_file_title'), searchId: 'about_debugging_log',

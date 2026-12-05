@@ -11,6 +11,7 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingRadioRow } from '../components/SettingRows'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
+import { ViaListDialog } from '../components/ViaListDialog'
 
 // 原版 hb/j2.java：「字体」页
 // 列表 = s9.d 字体库（首项默认 fd「默认」，其余文件名字母排序），单击选中（B3 → w9.l.o 写 uifont）；
@@ -87,28 +88,62 @@ export struct FontPage {
   }
 
   // 原版 j2.g3：长按菜单（默认项不弹）[编辑/删除]
+  // 原版 w5.k.F 长按菜单无标题，纯文本列表（layout w.xml）
   private showFontMenu(entry: FontEntry): void {
     if (entry.name === '') {
       return
     }
-    ActionSheet.show({
-      title: entry.name,
-      message: '',
-      sheets: [
-        {
-          title: $r('app.string.edit'),
-          action: (): void => {
-            this.renaming = entry
-          }
-        },
-        {
-          title: $r('app.string.delete'),
-          action: (): void => {
-            this.deleteFont(entry)
-          }
-        }
-      ]
+    this.menuItems = [$r('app.string.edit'), $r('app.string.delete')]
+    this.menuOnSelect = (index: number): void => {
+      this.closeMenuDialog()
+      if (index === 0) {
+        this.renaming = entry
+      } else {
+        this.deleteFont(entry)
+      }
+    }
+    this.openMenuDialog()
+  }
+
+  // ---- 原版 w5.k 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
+  @Local menuItems: ResourceStr[] = []
+  private menuOnSelect: (index: number) => void = (index: number) => {}
+  private menuDialogId: number = -1
+
+  private openMenuDialog(): void {
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.MenuDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.menuDialogId = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open font menu dialog failed: ${error.message}`)
     })
+  }
+
+  @Builder
+  MenuDialog() {
+    ViaListDialog({
+      items: this.menuItems,
+      onSelect: (index: number): void => {
+        this.menuOnSelect(index)
+      }
+    })
+  }
+
+  private closeMenuDialog(): void {
+    if (this.menuDialogId < 0) {
+      return
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.menuDialogId)
+    this.menuDialogId = -1
   }
 
   // 原版 j2.v3：删除（若删除的是当前字体则回退默认），无确认弹窗

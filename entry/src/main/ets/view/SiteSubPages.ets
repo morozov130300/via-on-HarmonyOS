@@ -12,6 +12,7 @@ import { UiaIcon } from '../components/UiaIcon'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { ZoomSlider } from '../components/ZoomSlider'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
+import { ViaListDialog } from '../components/ViaListDialog'
 import { hostOf } from '../common/SearchEngines'
 
 // 原版 z8/f.c() zh：字体缩放预览诗
@@ -221,26 +222,62 @@ export struct SiteAllPage {
     this.navPathStack.pushPathByName('siteDetail', host, true)
   }
 
-  // w6.t3：长按菜单 [D 编辑, x 删除]
+  // w6.t3：长按菜单 [D 编辑, x 删除]（原版 w5.k.F 标题为 host 的纯文本列表）
   private showSiteMenu(host: string): void {
-    ActionSheet.show({
-      title: host,
-      message: '',
-      sheets: [
-        {
-          title: $r('app.string.edit'),
-          action: (): void => {
-            this.openRenameDialog(host)
-          }
-        },
-        {
-          title: $r('app.string.delete'),
-          action: (): void => {
-            this.settings.removeSiteSetting(host)
-          }
-        }
-      ]
+    this.menuTitle = host
+    this.menuItems = [$r('app.string.edit'), $r('app.string.delete')]
+    this.menuOnSelect = (index: number): void => {
+      this.closeMenuDialog()
+      if (index === 0) {
+        this.openRenameDialog(host)
+      } else {
+        this.settings.removeSiteSetting(host)
+      }
+    }
+    this.openMenuDialog()
+  }
+
+  // ---- 原版 w5.k 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
+  @Local menuTitle: ResourceStr = ''
+  @Local menuItems: ResourceStr[] = []
+  private menuOnSelect: (index: number) => void = (index: number) => {}
+  private menuDialogId: number = -1
+
+  private openMenuDialog(): void {
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.MenuDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.menuDialogId = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open site menu dialog failed: ${error.message}`)
     })
+  }
+
+  @Builder
+  MenuDialog() {
+    ViaListDialog({
+      title: this.menuTitle,
+      items: this.menuItems,
+      onSelect: (index: number): void => {
+        this.menuOnSelect(index)
+      }
+    })
+  }
+
+  private closeMenuDialog(): void {
+    if (this.menuDialogId < 0) {
+      return
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.menuDialogId)
+    this.menuDialogId = -1
   }
 
   // w6.n3：w5.k.l().d0(ac 新建).u(false).i('', 'www.example.com', 1).V(ok).N(cancel)

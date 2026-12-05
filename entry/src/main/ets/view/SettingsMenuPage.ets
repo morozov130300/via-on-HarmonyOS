@@ -622,16 +622,6 @@ export struct SettingsMenuPage {
   }
 }
 
-@ComponentV2
-struct SettingsMenuPagePlaceholder {
-  build() {
-    Column()
-  }
-}
-
-// 占位导出（原 AppBarSpacer 兼容），避免外部引用断裂
-export { SettingsMenuPagePlaceholder as SettingsMenuPageLegacy }
-
 @Builder
 export function SettingsMenuPageBuilder() {
   SettingsMenuPage()

@@ -59,6 +59,7 @@ import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindo
 import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
 import { computeDialogWidthVp } from '../components/ViaDialogCard'
+import { ViaListDialog } from '../components/ViaListDialog'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
 
@@ -115,6 +116,13 @@ const LAYOUT_TOOLBAR_BOTTOM: number = 2
 const LAYOUT_DOUBLE: number = 3
 // 原版 Z7 配色过渡动画时长（x7.q.f13864a = integer a = 240，integers.xml）
 const COLOR_ANIM_DURATION: number = 240
+
+// 原版 k6.f2591r1 隐藏进度的载体：@Trace 保证每帧进度写入只更新
+// 读取该属性的位移节点（顶栏/底栏/网页视口），Index 整树不随帧重建。
+@ObservedV2
+class ToolbarAnimState {
+  @Trace progress: number = 0
+}
 
 @Entry
 @ComponentV2
@@ -193,10 +201,41 @@ struct Index {
     // 的 N8() 宽与贴边距依赖窗口短边，旋转后必须重新发布，否则横屏残留竖屏尺寸。
     this.publishMenuMetrics()
   }
+  // 折叠屏电脑模式三开关（实验页，仅可折叠设备注册）：
+  // 「展开后打开」展开置全局电脑模式、「合上后关闭」合上关闭全局电脑模式，
+  // 默认当前页不重载（后续页面 onPageBegin→applyUa 自动按新模式 UA 发请求）；
+  // 「立即应用」开启时当前页在模式切换后立即刷新应用新模式
+  private foldStatusCallback: (status: display.FoldStatus) => void = (status: display.FoldStatus): void => {
+    const s = this.settings
+    let changed = false
+    if (status === display.FoldStatus.FOLD_STATUS_EXPANDED) {
+      if (s.foldAutoPcMode && s.desktopAllSites !== 1) {
+        s.setDesktopAllSites(1)
+        changed = true
+      }
+    } else if (status === display.FoldStatus.FOLD_STATUS_FOLDED) {
+      if (s.foldAutoClosePcMode && s.desktopAllSites === 1) {
+        s.setDesktopAllSites(0)
+        changed = true
+      }
+    }
+    if (changed && s.foldPcModeCurrentPage) {
+      try {
+        const tab = this.tabStore.current()
+        if (!tab.isHomePage()) {
+          tab.controller.refresh()
+        }
+      } catch (error) {
+        console.error('refresh after fold pc mode change failed')
+      }
+    }
+  }
   // ============ 自动隐藏操作栏（原版 fullscreenmode 三态 + GestureTouchEvent 竖滑） ============
   // 原版 k6.f2591r1：隐藏进度，0=显示 1=隐藏（初始 0.0，k6.java:284）；
-  // db(p)（6969-6993）：顶栏 ty=-p*h、底栏 ty=+p*h、网页容器 ty=h*(1-p)（工具栏在上时）
-  @Local toolbarHideProgress: number = 0
+  // db(p)（6969-6993）：顶栏 ty=-p*h、底栏 ty=+p*h、网页容器 ty=h*(1-p)（工具栏在上时）。
+  // 原版每帧仅 setTranslationY 改 RenderNode；此处用 @ObservedV2/@Trace 细粒度状态对齐：
+  // 进度每帧变化只刷新绑定它的三个位移节点，不触发整页重建（掉帧根因）。
+  toolbarAnim: ToolbarAnimState = new ToolbarAnimState()
   // 原版 k6.f2589q1：显示态（初始 true，k6.java:281）
   private toolbarShown: boolean = true
   // 原版 k6.f2593s1：S7 动画期间防重入（X7 取消用）
@@ -375,6 +414,20 @@ struct Index {
     } catch (error) {
       console.error(`display.on change failed: ${error}`)
     }
+    // 可折叠设备才注册折叠状态监听（foldStatusChange 仅折叠屏有意义）
+    let foldable = false
+    try {
+      foldable = display.isFoldable()
+    } catch (error) {
+      console.error(`display.isFoldable failed: ${error}`)
+    }
+    if (foldable) {
+      try {
+        display.on('foldStatusChange', this.foldStatusCallback)
+      } catch (error) {
+        console.error(`display.on foldStatusChange failed: ${error}`)
+      }
+    }
     emitter.on({ eventId: EXTERNAL_LINK_EVENT_ID }, (event: emitter.EventData) => {
       const data = event.data as Record<string, Object>
       const linkUrl = data['linkUrl']
@@ -510,6 +563,11 @@ struct Index {
       display.off('change', this.displayChangeCallback)
     } catch (error) {
       console.error(`display.off change failed: ${error}`)
+    }
+    try {
+      display.off('foldStatusChange', this.foldStatusCallback)
+    } catch (error) {
+      console.error(`display.off foldStatusChange failed: ${error}`)
     }
     this.readAloudController.removeListener(this.readAloudListener)
     ReadAloudEngine.getInstance().shutdown()
@@ -1825,7 +1883,7 @@ struct Index {
   // 强制进度 0）、非全屏视频（f2590r0）、非游戏模式（f2578k1）、非自定义视图
   private canAutoHideGesture(): boolean {
     const mode = this.settings.toolbarAutoHide
-    if (mode !== 1 && !(mode === 2 && this.toolbarHideProgress < 1)) {
+    if (mode !== 1 && !(mode === 2 && this.toolbarAnim.progress < 1)) {
       return false
     }
     if (this.settings.gameMode || this.videoOverlay.active) {
@@ -1874,7 +1932,7 @@ struct Index {
   }
 
   autoHideProgress(): number {
-    return this.toolbarHideProgress
+    return this.toolbarAnim.progress
   }
 
   autoHideSwipeModeOnly(): boolean {
@@ -1884,7 +1942,7 @@ struct Index {
   // 原版 k6.db(f)（6969-6993）：隐藏进度钳制到 [0,1]（X0==1 时，Jb 对一切
   // 非传统特例布局都置 X0=1）；顶栏 ty=-p*h、底栏 ty=+p*h
   private applyToolbarProgress(f: number): void {
-    this.toolbarHideProgress = Math.max(0, Math.min(1, f))
+    this.toolbarAnim.progress = Math.max(0, Math.min(1, f))
   }
 
   // 原版 k6.S7(show)（5759-5778）：ValueAnimator 当前进度→db(show?0:1) 目标，
@@ -1892,27 +1950,27 @@ struct Index {
   //   结束 G8(show) 落定可见性
   private setToolbarsShownAnimated(show: boolean): void {
     const target = show ? 0 : 1
-    if (Math.abs(this.toolbarHideProgress - target) < 0.001) {
+    if (Math.abs(this.toolbarAnim.progress - target) < 0.001) {
       this.finishToolbarsState(show)
       return
     }
     this.toolbarAnimRunning = true
     this.getUIContext().animateTo({
-      duration: Math.max(1, Math.round(Math.abs(target - this.toolbarHideProgress) * 180)),
+      duration: Math.max(1, Math.round(Math.abs(target - this.toolbarAnim.progress) * 180)),
       curve: BEZIER_0202_CURVE,
       onFinish: (): void => {
         this.toolbarAnimRunning = false
         this.finishToolbarsState(show)
       }
     }, () => {
-      this.toolbarHideProgress = target
+      this.toolbarAnim.progress = target
     })
   }
 
   // 原版 k6.G8(show)（4293-4318）：db(show?0:1) 落定位移；显示恢复 VISIBLE，
   //   隐藏后置 GONE；f2589q1=show 状态落定。FAB 联动：显示→f9(true)，隐藏→pb()
   private finishToolbarsState(show: boolean): void {
-    this.toolbarHideProgress = show ? 0 : 1
+    this.toolbarAnim.progress = show ? 0 : 1
     this.toolbarShown = show
     // 用户拍板联动（刻意偏离原版）：两栏收起→隐藏系统栏，恢复→还原，
     // 避免网页铺满后与常显状态栏重叠。
@@ -1936,7 +1994,7 @@ struct Index {
     if (this.settings.toolbarAutoHide === 0) {
       return
     }
-    if (!this.toolbarShown || this.toolbarHideProgress > 0) {
+    if (!this.toolbarShown || this.toolbarAnim.progress > 0) {
       this.setToolbarsShownAnimated(true)
     }
   }
@@ -1948,7 +2006,7 @@ struct Index {
     if (this.settings.toolbarAutoHide === 0) {
       return
     }
-    if (this.toolbarShown || this.toolbarHideProgress < 1) {
+    if (this.toolbarShown || this.toolbarAnim.progress < 1) {
       this.setToolbarsShownAnimated(false)
     }
   }
@@ -2260,7 +2318,7 @@ struct Index {
       || this.settings.gameMode || this.videoOverlay.active) {
       return 0
     }
-    return this.topBarHeightVp * (1 - this.toolbarHideProgress)
+    return this.topBarHeightVp * (1 - this.toolbarAnim.progress)
   }
 
   private fabParentW(): number {
@@ -2415,20 +2473,20 @@ struct Index {
 
   // 原版 db(f)：顶栏位移量 = 隐藏进度 × 顶栏实测高（ty=-p*h）
   private topBarTranslate(): number {
-    if (this.toolbarHideProgress <= 0) {
+    if (this.toolbarAnim.progress <= 0) {
       return 0
     }
     const h = this.topBarHeightVp > 0 ? this.topBarHeightVp : (48 + this.effectiveInsetTop())
-    return h * this.toolbarHideProgress
+    return h * this.toolbarAnim.progress
   }
 
   // 原版 db(f)：底栏位移量 = 隐藏进度 × 底栏实测高（ty=+p*h）
   private bottomBarTranslate(): number {
-    if (this.toolbarHideProgress <= 0) {
+    if (this.toolbarAnim.progress <= 0) {
       return 0
     }
     const h = this.bottomBarHeightVp > 0 ? this.bottomBarHeightVp : 48
-    return h * this.toolbarHideProgress
+    return h * this.toolbarAnim.progress
   }
 
   // 竖滑宿主 barExtentPx()：vp 转 px 供手势状态机使用

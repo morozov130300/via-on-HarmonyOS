@@ -10,6 +10,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { SearchEngineDialog } from './SearchEngineDialog'
+import { ViaListDialog } from './ViaListDialog'
 import { chromeIconColor, chromeTextColor, resolveColorHex, toolbarBackgroundColor } from '../common/ChromeColors'
 
 const BAR_HEIGHT: number = 48
@@ -349,33 +350,62 @@ export struct AddressBar {
     }).catch(() => {})
   }
 
+  // 原版 k6.sa 多 URL 弹窗：w5.k 卡片（标题 g6「提示」/正文=剪贴板文本/逐条列表/
+  // 确定钮 oy「打开全部」）；点单条不关弹窗（后台打开继续挑）
+  @Local multiUrlMessage: string = ''
+  @Local multiUrlItems: string[] = []
+  private multiUrlDialogId: number = -1
+
   private showMultiUrlDialog(text: string, urls: string[]): void {
-    const sheets: SheetInfo[] = []
-    for (let i = 0; i < urls.length; i++) {
-      const url = urls[i]
-      sheets.push({
-        title: url,
-        action: (): void => {
-          // 原版 k6.sa()（8423-8446）：多 URL 弹窗点单条 → na.i1(url, true)
-          // （c8/na.java:1538-1540，第 2 参 true = **后台**打开该标签，
-          // 让用户继续在弹窗里挑下一个；早期实现误传 false 走前台。）
-          this.tabStore.newTabAt(url, true)
-        }
-      })
-    }
-    // 原版确定钮 oy「打开全部」（k6.T5）：逐个新标签打开，最后一个前台
-    sheets.push({
-      title: '打开全部',
-      action: (): void => {
-        for (let i = 0; i < urls.length; i++) {
-          this.tabStore.newTabAt(urls[i], i < urls.length - 1)
-        }
-      }
+    this.multiUrlMessage = text
+    this.multiUrlItems = urls
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.MultiUrlDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.multiUrlDialogId = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open multi url dialog failed: ${error.message}`)
     })
-    ActionSheet.show({
+  }
+
+  private closeMultiUrlDialog(): void {
+    if (this.multiUrlDialogId < 0) {
+      return
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.multiUrlDialogId)
+    this.multiUrlDialogId = -1
+  }
+
+  @Builder
+  MultiUrlDialog() {
+    ViaListDialog({
       title: '提示',
-      message: text,
-      sheets: sheets
+      message: this.multiUrlMessage,
+      items: this.multiUrlItems,
+      actionLabel: $r('app.string.orig_oy'),
+      onSelect: (index: number): void => {
+        // 原版 k6.sa()（8423-8446）：多 URL 弹窗点单条 → na.i1(url, true)
+        // （c8/na.java:1538-1540，第 2 参 true = **后台**打开该标签，
+        // 让用户继续在弹窗里挑下一个；早期实现误传 false 走前台。）
+        if (index >= 0 && index < this.multiUrlItems.length) {
+          this.tabStore.newTabAt(this.multiUrlItems[index], true)
+        }
+      },
+      onAction: (): void => {
+        // 原版确定钮 oy「打开全部」（k6.T5）：逐个新标签打开，最后一个前台
+        for (let i = 0; i < this.multiUrlItems.length; i++) {
+          this.tabStore.newTabAt(this.multiUrlItems[i], i < this.multiUrlItems.length - 1)
+        }
+        this.closeMultiUrlDialog()
+      }
     })
   }
 

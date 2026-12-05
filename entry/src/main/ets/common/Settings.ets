@@ -195,6 +195,12 @@ export class AppSettings {
   @Trace logFileEnabled: boolean = false
   // 实验页「详细日志」：仅基础开关开启时生效，DEBUG/INFO 也写盘
   @Trace logFileVerbose: boolean = false
+  // 实验页「展开后打开」：展开折叠屏自动打开电脑模式，当前页不重载，后续页面按电脑模式 UA 发请求
+  @Trace foldAutoPcMode: boolean = false
+  // 实验页「立即应用」：展开/合上导致电脑模式切换时当前页立即刷新应用新模式（上面开关至少一个开启时生效）
+  @Trace foldPcModeCurrentPage: boolean = false
+  // 实验页「合上后关闭」：合上折叠屏自动关闭电脑模式
+  @Trace foldAutoClosePcMode: boolean = false
   @Trace disableSafeBrowsing: boolean = false
   @Trace ignoreSslWarning: boolean = false
   @Trace homeBgColor: string = ''
@@ -486,6 +492,9 @@ export class AppSettings {
       this.allowDebugWeb = await this.readBoolean('allowDebugWeb', false)
       this.logFileEnabled = await this.readBoolean('logFileEnabled', false)
       this.logFileVerbose = await this.readBoolean('logFileVerbose', false)
+      this.foldAutoPcMode = await this.readBoolean('foldAutoPcMode', false)
+      this.foldPcModeCurrentPage = await this.readBoolean('foldPcModeCurrentPage', false)
+      this.foldAutoClosePcMode = await this.readBoolean('foldAutoClosePcMode', false)
       this.disableSafeBrowsing = await this.readBoolean('disableSafeBrowsing', false)
       this.ignoreSslWarning = await this.readBoolean('ignoreSslWarning', false)
       this.homeBgColor = await this.readString('homeBgColor', '')
@@ -1632,6 +1641,21 @@ export class AppSettings {
   setLogFileVerbose(on: boolean): void {
     this.logFileVerbose = on
     this.flushKey('logFileVerbose', on)
+  }
+
+  setFoldAutoPcMode(on: boolean): void {
+    this.foldAutoPcMode = on
+    this.flushKey('foldAutoPcMode', on)
+  }
+
+  setFoldPcModeCurrentPage(on: boolean): void {
+    this.foldPcModeCurrentPage = on
+    this.flushKey('foldPcModeCurrentPage', on)
+  }
+
+  setFoldAutoClosePcMode(on: boolean): void {
+    this.foldAutoClosePcMode = on
+    this.flushKey('foldAutoClosePcMode', on)
   }
 
   setDisableSafeBrowsing(on: boolean): void {

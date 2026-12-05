@@ -6,6 +6,9 @@ import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { BusinessError } from '@kit.BasicServicesKit'
+import { computeDialogWidthVp } from '../components/UiaDialogCard'
+import { ViaListDialog } from '../components/ViaListDialog'
 
 // 原版 a9/k：AI 服务商列表页
 // q3()：顶部「无」行 + 各服务商单选行（选中 = aibackend）
@@ -58,24 +61,64 @@ export struct SettingsAiProvidersPage {
       this.navPathStack.pushPathByName('aiProviderEdit', '', true)
       return
     }
-    const sheets: SheetInfo[] = []
+    const items: ResourceStr[] = []
     for (let i = 0; i < keys.length; i++) {
       const preset = presetBackend(keys[i])
-      const label = preset === null ? $r('app.string.ai_custom_label') : preset.name
-      const key = keys[i]
-      sheets.push({
-        title: label,
-        action: (): void => {
-          // k.h3()：g6.i.g(r0, G3(strArrD[i10]))
-          this.navPathStack.pushPathByName('aiProviderEdit', JSON.stringify({ preset: key }), true)
-        }
-      })
+      items.push(preset === null ? $r('app.string.ai_custom_label') : preset.name)
     }
-    ActionSheet.show({
-      title: $r('app.string.ai_new_label'),
-      message: '',
-      sheets: sheets
+    this.menuTitle = $r('app.string.ai_new_label')
+    this.menuItems = items
+    this.menuOnSelect = (index: number): void => {
+      this.closeMenuDialog()
+      if (index >= 0 && index < keys.length) {
+        // k.h3()：g6.i.g(r0, G3(strArrD[i10]))
+        this.navPathStack.pushPathByName('aiProviderEdit', JSON.stringify({ preset: keys[index] }), true)
+      }
+    }
+    this.openMenuDialog()
+  }
+
+  // ---- 原版 w5.k 列表弹窗共享状态（本页两处菜单共用，一次只显示一个）----
+  @Local menuTitle: ResourceStr = ''
+  @Local menuItems: ResourceStr[] = []
+  private menuOnSelect: (index: number) => void = (index: number) => {}
+  private menuDialogId: number = -1
+
+  private openMenuDialog(): void {
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.MenuDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.menuDialogId = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open providers menu dialog failed: ${error.message}`)
     })
+  }
+
+  @Builder
+  MenuDialog() {
+    ViaListDialog({
+      title: this.menuTitle,
+      items: this.menuItems,
+      onSelect: (index: number): void => {
+        this.menuOnSelect(index)
+      }
+    })
+  }
+
+  private closeMenuDialog(): void {
+    if (this.menuDialogId < 0) {
+      return
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.menuDialogId)
+    this.menuDialogId = -1
   }
 
   // k.u3()：选择服务商（相同则忽略；「无」= 置空）
@@ -253,24 +296,17 @@ export struct SettingsAiProvidersPage {
 
   // k.k3()/j3()：长按菜单 [编辑, 删除]（原版 w5.k.F 无标题两项列表）
   private itemMenu(backend: AiBackend): void {
-    ActionSheet.show({
-      title: '',
-      message: '',
-      sheets: [
-        {
-          title: $r('app.string.ai_edit'),
-          action: (): void => {
-            this.navPathStack.pushPathByName('aiProviderEdit', JSON.stringify({ id: backend.id }), true)
-          }
-        },
-        {
-          title: $r('app.string.ai_delete'),
-          action: (): void => {
-            this.remove(backend.id)
-          }
-        }
-      ]
-    })
+    this.menuTitle = ''
+    this.menuItems = [$r('app.string.ai_edit'), $r('app.string.ai_delete')]
+    this.menuOnSelect = (index: number): void => {
+      this.closeMenuDialog()
+      if (index === 0) {
+        this.navPathStack.pushPathByName('aiProviderEdit', JSON.stringify({ id: backend.id }), true)
+      } else {
+        this.remove(backend.id)
+      }
+    }
+    this.openMenuDialog()
   }
 }
 
