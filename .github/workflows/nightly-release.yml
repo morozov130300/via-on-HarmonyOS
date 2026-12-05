@@ -1,0 +1,53 @@
+name: Nightly Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  nightly-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect new build artifacts
+        id: detect
+        run: |
+          mapfile -t apps < <(git diff --name-only --diff-filter=ACMR HEAD~1 HEAD -- '*.app' '*.hap')
+          if [ ${#apps[@]} -eq 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 本次推送中有变动的 .app/.hap 全部上传，一个不落
+          versionName=$(grep -oP '"versionName"\s*:\s*"\K[^"]+' AppScope/app.json5)
+          versionCode=$(grep -oP '"versionCode"\s*:\s*\K[0-9]+' AppScope/app.json5)
+          {
+            echo "apps<<EOF"
+            printf '%s\n' "${apps[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "tag=v${versionName}-nightly" >> "$GITHUB_OUTPUT"
+          echo "name=${versionName} (${versionCode}) nightly build" >> "$GITHUB_OUTPUT"
+
+      - name: Delete existing nightly release
+        if: steps.detect.outputs.skip != 'true'
+        run: |
+          gh release delete "${{ steps.detect.outputs.tag }}" --yes --cleanup-tag || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+
+      - name: Create prerelease
+        if: steps.detect.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.detect.outputs.tag }}
+          name: ${{ steps.detect.outputs.name }}
+          prerelease: true
+          files: ${{ steps.detect.outputs.apps }}
