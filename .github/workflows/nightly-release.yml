@@ -52,41 +52,24 @@ jobs:
         if: steps.detect.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.detect.outputs.tag }}
           VERSION_NAME: ${{ steps.detect.outputs.versionName }}
         run: |
           set -euo pipefail
 
-          release_response=$(mktemp)
-          trap 'rm -f "$release_response"' EXIT
           for tag in "v${VERSION_NAME}-nightly" "$TAG"; do
-            status=$(curl --silent --show-error --output "$release_response" --write-out '%{http_code}' \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${tag}")
-            if [ "$status" = 200 ]; then
-              release_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$release_response")
-              delete_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-                -X DELETE \
-                -H "Authorization: Bearer $GH_TOKEN" \
-                -H 'Accept: application/vnd.github+json' \
-                "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${release_id}")
-              [ "$delete_status" = 204 ] || { echo "Release deletion failed: HTTP $delete_status" >&2; exit 1; }
-            elif [ "$status" != 404 ]; then
-              echo "Release lookup failed for $tag: HTTP $status" >&2
-              cat "$release_response" >&2
-              exit 1
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release delete "$tag" --yes --cleanup-tag || {
+                echo "Failed to delete existing release and tag: $tag" >&2
+                exit 1
+              }
+            else
+              git push origin ":refs/tags/$tag" || {
+                echo "Failed to delete stale tag: $tag" >&2
+                exit 1
+              }
             fi
-
-            tag_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-              -X DELETE \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}")
-            [ "$tag_status" = 204 ] || [ "$tag_status" = 404 ] || {
-              echo "Tag deletion failed for $tag: HTTP $tag_status" >&2
-              exit 1
-            }
             git tag -d "$tag" 2>/dev/null || true
           done
 
