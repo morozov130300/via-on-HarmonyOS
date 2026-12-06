@@ -478,14 +478,11 @@ export struct TabWeb {
         .textZoomRatio(this.textZoomForTab(this.tab.url))
         // 原版 e8/i.java:233-239 L()：z11 = d() && Z()，即「夜间生效」且「nightcss 开启」
         // 才强制网页暗色。只看 nightcss 会把明亮模式下的正常网页也压成黑底（真机实测整页变黑）。
-        // 原版 c8/i.P()：引擎暗色 = 夜间生效 && nightcss && forceDarkAvailable，
-        // 走 setAlgorithmicDarkeningAllowed —— 仅在系统深色（uiMode）时真正生效；
-        // 原版夜间只 setTheme 换主题、从不改 uiMode，故「手动夜间+系统浅色」时
-        // 引擎暗色为空操作，网页变暗只靠前景蒙版（滑杆 0 = 无蒙版）。
-        // 本端 setColorMode(DARK) 会让 forceDarkAccess 无条件生效，须补系统深色门控对齐。
-        .darkMode(this.activeNightMode && this.settings.getSystemDark() && this.settings.nightCss
+        .darkMode(this.settings.isNightActive() && this.settings.nightFilter > 0 &&
+          this.settings.nightMode2 === 3 && this.settings.nightCss
           ? WebDarkMode.On : WebDarkMode.Off)
-        .forceDarkAccess(this.activeNightMode && this.settings.getSystemDark() && this.settings.nightCss)
+        .forceDarkAccess(this.settings.isNightActive() && this.settings.nightFilter > 0 &&
+          this.settings.nightMode2 === 3 && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // 原版 k6:1487 registerJavaScriptProxy：window.via 桥
         .javaScriptProxy({
@@ -565,6 +562,18 @@ export struct TabWeb {
               this.askRedirectNavigation(url)
             }
             return true
+          }
+          // 原版 e8/k0.D（onPageStarted 即查 d8.g 缓存 → j0 → k6.Nb）：配色在**导航发起**
+          // 瞬间切换，不等页面回调链。ArkWeb 的 onPageBegin 要等主文档实际开始加载才回调，
+          // 真机比 loadUrl 晚数百 ms —— 网页已渲染出背景、底栏/导航条避让处仍停留主页色。
+          // onLoadIntercept 在请求发出前触发，等价 Android onPageStarted 时机；
+          // 放在最终放行点（return false 前），被上方分支拦下的导航不切色，
+          // 与原版 shouldOverrideUrlLoading 消费完才走 onPageStarted 的顺序一致。
+          // 未缓存站点立即回落默认底色（原版 j0(0) → Nb 兜底），theme-color 仍由
+          // onPageEnd 的 syncThemeColor 落定（原版 k0.G 同为页尾读 meta）。
+          if (event.data.isMainFrame() && isStrictHttp(url)) {
+            this.tab.themeColor = ThemeColorCache.getInstance().get(url)
+            this.onPageThemeColor()
           }
           return false
         })
@@ -1035,7 +1044,7 @@ export struct TabWeb {
         centerY: this.swipeNavHeight / 2 - 30
       })
       // 原版 k6 f2570c1：网页容器前景黑色蒙版，夜间生效时 alpha=nightfilter（默认 77）
-      if (this.settings.isNightActive()) {
+      if (this.settings.isNightActive() && this.settings.nightFilter > 0) {
         Column()
           .width('100%')
           .height('100%')
