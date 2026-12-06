@@ -755,16 +755,11 @@ export struct HomePage {
   }
 
   // 原版 r8/d.java:109 mVar.P(lVarJ.d())：isNight = 应用夜间模式（w9/k.java:863 d()：nightmode2 1/3）。
-  // 鸿蒙侧应用配色跟随系统明暗（applyAppTheme 保持 NOT_SET，home_bg/home_text 等资源色按
-  // colorMode 解析），夜间「手动关」(0) 时系统切深色主页背景照样变暗；搜索框取色若仍只看
-  // isNightActive 会与已变暗的主页脱节。改为取应用实际深色态：夜间生效或（手动关且系统深）。
+  // 主题根据四态状态解析；资源颜色与 nightmode2 必须保持同一主题状态。
   // 读 colorEpoch（@Trace，系统配置/夜间变化时自增）建立渲染依赖，保证系统明暗切换时重算。
   private isNight(): boolean {
     const epoch: number = this.settings.colorEpoch
-    if (this.settings.isNightActive()) {
-      return true
-    }
-    return epoch >= 0 && this.settings.nightMode2 === 0 && this.settings.getSystemDark()
+    return epoch >= 0 && this.settings.getApplicationDark()
   }
 
   // 原版 r8/d.java:147 mVar.I(bginfo.c() ? bginfo.d() : y.C(accentColor))：isLight。

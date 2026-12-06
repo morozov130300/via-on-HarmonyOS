@@ -11,7 +11,7 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 // 原版夜间模式设置页（hb/p4）：
-// 行1「网页蒙版滤镜」→ 弹窗（预览文案 + 0~154 滑杆，抬起时保存）
+// 行1「网页蒙版滤镜」→ 弹窗（预览文案 + 0~154 滑杆，拖动预览、抬起时保存）
 // 行2「强制网页暗色」开关（开启且未启用 JavaScript 时 toast「这将仅在启用 JavaScript 时生效。」）
 @ComponentV2
 export struct SettingsNightPage {
@@ -268,7 +268,7 @@ export struct SettingsNightPage {
           .onChange((value: number, mode: SliderChangeMode) => {
             this.filterDraft = Math.round(value)
             this.settings.nightFilter = this.filterDraft
-            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+            if (mode === SliderChangeMode.End) {
               this.settings.setNightFilter(this.filterDraft)
             }
           })

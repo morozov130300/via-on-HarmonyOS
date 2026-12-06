@@ -3,7 +3,7 @@
     "bundleName": "cn.edu.whut.uia",
     "vendor": "example",
     // 版本号采用 8 位规则：版本名数字拼接 + 五位功能迭代序号
-    "versionCode": 75200004,
+    "versionCode": 75200006,
     "versionName": "7.5.2",
     "buildVersion": "1",
     "icon": "$media:layered_image",

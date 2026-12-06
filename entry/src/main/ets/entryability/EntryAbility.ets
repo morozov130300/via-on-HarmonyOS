@@ -1,7 +1,6 @@
-import { AbilityConstant, ConfigurationConstant, UIAbility, Want, bundleManager } from '@kit.AbilityKit';
+import { AbilityConstant, ConfigurationConstant, UIAbility, Want, bundleManager, systemConfiguration } from '@kit.AbilityKit';
 import Logger from '../common/Logger'
 import { tag } from '@kit.ConnectivityKit';
-import { Configuration } from '@ohos.app.ability.Configuration';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
@@ -141,6 +140,13 @@ function extractEntryUrl(want: Want): EntryUrl {
 }
 
 export default class EntryAbility extends UIAbility {
+  private systemConfigurationCallback: systemConfiguration.UpdatedCallback = {
+    onColorModeUpdated: (colorMode: ConfigurationConstant.ColorMode): void => {
+      AppSettings.getInstance().onSystemConfigChange(
+        colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK)
+    }
+  }
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     Logger.info('testTag', 'Ability onCreate');
     initReaderContext(this.context);
@@ -329,6 +335,11 @@ export default class EntryAbility extends UIAbility {
 
   onDestroy(): void {
     Logger.info('testTag', 'Ability onDestroy');
+    try {
+      this.context.getApplicationContext().offSystemConfigurationUpdated(this.systemConfigurationCallback)
+    } catch (error) {
+      Logger.error('testTag', 'system color mode unsubscription failed:', JSON.stringify(error))
+    }
     this.persistTabsAndMarkClean()
   }
 
@@ -480,6 +491,14 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     // Ability has brought to foreground
     Logger.info('testTag', 'Ability onForeground');
+    try {
+      this.context.getApplicationContext().onSystemConfigurationUpdated(this.systemConfigurationCallback)
+      AppSettings.getInstance().onSystemConfigChange(
+        Number(this.context.getApplicationContext().resourceManager.getConfigurationSync().colorMode) ===
+          Number(ConfigurationConstant.ColorMode.COLOR_MODE_DARK))
+    } catch (error) {
+      Logger.error('testTag', 'system color mode subscription failed:', JSON.stringify(error))
+    }
     // NFC 前台优先分发：应用前台时碰一碰 NDEF 标签直接交由本应用处理
     if (this.nfcElementName !== null && !this.nfcForegroundRegistered) {
       try {
@@ -510,13 +529,6 @@ export default class EntryAbility extends UIAbility {
         Logger.error('testTag', 'unregisterForegroundDispatch failed. Cause:', JSON.stringify(err));
       }
     }
-  }
-
-  // 原版 BrowserApp::onConfigurationChanged → shouldNightMode2Change：
-  // nightmode2 处于跟随态(2/3)时随系统深浅切换并重设主题（w9/k m0）
-  onConfigurationUpdate(newConfig: Configuration): void {
-    AppSettings.getInstance().onSystemConfigChange(
-      newConfig != null && newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
   }
 
   // 原版 na.r0() → z8/h0.c（clearonexit 位掩码 cleardataonexit2）：

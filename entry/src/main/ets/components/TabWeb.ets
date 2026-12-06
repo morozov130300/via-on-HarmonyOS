@@ -478,7 +478,7 @@ export struct TabWeb {
         .textZoomRatio(this.textZoomForTab(this.tab.url))
         .darkMode(this.settings.isNightActive() && this.settings.nightCss
           ? WebDarkMode.On : WebDarkMode.Off)
-        .forceDarkAccess(false)
+        .forceDarkAccess(this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // 原版 k6:1487 registerJavaScriptProxy：window.via 桥
         .javaScriptProxy({
@@ -1701,7 +1701,9 @@ export struct TabWeb {
   }
 
   private pageMaskRgba(): string {
-    const alpha = Math.max(0, Math.min(255, Math.round(this.settings.nightFilter))) / 255
+    const alpha = this.settings.isNightActive()
+      ? Math.max(0, Math.min(255, Math.round(this.settings.nightFilter))) / 255
+      : 0
     return `rgba(0,0,0,${alpha.toFixed(3)})`
   }
 
@@ -1835,8 +1837,8 @@ export struct TabWeb {
   //   1. 清掉本 WebView 的站点配置缓存标记（c8/i.f2217e tag 置 null），下次 Q() 重算；
   //   2. L0().s() → 重新应用该站点全部设置；
   //   3. reload() 让新设置立刻生效。
-  // ArkWeb 无「站点配置缓存标记」，但 .javaScriptAccess/.imageAccess/.textZoomRatio/.darkMode
-  // 等 WebAttribute 均为响应式属性，settings 值变化即触发重建；UA 走 controller 需显式重设，
+  // ArkWeb 无「站点配置缓存标记」；夜间设置通过统一状态监听显式刷新既有 WebView 属性。
+  // UA 走 controller 需显式重设，
   // 故此处再调一次 applyUa，最后 reload。
   reloadForSiteConfChange(): void {
     if (this.tab.isHomePage()) {

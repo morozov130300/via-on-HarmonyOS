@@ -119,6 +119,8 @@ export class AppSettings {
   private static instance: AppSettings | null = null
   private store: preferences.Preferences | null = null
   private appContext: common.ApplicationContext | null = null
+  private systemDark: boolean = false
+  private hasSystemDarkValue: boolean = false
   private lastAppliedColorMode: ConfigurationConstant.ColorMode = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
   // 原版 w9.k：工具栏按钮长按动作（keyback/keyforward/keyhome/keytab/keymenu）
   @Trace keyback: number = 2
@@ -404,6 +406,8 @@ export class AppSettings {
     }
     try {
       this.appContext = context.getApplicationContext() as common.ApplicationContext
+      this.systemDark = this.readSystemDark()
+      this.hasSystemDarkValue = true
       this.abilityContext = context as common.UIAbilityContext
       this.store = await preferences.getPreferences(context, 'uia_settings')
       const db = BrowserDb.getInstance()
@@ -446,7 +450,7 @@ export class AppSettings {
       const legacyNight = await this.readBoolean('nightMode', false)
       const rawNight = await this.readNumber('nightMode2', -1)
       this.nightMode2 = rawNight === -1 ? (legacyNight ? 1 : 2) : rawNight
-      this.nightFilter = await this.readNumber('nightFilter', 77)
+      this.nightFilter = Math.max(0, Math.min(255, await this.readNumber('nightFilter', 77)))
       this.nightCss = await this.readBoolean('nightCss', true)
       this.uaMode = await this.readNumber('uaMode', UA_MODE_DEFAULT)
       this.customUa = await this.readString('customUa', '')
@@ -685,6 +689,15 @@ export class AppSettings {
 
   // 原版 g6/q.a()：系统当前是否深色
   getSystemDark(): boolean {
+    return this.systemDark
+  }
+
+  getApplicationDark(): boolean {
+    return this.nightMode2 === 1 || this.nightMode2 === 3 ||
+      ((this.nightMode2 === 2 || this.nightMode2 === 0) && this.systemDark)
+  }
+
+  private readSystemDark(): boolean {
     try {
       if (this.appContext !== null) {
         return this.appContext.resourceManager.getConfigurationSync().colorMode
@@ -704,13 +717,15 @@ export class AppSettings {
   // 原版 w9/k m0(z)（BrowserApp::onConfigurationChanged → shouldNightMode2Change）：
   // 仅跟随系统态(2/3)时随系统深浅切换 2↔3，持久化并重设主题
   onSystemConfigChange(systemDark: boolean): void {
-    if (this.nightMode2 === 2 || this.nightMode2 === 3) {
-      if (systemDark !== (this.nightMode2 === 3)) {
-        this.nightMode2 = systemDark ? 3 : 2
-        this.flushKey('nightMode2', this.nightMode2)
-      }
+    this.systemDark = systemDark
+    this.hasSystemDarkValue = true
+    if ((this.nightMode2 === 2 || this.nightMode2 === 3) &&
+      systemDark !== (this.nightMode2 === 3)) {
+      this.nightMode2 = systemDark ? 3 : 2
+      this.flushKey('nightMode2', this.nightMode2)
+      this.applyAppTheme()
+      return
     }
-    // 主题资源色通过 colorMode 解析；配置更新后让已缓存的图标滤镜重新取色。
     this.notifyNightChanged()
     this.bumpColorEpoch()
   }
@@ -724,7 +739,7 @@ export class AppSettings {
   // 返回是否进入跟随模式（用于 toast「跟随系统暗模式已启用」）
   toggleNightMode(): boolean {
     const target = !this.isNightActive()
-    const systemDark = this.getSystemDark()
+    const systemDark = this.hasSystemDarkValue ? this.getSystemDark() : false
     if (target === systemDark) {
       this.nightMode2 = systemDark ? 3 : 2
     } else {
@@ -766,10 +781,11 @@ export class AppSettings {
     if (this.appContext !== null) {
       try {
         // 值未变化时不调用：setColorMode 即便同值也会触发全局 configuration change → 页面重建卡顿
-        // 跟随系统时必须保持 NOT_SET，否则深色态会固定应用配置，系统切回浅色时收不到有效切换。
-        const target = this.nightMode2 === 1
+        const target = this.nightMode2 === 1 || this.nightMode2 === 3
           ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
-          : ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
+          : this.nightMode2 === 0
+            ? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT
+            : ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
         if (this.lastAppliedColorMode !== target) {
           this.lastAppliedColorMode = target
           this.appContext.setColorMode(target)
@@ -1241,8 +1257,9 @@ export class AppSettings {
   }
 
   setNightFilter(value: number): void {
-    this.nightFilter = value
-    this.flushKey('nightFilter', value)
+    const boundedValue = Math.max(0, Math.min(255, Math.round(value)))
+    this.nightFilter = boundedValue
+    this.flushKey('nightFilter', boundedValue)
     this.notifyNightChanged()
   }
 
