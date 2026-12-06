@@ -8,7 +8,6 @@
     "buildVersion": "1",
     "icon": "$media:layered_image",
     "label": "$string:app_name",
-    "cloudStructuredDataSyncEnabled": true,
-    // sync-trigger-test: 验证私有仓推送自动同步到公开仓
+    "cloudStructuredDataSyncEnabled": true
   }
 }
