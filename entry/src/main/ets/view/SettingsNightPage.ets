@@ -269,7 +269,7 @@ export struct SettingsNightPage {
             // 原版拖动中只刷弹窗内蒙版（onProgressChanged 改 foreground），
             // 抬起时 onStopTrackingTouch → Y0 才持久化并全局生效
             this.filterDraft = Math.round(value)
-            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+            if (mode === SliderChangeMode.End) {
               this.settings.setNightFilter(this.filterDraft)
             }
           })

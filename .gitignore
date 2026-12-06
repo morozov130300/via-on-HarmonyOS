@@ -2,6 +2,7 @@
 /oh_modules
 /.idea
 /.hvigor
+/build
 .cxx
 /.clangd
 /.clang-format
