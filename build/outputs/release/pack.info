@@ -1,0 +1,99 @@
+{
+	"summary": {
+		"app": {
+			"bundleName": "cn.edu.whut.uia",
+			"bundleType": "app",
+			"version": {
+				"code": 75200002,
+				"name": "7.5.2",
+				"build": "1"
+			}
+		},
+		"modules": [
+			{
+				"mainAbility": "EntryAbility",
+				"deviceType": [
+					"phone",
+					"tablet",
+					"2in1"
+				],
+				"abilities": [
+					{
+						"name": "EntryAbility",
+						"label": "$string:EntryAbility_label"
+					}
+				],
+				"extensionAbilities": [
+					{
+						"name": "SearchFormAbility",
+						"forms": [
+							{
+								"name": "searchWidget",
+								"type": "JS",
+								"updateEnabled": false,
+								"supportDimensions": [
+									"1*2"
+								],
+								"defaultDimension": "1*2"
+							},
+							{
+								"name": "darkSearchWidget",
+								"type": "JS",
+								"updateEnabled": false,
+								"supportDimensions": [
+									"1*2"
+								],
+								"defaultDimension": "1*2"
+							},
+							{
+								"name": "darkTransparentSearchWidget",
+								"type": "JS",
+								"updateEnabled": false,
+								"supportDimensions": [
+									"1*2"
+								],
+								"defaultDimension": "1*2"
+							},
+							{
+								"name": "transparentSearchWidget",
+								"type": "JS",
+								"updateEnabled": false,
+								"supportDimensions": [
+									"1*2"
+								],
+								"defaultDimension": "1*2"
+							}
+						]
+					},
+					{
+						"name": "EntryBackupAbility",
+						"forms": []
+					}
+				],
+				"distro": {
+					"moduleType": "entry",
+					"installationFree": false,
+					"deliveryWithInstall": true,
+					"moduleName": "entry"
+				},
+				"apiVersion": {
+					"compatible": 26,
+					"releaseType": "Release",
+					"target": 26
+				}
+			}
+		]
+	},
+	"packages": [
+		{
+			"deviceType": [
+				"phone",
+				"tablet",
+				"2in1"
+			],
+			"moduleType": "entry",
+			"deliveryWithInstall": true,
+			"name": "entry-default"
+		}
+	]
+}
