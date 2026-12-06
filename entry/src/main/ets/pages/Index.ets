@@ -3355,18 +3355,6 @@ struct Index {
       // 原版 k6 自定义视图（全屏视频容器）：置于内容之上、整窗夜间滤镜之下
       VideoPlayerOverlay()
 
-      // 原版 k6 Hb()：整窗黑色滤镜，夜间生效时 alpha=max(128, 主页背景不透明度/100*255)
-      if (this.settings.isNightActive()) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(`#${this.windowFilterAlphaHex()}000000`)
-          .hitTestBehavior(HitTestMode.None)
-          // 原版 k6.Ib()（c8/k6.java 4516-4528）：ObjectAnimator.ofFloat(f2606z0, "alpha", 0.2f, 1.0f)
-          // setDuration(300L)、setInterpolator(new AccelerateInterpolator())（=t²，非 EaseIn 的三次近似）。
-          // 注意动画起点是 0.2f（不是 0），用 TransitionEffect.opacity(0.2) 精确复刻出场初值。
-          .transition(TransitionEffect.opacity(0.2).animation({ duration: 300, curve: ACCELERATE_CURVE }))
-      }
     }
     .width('100%')
     .height('100%')
