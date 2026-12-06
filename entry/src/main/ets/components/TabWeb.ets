@@ -478,8 +478,14 @@ export struct TabWeb {
         .textZoomRatio(this.textZoomForTab(this.tab.url))
         // 原版 e8/i.java:233-239 L()：z11 = d() && Z()，即「夜间生效」且「nightcss 开启」
         // 才强制网页暗色。只看 nightcss 会把明亮模式下的正常网页也压成黑底（真机实测整页变黑）。
-        .darkMode(this.activeNightMode && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off)
-        .forceDarkAccess(this.activeNightMode && this.settings.nightCss)
+        // 原版 c8/i.P()：引擎暗色 = 夜间生效 && nightcss && forceDarkAvailable，
+        // 走 setAlgorithmicDarkeningAllowed —— 仅在系统深色（uiMode）时真正生效；
+        // 原版夜间只 setTheme 换主题、从不改 uiMode，故「手动夜间+系统浅色」时
+        // 引擎暗色为空操作，网页变暗只靠前景蒙版（滑杆 0 = 无蒙版）。
+        // 本端 setColorMode(DARK) 会让 forceDarkAccess 无条件生效，须补系统深色门控对齐。
+        .darkMode(this.activeNightMode && this.settings.getSystemDark() && this.settings.nightCss
+          ? WebDarkMode.On : WebDarkMode.Off)
+        .forceDarkAccess(this.activeNightMode && this.settings.getSystemDark() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // 原版 k6:1487 registerJavaScriptProxy：window.via 桥
         .javaScriptProxy({

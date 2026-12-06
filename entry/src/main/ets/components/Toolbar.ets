@@ -460,10 +460,13 @@ export struct Toolbar {
     }
     .width('100%')
     .height(BAR_HEIGHT)
-    // 原版 Z7/c4：工具栏背景随配色动画渐变（ValueAnimator 逐帧 setBackgroundColor）。
-    // 容器层（Index animatedOrComputedBg）与组件层同走 animateTo 隐式动画，此处保持
-    // 直接计算值即可——外层 animateTo 闭包内本组件随状态重渲染，颜色同步补间。
-    .backgroundColor(this.toolbarBg())
+    // 原版 q4.c3（q4.java:1955-1965）：一个 ArgbEvaluator 动画器逐帧把**同一个**插值色
+    // 同时推给工具栏、底栏容器 f9505y0、搜索工具栏 D0 —— 三者同帧同色。
+    // 本端工具栏行必须与容器取同一动画值：直接刷计算值会在 themeColor/url 状态翻转时
+    // 瞬切（该重渲染不在 Index.runToolbarColorAnimation 的 animateTo 闭包内，不补间），
+    // 与容器的 240ms 补间错拍。工具栏行改透明，透出宿主容器（animatedOrComputedBg）
+    // 的动画色，即与导航条避让处/底栏背景/搜索工具箱同一颜色同帧变化。
+    .backgroundColor(Color.Transparent)
     .alignItems(VerticalAlign.Center)
     .onAreaChange((_old: Area, newArea: Area) => {
       this.barWidth = Number(newArea.width)

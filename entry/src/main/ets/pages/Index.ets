@@ -2514,6 +2514,9 @@ struct Index {
           }
         })
       }
+      // 原版 q4.c3 逐帧 mVar.setBackgroundColor(插值色)：D0 自带与底栏容器同帧的
+      // 动画底色，不透出网页；此处与下方避让条取同一 animatedOrComputedBg
+      .backgroundColor(this.animatedOrComputedBg())
       Column()
         .height(6 + this.effectiveInsetBottom())
         .backgroundColor(this.animatedOrComputedBg())
