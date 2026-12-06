@@ -476,10 +476,9 @@ export struct TabWeb {
         .imageAccess(this.imageAllowedNow())
         .mixedMode(MixedMode.Compatible)
         .textZoomRatio(this.textZoomForTab(this.tab.url))
-        // 原版 c8/i.java:P()：引擎暗色仅由夜间状态与 nightcss 决定，独立于 nightfilter。
         .darkMode(this.settings.isNightActive() && this.settings.nightCss
           ? WebDarkMode.On : WebDarkMode.Off)
-        .forceDarkAccess(this.settings.isNightActive() && this.settings.nightCss)
+        .forceDarkAccess(false)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // 原版 k6:1487 registerJavaScriptProxy：window.via 桥
         .javaScriptProxy({
@@ -1040,12 +1039,11 @@ export struct TabWeb {
         alpha: this.swipeIndicatorAlpha,
         centerY: this.swipeNavHeight / 2 - 30
       })
-      // 原版 k6 f2570c1：网页容器前景黑色蒙版，夜间生效时 alpha=nightfilter（默认 77）
       if (this.settings.isNightActive() && this.settings.nightFilter > 0) {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor(`#${this.maskAlphaHex()}000000`)
+          .backgroundColor(this.pageMaskRgba())
           .hitTestBehavior(HitTestMode.None)
       }
       if (this.tab.isError) {
@@ -1702,10 +1700,9 @@ export struct TabWeb {
     return path
   }
 
-  private maskAlphaHex(): string {
-    const alpha = Math.max(0, Math.min(255, Math.round(this.settings.nightFilter)))
-    const h = alpha.toString(16)
-    return h.length === 1 ? `0${h}` : h
+  private pageMaskRgba(): string {
+    const alpha = Math.max(0, Math.min(255, Math.round(this.settings.nightFilter))) / 255
+    return `rgba(0,0,0,${alpha.toFixed(3)})`
   }
 
   // 原版 e8/i.M()：内部页 100；有站点缩放（ba.b.i(F0)）用站点值否则全局 F0()；

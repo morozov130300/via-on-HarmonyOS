@@ -266,10 +266,9 @@ export struct SettingsNightPage {
           .padding({ left: 16, right: 16 })
           .margin({ bottom: 16 })
           .onChange((value: number, mode: SliderChangeMode) => {
-            // 原版拖动中只刷弹窗内蒙版（onProgressChanged 改 foreground），
-            // 抬起时 onStopTrackingTouch → Y0 才持久化并全局生效
             this.filterDraft = Math.round(value)
-            if (mode === SliderChangeMode.End) {
+            this.settings.nightFilter = this.filterDraft
+            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
               this.settings.setNightFilter(this.filterDraft)
             }
           })
