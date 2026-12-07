@@ -192,6 +192,12 @@ export struct TabWeb {
   // 否则会把已恢复的 tab.url 顶成 about:blank（主页覆盖层闪出、快照写成空 URL）。
   // 该文档落定（onPageEnd）后才是真正的首屏加载时机，见 loadInitialUrl。
   private builtinDocAlive: boolean = true
+  // 初始 about:blank 文档的「真实提交」已见标记（onPageBegin/onPageEnd 谁先见谁触发）。
+  // 与 builtinDocAlive 区分：后者只是 UI 状态闸（400ms 兜底即翻转），不代表提交已发生；
+  // PC 上提交可晚至 attach 后数秒，此间宿主 loadUrl 必被 abort，故补载只认本标记。
+  private initialDocSeen: boolean = false
+  // 极端不回调（onPageBegin/onPageEnd 都不来）时的放行兜底计时器
+  private initialDocFallbackTimer: number = -1
   // 组件属性回调之外的兜底计时器：初始空白文档若不回调 onPageEnd，也要能推进首屏
   private builtinDocTimer: number = -1
   // 首屏 initialUrl 只加载一次（onPageEnd 与兜底计时器谁先到谁执行）
@@ -430,6 +436,7 @@ export struct TabWeb {
       return
     }
     try {
+      this.applyUa(this.tab.initialUrl)
       if (this.settings.dataSaver) {
         this.tab.controller.loadUrl(this.tab.initialUrl, [{ headerKey: 'Save-Data', headerValue: 'on' }])
       } else {
@@ -456,6 +463,43 @@ export struct TabWeb {
       this.builtinDocTimer = -1
     }
     this.loadInitialUrl()
+  }
+
+  // 初始 about:blank 文档提交完成的收敛点（onPageEnd 首次见 about:blank 时触发）。
+  // onPageEnd 晚于 commit，此后宿主发出的新导航不会再被空白文档 abort；
+  // 排队中的 pendingLoad（冷启动窗口内 navigate/gotoHome）在此补载。
+  private markInitialDoc(url: string): void {
+    if (this.initialDocSeen || url !== 'about:blank') {
+      return
+    }
+    this.initialDocSeen = true
+    this.tab.initialDocCommitted = true
+    if (this.initialDocFallbackTimer !== -1) {
+      clearTimeout(this.initialDocFallbackTimer)
+      this.initialDocFallbackTimer = -1
+    }
+    if (this.builtinDocAlive) {
+      this.settleBuiltinDoc()
+    }
+    this.flushPendingLoad()
+  }
+
+  // 补载初始文档提交窗口内排队的导航（TabStore.navigate/gotoHome 未提交期间入队）
+  private flushPendingLoad(): void {
+    if (this.tab.pendingLoad === '') {
+      return
+    }
+    const url = this.tab.pendingLoad
+    this.tab.pendingLoad = ''
+    try {
+      if (this.settings.dataSaver) {
+        this.tab.controller.loadUrl(url, [{ headerKey: 'Save-Data', headerValue: 'on' }])
+      } else {
+        this.tab.controller.loadUrl(url)
+      }
+    } catch (error) {
+      console.error('flush pending load failed')
+    }
   }
 
   build() {
@@ -499,9 +543,6 @@ export struct TabWeb {
           const url = event.data.getRequestUrl()
           if (event.data.isMainFrame() && isStrictHttp(url)) {
             this.applyBackForwardCache(this.tab.url)
-            // UA 是 WebView 级设置，子框架导航不能覆盖主页面的 UA。
-            // 拦截时设置是否覆盖当前请求受 ArkWeb 实际时序约束。
-            this.applyUa(url)
           }
           // 原版 k6.java:8592-8596：file:// 且后缀 pdf → 打开 PDF 查看器（za.g，参数 pdfPath）
           if (url.startsWith('file://') && this.urlPdfExtension(url)) {
@@ -568,6 +609,9 @@ export struct TabWeb {
           // 未缓存站点立即回落默认底色（原版 j0(0) → Nb 兜底），theme-color 仍由
           // onPageEnd 的 syncThemeColor 落定（原版 k0.G 同为页尾读 meta）。
           if (event.data.isMainFrame() && isStrictHttp(url)) {
+            setTimeout((): void => {
+              this.applyUa(url)
+            }, 0)
             this.tab.themeColor = ThemeColorCache.getInstance().get(url)
             this.onPageThemeColor()
           }
@@ -599,10 +643,31 @@ export struct TabWeb {
               this.settleBuiltinDoc()
             }, 400)
           }
+          // 初始文档（重）附着：重置真实提交标记，重新进入「loadUrl 前排队」窗口
+          this.initialDocSeen = false
+          this.tab.initialDocCommitted = false
+          // 极端不回调（onPageBegin/onPageEnd 均无）时的放行兜底：10s 后允许直载，
+          // 避免 pendingLoad 永久排队（正常设备此前早已提交并清除本计时器）
+          if (this.initialDocFallbackTimer === -1) {
+            this.initialDocFallbackTimer = setTimeout((): void => {
+              this.initialDocFallbackTimer = -1
+              if (!this.initialDocSeen) {
+                this.initialDocSeen = true
+                this.tab.initialDocCommitted = true
+                this.flushPendingLoad()
+              }
+            }, 10000)
+          }
         })
         .onPageBegin((event: OnPageBeginEvent) => {
-          // 组件自带 about:blank 文档的页面回调一律忽略：原版 WebView 建好后是纯空白、
+          // 初始 about:blank 文档的页面回调一律忽略：原版 WebView 建好后是纯空白、
           // 不给宿主发页面回调；ArkWeb 会发，不过滤就会把已恢复的 tab.url 顶成主页。
+          // 注意 onPageBegin 出现时 about:blank 尚未 commit：真机日志（2026-12-07
+          // MateBook）在 begin 补载的 loadUrl 9ms 后仍被 commit 以 ERR_ABORTED 打掉，
+          // 故 begin 只忽略、不放行；补载与放行统一收敛在 onPageEnd 的 markInitialDoc。
+          if (!this.initialDocSeen && event.url === 'about:blank') {
+            return
+          }
           if (this.builtinDocAlive) {
             return
           }
@@ -625,7 +690,6 @@ export struct TabWeb {
           this.tab.liveZoom = 0
           this.refreshPrivacyScripts(event.url)
           this.applyAdvancedSettings()
-          this.applyUa(event.url)
           this.updateNavState()
           // 原版 k6.i0（k6.java:7300-7306，由 e8/n0.java:136 在 onPageStarted 触发）：
           // 目标页不是主页/内部页（u9.d.k）时 na.s0() 作废「最近关闭」记录，
@@ -642,7 +706,12 @@ export struct TabWeb {
           this.onPageThemeColor()
         })
         .onPageEnd((event: OnPageEndEvent) => {
-          // 组件自带 about:blank 文档落定：此后才是首屏加载时机，本回调本身不推进 UI
+          // 组件自带 about:blank 文档落定（commit 已完成）：此后才是首屏加载时机，
+          // 本回调本身不推进 UI；真实提交首次在此确认——补载排队导航、放行后续直载。
+          if (!this.initialDocSeen && event.url === 'about:blank') {
+            this.markInitialDoc(event.url)
+            return
+          }
           if (this.builtinDocAlive) {
             this.settleBuiltinDoc()
             return
@@ -1844,8 +1913,8 @@ export struct TabWeb {
     if (this.tab.isHomePage()) {
       return
     }
+    this.applyUa(this.tab.url)
     try {
-      this.applyUa(this.tab.url)
       this.tab.controller.refresh()
     } catch (error) {
       console.error('reload after site conf change failed')
@@ -1927,6 +1996,9 @@ export struct TabWeb {
 
   private applyUa(url: string): void {
     const ua = this.settings.uaForHost(hostOf(url))
+    if ((ua ?? '') === this.lastAppliedUa) {
+      return
+    }
     if (ua !== null) {
       try {
         this.tab.controller.setCustomUserAgent(ua)

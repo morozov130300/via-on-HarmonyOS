@@ -90,6 +90,12 @@ export class TabItem {
   // 待定标签 url 为空，不代表主页——目标页落定前不呈现主页覆盖层（否则闪主页）。
   // 首个真实页面 commit 后即清除。
   @Trace pendingWindow: boolean = false
+  // ArkWeb 初始 about:blank 文档「真实提交」标记（PC 自由窗口下提交晚于 onControllerAttached
+  // 数秒）。提交前宿主 loadUrl 会被仍在排队的空白文档 abort（ERR_ABORTED），表现为冷启动后
+  // 立刻搜索无响应；未提交期间 TabStore.navigate/gotoHome 先把目标记入 pendingLoad 排队，
+  // 由 TabWeb 在初始文档提交完成（onPageEnd(about:blank)）时补载。
+  initialDocCommitted: boolean = false
+  pendingLoad: string = ''
   controller: webview.WebviewController
   private closed: boolean = false
 

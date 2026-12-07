@@ -605,6 +605,11 @@ export class TabStore {
     tab.errorDesc = ''
     tab.initialUrl = ''
     try {
+      // 初始空白文档未真实提交前 loadUrl 必被其 abort（ERR_ABORTED），先排队
+      if (!tab.initialDocCommitted) {
+        tab.pendingLoad = BLANK_URL
+        return
+      }
       tab.controller.loadUrl(BLANK_URL)
     } catch (error) {
       const err = error as BusinessError
@@ -620,6 +625,13 @@ export class TabStore {
     // 原版 na 加载新址时 url 即刻落定（u9.d.m 主页判断随之失效），主页覆盖层当场切走，
     // 视口先呈空白/背景色，不等 onPageBegin —— 否则导航发起至加载开始之间会闪主页。
     tab.url = url
+    // PC 冷启动窗口：Web 初始 about:blank 文档尚未真实提交（提交晚于 attach 数秒），
+    // 此刻 loadUrl 会被排队中的空白文档 abort（ERR_ABORTED，MateBook 真机日志复现）；
+    // 先记入 pendingLoad，TabWeb 在初始文档提交完成点（onPageEnd(about:blank)）补载。
+    if (!tab.initialDocCommitted) {
+      tab.pendingLoad = url
+      return
+    }
     try {
       const settings = AppSettings.getInstance()
       if (settings.dataSaver) {
