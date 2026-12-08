@@ -28,6 +28,7 @@ const SETTINGS_SNAPSHOT_ID: number = 1
 export class BrowserDb {
   private static instance: BrowserDb | null = null
   private rdb: relationalStore.RdbStore | null = null
+  private initPromise: Promise<void> | null = null
   private idSeq: number = 0
   private dataChangeListeners: (() => void)[] = []
 
@@ -42,6 +43,19 @@ export class BrowserDb {
     if (this.rdb !== null) {
       return
     }
+    if (this.initPromise !== null) {
+      await this.initPromise
+      return
+    }
+    this.initPromise = this.openStore(context)
+    try {
+      await this.initPromise
+    } finally {
+      this.initPromise = null
+    }
+  }
+
+  private async openStore(context: Context): Promise<void> {
     const config: relationalStore.StoreConfig = {
       name: 'uia.db',
       securityLevel: relationalStore.SecurityLevel.S1
@@ -375,6 +389,46 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     const bucket: relationalStore.ValuesBucket = {
       'title': title,
       'url': url,
+      'updated_at': Date.now()
+    }
+    const predicates = new relationalStore.RdbPredicates('bookmarks')
+    predicates.equalTo('id', id)
+    await this.rdb.update(bucket, predicates)
+  }
+
+  // 按 URL 查找书签（原版 m9/c.java a()：添加弹窗先查是否已存在→编辑模式）
+  async findBookmarkByUrl(url: string): Promise<BookmarkRec | null> {
+    if (this.rdb === null) {
+      return null
+    }
+    const predicates = new relationalStore.RdbPredicates('bookmarks')
+    predicates.equalTo('url', url)
+    const resultSet = await this.rdb.query(predicates)
+    let rec: BookmarkRec | null = null
+    while (resultSet.goToNextRow()) {
+      rec = new BookmarkRec()
+      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
+      rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
+      rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
+      rec.folder = resultSet.getString(resultSet.getColumnIndex('folder'))
+      rec.folderId = resultSet.getDouble(resultSet.getColumnIndex('folder_id'))
+      rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
+      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
+      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
+    }
+    resultSet.close()
+    return rec
+  }
+
+  // 更新书签（含文件夹移动；原版 a8/h.java q8()→VM a0.T()）
+  async updateBookmarkWithFolder(id: number, title: string, url: string, folderId: number): Promise<void> {
+    if (this.rdb === null) {
+      return
+    }
+    const bucket: relationalStore.ValuesBucket = {
+      'title': title,
+      'url': url,
+      'folder_id': folderId,
       'updated_at': Date.now()
     }
     const predicates = new relationalStore.RdbPredicates('bookmarks')

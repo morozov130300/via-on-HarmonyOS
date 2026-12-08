@@ -13,6 +13,7 @@
 // 引擎（p9/m SSE）在 AiEngine.ets；DB 门面与引擎由上层组合（对应 v 持有 m）。
 
 import { relationalStore, preferences } from '@kit.ArkData'
+import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
 import { AppSettings } from './Settings'
 
@@ -518,6 +519,12 @@ export class CopilotStore {
         securityLevel: relationalStore.SecurityLevel.S1
       }
       const rdb = await relationalStore.getRdbStore(context, config)
+      const versionRows = await rdb.querySql('PRAGMA user_version')
+      let version = 0
+      if (versionRows.goToNextRow()) {
+        version = versionRows.getLong(0)
+      }
+      versionRows.close()
       const creates: string[] = [
         'CREATE TABLE IF NOT EXISTS backends (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, ' +
         'url TEXT NOT NULL, token TEXT NOT NULL, models TEXT, flags INTEGER DEFAULT 0, ' +
@@ -534,12 +541,52 @@ export class CopilotStore {
       for (let i = 0; i < creates.length; i++) {
         await rdb.executeSql(creates[i])
       }
+      await this.migrateSchema(rdb, version)
       this.rdb = rdb
       await this.migrateLegacy(context)
     }
     this.initing = doInit()
     await this.initing
     this.initing = null
+  }
+
+  private async migrateSchema(rdb: relationalStore.RdbStore, version: number): Promise<void> {
+    if (version < 1) {
+      const columns = await rdb.querySql('PRAGMA table_info(messages)')
+      let hasReasoning = false
+      while (columns.goToNextRow()) {
+        if (columns.getString(1) === 'reasoning') {
+          hasReasoning = true
+        }
+      }
+      columns.close()
+      if (!hasReasoning) {
+        await rdb.executeSql('ALTER TABLE messages ADD COLUMN reasoning TEXT')
+      }
+    }
+    if (version < 2) {
+      const backendColumns = await rdb.querySql('PRAGMA table_info(backends)')
+      let hasModels = false
+      let hasModel1 = false
+      while (backendColumns.goToNextRow()) {
+        const column = backendColumns.getString(1)
+        if (column === 'models') {
+          hasModels = true
+        } else if (column === 'model1') {
+          hasModel1 = true
+        }
+      }
+      backendColumns.close()
+      if (!hasModels && hasModel1) {
+        await rdb.executeSql('ALTER TABLE backends RENAME COLUMN model1 TO models')
+      }
+    }
+    if (version < 4) {
+      await rdb.executeSql('CREATE TABLE IF NOT EXISTS suggestions (id TEXT PRIMARY KEY NOT NULL, name TEXT, content TEXT, ' +
+        'vendors TEXT, required TEXT, type INTEGER DEFAULT 0, flags INTEGER DEFAULT 0, ' +
+        'updated_at INTEGER DEFAULT 0, created_at INTEGER DEFAULT 0)')
+    }
+    await rdb.executeSql('PRAGMA user_version = 4')
   }
 
   // 旧占位数据一次性迁移（原版无此逻辑）：
@@ -740,13 +787,21 @@ export class CopilotStore {
     if (this.rdb === null || ids.length === 0) {
       return
     }
-    for (let i = 0; i < ids.length; i++) {
-      const tp = new relationalStore.RdbPredicates('threads')
-      tp.equalTo('id', ids[i])
-      await this.rdb.delete(tp)
-      const mp = new relationalStore.RdbPredicates('messages')
-      mp.equalTo('thread_id', ids[i])
-      await this.rdb.delete(mp)
+    const transaction = await this.rdb.createTransaction()
+    try {
+      for (let i = 0; i < ids.length; i++) {
+        const threadPredicates = new relationalStore.RdbPredicates('threads')
+        threadPredicates.equalTo('id', ids[i])
+        await transaction.delete(threadPredicates)
+        const messagePredicates = new relationalStore.RdbPredicates('messages')
+        messagePredicates.equalTo('thread_id', ids[i])
+        await transaction.delete(messagePredicates)
+      }
+      await transaction.commit()
+    } catch (error) {
+      await transaction.rollback()
+      const err = error as BusinessError
+      throw new Error(`delete ai threads failed: ${err.message}`)
     }
   }
 

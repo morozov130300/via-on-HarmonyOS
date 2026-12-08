@@ -742,6 +742,7 @@ class TaskRunner {
   private cancelled: boolean = false
   private sessions: http.HttpRequest[] = []
   private file: fileIo.File | null = null
+  private completion: Promise<void> | null = null
 
   constructor(task: EngineTask, engine: DownloadEngine) {
     this.task = task
@@ -756,6 +757,17 @@ class TaskRunner {
     this.cancelled = true
     for (let i = 0; i < this.sessions.length; i++) {
       this.sessions[i].destroy()
+    }
+  }
+
+  setCompletion(completion: Promise<void>): void {
+    this.completion = completion
+  }
+
+  async cancelAndWait(): Promise<void> {
+    this.cancel()
+    if (this.completion !== null) {
+      await this.completion
     }
   }
 
@@ -1273,6 +1285,7 @@ export class DownloadEngine {
   private appContext: common.Context | null = null
   private saveDir: string = ''
   private started: boolean = false
+  private databaseReady: boolean = false
   private taskChangeListeners: ((task: DownloadRec) => void)[] = []
 
   static getInstance(): DownloadEngine {
@@ -1289,6 +1302,13 @@ export class DownloadEngine {
     this.started = true
     this.appContext = context
     this.saveDir = `${context.filesDir}/Download`
+    BrowserDb.getInstance().init(context).then((): void => {
+      this.databaseReady = true
+      this.schedule()
+    }).catch((error: BusinessError) => {
+      this.databaseReady = false
+      console.error(`download database initialization failed: ${error.message}`)
+    })
     try {
       if (!fileIo.accessSync(this.saveDir)) {
         fileIo.mkdirSync(this.saveDir)
@@ -1356,6 +1376,12 @@ export class DownloadEngine {
   // cookie：网页内下载接管时注入 Web Cookie，保证登录态下载
   async createTask(url: string, fileName: string, referer: string, ua: string,
     threads: number = 1, cookie: string = ''): Promise<number> {
+    const context = this.appContext
+    if (context === null) {
+      throw new Error('Download engine is not initialized')
+    }
+    await this.db.init(context)
+    this.databaseReady = true
     const rec = new DownloadRec()
     rec.url = url
     rec.path = `${this.saveDir}/${this.conflictFreeName(fileName)}`
@@ -1418,7 +1444,7 @@ export class DownloadEngine {
   async pauseTask(rec: DownloadRec): Promise<void> {
     const runner = this.runners.get(rec.id)
     if (runner !== undefined) {
-      runner.cancel()
+      await runner.cancelAndWait()
       return
     }
     if (rec.state > 0 && !engineStateIsCompleted(rec.state) && !engineStateIsPaused(rec.state)) {
@@ -1446,7 +1472,17 @@ export class DownloadEngine {
 
   // ===== 按 id 操作（通知栏按钮 / 下载页）=====
   async getDownloadById(id: number): Promise<DownloadRec | null> {
+    await this.ensureDatabaseReady()
     return await this.db.getDownloadById(id)
+  }
+
+  private async ensureDatabaseReady(): Promise<void> {
+    const context = this.appContext
+    if (context === null) {
+      return
+    }
+    await this.db.init(context)
+    this.databaseReady = true
   }
 
   async pauseById(id: number): Promise<void> {
@@ -1477,7 +1513,7 @@ export class DownloadEngine {
 
   // m5.i.o()：调度（并发上限 3；90 先于 95；组内按 created 降序）
   async schedule(): Promise<void> {
-    if (this.appContext === null || this.runners.size >= 3) {
+    if (this.appContext === null || !this.databaseReady || this.runners.size >= 3) {
       return
     }
     const states = [ENGINE_STATE_WAIT_RETRY, ENGINE_STATE_QUEUED]
@@ -1499,13 +1535,14 @@ export class DownloadEngine {
       const task = new EngineTask(tasks[i])
       const runner = new TaskRunner(task, this)
       this.runners.set(tasks[i].id, runner)
-      runner.run().then(() => {
+      const completion = runner.run().then(() => {
         this.runners.delete(tasks[i].id)
         this.schedule()
       }).catch(() => {
         this.runners.delete(tasks[i].id)
         this.schedule()
       })
+      runner.setCompletion(completion)
     }
   }
 

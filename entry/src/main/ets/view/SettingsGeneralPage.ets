@@ -25,7 +25,7 @@ export struct SettingsGeneralPage {
   private db: BrowserDb = BrowserDb.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private bindAppBar(): void {
@@ -45,7 +45,7 @@ export struct SettingsGeneralPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -71,7 +71,7 @@ export struct SettingsGeneralPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 列表项装饰高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -137,7 +137,7 @@ export struct SettingsGeneralPage {
             SettingNavRow({ rowLabel: $r('app.string.home_page'), searchId: 'ssi_b4_10', rowValue: this.homeLabel(), onTapRow: () => {
               this.pickHome()
             } })
-            // 原版 hb/c4 id31：搜索设置行无行值，跳 hb/b6 搜索设置页
+            // 搜索设置行无行值，跳搜索设置页
             SettingNavRow({ rowLabel: $r('app.string.search_settings'), searchId: 'ssi_b4_31', onTapRow: () => {
               this.navPathStack.pushPathByName('settingsSearch', '', true)
             } })
@@ -150,26 +150,26 @@ export struct SettingsGeneralPage {
             SettingNavRow({ rowLabel: $r('app.string.orig_go'), searchId: 'ssi_b4_14', rowValue: this.downloadDirLabel(), onTapRow: () => {
               this.pickDownloadDir()
             } })
-            // 原版 hb/c4 id15：下载管理 = 下载器选择（dlmanager）
+            // 下载管理 = 下载器选择（dlmanager）
             SettingNavRow({ rowLabel: $r('app.string.orig_bf'), searchId: 'ssi_b4_15', rowValue: this.dlManagerLabel(), onTapRow: () => {
               this.pickDlManager()
             } })
-            // 原版 hb/c4.java:692 a6.q(27, f13934c5, C0[D0].b)：f13934c5=0x7f10015b→in「外置视频播放器」，
-            // 行值 = C0[D0].b（当前播放器名，默认 C0[0]=w.d.a("", f14213wa=qv「系统分享」)，见 :690）；
-            // 行序在下载管理(id15)之后、退出时清除数据(id18)之前，qVar3.g(true) 无条件显示。
-            // 点击 hb/c4.java:270 case 27 → d0(in).I(io 当选择外置播放器播放视频时，使用).b0(列表, D0)；
-            // 列表来源 hb/c4.java:751 D4() = qv「系统分享」+ 查询可打开 mp4 的第三方播放器（HarmonyOS 无法枚举，见说明）。
+            // 外置视频播放器行：
+            // 行值 = 当前播放器名（默认「系统分享」）；
+            // 行序在下载管理之后、退出时清除数据之前，无条件显示。
+            // 点击 → 标题「外置视频播放器」+ 说明「当选择外置播放器播放视频时，使用」+ 单选列表；
+            // 列表 = 「系统分享」+ 第三方播放器（HarmonyOS 无法枚举，见说明）。
             SettingNavRow({ rowLabel: $r('app.string.orig_in'), searchId: 'ssi_b4_27', rowValue: this.videoPlayerLabel(), onTapRow: () => {
               this.pickVideoPlayer()
             } })
             SettingNavRow({ rowLabel: $r('app.string.orig_dr'), searchId: 'ssi_b4_18', onTapRow: () => {
               this.pickClearOnExit()
             } })
-            // 原版 c4.u4() row35：字体（K5，value = w9.l.a1() 当前 uifont，默认空）→ case35 打开 hb.j2
+            // 字体行：value = 当前 uifont（默认空）→ 打开字体页
             SettingNavRow({ rowLabel: $r('app.string.orig_jn'), searchId: 'ssi_b4_35', rowValue: this.settings.uiFont, onTapRow: () => {
               this.navPathStack.pushPathByName('fontPage', '', true)
             } })
-            // 原版 c4.u4() row19：操作设定（sc，value = C9「手势，快捷方式，功能键」）
+            // 操作设定（value =「手势，快捷方式，功能键」）
             SettingNavRow({ rowLabel: $r('app.string.orig_to'), searchId: 'ssi_b4_19', rowValue: $r('app.string.orig_pi'), onTapRow: () => {
               this.navPathStack.pushPathByName('settingsGesture', '', true)
             } })
@@ -179,17 +179,16 @@ export struct SettingsGeneralPage {
             SettingNavRow({ rowLabel: $r('app.string.orig_l1'), searchId: 'ssi_b4_21', onTapRow: () => {
               this.importData()
             } })
-            // 原版 hb/c4.java:700 a6.q(22, V4, W4)：V4=0x7f100154→ig「导出数据」，
-            // W4=0x7f100155→ih「导出书签、设置、脚本和广告规则」为行摘要
+            // 「导出数据」行，「导出书签、设置、脚本和广告规则」为行摘要
             SettingNavRow({ rowLabel: $r('app.string.orig_f7'), searchId: 'ssi_b4_22', rowValue: $r('app.string.orig_ih'), onTapRow: () => {
               this.exportData()
             } })
             SettingNavRow({ rowLabel: $r('app.string.orig_s3'), searchId: 'ssi_b4_23', onTapRow: () => {
-              // 原版三选一（arrays.xml array g：禁用恢复/总是恢复/优先询问）
+              // 三选一（禁用恢复/总是恢复/优先询问）
               this.pickRestoreMode()
             } })
-            // 原版 hb/c4.java:702 a6.n(33, Dc, Ec, ...)：Dc=0x7f100301→tz「显示撤销关闭标签的提示」，
-            // Ec=0x7f100302→u0「如果开启了隐身模式，则不会显示提示」为副标题
+            // 「显示撤销关闭标签的提示」开关，
+            // 「如果开启了隐身模式，则不会显示提示」为副标题
             SettingCheckRow({
               rowLabel: $r('app.string.orig_tz'), searchId: 'ssi_b4_33',
               rowDesc: $r('app.string.orig_u0'),
@@ -246,8 +245,7 @@ export struct SettingsGeneralPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -282,7 +280,7 @@ export struct SettingsGeneralPage {
     return def !== null ? def.label : '默认'
   }
 
-  // 原版 1..4 语义：1=跟随系统 2=自动 3=竖屏 4=横屏
+  // 1..4 语义：1=跟随系统 2=自动 3=竖屏 4=横屏
   private orientationLabel(): string {
     if (this.settings.orientation === 2) {
       return this.getStringById('orientation_auto')
@@ -313,7 +311,7 @@ export struct SettingsGeneralPage {
     return slash >= 0 && slash < dir.length - 1 ? dir.substring(slash + 1) : dir
   }
 
-  // 原版 c4:206 `.d0(px 屏幕方向).Z(array h, i0()-1)`，回调 Q0(idx+1)
+  // 屏幕方向单选弹窗，回调取 idx+1
   private pickOrientation(): void {
     this.openListDialog('屏幕方向', ['跟随系统', '自动', '竖屏', '横屏'],
       Math.max(0, this.settings.orientation - 1), false, (index: number): void => {
@@ -348,7 +346,7 @@ export struct SettingsGeneralPage {
     }
   }
 
-  // ---- 原版 w5.k.b0/.Z/.F 列表弹窗（layout u.xml 卡片 + v.xml 单选项 / w.xml 纯列表项）----
+  // ---- 列表弹窗（卡片 + 单选项 / 纯列表项）----
   // 一次只显示一个，7 个选择器复用同一弹窗
   @Local listDialogTitle: string = ''
   @Local listDialogOptions: string[] = []
@@ -383,8 +381,8 @@ export struct SettingsGeneralPage {
 
   @Builder
   ListRadioItem(label: string, index: number) {
-    // 原版 layout v.xml + w5.d：16dp 圆形复选框在左，drawablePadding 24（dimen a4），
-    // 14sp 文字（style a6），padV 12（a3）、padH 16
+    // 16dp 圆形复选框在左，drawablePadding 24，
+    // 14sp 文字，padV 12、padH 16
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
         .fill(this.listDialogChecked === index ? $r('app.color.accent') : Color.Transparent)
@@ -394,6 +392,7 @@ export struct SettingsGeneralPage {
         .fontSize(14)
         .fontColor($r('app.color.fg'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
     }
@@ -408,7 +407,7 @@ export struct SettingsGeneralPage {
 
   @Builder
   ListPlainItem(label: string, index: number) {
-    // 原版 layout w.xml：居中 TextView，padH 16（a2）、padV 12（a3），14sp（style a6）
+    // 居中文字，padH 16、padV 12，14sp
     Text(label)
       .fontSize(14)
       .fontColor($r('app.color.fg'))
@@ -432,9 +431,10 @@ export struct SettingsGeneralPage {
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
       ForEach(this.listDialogOptions, (label: string, index: number) => {
         if (this.listDialogPlain) {
           this.ListPlainItem(label, index)
@@ -459,7 +459,7 @@ export struct SettingsGeneralPage {
     this.listDialogId = -1
   }
 
-  // 原版 z8/h0.f + arrays c：退出时清除数据多选，位表 [1,4,64,8,16,32]（表单数据位2已移除）
+  // 退出时清除数据多选，位表 [1,4,64,8,16,32]（表单数据位2已移除）
   @Local clearOnExitChecks: boolean[] = [false, false, false, false, false, false]
   private clearOnExitDialogId: number = -1
 
@@ -487,8 +487,7 @@ export struct SettingsGeneralPage {
 
   @Builder
   ClearOnExitItem(label: string, index: number) {
-    // 原版 layout v.xml + w5.d：16dp 圆形复选框在左（drawable s/r），
-    // drawablePadding 24（dimen a4），14sp 文字（style a6），padV 12（a3）、padH 16
+    // 16dp 圆形复选框在左，drawablePadding 24，14sp 文字，padV 12、padH 16
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
         .fill(this.clearOnExitChecks[index] ? $r('app.color.accent') : Color.Transparent)
@@ -510,7 +509,7 @@ export struct SettingsGeneralPage {
 
   @Builder
   ClearOnExitDialog() {
-    // 原版 z8.h0.f：w5.k.l().d0(dr 退出时清除数据).K(array c, 已选位).V(ok).N(cancel).f0()
+    // 标题「退出时清除数据」+ 已选位多选 + 确定/取消
     // 布局 = layout u.xml 同款卡片（详见 ExportDataDialog 注释）
     Column() {
       Text($r('app.string.orig_dr'))
@@ -564,8 +563,8 @@ export struct SettingsGeneralPage {
     this.clearOnExitDialogId = -1
   }
 
-  // 原版 c4:239 `.d0(l6 导入/备份书签).F([ie 备份书签, l0 导入书签])`（w.xml 纯列表），
-  // 回调 O3：0→c4() 备份 1→o4() 导入
+  // 导入/备份书签二选列表（纯列表项），
+  // 回调：0→备份 1→导入
   private pickBookmarkIO(): void {
     this.openListDialog('导入/备份书签', ['备份书签', '导入书签'], -1, true, (index: number): void => {
       if (index === 0) {
@@ -611,13 +610,13 @@ export struct SettingsGeneralPage {
   private importData(): void {
     try {
       const documentPicker = new picker.DocumentViewPicker()
-      // 原版 hb/c4.q4：MIME 为 text/plain + application/zip，安卓导出为 .zip
+      // 文件选择：.zip / .json（安卓端导出为 .zip）
       documentPicker.select({ fileSuffixFilters: ['.zip', '.json'] }).then((uris: Array<string>) => {
         if (uris.length === 0) {
           return
         }
         const uri = uris[0]
-        // 原版按文件名 .zip 判定；文档 URI 不含可靠文件名时以 ZIP 魔数 PK 判定
+        // 按文件名 .zip 判定；文档 URI 不含可靠文件名时以 ZIP 魔数 PK 判定
         let isZip = false
         try {
           const file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY)
@@ -634,7 +633,7 @@ export struct SettingsGeneralPage {
           isZip = idx >= 0 && idx + 4 === uri.length
         }
         if (isZip) {
-          // 原版 s3：.zip 走 ZipBackupManager 还原；返回 SKIPPED（含 pass.enc 未给密码）时弹密码框重试
+          // .zip 走 ZIP 备份还原；返回 SKIPPED（含 pass.enc 未给密码）时弹密码框重试
           const context = this.getUIContext().getHostContext()
           if (context === undefined) {
             return
@@ -685,7 +684,7 @@ export struct SettingsGeneralPage {
     }
   }
 
-  // 原版 hb/c4.f4：导出数据六项多选，默认勾选前五项（k3 位表 0→2 1→4 2→8 3→16 4→1 5→32）
+  // 导出数据六项多选，默认勾选前五项（位表 0→2 1→4 2→8 3→16 4→1 5→32）
   private static readonly EXPORT_ITEMS: string[] =
     ['书签', '主页收藏', '历史', '关闭的标签页', '设置', '保存的密码']
   private static readonly EXPORT_BITS: number[] = [2, 4, 8, 16, 1, 32]
@@ -699,14 +698,14 @@ export struct SettingsGeneralPage {
   private passwordInput: string = ''
   private passwordDialogId: number = -1
 
-  // 原版 w5.k.f0()：弹窗宽 = min(窗口宽,窗口高) − 72dp；大屏或横屏时上限 300dp
-  // （f13288c/f13289d=Activity content view 宽高=应用窗口，分屏时取窗口而非物理屏）
+  // 弹窗宽 = min(窗口宽,窗口高) − 72dp；大屏或横屏时上限 300dp
+  // （取应用窗口而非物理屏）
   private dialogWidthVp(): number {
     return computeDialogWidthVp()
   }
 
   private exportData(): void {
-    // 原版 c4 case22：先弹导出范围多选弹窗，确定后按位打包 ZIP
+    // 先弹导出范围多选弹窗，确定后按位打包 ZIP
     this.exportSelection = [true, true, true, true, true, false]
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
@@ -745,7 +744,7 @@ export struct SettingsGeneralPage {
       return
     }
     if ((flags & 32) !== 0) {
-      // 原版 hb/c4.F4：bit32 → 生物识别通过后弹密码输入框（w5.k.l().d0(B4).I(C4).i("",ke,1)）；
+      // bit32 → 生物识别通过后弹密码输入框；
       // 本端无生物识别子系统，直接弹输入框（用户拍板）
       this.pendingExportFlags = flags
       this.passwordInput = ''
@@ -777,7 +776,7 @@ export struct SettingsGeneralPage {
     this.passwordDialogId = -1
   }
 
-  // 原版 c4.G0：输入为空时使用默认密码 "3_=cZHGxZ#FZgZA@"
+  // 输入为空时使用默认密码 "3_=cZHGxZ#FZgZA@"
   private confirmExportPassword(): void {
     const password = this.passwordInput === '' ? '3_=cZHGxZ#FZgZA@' : this.passwordInput
     // 导入模式：有 importRetryUri 时用密码重试 ZIP 还原（pass.enc 解密）
@@ -857,9 +856,8 @@ export struct SettingsGeneralPage {
 
   @Builder
   ExportDataItem(label: string, index: number) {
-    // 原版 layout v.xml + w5.d：FrameLayout padH 16 + CheckBox(padV 12/dimen a3,
-    // padLeft 12/dimen a2, drawablePadding 24/dimen a4, 14sp 文字 style a6)；
-    // 复选框 drawable s/r：16dp 圆，未选中 2dp 描边 #30808080，选中实心 accent
+    // 复选列表项：padH 16 + 复选框(padV 12, padLeft 12, drawablePadding 24, 14sp 文字)；
+    // 复选框 16dp 圆，未选中 2dp 描边，选中实心 accent
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
         .fill(this.exportSelection[index] ? $r('app.color.accent') : Color.Transparent)
@@ -879,10 +877,10 @@ export struct SettingsGeneralPage {
     })
   }
 
-  // 原版 hb/c4.f4 弹窗：w5.k.e0(ig 导出数据) + .L(六项多选) + .V(ok)/.N(cancel)
-  // 布局 = layout u.xml：Space12 + 标题(style a0=16sp bold/边距16/底距6) + 复选列表 +
-  // Space12 + 按钮行(取消/确定，style y=14sp #6f8de1/pad16/minWidth56) + Space12；
-  // 卡片 = drawable t/u：圆角 18dp、纯白/深色底、1dp 描边 #30808080；遮罩 0.4（theme n）
+  // 导出数据弹窗：标题 + 六项多选 + 取消/确定
+  // 布局：Space12 + 标题(16sp bold/边距16/底距6) + 复选列表 +
+  // Space12 + 按钮行(取消/确定，14sp accent/pad16/minWidth56) + Space12；
+  // 卡片：圆角 18dp、纯白/深色底、1dp 描边；遮罩 0.4
   @Builder
   ExportDataDialog() {
     Column() {
@@ -917,9 +915,8 @@ export struct SettingsGeneralPage {
     .transition(dialogTransition())
   }
 
-  // 原版 hb/c4.a.onSuccess：w5.k.l().d0(ht 输入密码).I(hu 正文).i("", ke 密码, 1)
-  // .V(ok).N(cancel).f0()；输入框 = layout u.xml bh 槽 + w5.k.g(i11=1)：
-  // 单行 EditText 14sp，容器 marginLeft16/right12/top8、底边线 1dp（drawable w）
+  // 密码输入弹窗：标题「输入密码」+ 正文 + 密码输入框 + 确定/取消；
+  // 输入框：单行 14sp，容器 marginLeft16/right12/top8、底边线 1dp
   @Builder
   PasswordDialog() {
     Column() {
@@ -1033,8 +1030,8 @@ export struct SettingsGeneralPage {
 
   private defaultBrowserGuideDialogId: number = -1
 
-  // 原版 z8.b0.W：API≥24 直跳系统默认应用设置（无弹窗）；
-  // HarmonyOS 无对应深链，保留引导卡片（w5.k 卡片样式）
+  // 安卓端 API≥24 直跳系统默认应用设置（无弹窗）；
+  // HarmonyOS 无对应深链，保留引导卡片
   @Builder
   DefaultBrowserGuideDialog() {
     UiaDialogCard() {
@@ -1091,8 +1088,8 @@ export struct SettingsGeneralPage {
 
   private passwordVaultGuideDialogId: number = -1
 
-  // 密码管理器引导（用户拍板：弹系统密码保险箱说明，不建原版五项子页）；
-  // 弹窗样式 = 原版 w5.k 卡片
+  // 密码管理器引导（用户拍板：弹系统密码保险箱说明，不建五项子页）；
+  // 弹窗样式 = 标准卡片
   @Builder
   PasswordVaultGuideDialog() {
     UiaDialogCard() {
@@ -1139,7 +1136,7 @@ export struct SettingsGeneralPage {
     return '跟随系统'
   }
 
-  // 原版 hb/c4.n4 + arrays e：主页四选（默认 about:home / 空白页 about:blank / 书签 about:bookmarks / 网页自定义 URL）
+  // 主页四选（默认 about:home / 空白页 about:blank / 书签 about:bookmarks / 网页自定义 URL）
   private homeLabel(): string {
     if (this.settings.homepageMode === 1 && this.settings.homeUrl !== '') {
       return this.settings.homeUrl
@@ -1153,8 +1150,8 @@ export struct SettingsGeneralPage {
     return '默认'
   }
 
-  // 原版 c4.n4 `.d0(km 主页).Z(array e, B())`，回调 T3：
-  // 0/1/2 → about:home/blank/bookmarks，3 → m4 自定义主页输入弹窗
+  // 主页四选单选弹窗：
+  // 0/1/2 → about:home/blank/bookmarks，3 → 自定义主页输入弹窗
   private pickHome(): void {
     this.openListDialog('主页', ['默认', '空白页', '书签', '网页'], this.homeIndex(), false,
       (index: number): void => {
@@ -1166,7 +1163,7 @@ export struct SettingsGeneralPage {
       })
   }
 
-  // 原版 w9.l.B()：当前主页索引（0 默认 1 空白 2 书签 3 网页；本工程 mode 1=网页 URL）
+  // 当前主页索引（0 默认 1 空白 2 书签 3 网页；本工程 mode 1=网页 URL）
   private homeIndex(): number {
     if (this.settings.homepageMode === 2) {
       return 1
@@ -1180,8 +1177,8 @@ export struct SettingsGeneralPage {
     return 0
   }
 
-  // 原版 c4.t4 `.d0(m6 语言).b0(语言数组, 当前索引)`，回调 W3：
-  // 选择相同语言直接 return；不同 → z1 保存 + G4 重启确认
+  // 语言单选弹窗：
+  // 选择相同语言直接 return；不同 → 保存 + 重启确认
   private pickLanguage(): void {
     this.openListDialog('语言', ['跟随系统', '简体中文', 'English'], this.settings.appLanguage, false,
       (index: number): void => {
@@ -1193,9 +1190,8 @@ export struct SettingsGeneralPage {
       })
   }
 
-  // 原版 hb/c4.W3→G4：语言切换后确认重启
-  // w5.k.l().d0(m6 语言).I(s2 这将在下次启动应用时生效，你希望立即重启应用以生效吗？)
-  // .V(er 重启应用, z8.f.k).N(cancel).f0()
+  // 语言切换后确认重启：
+  // 「这将在下次启动应用时生效，你希望立即重启应用以生效吗？」+ 重启应用/取消
   private confirmRestart(): void {
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
@@ -1272,7 +1268,7 @@ export struct SettingsGeneralPage {
     })
   }
 
-  // 原版 hb/c4.m4：网页主页输入弹窗（自定义主页），确定时 URL 需含 ://（c4.E3）
+  // 网页主页输入弹窗（自定义主页），确定时 URL 需含 ://
   private inputHomeUrl(): void {
     this.homeUrlInput = this.settings.homeUrl
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -1295,9 +1291,9 @@ export struct SettingsGeneralPage {
   @Local homeUrlInput: string = ''
   private homeUrlDialogId: number = -1
 
-  // 原版 hb/c4.m4：w5.k.l().d0(Rf 自定义主页).i(主页URL, Rf 占位, 3).V(ok).N(cancel).f0()
-  // 输入类型 3（w5.k.g 多行分支）：EditText 直挂内容槽，底边线背景（drawable w），
-  // padH 12、padTop 8（style a1），14sp 文字
+  // 自定义主页输入弹窗：标题「自定义主页」+ 主页URL 输入 + 确定/取消
+  // 输入框直挂内容槽，底边线，
+  // padH 12、padTop 8，14sp 文字
   @Builder
   HomeUrlDialog() {
     Column() {
@@ -1334,7 +1330,7 @@ export struct SettingsGeneralPage {
         } })
         UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
           const url = this.homeUrlInput.trim()
-          // 原版 c4.E3：需含 :// 才保存
+          // 需含 :// 才保存
           if (url.includes('://')) {
             this.settings.setHomeUrl(url)
             this.settings.setHomepageMode(1)
@@ -1361,7 +1357,7 @@ export struct SettingsGeneralPage {
     this.homeUrlDialogId = -1
   }
 
-  // 原版 hb/c4 case15（下载管理，dlmanager）：A0=[""]、label=[d5 内建下载器]
+  // 下载管理（dlmanager）：唯一项「内建下载器」
   private dlManagerLabel(): string {
     return '内建下载器'
   }
@@ -1372,10 +1368,10 @@ export struct SettingsGeneralPage {
     })
   }
 
-  // 原版 hb/c4.java:692/270/434（U3）：行值取 C0[D0].b，即当前外置播放器显示名
+  // 行值取当前外置播放器显示名
   private videoPlayerLabel(): string {
-    // 原版键语义（w9/k.w0 + k6.U7）：videoplayer 空串/null = 系统分享（C0[0]「系统分享」，
-    // D0 匹配不到包名时也落 0）；非空 = 指定播放器包名。本工程扩展值 'builtin' = 站内播放。
+    // 键语义：videoplayer 空串/null = 系统分享；
+    // 非空 = 指定播放器。本工程扩展值 'builtin' = 站内播放。
     // 显示上鸿蒙无法枚举播放器，非空一律呈现「系统分享」。
     if (this.settings.videoPlayer === 'builtin') {
       return '内置播放器'
@@ -1383,23 +1379,22 @@ export struct SettingsGeneralPage {
     return '系统分享'
   }
 
-  // 原版 hb/c4.java:270 case27：d0(in 外置视频播放器).I(io).b0(strArr, D0)；列表 C0 见 :689-690 / D4() :751
-  // 原版 C0[0] = w.d.a("", qv 系统分享)，其后按 queryIntentActivities 枚举可播放 mp4 的应用。
+  // 外置视频播放器单选：列表首项「系统分享」，其后为可播放 mp4 的应用。
   // HarmonyOS 无法枚举"能打开某个视频"的第三方播放器（无此能力），故列表只保留可实现项：
   //   内置播放器（videoPlayer=''，站内 VideoPlayerOverlay/MediaListPage 播放）
   //   系统分享（videoPlayer='share'，拉起系统打开方式，消费点 MediaListPage.ets:104-129）
-  // 取舍说明：原版可逐条列出已安装播放器包名并 setPackage 直投，鸿蒙端需由系统分发器自选，
+  // 取舍说明：安卓端可逐条列出已安装播放器并直投，鸿蒙端需由系统分发器自选，
   // 故不再产生"特定应用"选项；videoPlayer 键与 BackupSettings 的 videoplayer 映射保持不变。
   private pickVideoPlayer(): void {
-    // 选项「系统分享」写 ''（原版键语义：C0[0] 键就是空串，见 hb/c4.java:690）；
-    // 选项「内置播放器」写工程扩展值 'builtin'（原版无此项）。
+    // 选项「系统分享」写 ''（键语义即空串）；
+    // 选项「内置播放器」写工程扩展值 'builtin'。
     this.openListDialog('外置视频播放器', ['系统分享', '内置播放器'],
       this.settings.videoPlayer === 'builtin' ? 1 : 0, false, (index: number): void => {
         this.settings.setVideoPlayer(index === 0 ? '' : 'builtin')
       })
   }
 
-  // 原版 z8/h0.e：默认选中 = 已存掩码 cleardata2（w9.l.V()），位表 {1,4,64,8,16,32}（表单数据位2已移除）
+  // 默认选中 = 已存掩码 cleardata2，位表 {1,4,64,8,16,32}（表单数据位2已移除）
   private static readonly CLEAR_DATA_BITS: number[] = [1, 4, 64, 8, 16, 32]
 
   private confirmClear(): void {
@@ -1429,8 +1424,7 @@ export struct SettingsGeneralPage {
 
   @Builder
   ClearDataItem(label: string, index: number) {
-    // 原版 layout v.xml + w5.d：16dp 圆形复选框在左（drawable s/r），
-    // drawablePadding 24（dimen a4），14sp 文字（style a6），padV 12（a3）、padH 16
+    // 16dp 圆形复选框在左，drawablePadding 24，14sp 文字，padV 12、padH 16
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
         .fill(this.clearDataSelection[index] ? $r('app.color.accent') : Color.Transparent)
@@ -1452,8 +1446,8 @@ export struct SettingsGeneralPage {
 
   @Builder
   ClearDataDialog() {
-    // 原版 z8.h0.e：w5.k.l().d0(dq 清除数据).K(array c, 已选位).V(ok).N(cancel).f0()
-    // 布局 = layout u.xml 同款卡片（详见 ExportDataDialog 注释）
+    // 标题「清除数据」+ 已选位多选 + 确定/取消
+    // 布局同款卡片（详见 ExportDataDialog 注释）
     Column() {
       Text($r('app.string.clear_data'))
         .fontSize(16)
@@ -1495,8 +1489,8 @@ export struct SettingsGeneralPage {
     this.clearDataDialogId = -1
   }
 
-  // 原版 c4:254 `.d0(s3 启动时恢复未关闭标签).Z(array g, u1())`，回调 V3：
-  // A0(idx) 保存；idx≠0 时 toast pb（开启“隐身模式”时不会恢复未关闭标签。）
+  // 启动时恢复未关闭标签三选单选弹窗：
+  // 选中即保存；idx≠0 时 toast（开启“隐身模式”时不会恢复未关闭标签。）
   private pickRestoreMode(): void {
     this.openListDialog('启动时恢复未关闭标签', ['禁用恢复', '总是恢复', '优先询问'],
       this.settings.restoreTabsMode, false, (index: number): void => {
@@ -1510,7 +1504,7 @@ export struct SettingsGeneralPage {
 
   private applyClearData(): void {
     const selected = this.clearDataSelection
-    // 原版 h0.a bit1：b0.k(Http缓存) + b0.o(内核缓存目录) + cVar.t(脚本资源白名单)
+    // bit1：Http缓存 + 内核缓存目录 + 脚本资源白名单
     if (selected[0]) {
       try {
         webview.WebviewController.removeAllCache(true)
@@ -1547,7 +1541,7 @@ export struct SettingsGeneralPage {
     if (selected[5]) {
       this.clearAppCache()
     }
-    // 原版 z8.h0.a 末尾：确认后保存选中掩码（w9.l.I0），有清除项时 toast「数据已清除」(S2)
+    // 确认后保存选中掩码，有清除项时 toast「数据已清除」
     // 「表单数据」位2已从 UI 移除，保留原存储值以保证与安卓端备份互操作
     let mask = this.settings.clearData2 & 2
     for (let i = 0; i < CLEAR_DATA_ITEMS.length; i++) {
@@ -1570,7 +1564,7 @@ export struct SettingsGeneralPage {
   }
 }
 
-// 原版项与顺序（arrays.xml array c：缓存/表单数据/历史/关闭的标签页/网页存储/Cookies/应用缓存）
+// 项与顺序：缓存/历史/关闭的标签页/网页存储/Cookies/应用缓存
 // 鸿蒙端已移除「表单数据」（ArkWeb 无表单自动填充数据），位2仅保留存储语义
 const CLEAR_DATA_ITEMS: string[] = [
   '缓存',
@@ -1581,7 +1575,7 @@ const CLEAR_DATA_ITEMS: string[] = [
   '应用缓存'
 ]
 
-// 原版 z8/h0.f：退出时清除数据同表（arrays c），位表 [1,4,64,8,16,32]（表单数据位2已移除）
+// 退出时清除数据同表，位表 [1,4,64,8,16,32]（表单数据位2已移除）
 const CLEAR_ON_EXIT_ITEMS: string[] = [
   '缓存',
   '历史',

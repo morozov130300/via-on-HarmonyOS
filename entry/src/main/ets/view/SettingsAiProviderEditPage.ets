@@ -2,6 +2,7 @@ import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { TOAST_SHORT } from '../common/ToastDuration'
 import { util } from '@kit.ArkTS'
+import { pasteboard } from '@kit.BasicServicesKit'
 import { CopilotStore, AiBackend, presetBackend, getKeyLink } from '../common/CopilotStore'
 import { AiEngine, AiChatResult, ChatMsgIn } from '../common/AiEngine'
 import { TabStore } from '../common/TabStore'
@@ -32,11 +33,14 @@ export struct SettingsAiProviderEditPage {
   @Local isBusy: boolean = false
   private baseline: string = ''
   private modelsChanged: boolean = false
+  private verifySerial: number = 0
+  private editingPreset: boolean = false
 
   private bindAppBar(): void {
     AppBar.show({
       // 原版 a3/o3：默认标题「新建」，加载到已存服务商（有 id）时改「编辑」
-      title: this.editing !== null && this.editing.id !== '' ? $r('app.string.ai_edit') : $r('app.string.ai_new_label'),
+       title: this.editing !== null && this.editing.id !== '' && !this.editingPreset
+         ? $r('app.string.ai_edit') : $r('app.string.ai_new_label'),
       rightText: $r('app.string.ai_save'),
       onRight: () => {
         this.save(false)
@@ -71,6 +75,7 @@ export struct SettingsAiProviderEditPage {
         if (typeof preset === 'string' && preset !== '') {
           const p = presetBackend(preset)
           if (p !== null) {
+            this.editingPreset = true
             this.apply(p)
             return
           }
@@ -78,6 +83,7 @@ export struct SettingsAiProviderEditPage {
         if (typeof id === 'string' && id !== '') {
           const b = await this.store.backend(id)
           if (b !== null) {
+            this.editingPreset = false
             this.apply(b)
             return
           }
@@ -87,6 +93,7 @@ export struct SettingsAiProviderEditPage {
       }
     }
     this.baseline = ''
+    this.editingPreset = false
   }
 
   private apply(b: AiBackend): void {
@@ -96,7 +103,7 @@ export struct SettingsAiProviderEditPage {
     this.keyDraft = b.token
     this.models = b.models.slice()
     // 原版 o3：A0 = v0.d(name, url, key, "")（模型输入恒为空）
-    this.baseline = [b.name, b.url, b.token, ''].join('\n')
+    this.baseline = [b.name.trim(), b.url.trim(), b.token.trim(), ''].join('\n')
     this.modelsChanged = false
   }
 
@@ -106,8 +113,25 @@ export struct SettingsAiProviderEditPage {
     if (link === null || link === '') {
       return
     }
-    this.tabStore.navigate(link)
-    this.navPathStack.clear()
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.ai_open_key_page'),
+      message: link,
+      primaryButton: {
+        value: $r('app.string.copy'),
+        action: () => {
+          const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link)
+          pasteboard.getSystemPasteboard().setData(data)
+          this.getUIContext().getPromptAction().showToast({ message: $r('app.string.ai_copied'), duration: TOAST_SHORT })
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.confirm'),
+        action: () => {
+          this.tabStore.navigate(link)
+          this.navPathStack.clear()
+        }
+      }
+    })
   }
 
   // 原版 C3()：添加模型（去重；置 B0 标记）
@@ -167,9 +191,11 @@ export struct SettingsAiProviderEditPage {
     const addr = this.addrDraft.trim()
     const key = this.keyDraft.trim()
     if (name === '' || addr === '' || key === '') {
+      this.getUIContext().getFocusController().requestFocus(name === '' ? 'ai_provider_name' : addr === '' ? 'ai_provider_addr' : 'ai_provider_key')
       return
     }
     if (this.modelDraft.trim() === '' && this.models.length === 0) {
+      this.getUIContext().getFocusController().requestFocus('ai_provider_model')
       return
     }
     this.isBusy = true
@@ -180,7 +206,7 @@ export struct SettingsAiProviderEditPage {
     }
     const now = Date.now()
     let isNew = false
-    if (this.editing === null || this.editing.id === '') {
+    if (this.editing === null || this.editing.id === '' || this.editingPreset) {
       isNew = true
       this.editing = new AiBackend()
       this.editing.id = util.generateRandomUUID(false)
@@ -211,7 +237,7 @@ export struct SettingsAiProviderEditPage {
     }
   }
 
-  // 原版 K3()：验证 —— 组临时服务商，toast「稍等片刻…」，complete("Say 'test'")
+  // 原版 K3()：验证使用流式请求，并在首个结果时结束验证
   private verify(): void {
     if (this.isBusy) {
       return
@@ -220,11 +246,15 @@ export struct SettingsAiProviderEditPage {
     const addr = this.addrDraft.trim()
     const key = this.keyDraft.trim()
     if (name === '' || addr === '' || key === '') {
+      this.getUIContext().getFocusController().requestFocus(name === '' ? 'ai_provider_name' : addr === '' ? 'ai_provider_addr' : 'ai_provider_key')
       return
     }
     if (this.models.length === 0) {
+      this.getUIContext().getFocusController().requestFocus('ai_provider_model')
       return
     }
+    const requestSerial = this.verifySerial + 1
+    this.verifySerial = requestSerial
     const now = Date.now()
     const probe = new AiBackend()
     probe.id = util.generateRandomUUID(false)
@@ -238,7 +268,16 @@ export struct SettingsAiProviderEditPage {
     this.getUIContext().getPromptAction().showToast({ message: $r('app.string.ai_wait'), duration: TOAST_SHORT })
     const engine = new AiEngine()
     const messages: ChatMsgIn[] = [new ChatMsgIn('user', "Say 'test'")]
-    engine.complete(probe, model, messages).then((result: AiChatResult) => {
+    let completed = false
+    engine.stream(probe, model, messages, (result: AiChatResult) => {
+      if (completed) {
+        return
+      }
+      completed = true
+      engine.stop()
+      if (requestSerial !== this.verifySerial) {
+        return
+      }
       // 原版 J3：失败 → 标题「验证失败」+ p9.s.e；成功 → 标题「验证」+「验证成功」
       if (result.status === 100) {
         showViaConfirm(this.getUIContext(), {
@@ -261,6 +300,20 @@ export struct SettingsAiProviderEditPage {
           }
         })
       }
+    }).catch(() => {
+      if (requestSerial !== this.verifySerial || completed) {
+        return
+      }
+      completed = true
+      const failedResult = AiChatResult.failed('Request failed')
+      showViaConfirm(this.getUIContext(), {
+        title: $r('app.string.ai_verify_fail'),
+        message: this.verifyErrorText(failedResult),
+        primaryButton: {
+          value: $r('app.string.confirm'),
+          action: (): void => {}
+        }
+      })
     })
   }
 
@@ -282,6 +335,7 @@ export struct SettingsAiProviderEditPage {
           Column() {
             // 名称（原版 hint =「标题」）
             TextInput({ text: this.nameDraft, placeholder: $r('app.string.ai_title_label') })
+              .id('ai_provider_name')
               .fontSize(15)
               .fontColor($r('app.color.fg'))
               .placeholderColor($r('app.color.fg_secondary'))
@@ -294,6 +348,7 @@ export struct SettingsAiProviderEditPage {
               })
             // 地址
             TextInput({ text: this.addrDraft, placeholder: $r('app.string.ai_addr_label') })
+              .id('ai_provider_addr')
               .fontSize(15)
               .fontColor($r('app.color.fg'))
               .placeholderColor($r('app.color.fg_secondary'))
@@ -306,6 +361,7 @@ export struct SettingsAiProviderEditPage {
               })
             // API 密钥（密码输入）
             TextInput({ text: this.keyDraft, placeholder: $r('app.string.ai_api_key_label') })
+              .id('ai_provider_key')
               .type(InputType.Password)
               .fontSize(15)
               .fontColor($r('app.color.fg'))
@@ -339,6 +395,7 @@ export struct SettingsAiProviderEditPage {
               .padding({ top: 4, bottom: 4 })
             Row() {
               TextInput({ text: this.modelDraft, placeholder: $r('app.string.ai_model_id') })
+                .id('ai_provider_model')
                 .fontSize(15)
                 .fontColor($r('app.color.fg'))
                 .placeholderColor($r('app.color.fg_secondary'))

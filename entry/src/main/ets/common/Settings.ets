@@ -11,10 +11,10 @@ import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN } from 
 import { emitter } from '@kit.BasicServicesKit'
 import { UIA_SITE_CONF_CHANGED_EVENT_ID } from './DeepLink'
 
-// 原版 f4/Q0 语义：orientation 存 1..4（1=跟随系统 2=自动 3=竖屏 4=横屏）
+// orientation 存 1..4（1=跟随系统 2=自动 3=竖屏 4=横屏）
 // 鸿蒙枚举对照（官方 bpta-multi-device-window-direction）：
 //   跟随系统(1) = AUTO_ROTATION_RESTRICTED(8)：四向跟随传感器旋转、受控制中心旋转锁开关控制
-//     —— 与安卓 screenOrientation 未设置行为 1:1。
+//     —— 与安卓 screenOrientation 未设置行为一致。
 //     不用 UNSPECIFIED(0)：那是「跟随桌面显示策略」，手机桌面竖屏锁定 → 应用恒竖屏（X7 真机实测）。
 //     不用 AUTO_ROTATION_UNSPECIFIED(12)：可旋转方向「受系统判定」，折叠机内屏展开态被系统判死竖屏（X7 真机实测）。
 //   自动(2) = AUTO_ROTATION(5)：跟随传感器旋转、不受旋转锁开关控制（等价安卓 fullSensor）。
@@ -85,7 +85,7 @@ const AD_BLOCK_ESTIMATED_BYTES: number = 20 * 1024
 export class SavedTab {
   url: string
   incognito: boolean
-  // 原版 tabs 表 title（na/c.java:24）：恢复标签需回填标题
+  // 持久化标签标题：恢复标签需回填标题
   title: string = ''
 
   constructor(url: string, incognito: boolean, title: string = '') {
@@ -95,8 +95,8 @@ export class SavedTab {
   }
 }
 
-// 自定义搜索引擎记录（原版 settings 表 type=2 行：title=名称、content=URL 模板；
-// id=记录主键（原版 ja/c.d()，DB 自增 ≥1），用于 search2/searchtoolbarorder 等引擎 id 引用
+// 自定义搜索引擎记录（settings 表 type=2 行：title=名称、content=URL 模板；
+// id=记录主键（DB 自增 ≥1），用于 search2/searchtoolbarorder 等引擎 id 引用
 export class CustomEngineRec {
   name: string
   template: string
@@ -109,7 +109,7 @@ export class CustomEngineRec {
   }
 }
 
-// 默认搜索引擎固定为必应（原版按 locale 百度/谷歌，已去除）
+// 默认搜索引擎固定为必应
 export function defaultEngineKeyForSystem(): string {
   return 'bing'
 }
@@ -122,13 +122,13 @@ export class AppSettings {
   private systemDark: boolean = false
   private hasSystemDarkValue: boolean = false
   private lastAppliedColorMode: ConfigurationConstant.ColorMode = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
-  // 原版 w9.k：工具栏按钮长按动作（keyback/keyforward/keyhome/keytab/keymenu）
+  // 工具栏按钮长按动作（keyback/keyforward/keyhome/keytab/keymenu）
   @Trace keyback: number = 2
   @Trace keyforward: number = 3
   @Trace keyhome: number = 4
   @Trace keytab: number = 5
   @Trace keymenu: number = 1
-  // 原版 w9.k：工具栏横滑左右方向动作（gesturetoolbarleft=10 上一标签 / gesturetoolbarright=11 下一标签）
+  // 工具栏横滑左右方向动作（gesturetoolbarleft=10 上一标签 / gesturetoolbarright=11 下一标签）
   @Trace gesturetoolbarleft: number = 10
   @Trace gesturetoolbarright: number = 11
   private abilityContext: common.UIAbilityContext | null = null
@@ -138,27 +138,27 @@ export class AppSettings {
 
   @Trace engineKey: string = 'baidu'
   @Trace customEngineTemplate: string = ''
-  // 原版 ja/c（settings 表 type=2）：多个自定义搜索引擎（名称 + URL 模板），id 为列表下标
+  // 多个自定义搜索引擎（名称 + URL 模板），id 为列表下标
   @Trace customEngines: CustomEngineRec[] = []
-  // 原版 w9/k.X1()：searchsuggestion 位掩码，默认 31（1 标签页|2 书签|4 自定义|8 历史|16 网络建议）
+  // searchsuggestion 位掩码，默认 31（1 标签页|2 书签|4 自定义|8 历史|16 网络建议）
   @Trace searchSuggestion: number = 31
   @Trace adBlockOn: boolean = true
   @Trace adBlockBuiltin: boolean = true
   @Trace adBlockTotal: number = 0
   @Trace adBlockSavedBytes: number = 0
   private adBlockRulesRefresh: (() => void) | null = null
-  // 原版 pa\c.java:57 首启默认：fl1.e() && labflag.e()（均默认 true）
+  // 首启默认开启全文自动展开
   @Trace autoExpandFullText: boolean = true
   @Trace textZoom: number = 100
-  // 原版 nightmode2（w9/k n3/d/m0/T0）：0=手动关 1=手动开 2=跟随系统(当前浅) 3=跟随系统(当前深)，默认 2
+  // nightmode2：0=手动关 1=手动开 2=跟随系统(当前浅) 3=跟随系统(当前深)，默认 2
   @Trace nightMode2: number = 2
   // 颜色模式代数：isNightActive/systemDark/colorMode 任一变化时自增。
   // 供 UI 侧 @Computed 依赖追踪——ArkUI 无法感知 colorMode/resourceManager 解析值这类
-  // 非状态量，工具栏图标亮度判定等需要它来重算（k6.Z7 三分支）。
+  // 非状态量，工具栏图标亮度判定等需要它来重算。
   @Trace colorEpoch: number = 0
-  // 原版 nightfilter（w9/k n2/Y0）：网页蒙版黑色滤镜不透明度，默认 77
+  // nightfilter：网页蒙版黑色滤镜不透明度，默认 77
   @Trace nightFilter: number = 77
-  // 原版 nightcss「强制网页暗色」（w9/k S2），默认取 Webview forceDark 可用性（现代内核恒 true）
+  // nightcss「强制网页暗色」，默认开
   @Trace nightCss: boolean = true
   @Trace uaMode: number = UA_MODE_DEFAULT
   @Trace customUa: string = ''
@@ -173,18 +173,18 @@ export class AppSettings {
   @Trace siteExceptions: string[] = []
   @Trace desktopAllSites: number = 0
   @Trace forceZoom: boolean = false
-  // 原版 jb/l5.n()：每站字体缩放 map（站点 DB 行 s()+d0(zoom)），host → 缩放百分比
+  // 每站字体缩放 map，host → 缩放百分比
   @Trace siteFontZooms: Map<string, number> = new Map()
   @Trace userScripts: UserScriptRec[] = []
   @Trace scriptNextId: number = 1
   @Trace ruleSubUrl: string = ''
   @Trace ruleSubscriptions: RuleSubEntry[] = []
   @Trace ruleAutoUpdate: number = 0
-  // 原版 w9/p.D() = !bit268435456，初始位为 0 → 脚本默认启用
+  // 脚本默认启用
   @Trace scriptEnabled: boolean = true
-  // 原版 w9/k.t（网站设定 JavaScript 全局默认，jb/y4 id8），默认允许
+  // 网站设定 JavaScript 全局默认，默认允许
   @Trace jsEnabled: boolean = true
-  // 原版 w9/k.O()：朗读语速（readaloudspeed，存储 int(speed*100)），范围 0.25-5.0
+  // 朗读语速（readaloudspeed，存储 int(speed*100)），范围 0.25-5.0
   @Trace readAloudSpeed: number = 1.0
   @Trace doNotTrack: boolean = false
   @Trace disableWebRtc: boolean = false
@@ -210,7 +210,7 @@ export class AppSettings {
   @Trace homeLogoType: number = 0
   @Trace homeLogoSize: number = 28
   @Trace homeLogoStyle: number = 1
-  // 原版 searchinfo 缺省 0x260064（w9/k.java:650 → i9.e 位域，BackupSettings 同映射）：
+  // searchinfo 缺省 0x260064 位域（BackupSettings 同映射）：
   // radius bits0-6=100（全圆角）、opacity bits7-13=0（透明底）、描边不透明度 24、描边宽 1、矩形
   @Trace homePillCorner: number = 100
   @Trace homePillOpacity: number = 0
@@ -242,14 +242,14 @@ export class AppSettings {
   @Trace appLayout: number = 0
   @Trace toolbarAutoHide: number = 0
   @Trace tabBarEnabled: boolean = false
-  // 搜索工具栏（原版 w9.a bit32768 默认启用；searchtoolbarorder/searchtoolbardisabled
+  // 搜索工具栏（默认启用；searchtoolbarorder/searchtoolbardisabled
   // 为引擎 id 逗号串，默认禁用表 "-1,-10"）
   @Trace searchToolbarEnabled: boolean = true
   @Trace searchToolbarOrder: string = ''
   @Trace searchToolbarDisabled: string = '-1,-10'
   @Trace addressBarContent: number = 0
   @Trace toolbarColorAdapt: boolean = true
-  // 原版 w9/k.K0()：language 默认 null = 跟随系统（0），1=简体中文，2=English
+  // language：0=跟随系统，1=简体中文，2=English
   @Trace appLanguage: number = 0
   @Trace menuHidden: string[] = []
   @Trace menuOrderInitialized: boolean = false
@@ -261,9 +261,9 @@ export class AppSettings {
   @Trace toolbarHidden: string[] = []
   @Trace scriptAutoUpdate: number = 0
   @Trace lastScriptUpdate: number = 0
-  // 原版 w9/k.n0()/H0()（键名 aibackend）：当前 AI 服务商 id，空 = 未设置（默认 null）
+  // 当前 AI 服务商 id（键名 aibackend），空 = 未设置
   @Trace aiBackend: string = ''
-  // 原版 w9/k.K0()（键名 aimodel）：当前模型 id，空 = 未设置（默认 null）
+  // 当前模型 id（键名 aimodel），空 = 未设置
   @Trace aiModel: string = ''
   @Trace uaKey: string = 'default'
   @Trace customUaList: CustomUaEntry[] = []
@@ -277,87 +277,86 @@ export class AppSettings {
   @Trace orientation: number = 0
   @Trace showStatusBar: boolean = true
   @Trace downloadDir: string = ''
-  // 原版 w9/k.w0（videoplayer）：''=关闭（内置播放），'share'=系统分享；HarmonyOS 无法枚举第三方播放器
+  // videoplayer：''=关闭（内置播放），'share'=系统分享；HarmonyOS 无法枚举第三方播放器
   @Trace videoPlayer: string = ''
-  // 原版 w9/k.K2（dlmanager）：下载器选择，'builtin'=内建下载器
+  // dlmanager：下载器选择，'builtin'=内建下载器
   @Trace dlManager: string = 'builtin'
-  // 原版 w9/k.l（clearonexit 位掩码）：[1 缓存,2 表单数据,4 历史,64 关闭的标签页,8 网页存储,16 Cookies,32 应用缓存]
+  // clearonexit 位掩码：[1 缓存,2 表单数据,4 历史,64 关闭的标签页,8 网页存储,16 Cookies,32 应用缓存]
   @Trace clearOnExit: number = 0
   @Trace volumePageFlip: boolean = false
   @Trace swipeSwitchTab: boolean = true
-  // 原版 w9.a.u()（appflag bit128）：启用视频播放器手势，默认开
+  // 启用视频播放器手势，默认开
   @Trace videoGesture: boolean = true
-  // 原版 w9.k.o0()/m()（键名 videoorientation，同步键）：视频全屏方向 0=自动 1=横屏 2=竖屏 3=跟随系统
+  // videoorientation（同步键）：视频全屏方向 0=自动 1=横屏 2=竖屏 3=跟随系统
   @Trace videoOrientation: number = 0
-  // 原版 w9.k.a1()/o()（键名 uifont）：网页自定义字体文件名，空 = 默认
+  // uifont：网页自定义字体文件名，空 = 默认
   @Trace uiFont: string = ''
-  // 原版 w9.l.L()/T1()（键名 skin）：当前皮肤目录名，空 = 默认
+  // skin：当前皮肤目录名，空 = 默认
   @Trace skin: string = ''
   @Trace undoCloseToast: boolean = false
-  // 原版 i3/k6:2806：全屏模式开关（菜单「全屏」）
+  // 全屏模式开关（菜单「全屏」）
   @Trace fullScreen: boolean = false
-  // 原版 bb/k6:6074：游戏模式开关（菜单「游戏模式」，隐藏工具栏）
+  // 游戏模式开关（菜单「游戏模式」，隐藏工具栏）
   @Trace gameMode: boolean = false
-  // 原版 w9/p：位 r「仅 Wi-Fi 有图」；与 noImage（位 q 取反）共同构成图片三态
+  // 「仅 Wi-Fi 有图」；与 noImage 共同构成图片三态
   @Trace wifiOnlyImages: boolean = false
-  // 原版 cleardata2（w9/k e2）：清除数据多选位掩码，默认 7 = 缓存|表单数据|历史
+  // cleardata2：清除数据多选位掩码，默认 7 = 缓存|表单数据|历史
   @Trace clearData2: number = 7
-  // 原版 labflag（w9/d）：位1=设置根页「实验」入口（hb/o6 五连点切换）、位2=模糊效果（hb/y1）
+  // labflag：位1=设置根页「实验」入口（五连点切换）、位2=模糊效果
   @Trace labFlag: number = 0
-  // 原版 w9/k.f1()/l1()（键名 searchshortcuts）：搜索快捷词 JSON 串
-  // （{"<引擎id>":"<快捷词>"}，如 {"-1":"gg","-3":"bn"}，tb/c.java:78 f() 合并默认表）；
+  // searchshortcuts：搜索快捷词 JSON 串（{"<引擎id>":"<快捷词>"}，如 {"-1":"gg","-3":"bn"}）；
   // 本工程功能未实施，仅备份互通存储
   @Trace searchshortcuts: string = ''
-  // 原版 w9/k.java:564/992（键名 bookmarksviewmode）：书签视图 0=列表 1=网格，默认 0；
+  // bookmarksviewmode：书签视图 0=列表 1=网格，默认 0；
   // 本工程书签页功能未实施，仅备份互通存储
   @Trace bookmarksviewmode: number = 0
-  // 原版 w9/k.java:640/1212（键名 bookmarksorder）：书签排序方式，默认 0；
+  // bookmarksorder：书签排序方式，默认 0；
   // 本工程书签页功能未实施，仅备份互通存储
   @Trace bookmarksorder: number = 0
-  // 原版 w9/k.java:569/1249（键名 fab）：悬浮球布局位标志，默认 80（水平居中+垂直底部）；
-  // 位语义（c8/k6.java:4332 Ga）：bit0+bit1(3)=左、bit0+bit2(5)=右、否则居中；
-  // bit4+bit6(80)=下、否则上；v7.5.0 起常驻悬浮球实装
+  // fab：悬浮球布局位标志，默认 80（水平居中+垂直底部）；
+  // 位语义：bit0+bit1(3)=左、bit0+bit2(5)=右、否则居中；
+  // bit4+bit6(80)=下、否则上
   @Trace fab: number = 80
-  // v7.5.0 对齐：悬浮球常驻开关（开启时网页上始终显示悬浮球，点击/四向动作同 t0 语义）
+  // 悬浮球常驻开关（开启时网页上始终显示悬浮球，点击/四向动作同 t0 语义）
   @Trace fabEnabled: boolean = false
-  // v7.5.0 对齐（原版 mark/via/data/preference/VideoGesture 位掩码）：
+  // videoGestureFlags 位掩码：
   // bit1=滑动快进快退(SEEK) bit2=长按倍速(HOLD) bit4=音量调节(VOLUME) bit8=亮度调节(BRIGHTNESS)，默认全开 15
   @Trace videoGestureFlags: number = 15
-  // 原版 w9/k.java:1479/1359（键名 fableftaction）：悬浮球左滑动作 id，默认 12；未实施仅存储
+  // fableftaction：悬浮球左滑动作 id，默认 12；未实施仅存储
   @Trace fableftaction: number = 12
-  // 原版 w9/k.java:832/1484（键名 fabrightaction）：悬浮球右滑动作 id，默认 13；未实施仅存储
+  // fabrightaction：悬浮球右滑动作 id，默认 13；未实施仅存储
   @Trace fabrightaction: number = 13
-  // 原版 w9/k.java:1037/884（键名 fabupaction）：悬浮球上滑动作 id，默认 23；未实施仅存储
+  // fabupaction：悬浮球上滑动作 id，默认 23；未实施仅存储
   @Trace fabupaction: number = 23
-  // 原版 w9/k.java:1582/1403（键名 fabdownaction）：悬浮球下滑动作 id，默认 1；未实施仅存储
+  // fabdownaction：悬浮球下滑动作 id，默认 1；未实施仅存储
   @Trace fabdownaction: number = 1
-  // 原版 w9/k.java:822/788（键名 urlbarcolor）：地址栏自定义颜色（Android ARGB 负数 int），
-  // 默认 -1（未设置；原版 c0() 将非负旧值迁移为 -1）；本工程地址栏自定义色未实施，仅备份互通存储
+  // urlbarcolor：地址栏自定义颜色（Android ARGB 负数 int），
+  // 默认 -1（未设置，非负旧值迁移为 -1）；本工程地址栏自定义色未实施，仅备份互通存储
   @Trace urlbarcolor: number = -1
-  // ---- 网站设定全局态（原版 w9/p webflag 位，默认 96495261；jb/i0、u3、e0、f3、j2、t、u2、q3、z5）----
-  // Cookies（jb/i0：bit8192 启用、bit16384 清位 = 拦截第三方），默认 允许
+  // ---- 网站设定全局态（webflag 位，默认 96495261）----
+  // Cookies（bit8192 启用、bit16384 清位 = 拦截第三方），默认 允许
   @Trace cookiesEnabled: boolean = true
   @Trace cookiesBlockThirdParty: boolean = false
-  // 弹出式窗口（jb/u3：bit32768 置位 = 优先询问），默认 允许
+  // 弹出式窗口（bit32768 置位 = 优先询问），默认 允许
   @Trace popupAskFirst: boolean = false
-  // 剪贴板（jb/e0：w9/p.e() 1 允许 / 2 已禁止 / 3 优先询问），默认 允许
+  // 剪贴板：1 允许 / 2 已禁止 / 3 优先询问，默认 允许
   @Trace clipboardState: number = 1
-  // 打开应用（jb/f3：w9/p.f()），默认 优先询问
+  // 打开应用，默认 优先询问
   @Trace openAppState: number = 3
-  // 位置信息（jb/j2：bit2 置位 = 优先询问，否则已禁止），默认 已禁止
+  // 位置信息（bit2 置位 = 优先询问，否则已禁止），默认 已禁止
   @Trace geoAskFirst: boolean = false
-  // 摄像头（jb/t：bit8388608），默认 优先询问
+  // 摄像头（bit8388608），默认 优先询问
   @Trace cameraAskFirst: boolean = true
-  // 麦克风（jb/u2：bit16777216），默认 优先询问
+  // 麦克风（bit16777216），默认 优先询问
   @Trace micAskFirst: boolean = true
-  // 页面重定向（jb/q3：bit134217728 置位 = 优先询问），默认 允许
+  // 页面重定向（bit134217728 置位 = 优先询问），默认 允许
   @Trace redirectAskFirst: boolean = false
-  // 振动（jb/z5：bit1073741824），默认 已禁用
+  // 振动（bit1073741824），默认 已禁用
   @Trace vibrateEnabled: boolean = false
-  // 返回不重载（jb/c1：bit512），默认 打开
+  // 返回不重载（bit512），默认 打开
   @Trace backReloadEnabled: boolean = true
 
-  // 站点设定变更合并发射标记（原版 p8.w1 的 changed&1 通知去抖）
+  // 站点设定变更合并发射标记（变更通知去抖）
   private siteConfPendingEmit: boolean = false
 
   static getInstance(): AppSettings {
@@ -443,10 +442,10 @@ export class AppSettings {
       this.adBlockBuiltin = await this.readBoolean('adBlockBuiltin', true)
       this.adBlockTotal = await this.readNumber('adBlockTotal', 0)
       this.adBlockSavedBytes = await this.readNumber('adBlockSavedBytes', 0)
-      // 原版 j0.c(context, fl1.e() && labflag.e(), true)：键缺失时按远程 fl1 位开关取默认
+      // 键缺失时按远程 fl1 位开关取默认
       this.autoExpandFullText = await this.readBoolean('autoExpandFullText', RemoteConfig.getInstance().isFl1AutoExpandEnabled())
       this.textZoom = await this.readNumber('textZoom', 100)
-      // 原版 nightmode2 迁移：旧布尔 nightMode → 手动开(1)/跟随系统(2)（w9/k n3 默认 2）
+      // nightmode2 迁移：旧布尔 nightMode → 手动开(1)/跟随系统(2)
       const legacyNight = await this.readBoolean('nightMode', false)
       const rawNight = await this.readNumber('nightMode2', -1)
       this.nightMode2 = rawNight === -1 ? (legacyNight ? 1 : 2) : rawNight
@@ -485,7 +484,7 @@ export class AppSettings {
       this.redirectAskFirst = await this.readBoolean('redirectAskFirst', false)
       this.vibrateEnabled = await this.readBoolean('vibrateEnabled', false)
       this.backReloadEnabled = await this.readBoolean('backReloadEnabled', true)
-      // 原版 w9/k.O()：max(0.25, min(5.0, readNumber('readaloudspeed', 100)/100))
+      // max(0.25, min(5.0, readNumber('readaloudspeed', 100)/100))
       this.readAloudSpeed = Math.max(0.25, Math.min(5.0, (await this.readNumber('readaloudspeed', 100)) / 100))
       this.doNotTrack = await this.readBoolean('doNotTrack', false)
       this.disableWebRtc = await this.readBoolean('disableWebRtc', false)
@@ -544,7 +543,7 @@ export class AppSettings {
       this.toolbarAutoHide = await this.readNumber('toolbarAutoHide', 0)
       this.tabBarEnabled = await this.readBoolean('tabBarEnabled', false)
       this.searchToolbarEnabled = await this.readBoolean('searchToolbarEnabled', true)
-      // 原版 searchtoolbarorder/searchtoolbardisabled：引擎 int id 逗号串（如 "-1,-10"）；
+      // searchtoolbarorder/searchtoolbardisabled：引擎 int id 逗号串（如 "-1,-10"）；
       // 旧版存引擎 key（'baidu'/'custom:0'）时迁移为 id 串（'custom:<下标>'→下标+1）
       this.searchToolbarOrder = await this.migrateEngineIdList(
         await this.readString('searchToolbarOrder', ''), 'searchToolbarOrder')
@@ -568,7 +567,7 @@ export class AppSettings {
         this.menuOrderInitialized = true
         await this.setMenuLayout(this.menuOrder, this.menuHidden)
       }
-      // 原版 hiddenctxmenus 默认 {6}（保存图片隐藏），未写入过时用默认值
+      // hiddenctxmenus 默认 {6}（保存图片隐藏），未写入过时用默认值
       this.longPressHidden = this.parseStringArray(await this.readString('longPressHidden', '["save_image"]'), 'longPressHidden')
       this.toolbarHidden = await this.readStringArray('toolbarHidden')
       this.scriptAutoUpdate = await this.readNumber('scriptautoupdate', 0)
@@ -596,7 +595,7 @@ export class AppSettings {
       this.webdavUrl = await this.readString('webdavUrl', '')
       this.webdavUser = await this.readString('webdavUser', '')
       this.webdavPwd = await this.readString('webdavPwd', '')
-      // orientation 语义版本标记：orientationV2=1 表示已是原版 1..4 语义，直读；
+      // orientation 语义版本标记：orientationV2=1 表示已是 1..4 语义，直读；
       // 否则做旧数据迁移：0(跟随系统)→1、1(竖屏)→3、2(横屏)→4。
       // 缺少 orientation 键时必须保持新默认值 1（跟随系统）；不能把 readNumber 默认 1
       // 当成旧版已存值，否则首次启动会误迁移成 3（竖屏），并覆盖系统旋转策略。
@@ -616,11 +615,11 @@ export class AppSettings {
       this.showStatusBar = await this.readBoolean('showStatusBar', true)
       this.downloadDir = await this.readString('downloadDir', '')
       this.videoPlayer = await this.readString('videoPlayer', '')
-      // 旧工程值 'share' 与原版空串语义相同（都走系统分享），统一归一为原版空串
+      // 旧工程值 'share' 与空串语义相同（都走系统分享），统一归一为空串
       if (this.videoPlayer === 'share') {
         this.videoPlayer = ''
       }
-      // 旧版布尔 externalPlayer 迁移：true → 系统分享（原版键语义：空串 = 系统分享）
+      // 旧版布尔 externalPlayer 迁移：true → 系统分享（键语义：空串 = 系统分享）
       if (await this.readBoolean('externalPlayer', false)) {
         this.videoPlayer = ''
       }
@@ -643,11 +642,10 @@ export class AppSettings {
       }
       this.volumePageFlip = await this.readBoolean('volumePageFlip', false)
       this.swipeSwitchTab = await this.readBoolean('swipeSwitchTab', true)
-      // 原版 w9.a bit128（appflag 默认 226 含 128）：启用视频播放器手势默认开
+      // 启用视频播放器手势默认开
       this.videoGesture = await this.readBoolean('videoGesture', true)
-      // v7.5.0 对齐：视频手势细分位掩码（SEEK1|HOLD2|VOLUME4|BRIGHTNESS8）
+      // 视频手势细分位掩码（SEEK1|HOLD2|VOLUME4|BRIGHTNESS8）
       this.videoGestureFlags = await this.readNumber('videoGestureFlags', 15)
-      // 原版 w9.k.o0()：d3("videoorientation", 0)
       this.videoOrientation = await this.readNumber('videoorientation', 0)
       this.uiFont = await this.readString('uifont', '')
       this.skin = await this.readString('skin', '')
@@ -661,7 +659,7 @@ export class AppSettings {
       this.bookmarksviewmode = await this.readNumber('bookmarksviewmode', 0)
       this.bookmarksorder = await this.readNumber('bookmarksorder', 0)
       this.fab = await this.readNumber('fab', 80)
-      // v7.5.0 对齐：悬浮球常驻开关（原版 FabPreferenceViewDelegate 设置行）
+      // 悬浮球常驻开关
       this.fabEnabled = await this.readBoolean('fabEnabled', false)
       this.fableftaction = await this.readNumber('fableftaction', 12)
       this.fabrightaction = await this.readNumber('fabrightaction', 13)
@@ -675,19 +673,19 @@ export class AppSettings {
     }
   }
 
-  // 原版 w9/k.java:1249 q3("fab", i10)：FAB 九宫重力位持久化（t0 吸附 → c.e() → o2）
+  // FAB 九宫重力位持久化
   setFab(gravity: number): void {
     this.fab = gravity
     this.flushKey('fab', gravity)
   }
 
-  // v7.5.0 对齐：悬浮球常驻开关
+  // 悬浮球常驻开关
   setFabEnabled(on: boolean): void {
     this.fabEnabled = on
     this.flushKey('fabEnabled', on)
   }
 
-  // 原版 g6/q.a()：系统当前是否深色
+  // 系统当前是否深色
   getSystemDark(): boolean {
     return this.systemDark
   }
@@ -709,12 +707,12 @@ export class AppSettings {
     return false
   }
 
-  // 原版 w9/k d()：nightmode2 为 1（手动开）或 3（跟随且系统深）时夜间生效
+  // nightmode2 为 1（手动开）或 3（跟随且系统深）时夜间生效
   isNightActive(): boolean {
     return this.nightMode2 === 1 || this.nightMode2 === 3
   }
 
-  // 原版 w9/k m0(z)（BrowserApp::onConfigurationChanged → shouldNightMode2Change）：
+  // 系统深浅变化：
   // 仅跟随系统态(2/3)时随系统深浅切换 2↔3，持久化并重设主题
   onSystemConfigChange(systemDark: boolean): void {
     this.systemDark = systemDark
@@ -735,7 +733,7 @@ export class AppSettings {
     this.colorEpoch++
   }
 
-  // 原版 k6 O9 case1：目标态与系统深浅一致时进入跟随模式（2/3），否则手动开/关（1/0）
+  // 目标态与系统深浅一致时进入跟随模式（2/3），否则手动开/关（1/0）
   // 返回是否进入跟随模式（用于 toast「跟随系统暗模式已启用」）
   toggleNightMode(): boolean {
     const target = !this.isNightActive()
@@ -750,7 +748,7 @@ export class AppSettings {
     return target === systemDark
   }
 
-  // 原版 k6.Hb()：夜间模式对主页自设背景色叠加黑色滤镜后用于工具栏/窗口背景
+  // 夜间模式对主页自设背景色叠加黑色滤镜后用于工具栏/窗口背景
   // alpha = max(背景亮度>=192 ? 128 : 64, 遮罩强度% * 255)（g6.y.C 亮度判定）
   nightBlend(hexColor: string): string {
     if (!this.isNightActive()) {
@@ -984,7 +982,7 @@ export class AppSettings {
     this.flushKey('customEngineTemplate', template)
   }
 
-  // 原版 ka/g.q 网络建议开关：searchsuggestion 位 16
+  // 网络建议开关：searchsuggestion 位 16
   isNetworkSuggestOn(): boolean {
     return (this.searchSuggestion & 16) !== 0
   }
@@ -999,7 +997,7 @@ export class AppSettings {
     this.setSearchSuggestion(flags)
   }
 
-  // 原版 ja/c 记录主键自增：新 id = 现有最大 id + 1；返回新记录 id
+  // 记录主键自增：新 id = 现有最大 id + 1；返回新记录 id
   addCustomEngine(name: string, template: string): number {
     let maxId = 0
     for (const rec of this.customEngines) {
@@ -1144,7 +1142,7 @@ export class AppSettings {
     }
     const raw = await this.readString('ruleSubscriptions', '')
     if (raw === '') {
-      // 原版 b5/d.java b()：首次启动 Easylist 恒选，中文环境追加 easylistchina
+      // 首次启动 Easylist 恒选，中文环境追加 easylistchina
       for (let i = 0; i < result.length; i++) {
         if (result[i].key === 'easylist') {
           result[i].enabled = true
@@ -1191,7 +1189,7 @@ export class AppSettings {
     this.flushKey('ruleSubscriptions', JSON.stringify(payload))
   }
 
-  // 原版 z7/q0.F3：cVar.h(!cVar.f()) 改单条后 notifyItemChanged。
+  // 单条开关切换。
   // ArkUI 侧 ForEach 靠数组引用变更感知列表刷新，故按 updateRuleSubEntry 同样方式重建数组，
   // 不原地改属性（原地写不触发 ForEach 重建，会留下陈旧条目导致后续点击失效）。
   setRuleSubEnabled(key: string, enabled: boolean): void {
@@ -1314,7 +1312,7 @@ export class AppSettings {
     this.flushKey('searchToolbarOrder', order)
   }
 
-  // 旧版 order/disabled 存引擎 key（'baidu'、'custom:0'），原版/新版存 int id 逗号串；
+  // 旧版 order/disabled 存引擎 key（'baidu'、'custom:0'），新版存 int id 逗号串；
   // 逐 token 迁移：内置 key→负 id、'custom:<下标>'→下标+1；纯数字 token 原样保留
   private async migrateEngineIdList(raw: string, key: string, defaultValue: string = ''): Promise<string> {
     if (raw === '' || raw === defaultValue) {
@@ -1367,7 +1365,7 @@ export class AppSettings {
     this.flushKey('toolbarColorAdapt', on)
   }
 
-  // 原版 w9.k：工具栏按钮长按动作写入（hb/l6 保存 → ToolbarsViewDelegate GestureTarget 分派）
+  // 工具栏按钮长按动作写入
   setToolbarKey(target: string, action: number): void {
     if (target === 'back') {
       this.keyback = action
@@ -1387,7 +1385,7 @@ export class AppSettings {
     }
   }
 
-  // 原版 w9.k：工具栏横滑方向动作写入（0=左滑 1=右滑）
+  // 工具栏横滑方向动作写入（0=左滑 1=右滑）
   setGestureToolbar(side: number, action: number): void {
     if (side === 0) {
       this.gesturetoolbarleft = action
@@ -1398,7 +1396,7 @@ export class AppSettings {
     }
   }
 
-  // 原版 w9.k.s0/v1/d2/t2：悬浮球四向动作写入（0=左 1=右 2=上 3=下；
+  // 悬浮球四向动作写入（0=左 1=右 2=上 3=下；
   // 对应键 fableftaction/fabrightaction/fabupaction/fabdownaction）
   setFabAction(dir: number, action: number): void {
     if (dir === 0) {
@@ -1534,81 +1532,81 @@ export class AppSettings {
     this.flushKey('scriptEnabled', on)
   }
 
-  // 原版 w9/k.t（网站设定 JavaScript 全局默认）
+  // 网站设定 JavaScript 全局默认
   setJsEnabled(on: boolean): void {
     this.jsEnabled = on
     this.flushKey('jsEnabled', on)
   }
 
-  // ---- 网站设定全局态 setters（原版 w9/p webflag 位映射见字段注释）----
+  // ---- 网站设定全局态 setters（webflag 位映射见字段注释）----
 
-  // jb/i0.l3：M(z) → bit8192
+  // Cookies bit8192
   setCookiesEnabled(on: boolean): void {
     this.cookiesEnabled = on
     this.flushKey('cookiesEnabled', on)
   }
 
-  // jb/i0.m3：h0(!z) → bit16384 清位 = 拦截第三方（置位 = 允许第三方）
+  // bit16384 清位 = 拦截第三方（置位 = 允许第三方）
   setCookiesBlockThirdParty(on: boolean): void {
     this.cookiesBlockThirdParty = on
     this.flushKey('cookiesBlockThirdParty', on)
   }
 
-  // jb/u3.j3：J(!z) → bit32768（置位 = 优先询问）
+  // bit32768（置位 = 优先询问）
   setPopupAskFirst(on: boolean): void {
     this.popupAskFirst = on
     this.flushKey('popupAskFirst', on)
   }
 
-  // jb/e0.u3：t(s3(i)) → w9/p.L(int)：bit262144 = 优先询问、bit131072 = 已禁止
+  // bit262144 = 优先询问、bit131072 = 已禁止
   setClipboardState(state: number): void {
     this.clipboardState = state
     this.flushKey('clipboardState', state)
   }
 
-  // jb/f3：w9/p.b0(int)：bit67108864 = 优先询问、bit33554432 = 已禁止
+  // bit67108864 = 优先询问、bit33554432 = 已禁止
   setOpenAppState(state: number): void {
     this.openAppState = state
     this.flushKey('openAppState', state)
   }
 
-  // jb/j2：t(i) → w9/p.e0/l0：bit2 置位 = 优先询问
+  // bit2 置位 = 优先询问
   setGeoAskFirst(on: boolean): void {
     this.geoAskFirst = on
     this.flushKey('geoAskFirst', on)
   }
 
-  // jb/t：bit8388608 置位 = 优先询问
+  // bit8388608 置位 = 优先询问
   setCameraAskFirst(on: boolean): void {
     this.cameraAskFirst = on
     this.flushKey('cameraAskFirst', on)
   }
 
-  // jb/u2：bit16777216 置位 = 优先询问
+  // bit16777216 置位 = 优先询问
   setMicAskFirst(on: boolean): void {
     this.micAskFirst = on
     this.flushKey('micAskFirst', on)
   }
 
-  // jb/q3：t(z) → bit134217728（置位 = 优先询问）
+  // bit134217728（置位 = 优先询问）
   setRedirectAskFirst(on: boolean): void {
     this.redirectAskFirst = on
     this.flushKey('redirectAskFirst', on)
   }
 
-  // jb/z5.j3：j0(z) → bit1073741824
+  // bit1073741824
   setVibrateEnabled(on: boolean): void {
     this.vibrateEnabled = on
     this.flushKey('vibrateEnabled', on)
   }
 
-  // jb/c1：w9/p.P(z) → bit512
+  // bit512
   setBackReloadEnabled(on: boolean): void {
     this.backReloadEnabled = on
     this.flushKey('backReloadEnabled', on)
   }
 
-  // 原版 w9/k.u0(float)：存储 int(clamp(speed,0.25,5)*100)
+  // 存储 int(clamp(speed,0.25,5)*100)
   setReadAloudSpeed(speed: number): void {
     const clamped = Math.max(0.25, Math.min(5.0, speed))
     this.readAloudSpeed = clamped
@@ -1822,9 +1820,7 @@ export class AppSettings {
     this.flushKey('customCss', css)
   }
 
-  // 原版 z8/t1.java l()（:121-124）Locale.setDefault + p()（:~163）setLocale，
-  // 由 Shell.java attachBaseContext（:113-132）按 prefs key "language" 生成 Configuration 生效，
-  // 故原版切换后需重启应用。鸿蒙对应实现：i18n.System.setAppPreferredLanguage(language)
+  // 语言切换：i18n.System.setAppPreferredLanguage(language)
   // （@kit.LocalizationKit，API 11+，见官方《应用偏好语言》指南与 js-apis-i18n）
   //   0 = 跟随系统 → 'default'（清除应用偏好语言，跟随系统语言，冷启动生效）
   //   1 = 简体中文 → 'zh-Hans'（官方指南示例值）
@@ -1914,13 +1910,13 @@ export class AppSettings {
     this.flushKey('lastScriptUpdate', this.lastScriptUpdate)
   }
 
-  // 原版 w9/k.H0()（键名 aibackend）
+  // 键名 aibackend
   setAiBackend(id: string): void {
     this.aiBackend = id
     this.flushKey('aibackend', id)
   }
 
-  // 原版 w9/k（键名 aimodel）
+  // 键名 aimodel
   setAiModel(model: string): void {
     this.aiModel = model
     this.flushKey('aimodel', model)
@@ -1948,7 +1944,7 @@ export class AppSettings {
 
   setOrientation(value: number): void {
     this.orientation = value
-    // 标记已是原版 1..4 语义，避免 loadFields 旧枚举迁移误转（0/1/2 → 1/3/4）
+    // 标记已是 1..4 语义，避免 loadFields 旧枚举迁移误转（0/1/2 → 1/3/4）
     this.flushKey('orientationV2', 1)
     this.flushKey('orientation', value)
   }
@@ -1983,25 +1979,24 @@ export class AppSettings {
     this.flushKey('swipeSwitchTab', on)
   }
 
-  // 原版 w9.a：c(128, on)（appflag bit128）
+  // appflag bit128
   setVideoGesture(on: boolean): void {
     this.videoGesture = on
     this.flushKey('videoGesture', on)
   }
 
-  // v7.5.0 对齐：视频手势细分位掩码（原版 VideoGesture 枚举 flag）
+  // 视频手势细分位掩码
   setVideoGestureFlags(flags: number): void {
     this.videoGestureFlags = flags
     this.flushKey('videoGestureFlags', flags)
   }
 
-  // 原版 w9.k.m(int)：q3("videoorientation", i)
   setVideoOrientation(value: number): void {
     this.videoOrientation = value
     this.flushKey('videoorientation', value)
   }
 
-  // 原版 w9.k.o（键名 uifont）
+  // 键名 uifont
   setUiFont(name: string): void {
     this.uiFont = name
     this.flushKey('uifont', name)
@@ -2032,12 +2027,12 @@ export class AppSettings {
     this.flushKey('cleardata2', flags)
   }
 
-  // 原版 w9/d：labflag 位1 = 设置根页「实验」入口（hb/o6 五连点切换 f()）
+  // labflag 位1 = 设置根页「实验」入口（五连点切换）
   isLabEntryVisible(): boolean {
     return (this.labFlag & 1) !== 0
   }
 
-  // 原版 w9/d：labflag 位2 = 模糊效果（hb/y1「模糊效果」开关 e()）
+  // labflag 位2 = 模糊效果开关
   isBlurEffect(): boolean {
     return (this.labFlag & 2) !== 0
   }
@@ -2053,7 +2048,7 @@ export class AppSettings {
 
   @Trace settingsBackgroundVisible: boolean = false
 
-  // 原版 w9.d.g()/j()：labflag 位4 = 实验页「在设置中显示背景」开关
+  // labflag 位4 = 实验页「在设置中显示背景」开关
   isShowSettingsBackground(): boolean {
     return (this.labFlag & 4) !== 0
   }
@@ -2066,7 +2061,7 @@ export class AppSettings {
     this.setLabFlag(on ? (this.labFlag | 4) : (this.labFlag & ~4))
   }
 
-  // 原版 w9.l.L()/T1()（键名 skin）
+  // 键名 skin
   setSkin(name: string): void {
     this.skin = name
     this.flushKey('skin', name)
@@ -2079,13 +2074,13 @@ export class AppSettings {
     this.setHomeLogoType(0)
     this.setHomeLogoSize(28)
     this.setHomeLogoStyle(1)
-    // 原版 d9.t.q() 位域解码：i9.d 默认 193766400 = 宽 50、高 0、圆角 72、字体 28、粗体
+    // 默认位域：宽 50、高 0、圆角 72、字体 28、粗体
     this.setHomeLogoWidth(0)
     this.setHomeLogoHeight(72)
     this.setHomeLogoCorner(50)
     this.setHomeLogoImage('')
     this.setHomeLogoHtml('')
-    // 原版 searchinfo 缺省 0x260064：圆角 100 + 透明底（与字段声明处缺省一致）
+    // searchinfo 缺省 0x260064：圆角 100 + 透明底（与字段声明处缺省一致）
     this.setHomePillCorner(100)
     this.setHomePillOpacity(0)
     this.setHomePillStrokeWidth(1)
@@ -2138,9 +2133,8 @@ export class AppSettings {
     return this.adBlockOn
   }
 
-  // 原版 c8/na.W1(str)（na.java:1337-1340）：该页是否隐身
-  //   bVarE = 站点条目(host)；未启用 → 全局 w9/p.s()；启用 → bVarE.z(全局位) 取站点覆盖
-  // 全局隐身位不在 AppSettings（等价 w9/p.s() 由 TabStore.sessionIncognito 承载），故由调用方传入。
+  // 该页是否隐身：未启用站点条目 → 全局隐身态；启用 → 取站点覆盖。
+  // 全局隐身位不在 AppSettings（由 TabStore.sessionIncognito 承载），故由调用方传入。
   siteIncognitoEnabled(host: string, globalIncognito: boolean): boolean {
     const site = this.getSiteSetting(host)
     if (site === null || !site.enabled) {
@@ -2155,8 +2149,8 @@ export class AppSettings {
     return globalIncognito
   }
 
-  // 原版 c8/na.c1(str)：该页是否「返回不重载」（r4/d.G 走「插历史项 + loadUrl」的短路）
-  //   bVarE = 站点条目(host)；未启用 → 全局 k()=!bit134217728；启用 → n(k) 取站点覆盖
+  // 该页是否「返回不重载」（返回时走「插历史项 + loadUrl」的短路）
+  //   未启用站点条目 → 全局 backReloadEnabled；启用 → 取站点覆盖
   siteBackReloadAllowed(host: string): boolean {
     const globalAllow = this.backReloadEnabled
     const site = this.getSiteSetting(host)
@@ -2172,7 +2166,7 @@ export class AppSettings {
     return globalAllow
   }
 
-  // 原版 c8/na.J0 + w9/p.e()：站点剪贴板三态（1 允许 / 2 禁止 / 3 优先询问）
+  // 站点剪贴板三态（1 允许 / 2 禁止 / 3 优先询问）
   siteClipboardMode(host: string): number {
     const site = this.getSiteSetting(host)
     if (site !== null && site.enabled && site.clipboardMode !== SITE_MODE_DEFAULT) {
@@ -2181,15 +2175,9 @@ export class AppSettings {
     return this.clipboardState
   }
 
-  // 原版 p8.d1(str)（p8.java:1432-1436）：该页是否允许重定向到任何页面。
-  //   zK = 全局 k() = !bit134217728；            // 全局「允许」
-  //   bVarE = 站点条目(host = a2.f(str))；
-  //   return (bVarE == null || !bVarE.s()) ? zK : bVarE.n(zK);
-  // 其中 s() = u(1, false)（条目 enabled 位）；n(z) = !u(1024, !z)，
-  // u(bit, z) = enabledFlags 有该位 ? flags 该位 : z。
-  // 展开：站点三态 = 允许(1) → bit1024 清位 → u=false → n=true；
-  //       站点三态 = 询问(2)/关闭 → bit1024 置位 → u=true → n=false；
-  //       三态 = 跟随全局(0) → 无 bit1024 → 取 !zK = askFirst。
+  // 该页是否允许重定向到任何页面。
+  // 全局「允许」= 不勾「优先询问」；站点条目未启用取全局；
+  // 站点三态：允许(1) → true；询问(2)/关闭 → false；跟随全局(0) → 取全局。
   siteRedirectAllowed(host: string): boolean {
     // 全局「允许」= 不勾「优先询问」
     const globalAllow = !this.redirectAskFirst
@@ -2207,7 +2195,7 @@ export class AppSettings {
     return globalAllow
   }
 
-  // 原版 e8/i.M()（e8/i.java:318-327）：
+  // 站点 UA 选取：
   //   bVarE = 站点条目(host)；启用且 uaChoice != -1000 → 用站点 UA（-999 取自定义串 bVarE.c()）
   //   否则回落到桌面模式 UA / 全局 uaKey。
   uaForHost(host: string): string | null {
@@ -2228,7 +2216,7 @@ export class AppSettings {
     }
     const desktop = this.siteDesktopEnabled(host)
     if (desktop) {
-      // 原版 r3/v3：电脑模式 UA 可选内置 {默认, Chrome(PC), IE11(PC), macOS} 或自定义
+      // 电脑模式 UA 可选内置 {默认, Chrome(PC), IE11(PC), macOS} 或自定义
       let ua: string | null = null
       if (this.desktopUaKey === 'custom') {
         ua = this.desktopCustomUa !== '' ? this.desktopCustomUa : null
@@ -2250,7 +2238,7 @@ export class AppSettings {
       ua = this.customUa !== '' ? this.customUa : null
     } else {
       const def = uaByKey(key)
-      // 原版 uachoice=0 → 传 null 用系统 WebView 默认 UA（w9/k.java:1127）
+      // uachoice=0 → null 表示用系统 WebView 默认 UA
       ua = def !== null && def.ua !== '' ? def.ua : null
     }
     if (ua === null) {
@@ -2365,7 +2353,7 @@ export class AppSettings {
     this.flushKey('siteSettings', JSON.stringify(payload))
   }
 
-  // 原版 k8/p：所有网站列表按域名排序
+  // 所有网站列表按域名排序
   sortedSiteHosts(): string[] {
     const hosts = this.siteSettings.map((item: SiteSetting): string => item.host)
     hosts.sort((a: string, b: string): number => {
@@ -2377,7 +2365,7 @@ export class AppSettings {
     return hosts
   }
 
-  // 原版 ca/d.c(str, str2)：重命名（目标已存在返回 false）
+  // 重命名（目标已存在返回 false）
   renameSiteSetting(fromHost: string, toHost: string): boolean {
     if (fromHost === toHost || this.getSiteSetting(toHost) !== null) {
       return false
@@ -2400,7 +2388,7 @@ export class AppSettings {
     return true
   }
 
-  // 原版 jb/u4 各三态弹窗写入路径：写 SiteConf 新字段的同时同步旧布尔字段，
+  // 写 SiteConf 新字段的同时同步旧布尔字段，
   // 保证既有 Web 层消费者（TabWeb/AdBlock/MenuSheet）行为一致
   applySiteConf(site: SiteSetting): void {
     site.pcMode = this.resolveSiteMode(site.desktopMode, this.desktopAllSites === 1)
@@ -2408,13 +2396,13 @@ export class AppSettings {
     site.allowAds = !this.resolveSiteMode(site.adBlockMode, this.adBlockOn)
     site.javaScript = this.resolveSiteMode(site.javaScriptMode, this.jsEnabled)
     this.upsertSiteSetting(site)
-    // 原版 y9.c.a(base, override) 语义：设置变更后，任何「站点级设置已改」都需要让当前页面
+    // 设置变更后，任何「站点级设置已改」都需要让当前页面
     // 重新应用（p8.w1 的 changed&1 → reload）。挂在写入总入口，
     // 覆盖单站点页、所有例外页、字体缩放、权限记忆等全部路径。
     this.notifySiteConfChanged()
   }
 
-  // 站点级设定变更通知（原版 p8.w1(str) 的 changed&1 分支）
+  // 站点级设定变更通知
   private notifySiteConfChanged(): void {
     if (this.siteConfPendingEmit) {
       return
@@ -2437,7 +2425,7 @@ export class AppSettings {
     return globalValue
   }
 
-  // 原版 ca/d.i(str)：取站点条目，无则新建（不落盘，由 applySiteConf/upsert 提交）
+  // 取站点条目，无则新建（不落盘，由 applySiteConf/upsert 提交）
   obtainSiteSetting(host: string): SiteSetting {
     const found = this.getSiteSetting(host)
     if (found !== null) {
@@ -2626,7 +2614,7 @@ export class AppSettings {
     this.flushKey('forceZoom', on)
   }
 
-  // ---- 每站字体缩放（原版 jb/l5：l() 设置 / r() 移除 / n() 读取 / m() 全局）----
+  // ---- 每站字体缩放 ----
 
   private persistSiteFontZooms(): void {
     const payload: Record<string, Object> = {}
@@ -2655,9 +2643,9 @@ export class AppSettings {
     return result
   }
 
-  // 原版 f2580m0.T0(url) → ba/b.i(F0)：站点条目有缩放位则用站点值（d0 写的是同一份站点 DB）。
+  // 站点条目有缩放位则用站点值。
   // 完整版把「站点详情页 fontZoom」与「字体大小页例外」分裂成两个存储，两边互相看不见；
-  // 此处以站点条目为准（原版唯一来源），siteFontZooms 仅作旧数据兜底。
+  // 此处以站点条目为准，siteFontZooms 仅作旧数据兜底。
   getSiteFontZoom(host: string): number {
     const site = this.getSiteSetting(host)
     if (site !== null && site.enabled && site.fontZoom > 0) {
@@ -2671,7 +2659,7 @@ export class AppSettings {
     return this.getSiteFontZoom(host) > 0
   }
 
-  // 原版 jb/l5.l(host, zoom)：kb.c 规范化 → ba/a.S(true) + d0(zoom) 写站点条目（唯一存储）
+  // host 规范化后写站点条目（唯一存储）
   setSiteFontZoom(host: string, zoom: number): void {
     const normalized = host.trim().toLowerCase()
     if (normalized === '' || zoom <= 0) {
@@ -2687,7 +2675,7 @@ export class AppSettings {
     }
   }
 
-  // 原版 jb/l5.r(host)：d0(0)，空条目随删
+  // 缩放清零，空条目随删
   removeSiteFontZoom(host: string): void {
     const normalized = host.trim().toLowerCase()
     const site = this.getSiteSetting(normalized)
@@ -2715,7 +2703,7 @@ export class AppSettings {
     this.persistSiteFontZooms()
   }
 
-  // 原版 jb/k5.s3：Collections.sort(hosts, new k8.p())——按域名标签从 TLD 往前逐段比较
+  // 按域名标签从 TLD 往前逐段比较
   static compareDomainLabels(a: string, b: string): number {
     let length = a.length
     let length2 = b.length
@@ -2746,7 +2734,7 @@ export class AppSettings {
     return i11 - i10
   }
 
-  // 原版 jb/k5.s3 + ca/d.j()：取有缩放位的站点条目（含站点详情页写入的），旧 Map 兜底合并
+  // 取有缩放位的站点条目（含站点详情页写入的），旧 Map 兜底合并
   siteFontZoomHosts(): string[] {
     const seen: string[] = []
     for (let i = 0; i < this.siteSettings.length; i++) {
@@ -2906,8 +2894,7 @@ export class AppSettings {
     return await this.readNumber('tabsSnapshotIndex', 0)
   }
 
-  // 原版 f8/h.f3()：FIND_CACHE 缓存页内查找词，TTL 180 秒（f8/h.java:172 .f(180)
-  //   + v5/b.java:61 elapsedRealtime()/1000 + 180，秒量纲）
+  // 页内查找词缓存，TTL 180 秒
   saveFindCache(text: string): void {
     this.flushKey('findCachedText', text)
     this.flushKey('findCachedTs', Date.now())

@@ -89,6 +89,7 @@ export struct ReaderCssPage {
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })

@@ -10,6 +10,7 @@ import { TabStore } from './TabStore'
 import { ClosedTabsStore, ClosedTabEntry } from './ClosedTabsStore'
 import { ZipStoreWriter } from './ZipWriter'
 import { BackupCrypto } from './BackupCrypto'
+import { favIconBaseName } from './FavIcons'
 import { BookmarkRec, BookmarkFolderRec } from './Types'
 import { parseBookmarksHtml, buildBookmarksHtml, remapForMerge, flattenForLegacyExport,
   ParsedBookmarkTree } from './BookmarkHtml'
@@ -197,33 +198,9 @@ export class BackupManager {
     return s
   }
 
-  // z8/w3.r（:292-310）：图标文件基名
-  // 空→"untitled"；http(s)（i6/i0.m/n，长度>6/>7 前缀忽略大小写）→ host 小写
-  // （截到首个 '/'，无则 '?'，再无则串尾，且 end>start 才取 host）；其余→md5hex(小写)
+  // z8/w3.r：图标文件基名（逻辑移至 FavIcons.favIconBaseName 共用）
   private async iconBaseName(url: string): Promise<string> {
-    if (url === '') {
-      return 'untitled'
-    }
-    let httpLike = false
-    if (url.length > 6 && url.substring(0, 7).toLowerCase() === 'http://') {
-      httpLike = true
-    } else if (url.length > 7 && url.substring(0, 8).toLowerCase() === 'https://') {
-      httpLike = true
-    }
-    if (httpLike) {
-      const start = url.indexOf('://') + 3
-      let end = url.indexOf('/', start)
-      if (end < 0) {
-        end = url.indexOf('?', start)
-      }
-      if (end < 0) {
-        end = url.length
-      }
-      if (end > start) {
-        return url.substring(start, end).toLowerCase()
-      }
-    }
-    return await BackupCrypto.md5Hex(url.toLowerCase())
+    return favIconBaseName(url)
   }
 
   // ZipBackupManager.b：按位打包 ZIP；bit32 时 password 非 null（经密码弹窗）

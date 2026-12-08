@@ -511,7 +511,11 @@ export struct OfflinePage {
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
       // 原版 eb.t3：1 条 → fl；多条 → fm
       Text(this.deleteCount === 1 ?
         $r('app.string.offline_delete_name_confirm', this.deleteName) :
@@ -531,7 +535,7 @@ export struct OfflinePage {
       .width('100%')
     }
     .width('100%')
-    .padding(20)
+    .padding({ top: 12, bottom: 12 })
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
@@ -545,7 +549,11 @@ export struct OfflinePage {
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
       Text($r('app.string.ai_exported_to', this.exportPath))
         .fontSize(14)
         .fontColor($r('app.color.fg'))
@@ -559,7 +567,7 @@ export struct OfflinePage {
       .width('100%')
     }
     .width('100%')
-    .padding(20)
+    .padding({ top: 12, bottom: 12 })
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
@@ -814,4 +822,3 @@ export struct OfflinePage {
       .backgroundColor($r('app.color.page_bg'))
   }
 }
-

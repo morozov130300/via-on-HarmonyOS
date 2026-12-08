@@ -14,6 +14,7 @@ import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
 import { BrowserDb } from '../common/Database'
+import { saveFaviconCache } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf } from '../common/SearchEngines'
 import { RedirectControl } from '../common/RedirectControl'
@@ -32,22 +33,22 @@ import { openTranslateMenu } from './TranslateMenu'
 import { FreeSelectState } from './FreeSelectPanel'
 import { MARK_AD_INJECT_JS } from './MenuSheet'
 import { AppIcon } from './AppIcon'
-// 原版横滑指示层（via_ic_back 图标 rotate180 复用）
+// 横滑指示层（返回图标 rotate180 复用）
 import { ViaIcon } from './ViaIcon'
-// 原版 GestureTouchEvent 横滑前进/后退状态机（网页+主页两触点共用）
+// 横滑前进/后退状态机（网页+主页两触点共用）
 import { SwipeNavGesture } from '../common/SwipeNavGesture'
-// 原版 y7.f2940p 横滑指示层（TabWeb/HomePage 共用）
+// 横滑指示层（TabWeb/HomePage 共用）
 import { SwipeNavIndicator } from './SwipeNavIndicator'
 import { PdfViewerView } from '../view/PdfViewerPage'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
-// 原版 hb/g4 + w9/k.G2()：ignoredsslwarning 位掩码（SSL 证书警告忽略白名单）
+// SSL 证书警告忽略白名单（ignoredsslwarning 位掩码）
 import { SslWhitelistStore, SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
-// 原版 i6/i0.s()：严格 http:// 或 https://（blocker/jump 守卫，与 k6.u/DeepLink 共用）
+// 严格 http:// 或 https:// 判定（blocker/jump 守卫，与 DeepLink 共用）
 import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
-// 原版 k6.V9 → 档位分发拉起外部应用（openLink/makeCall/startAbility）
+// 按档位分发拉起外部应用（openLink/makeCall/startAbility）
 import { dispatchAppLaunch } from './AppLaunch'
 
-// 原版 i6/i0.r()：媒体类资源扩展名白名单（75 项，由 dex 哈希常量反推验证）
+// 媒体类资源扩展名白名单（75 项）
 const MEDIA_EXTENSIONS: string[] = ['aa', 'aac', 'aax', 'act', 'aiff', 'amr', 'amv', 'ape', 'asf', 'au',
   'avi', 'awb', 'dat', 'dct', 'drc', 'dss', 'dvf', 'f4a', 'f4b', 'f4p', 'f4v', 'flac', 'flv', 'gsm',
   'iklax', 'ivs', 'm2ts', 'm2v', 'm3u8', 'm4a', 'm4b', 'm4p', 'm4v', 'mkv', 'mmf', 'mng', 'mogg', 'mov',
@@ -55,7 +56,7 @@ const MEDIA_EXTENSIONS: string[] = ['aa', 'aac', 'aax', 'act', 'aiff', 'amr', 'a
   'ogg', 'ogv', 'opus', 'qt', 'ra', 'raw', 'rm', 'rmvb', 'roq', 'sln', 'svi', 'tta', 'vob', 'vox',
   'wav', 'webm', 'wma', 'wmv', 'wv', 'yuv', '3g2', '3gp', '8svx']
 
-// 1x1 GIF 占位（原版 u4/a.f12819d base64 1:1 解码）
+// 1x1 GIF 占位（像素级解码）
 const GIF_PLACEHOLDER: Uint8Array = new Uint8Array([
   0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0xFF,
   0x00, 0xC0, 0xC0, 0xC0, 0x00, 0x00, 0x00, 0x21, 0xF9, 0x04, 0x01, 0x00,
@@ -63,9 +64,9 @@ const GIF_PLACEHOLDER: Uint8Array = new Uint8Array([
   0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3B
 ])
 
-// 原版 i6/r.java 用户脚本桥 1:1：runAt 1=文档开始/2=DOMContentLoaded/4=load，
-// 经 window.uia.postMessage({action:101,runAt,from}) 回传主线程分发（豁免项5）；
-// v7.5.0 对齐：附加 top=window.top===window 供 @noframes 脚本过滤 iframe
+// 用户脚本桥：runAt 1=文档开始/2=DOMContentLoaded/4=load，
+// 经 window.uia.postMessage({action:101,runAt,from}) 回传主线程分发；
+// 附加 top=window.top===window 供 @noframes 脚本过滤 iframe
 const USER_SCRIPT_BRIDGE_JS: string = '(function(){' +
   'var e=function(r){try{window.uia.postMessage(JSON.stringify({action:101,runAt:r,from:location.href,top:window.top===window}))}catch(x){}};' +
   'new MutationObserver(function(){e(1);this.disconnect()}).observe(document.documentElement,{childList:true,subtree:true});' +
@@ -73,32 +74,33 @@ const USER_SCRIPT_BRIDGE_JS: string = '(function(){' +
   'if(document.readyState==="complete"){e(4)}else{window.addEventListener("load",function(){e(4)})}' +
   '})()'
 
-// 原版 c8/ta.a 1:1：@font-face ViaCustomFont + body 字体族 CSS（排除图标），__PATH__ 运行时替换
+// @font-face ViaCustomFont + body 字体族 CSS（排除图标字体），__PATH__ 运行时替换
 const CUSTOM_FONT_JS: string = '(function(){var i=\'via_custom_font\';var f=\'@font-face{font-family:ViaCustomFont;font-display:swap;src:url("__PATH__")}body,body :not(.bi):not(.bx):not(.bxr):not(.docon):not(.fa):not(.fab):not(.fad):not(.fal):not(.far):not(.fas):not(.glyphicon):not(.icon):not(.la):not(.las):not(.material-icons):not(.material-icons-outlined):not(.material-icons-round):not(.material-icons-sharp):not(.material-icons-two-tone):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-symbols-sharp):not(.md):not(.typcn):not(.uni-btn-icon):not(.uni-icons):not(ion-icon):not(mat-icon):not(maticon):not(mdui-icon):not(i[data-feather]):not(span[data-feather]):not(i[class^="ri-"]):not(span[class^="ri-"]):not([class*="fa-"]):not([class*="mce-i-"]):not([class*=FONT]):not([class*=Font]):not([class*=ICON]):not([class*=Icon]):not([class*=arrow]):not([class*=font]):not([class*=icon]):not([class*=player]){font-family:ViaCustomFont,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji"!important}\';var s=document.getElementById(i);if(s){s.innerHTML=f}else{s=document.createElement(\'style\');s.id=i;s.type=\'text/css\';s.innerHTML=f;document.head.appendChild(s)}})();'
 
 interface ScriptRunMsg {
   action: number
   runAt: number
   from: string
-  // v7.5.0：window.top===window，@noframes 脚本过滤 iframe 用（旧桥消息缺省视为顶层）
+  // window.top===window，@noframes 脚本过滤 iframe 用（旧桥消息缺省视为顶层）
   top?: boolean
-  // v7.5.0：自由复制（action 121）选中文本
+  // 自由复制（action 121）选中文本
   text?: string
 }
 
-// ArkWeb ProtectedResourceType 实际取值（SDK component/web.d.ts:1794 declare enum ProtectedResourceType）。
-// onPermissionRequest 的 getAccessibleResource() 返回的是这些鸿蒙串，不是原版 Android 的
-// android.webkit.resource.*；直接比 Android 串会导致三个分支全部落空 → 空桶 → 静默 deny。
+// ArkWeb ProtectedResourceType 实际取值（SDK component/web.d.ts declare enum ProtectedResourceType）。
+// onPermissionRequest 的 getAccessibleResource() 返回的是这些鸿蒙串；
+// 与 Android 的 android.webkit.resource.* 不同，
+// 直接比 Android 串会导致三个分支全部落空 → 空桶 → 静默 deny。
 const PROTECTED_RES_VIDEO: string = 'TYPE_VIDEO_CAPTURE'
 const PROTECTED_RES_AUDIO: string = 'TYPE_AUDIO_CAPTURE'
 
 // 划词菜单自定义项 id（过滤系统 TRANSLATE 项后追加）：
-// 搜索=划词搜索（k6.C → Ua(str,false,true)）、查找=页内查找（k6.C → ob）、翻译=划词翻译面板
+// 搜索=划词搜索、查找=页内查找、翻译=划词翻译面板
 const EDIT_MENU_ID_UIA_SEARCH: string = 'uia_search'
 const EDIT_MENU_ID_UIA_FIND: string = 'uia_find'
 const EDIT_MENU_ID_UIA_TRANSLATE: string = 'uia_translate'
 
-// 原版 k6.Qa（k6.java:5651）以图搜图引擎表：12 引擎名称与 URL 模板 1:1（k6.k6 分发）
+// 以图搜图引擎表：12 引擎名称与 URL 模板
 class ImageSearchEngine {
   name: string
   template: string
@@ -126,8 +128,8 @@ const IMAGE_SEARCH_ENGINES: ImageSearchEngine[] = [
   new ImageSearchEngine('Ascii2D', 'https://ascii2d.net/search/url/')
 ]
 
-// 原版 c8/db.a「看图模式」脚本 1:1：收集页面 >99px 图片以 Viewer.js 画廊打开
-// （window.open 经 onWindowNew 落为新标签）；无图片时 alert od「无图片」
+// 「看图模式」脚本：收集页面 >99px 图片以 Viewer.js 画廊打开
+// （window.open 经 onWindowNew 落为新标签）；无图片时 alert「无图片」
 const PICTURE_MODE_JS: string =
   '(function(){var b=document.getElementsByTagName("img"),f=b.length,d=0,e=new Set,a=[];' +
   'a.push(\'<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=1,minimal-ui"><title>Images</title>\');' +
@@ -140,7 +142,7 @@ const PICTURE_MODE_JS: string =
   '0==d?alert("无图片"):(a.push(\'<script>var viewer = new Viewer(document.getElementById("images"), {toolbar: {zoomIn: true, zoomOut: true, oneToOne: true, reset: true, prev: true, next: true, rotateLeft: true\'),a.push("},});\\x3c/script>"),a.push("</body></html>"),b=window.open(""),' +
   'b.document.write(a.join("")),b.focus())})();'
 
-// window.uia 桥对象（k6:1487 postMessage 通道；豁免项5：桥名统一 uia）
+// window.uia 桥对象（postMessage 通道；桥名统一 uia）
 class ViaBridge {
   handler: (msg: string) => void = (): void => {
   }
@@ -165,30 +167,27 @@ export struct TabWeb {
   }
   private schemeHandler: webview.WebSchemeHandler = new webview.WebSchemeHandler()
   private viaBridge: ViaBridge = new ViaBridge()
-  // 原版 o5/a：window.via_gm GM_* 分派桥（每 tab 一实例，宿主回调 1:1 k6.s）
+  // window.via_gm GM_* 分派桥（每 tab 一实例）
   private gmBridge: GmBridge = new GmBridge()
-  // 原版 Shell.dispatchKeyEvent → k6.n8：Web 获焦时按键先经宿主分发再进网页（onInterceptKeyEvent 等价层）
+  // Web 获焦时按键先经宿主分发再进网页
   @Param onPcKey: (event: KeyEvent) => boolean = (_event: KeyEvent): boolean => false
-  // 原版 k6.b0（r4.f 页面回调）→ d9() → pb()：仅模式2 且已隐藏时确保 FAB 显示
+  // 页面回调：仅模式2 且已隐藏时确保 FAB 显示
   @Param onPageSettle: () => void = (): void => {}
-  // 原版 e8/k0.j0（页面回调 → k6.j0 → k6.Nb）：网页 theme-color 落定 → 宿主刷新
-  // 工具栏/系统栏配色（k6.Z7 统一算色分发）
+  // 网页 theme-color 落定 → 宿主刷新工具栏/系统栏配色
   @Param onPageThemeColor: () => void = (): void => {}
-  // —— 原版 GestureTouchEvent 竖滑隐藏操作栏：WebView OnTouchListener（e8/i.java:124）
-  // → k6.E → GestureTouchEvent.g() 全量转发。ArkWeb 原生层吃事件、父容器手势收不到，
+  // —— 竖滑隐藏操作栏触摸转发。ArkWeb 原生层吃事件、父容器手势收不到，
   // 故在 Web 组件上并行挂 PanGesture（All 方向，与横滑前进/后退共存），把
   // down/move/up/cancel 喂给 Index 注入的状态机。
   @Param onAutoHideTouch: (action: number, x: number, y: number) => void =
     (_action: number, _x: number, _y: number): void => {}
-  // 原版 k6.java:8592-8596：file:// 且 .pdf → za.g 查看器（本端为内嵌全屏 PdfViewerView）
+  // file:// 且 .pdf → 内嵌全屏 PdfViewerView 查看器
   @Local pdfPreviewPath: string = ''
   @Local pdfPreviewName: string = ''
   // 首个页面加载完成时清一次历史：抵消 ArkWeb 初始 about:blank 入栈导致的
-  // 「新标签第一个页面就显示可后退」。原版 WebView 构造后空白不入历史栈。
+  // 「新标签第一个页面就显示可后退」。
   private clearHistoryOnce: boolean = false
   // 组件自带 about:blank 文档（Web({ src: 'about:blank' })）的生命周期窗口。
-  // 原版 WebView（e8/i.C）建好后是纯空白文档，且**不给宿主发页面回调**；
-  // ArkWeb 则会为它完整回调 onPageBegin/onPageEnd。这段窗口内的回调必须忽略，
+  // 这段窗口内的页面回调必须忽略，
   // 否则会把已恢复的 tab.url 顶成 about:blank（主页覆盖层闪出、快照写成空 URL）。
   // 该文档落定（onPageEnd）后才是真正的首屏加载时机，见 loadInitialUrl。
   private builtinDocAlive: boolean = true
@@ -210,32 +209,32 @@ export struct TabWeb {
   private swipeNavWidth: number = 0
   private swipeNavHeight: number = 0
   private swipeNav: SwipeNavGesture = new SwipeNavGesture(4, px2vp(500))
-  // —— 原版权限询问弹窗（k6.Ca + e8/y0 1:1）——
+  // —— 权限询问弹窗 ——
   @Local permDialogTitle: string = ''
   @Local permDialogLines: string[] = []
   @Local permRemember: boolean = false
   private permPendingGrant: Array<string> = []
   private permPendingHost: string = ''
   private permDialogId: number = -1
-  // 原版 z0.a 回调语义：granted 全集 + remember；询问结果回调
+  // granted 全集 + remember；询问结果回调
   private permAskCallback: ((granted: string[], remember: boolean) => void) | null = null
-  // —— 原版定位询问弹窗（e8/y0.h + w5.k 1:1）——
+  // —— 定位询问弹窗 ——
   @Local geoDialogMessage: string = ''
   @Local geoDialogHost: string = ''
   private geoDialogId: number = -1
   private geoInvoke: ((origin: string, allow: boolean, retain: boolean) => void) | null = null
   private geoPendingOrigin: string = ''
   private geoPageOrigin: string = ''
-  // —— 原版 q4.p.n + p8.d1：页面重定向控制 ——
+  // —— 页面重定向控制 ——
   // 「允许一次」的一次性放行标记落在 RedirectControl 单例（Snackbar 在 Index 宿主层点击，
-  // 跨组件共享），等价原版二次加载携带的 k.a()==0。
+  // 跨组件共享）。
 
   aboutToAppear(): void {
-    // 原版 k6.java:4104 new GestureTouchEvent(指示视图, f8())：状态机宿主绑定
-    // （ArkTS 禁无类型对象字面量，用 lambda 字段逐项绑定，语义同原版 b 接口）
+    // 状态机宿主绑定
+    // （ArkTS 禁无类型对象字面量，用 lambda 字段逐项绑定）
     this.swipeNav.onNavigate = (action: number): void => {
-      // 原版 k6.a.h(i10)（391-402）：1=后退（隐身 I9 / 普通 U8）、2=前进 V8；
-      // TabStore 的 goBack/goForward 已含该分流
+      // 1=后退、2=前进；
+      // TabStore 的 goBack/goForward 已含隐身/普通分流
       if (action === 1) {
         this.tabStore.goBack(this.tab)
       } else if (action === 2) {
@@ -250,8 +249,8 @@ export struct TabWeb {
     this.swipeNav.edgeGapVp = (): number => px2vp(10)
     this.swipeNav.setIndicatorAlpha = (alpha: number): void => {
       if (alpha === 0) {
-        // 原版 e()：ALPHA 1→0 ObjectAnimator 300ms（默认加速减速插值器），
-        // 结束后 translationX 复位由下次 down 的 j() 承担；本端在动画完成后
+        // ALPHA 1→0 动画 300ms（加速减速插值器），
+        // 结束后 translationX 复位由下次 down 承担；本端在动画完成后
         // 复位可见性，防止 alpha=0 的节点残留
         this.getUIContext().animateTo({
           duration: 300,
@@ -287,7 +286,7 @@ export struct TabWeb {
     this.viaBridge.handler = (msg: string): void => {
       this.onViaMessage(msg)
     }
-    // k6.s 宿主回调接线
+    // GM 桥宿主回调接线
     this.gmBridge.onSetClipboard = (data: string, type: string): void => {
       if (type !== 'text/plain' && type !== 'text' && type !== 'text/unicode') {
         return
@@ -302,10 +301,10 @@ export struct TabWeb {
         pageUa = this.tab.controller.getUserAgent()
       } catch (error) {
       }
-      DownloadCoordinator.getInstance().requestUrlDownload(url, this.tab.url, pageUa, name)
+      DownloadCoordinator.getInstance().requestUrlDownload(url, this.tab.url, pageUa, name, this.tab.id)
     }
     this.gmBridge.onOpenInTab = (url: string, active: boolean, insert: number): void => {
-      // 原版 g1(url, active, insert)；本端 insert 忽略
+      // 新开标签；本端 insert 忽略
       this.tabStore.newTabAt(url, !active)
     }
     this.gmBridge.evaluateJs = (js: string): void => {
@@ -321,7 +320,7 @@ export struct TabWeb {
       }
     }
     this.refreshPrivacyScripts(this.tab.url)
-    // 原版 w9/p.x()：监听 Wi-Fi 状态，供「仅 Wi-Fi 有图」判断
+    // 监听 Wi-Fi 状态，供「仅 Wi-Fi 有图」判断
     NetMonitor.getInstance().start()
     try {
       webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
@@ -330,15 +329,13 @@ export struct TabWeb {
     }
   }
 
-  // 原版 w9/p.H()：(r&&x) || (!r&&q)；q=noImage 取反、r=wifiOnlyImages、x=onWifi
+  // 图片加载判定：(wifiOnly&&onWifi) || (!wifiOnly&&允许图片)
   private imageAllowedNow(): boolean {
     return this.settings.siteImagesEnabled(hostOf(this.tab.url), NetMonitor.getInstance().onWifi)
   }
 
   // 划词菜单：过滤系统翻译项，追加自定义「搜索/查找/翻译」。
-  // 原版 e8/i.C(t4.b)（e8/i.java:135-153）划词 ActionMode 自定义项 1:1：
-  // 搜索(sy)→k6.C Ua(str,false,true) 划词搜索新标签；查找(jh)→ob(str) 页内查找；
-  // 翻译项为已拍板划词翻译功能（k6.Eb → f8.w0 面板），保留
+  // 搜索→划词搜索新标签；查找→页内查找；翻译→划词翻译面板
   private buildEditMenu(menuItems: Array<TextMenuItem>): Array<TextMenuItem> {
     const result: Array<TextMenuItem> = []
     for (let i = 0; i < menuItems.length; i++) {
@@ -378,8 +375,7 @@ export struct TabWeb {
     })
   }
 
-  // 原版 k6.C(n4.a) id=f4823f → Ua(str, false, true)（k6.java:5994）：
-  // 划词为网址直接打开，否则按当前引擎搜索，均新标签打开（z11=true → i1）
+  // 划词为网址直接打开，否则按当前引擎搜索，均新标签打开
   private searchSelection(text: string): void {
     const trimmed = text.trim()
     if (trimmed === '') {
@@ -402,7 +398,7 @@ export struct TabWeb {
       return true
     }
     if (menuItem.id.equals(TextMenuItemId.of(EDIT_MENU_ID_UIA_FIND))) {
-      // 原版 k6.C id=f4824g → ob(str)：页内查找（预填划词）。
+      // 页内查找（预填划词）。
       // ArkTS FindBar 无法从本组件拉起，直接以同一 searchAllAsync 管线执行查找
       this.fetchSelection((text: string): void => {
         try {
@@ -422,8 +418,8 @@ export struct TabWeb {
     return false
   }
 
-  // 组件自带 about:blank 文档落定后加载首屏。原版 e8/i.C 建好 WebView 后由 na 决定何时
-  // loadUrl；ArkWeb 的初始 src 提交是异步排队的，在 onControllerAttached 里抢先 loadUrl
+  // 组件自带 about:blank 文档落定后加载首屏。
+  // ArkWeb 的初始 src 提交是异步排队的，在 onControllerAttached 里抢先 loadUrl
   // 会被它 abort（真机日志：LoadUrl 目标页 → LoadUrl about:blank → ERR_ABORTED），
   // 表现为恢复的标签闪一下又回到空白。
   private loadInitialUrl(): void {
@@ -443,9 +439,8 @@ export struct TabWeb {
         this.tab.controller.loadUrl(this.tab.initialUrl)
       }
       // Web 组件的初始 src 是 about:blank，首次 loadUrl 会让它进入历史栈，
-      // 使新标签第一个页面就「可后退」到空白页。原版 WebView 构造后为空白且不入栈，
-      // 首个页面 canGoBack() 为 false（后退到底走 U8 的关标签分支）。
-      // 故首个页面落定后清一次历史，与原版首屏一致。
+      // 使新标签第一个页面就「可后退」到空白页。
+      // 首个页面落定后清一次历史，保证首屏不可后退（后退到底走关标签分支）。
       this.clearHistoryOnce = true
     } catch (error) {
       console.error('restore tab loadUrl failed')
@@ -492,6 +487,7 @@ export struct TabWeb {
     const url = this.tab.pendingLoad
     this.tab.pendingLoad = ''
     try {
+      this.applyUa(url)
       if (this.settings.dataSaver) {
         this.tab.controller.loadUrl(url, [{ headerKey: 'Save-Data', headerValue: 'on' }])
       } else {
@@ -505,12 +501,11 @@ export struct TabWeb {
   build() {
     Stack() {
       Web({ src: 'about:blank', controller: this.tab.controller, incognitoMode: this.tab.incognito })
-        // 站点隐身（ba/b bit32）已由 TabStore.newTabAt 在建标签时并入 tab.incognito，
-        // 故此处 incognitoMode 即等同原版「该站点整 WebView 实例隔离」。
-        // 原版 k6.i9：f2586p0.setBackgroundColor(0) —— WebView 背景透明，主页壁纸
-        // 由外壳绘制透出；普通网页自绘白底不受影响
+        // 站点隐身已由 TabStore.newTabAt 在建标签时并入 tab.incognito，
+        // 故此处 incognitoMode 即等同「该站点整 WebView 实例隔离」。
+        // WebView 背景透明，主页壁纸由外壳绘制透出；普通网页自绘白底不受影响
         .backgroundColor(Color.Transparent)
-        // 原版 e8/i.M：站点 JavaScript 覆盖优先于全局设置
+        // 站点 JavaScript 覆盖优先于全局设置
         .javaScriptAccess(this.settings.siteJavaScriptEnabled(hostOf(this.tab.url)))
         .domStorageAccess(true)
         .databaseAccess(true)
@@ -524,34 +519,33 @@ export struct TabWeb {
           ? WebDarkMode.On : WebDarkMode.Off)
         .forceDarkAccess(this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
-        // 原版 k6:1487 registerJavaScriptProxy：window.via 桥
+        // window.uia 桥
         .javaScriptProxy({
           object: this.viaBridge,
           name: 'uia',
           methodList: ['postMessage'],
           controller: this.tab.controller
         })
-        // 划词菜单（k6.Eb 链路）：默认项 + 自定义「翻译」开翻译面板
+        // 划词菜单：默认项 + 自定义「翻译」开翻译面板
         .editMenuOptions({
           onCreateMenu: (menuItems: Array<TextMenuItem>): Array<TextMenuItem> => this.buildEditMenu(menuItems),
           onMenuItemClick: (menuItem: TextMenuItem, range: TextRange): boolean =>
             this.onEditMenuItemClick(menuItem, range)
         })
-        // 原版 e8/i.E（e8/i.java:166-211）→ k6.h0 → k6.u()：所有主文档导航先过内部命令
-        // 分发器（v:// 全家 + 特殊 scheme），再走 V9 外部拉起，都不消费才进 Web 正常加载。
+        // 所有主文档导航先过内部命令
+        // 分发器（v:// 全家 + 特殊 scheme），再走外部拉起，都不消费才进 Web 正常加载。
         .onLoadIntercept((event: OnLoadInterceptEvent) => {
           const url = event.data.getRequestUrl()
           if (event.data.isMainFrame() && isStrictHttp(url)) {
             this.applyBackForwardCache(this.tab.url)
           }
-          // 原版 k6.java:8592-8596：file:// 且后缀 pdf → 打开 PDF 查看器（za.g，参数 pdfPath）
+          // file:// 且后缀 pdf → 打开 PDF 查看器
           if (url.startsWith('file://') && this.urlPdfExtension(url)) {
             this.openPdfPreview(url)
             return true
           }
-          // 原版 k6.u() 8598-8609 + w2.o（w2.C 忽略大小写）：v://blocker/jump?url= →
-          // 解码、加会话放行并重新加载。必须留在本组件内完成（addBypassHost 是会话级状态），
-          // 不能改道 Index 分发器。
+          // v://blocker/jump?url= → 解码、加会话放行并重新加载。必须留在本组件内完成
+          // （addBypassHost 是会话级状态），不能改道 Index 分发器。
           const blockerPrefix = 'v://blocker/jump?url='
           if (url.length >= blockerPrefix.length &&
             url.substring(0, blockerPrefix.length).toLowerCase() === blockerPrefix) {
@@ -560,9 +554,8 @@ export struct TabWeb {
               target = decodeURIComponent(url.substring(blockerPrefix.length))
             } catch (error) {
             }
-            // 原版 k6.u() 8598-8609：`if (i6.i0.s(str))` 才打开；
-            // i0.s()（i6/i0.java:481-486）= m() || n()，即严格 http:// 或 https:// 前缀，
-            // 不是宽泛的 startsWith('http')（那样 'httpfoo:' 也会放行）。
+            // 严格 http:// 或 https:// 前缀才打开
+            //（不是宽泛的 startsWith('http')，那样 'httpfoo:' 也会放行）。
             if (isStrictHttp(target)) {
               this.adBlocker.addBypassHost(hostOf(target))
               try {
@@ -573,7 +566,7 @@ export struct TabWeb {
             }
             return true
           }
-          // 原版 e8/i.E 191-193：h0(str)=k6.u(str) 消费即 return 3（拦住不让 Web 加载）。
+          // 内部命令消费即拦住不让 Web 加载。
           // v:// 内部命令、thunder/qqdl/flashget 下载、baidubox 忽略、file://pdf（上方已接）
           // 统一转交 Index 分发器（与 EntryAbility 外部入口同一条管线）。
           if (event.data.isMainFrame() && parseUiaDeepLink(url) !== null) {
@@ -581,7 +574,7 @@ export struct TabWeb {
             emitter.emit({ eventId: UIA_CMD_EVENT_ID }, { data: {} })
             return true
           }
-          // 原版 k6.u() 8593 → V9(str)（k6.java:6108-6158）：mailto/tel/sms/magnet/intent://tg/
+          // mailto/tel/sms/magnet/intent://tg/
           // 自定义 scheme → 按档位（1 直接 / 2 禁止 / 3 询问）拉起外部应用，消费即拦截。
           if (event.data.isMainFrame()) {
             const launch = parseAppLaunch(url)
@@ -590,24 +583,23 @@ export struct TabWeb {
               return true
             }
           }
-          // 原版 q4.p.n(bVar, kVar)（q4.java:1039-1066）：页面重定向控制。
-          // 命中「需询问」时拦住本次加载；标签在前台才投递 Snackbar 请求（原版 o1() 判定），
+          // 页面重定向控制。
+          // 命中「需询问」时拦住本次加载；标签在前台才投递 Snackbar 请求，
           // 不在前台则只拦不弹。用户点「允许一次」后由 Index.applyRedirectAllowOnce
-          // 走原版 r4.a.u(str) 路径重新 loadUrl，RedirectControl 据此放行这一次导航。
+          // 重新 loadUrl，RedirectControl 据此放行这一次导航。
           if (this.shouldAskRedirect(url, event.data.isMainFrame())) {
             if (this.canShowRedirectAsk()) {
               this.askRedirectNavigation(url)
             }
             return true
           }
-          // 原版 e8/k0.D（onPageStarted 即查 d8.g 缓存 → j0 → k6.Nb）：配色在**导航发起**
-          // 瞬间切换，不等页面回调链。ArkWeb 的 onPageBegin 要等主文档实际开始加载才回调，
+          // 配色在**导航发起**瞬间切换（不等页面回调链）。
+          // ArkWeb 的 onPageBegin 要等主文档实际开始加载才回调，
           // 真机比 loadUrl 晚数百 ms —— 网页已渲染出背景、底栏/导航条避让处仍停留主页色。
-          // onLoadIntercept 在请求发出前触发，等价 Android onPageStarted 时机；
-          // 放在最终放行点（return false 前），被上方分支拦下的导航不切色，
-          // 与原版 shouldOverrideUrlLoading 消费完才走 onPageStarted 的顺序一致。
-          // 未缓存站点立即回落默认底色（原版 j0(0) → Nb 兜底），theme-color 仍由
-          // onPageEnd 的 syncThemeColor 落定（原版 k0.G 同为页尾读 meta）。
+          // onLoadIntercept 在请求发出前触发；
+          // 放在最终放行点（return false 前），被上方分支拦下的导航不切色。
+          // 未缓存站点立即回落默认底色，theme-color 仍由
+          // onPageEnd 的 syncThemeColor 落定（页尾读 meta）。
           if (event.data.isMainFrame() && isStrictHttp(url)) {
             setTimeout((): void => {
               this.applyUa(url)
@@ -618,11 +610,14 @@ export struct TabWeb {
           return false
         })
         .onControllerAttached(() => {
+          this.tab.prepareNavigation = (url: string): void => {
+            this.applyUa(url)
+          }
           this.setupSchemeHandler()
           this.applyAdvancedSettings()
           this.applyBackForwardCache(this.tab.url)
-          // 原版 k6:1487 registerJavaScriptProxy 之外的第二个桥：window.via_gm（o5/a.call）
-          // ArkWeb 属性式 javaScriptProxy 仅支持注册一个对象，via_gm 走 controller 注册
+          // 第二个桥：window.uia_gm
+          // ArkWeb 属性式 javaScriptProxy 仅支持注册一个对象，uia_gm 走 controller 注册
           try {
             this.tab.controller.registerJavaScriptProxy(this.gmBridge, 'uia_gm', ['call'])
           } catch (error) {
@@ -634,8 +629,7 @@ export struct TabWeb {
           //   OnLoadError ERR_ABORTED url:<目标页>
           // 组件的初始 src 提交是异步排队的，谁先谁后不可控，抢先的 loadUrl 必被它 abort；
           // refresh() 同样只是再排一次空白文档提交，问题一样。
-          // 原版 WebView（e8/i.C）建好后就是纯空白文档、由 na 决定何时 loadUrl，
-          // 故本端也改为等初始空白文档落定（onPageEnd）后再加载，见 loadInitialUrl。
+          // 故改为等初始空白文档落定（onPageEnd）后再加载，见 loadInitialUrl。
           // 兜底：初始空白文档万一不回调 onPageEnd，400ms 后也强行推进首屏，避免卡在空白
           if (this.builtinDocTimer === -1) {
             this.builtinDocTimer = setTimeout((): void => {
@@ -660,8 +654,8 @@ export struct TabWeb {
           }
         })
         .onPageBegin((event: OnPageBeginEvent) => {
-          // 初始 about:blank 文档的页面回调一律忽略：原版 WebView 建好后是纯空白、
-          // 不给宿主发页面回调；ArkWeb 会发，不过滤就会把已恢复的 tab.url 顶成主页。
+          // 初始 about:blank 文档的页面回调一律忽略：
+          // 不过滤就会把已恢复的 tab.url 顶成主页。
           // 注意 onPageBegin 出现时 about:blank 尚未 commit：真机日志（2026-12-07
           // MateBook）在 begin 补载的 loadUrl 9ms 后仍被 commit 以 ERR_ABORTED 打掉，
           // 故 begin 只忽略、不放行；补载与放行统一收敛在 onPageEnd 的 markInitialDoc。
@@ -675,7 +669,7 @@ export struct TabWeb {
           this.applyBackForwardCache(event.url)
           this.tabStore.snapshot(this.settings)
           this.tab.loading = event.url !== 'about:blank' && event.url !== ''
-          // 原版 k6.b5 的窗口待定标记随首个真实页面 commit 失效
+          // 窗口待定标记随首个真实页面 commit 失效
           if (this.tab.pendingWindow) {
             this.tab.pendingWindow = false
           }
@@ -684,24 +678,21 @@ export struct TabWeb {
           // 网络日志清空随本轮主文档请求进行（见 onInterceptRequest 主文档分支）。
           // 此处**不得**再清：ArkWeb 的 onPageBegin 回调时机晚于首屏子资源拦截，
           // 在此清空会把本轮已采集的子资源日志整批抹掉（真机表现为日志只剩零星几条）。
-          // 原版 d8/d.i 清空发生在 onPageStarted，与主文档 shouldInterceptRequest 同一轮次，
           // 故以「主文档请求到达」作为代次切换点，语义等价且不会丢记录。
-          // 原版 e8/i.M() 页面开始重新应用正式缩放，qb 预览值失效
+          // 页面开始重新应用正式缩放，预览值失效
           this.tab.liveZoom = 0
           this.refreshPrivacyScripts(event.url)
           this.applyAdvancedSettings()
           this.updateNavState()
-          // 原版 k6.i0（k6.java:7300-7306，由 e8/n0.java:136 在 onPageStarted 触发）：
-          // 目标页不是主页/内部页（u9.d.k）时 na.s0() 作废「最近关闭」记录，
+          // 目标页不是主页/内部页时作废「最近关闭」记录，
           // 这样前进到底才不会误重开一个早已被新导航顶掉的旧标签。
           if (!this.tab.isHomePage()) {
             this.tabStore.invalidateLastClosed()
           }
-          // 原版 k6.b0 → d9() → pb()：确保模式2 隐藏态下 FAB 在场
+          // 确保模式2 隐藏态下 FAB 在场
           this.onPageSettle()
-          // 原版 e8/k0.D（tabShown bitmask1）→ j0(缓存色)：页面开始即查 d8.g 缓存，
-          // 重访同站配色秒变（theme-color/主页自设色），不等加载完成。
-          // 主页走自设背景（k0.D 的 l() 内部页分支 → j0(0) → Nb 兜底默认色）。
+          // 页面开始即查缓存，重访同站配色秒变（theme-color/主页自设色），不等加载完成。
+          // 主页走自设背景。
           this.tab.themeColor = ThemeColorCache.getInstance().get(event.url)
           this.onPageThemeColor()
         })
@@ -717,7 +708,7 @@ export struct TabWeb {
             return
           }
           this.tab.url = event.url
-          // v7.5.0 对齐：blob 传输来源页变化检测（原版 B05）
+          // blob 传输来源页变化检测
           BlobDownloader.getInstance().onPageEnd(this.tab.id, event.url)
           this.tabStore.snapshot(this.settings)
           this.tab.loading = false
@@ -745,7 +736,7 @@ export struct TabWeb {
         })
         // 同文档导航（history.pushState / replaceState / 锚点跳转）不触发 onPageBegin/onPageEnd，
         // 但会新增/切换历史项。不回填 canBack/canForward 的话，单页应用里按钮状态永远停在旧值。
-        // 点击路径本身已改为实时查 accessBackward()/accessForward()（原版 r4/d.j()/n() 语义），
+        // 点击路径本身已改为实时查 accessBackward()/accessForward()，
         // 此回调只负责让「状态变量」与其保持同步（横滑方向闸、UI 依赖方使用）。
         .onNavigationEntryCommitted((_details: LoadCommittedDetails) => {
           this.updateNavState()
@@ -753,10 +744,10 @@ export struct TabWeb {
         .onTitleReceive((event: OnTitleReceiveEvent) => {
           this.tab.title = event.title
           this.tabStore.snapshot(this.settings)
-          // 原版 k6.b0 → d9() → pb()：标题落定同样确保 FAB 在场
+          // 标题落定同样确保 FAB 在场
           this.onPageSettle()
         })
-        // 原版 C9「标记广告」回传通道：注入的选择器经 console 回传广告域名，
+        // 「标记广告」回传通道：注入的选择器经 console 回传广告域名，
         // 命中后加入自定义拦截规则并刷新页面
         .onConsole((event: OnConsoleEvent) => {
           const prefix = 'uia_mark_ad:'
@@ -783,7 +774,6 @@ export struct TabWeb {
           }
         })
         .onPermissionRequest((event: OnPermissionRequestEvent) => {
-          // 原版 e8/y0.p(PermissionRequest) 1:1：
           // 仅认 PROTECTED_MEDIA_ID / AUDIO_CAPTURE / VIDEO_CAPTURE，
           // 其它资源（TYPE_SENSOR 等）全部丢弃 → 两桶皆空时静默 deny，不弹窗
           const resources: string[] = event.request.getAccessibleResource()
@@ -792,7 +782,7 @@ export struct TabWeb {
             return
           }
           const origin = event.request.getOrigin()
-          // 原版 host 提取（y0.p:222-230）：getOrigin host，有端口则 host:port，空则 ""
+          // host 提取：getOrigin host，有端口则 host:port，空则 ""
           const host = this.permRequestHost(origin)
           const autoGrant: string[] = []
           const askRes: string[] = []
@@ -812,31 +802,31 @@ export struct TabWeb {
                 askRes.push(res)
               }
             }
-            // 未知资源（TYPE_SENSOR / TYPE_MIDI_SYSEX）不进任何桶（y0.p 丢弃语义）
+            // 未知资源（TYPE_SENSOR / TYPE_MIDI_SYSEX）不进任何桶（丢弃语义）
           }
           if (autoGrant.length === 0 && askRes.length === 0) {
             event.request.deny()
             return
           }
           if (askRes.length === 0) {
-            // 原版 R()：无需用户询问 → 直接走系统权限申请
+            // 无需用户询问 → 直接走系统权限申请
             this.grantWithSystemPermission(event.request, autoGrant)
             return
           }
-          // 询问桶非空 → k6.Ca 弹窗；勾选「不再询问」后 ba/d 记忆（y0.L），下次命中分支
+          // 询问桶非空 → 弹窗；勾选「不再询问」后写入网站设定，下次命中分支
           this.showPermissionDialog(host, askRes, (granted: string[], remember: boolean): void => {
             if (granted.length > 0) {
               if (remember) {
                 this.rememberPermChoice(host, askRes, SITE_MODE_ON)
               }
-              // 原版 L→R：询问桶 grant 结果与自动桶合并后统一走系统权限
+              // 询问桶 grant 结果与自动桶合并后统一走系统权限
               const merged = autoGrant.concat(granted)
               this.grantWithSystemPermission(event.request, merged)
             } else {
               if (remember) {
                 this.rememberPermChoice(host, askRes, SITE_MODE_OFF)
               }
-              // 原版 R：自动桶仍有内容时（如 PROTECTED_MEDIA_ID）不 deny 而是 grant 余下
+              // 自动桶仍有内容时（如 PROTECTED_MEDIA_ID）不 deny 而是 grant 余下
               if (autoGrant.length === 0) {
                 event.request.deny()
               } else {
@@ -845,12 +835,12 @@ export struct TabWeb {
             }
           })
         })
-        // 原版 e8/h0.java v()（147-172）：
-        //   int mask = w9/k.G2();                       // ignoredsslwarning 位掩码
-        //   int bits = I(sslError);                     // 本次错误的位集合（见下 I()）
-        //   if (mask != 0 && (mask & bits) == bits) { sslErrorHandler.proceed(); return true; }
+        // SSL 白名单放行逻辑：
+        //   int mask = 忽略SSL警告位掩码;          // 持久化的 ignoredsslwarning
+        //   int bits = I(sslError);                // 本次错误的位集合（见下 I()）
+        //   if (mask != 0 && (mask & bits) == bits) { proceed(); return true; }
         // 即：**6 个位全部命中才放行**，否则走弹窗询问。
-        // 原版 I()（e8/h0.java:102-121）的位映射（Android SslError.hasError 入参 → bit）：
+        // 位映射（Android SslError.hasError 入参 → bit）：
         //   hasError(3) SSL_UNTRUSTED     → bit0 (1)
         //   hasError(4) SSL_DATE_INVALID  → bit1 (2)
         //   hasError(1) SSL_EXPIRED       → bit2 (4)
@@ -859,28 +849,26 @@ export struct TabWeb {
         //   hasError(5) SSL_INVALID       → bit5 (32)
         // ArkWeb 的 SslError 枚举只有 4 个（web.d.ts:1285-1310）：
         //   Invalid=0 / HostMismatch=1 / DateInvalid=2 / Untrusted=3
-        // 按语义一一对应到原版位（见 sslBitsOf）。
+        // 按语义一一对应到位（见 sslBitsOf）。
         .onSslErrorEventReceive((event: OnSslErrorEventReceiveEvent) => {
           const bits: number = this.sslBitsOf(event.error)
           const mask: number = SslWhitelistStore.getInstance().mask
-          // 原版 (mask & bits) == bits 才放行；bits 为 0（无法识别）时不放行
+          // (mask & bits) == bits 才放行；bits 为 0（无法识别）时不放行
           if (bits !== 0 && (mask & bits) === bits) {
             event.handler.handleConfirm()
             return
           }
-          // 超集：本工程既有全局「忽略 SSL 证书警告」布尔开关（设置页写入），
-          // 原版无此键（原版只有位掩码），保留以避免破坏既有用户设置。
+          // 超集：本工程既有全局「忽略 SSL 证书警告」布尔开关（设置页写入），保留以避免破坏既有用户设置。
           if (this.settings.ignoreSslWarning) {
             event.handler.handleConfirm()
           } else {
             event.handler.handleCancel()
           }
         })
-        // 原版 e8/y0.h(GeolocationPermissions.Callback) 1:1：
         // 站点 geoMode / 全局 geoAskFirst 分流：禁止→立即拒绝；允许→直接放行+系统定位权限；
         // 其余→弹「允许网站访问地理位置」询问框，勾选「不再询问」写入网站设定
         .onGeolocationShow((event: OnGeolocationShowEvent) => {
-          // 原版 c8/v1.h 使用定位请求的 origin，而不是当前顶层页面 URL。
+          // 使用定位请求的 origin，而不是当前顶层页面 URL。
           const host = hostOfUrl(event.origin).toLowerCase()
           if (host === '') {
             event.geolocation.invoke(event.origin, false, false)
@@ -902,8 +890,8 @@ export struct TabWeb {
             event.geolocation.invoke(event.origin, false, false)
             return
           }
-          // 询问分支（y0.h:179-194）：d0(mg 允许网站访问地理位置).J(u9 %1$s 想要使用你的位置信息。)
-          //   .w(rh 不再询问,false).V(f 允许).P(z 拒绝)
+          // 询问分支弹窗：允许网站访问地理位置（%1$s 想要使用你的位置信息。）
+          //   含「不再询问」复选、「允许」「拒绝」按钮
           this.permRemember = false
           this.geoPendingOrigin = event.origin
           this.geoPageOrigin = host
@@ -923,7 +911,7 @@ export struct TabWeb {
             backgroundColor: Color.Transparent,
             autoCancel: true,
             onWillDismiss: (action: DismissDialogAction) => {
-              // 原版 T(OnCancelListener)：点遮罩/返回键 = invoke(false,false)
+              // 点遮罩/返回键 = invoke(false,false)
               action.dismiss()
               this.finishGeoDialog(false, false)
             },
@@ -942,12 +930,12 @@ export struct TabWeb {
             this.tab.matchCount = event.numberOfMatches
           }
         })
-        // 原版 p4/c.java:55 onCreateWindow：新窗口 = 新标签，controller 绑定到新标签
+        // 新窗口 = 新标签，controller 绑定到新标签
         .onConfirm((event: OnConfirmEvent): boolean => {
           this.showJavaScriptConfirm(event.url, event.message, event.result)
           return true
         })
-        // 原版 k6.L：仅全局「优先询问」且非用户手势触发的 window.open 被拦截并询问。
+        // 仅全局「优先询问」且非用户手势触发的 window.open 被拦截并询问。
         // 拒绝时明确向 ArkWeb 报告不创建窗口；允许时将新 controller 绑定到新标签。
         .onWindowNew((event: OnWindowNewEvent) => {
           if (this.settings.popupAskFirst && !event.isUserTrigger) {
@@ -956,38 +944,44 @@ export struct TabWeb {
           }
           this.openPopupTab(event)
         })
-        // 原版 p4/c.java:110 onReceivedIcon：捕获站点图标供标签列表使用
+        // 捕获站点图标供标签列表使用
         .onFaviconReceived((event: OnFaviconReceivedEvent) => {
           this.tab.icon = event.favicon
+          // 图标同时落缓存文件（filesDir/icon/<基名>.png），
+          // 供主页收藏渲染期按网址探测
+          const ctx = this.getUIContext().getHostContext()
+          if (ctx !== undefined) {
+            saveFaviconCache(event.favicon, this.tab.url, ctx.filesDir).catch(() => {
+            })
+          }
         })
         .onContextMenuShow((event?: OnContextMenuShowEvent) => {
           return this.handleContextMenu(event)
         })
-        // 原版 Shell.dispatchKeyEvent：按键先于网页处理（返回 true 消费，1:1 k6.n8）
+        // 按键先于网页处理（返回 true 消费）
         .onInterceptKeyEvent((event: KeyEvent) => {
           return this.onPcKey(event)
         })
         .onInterceptRequest((event: OnInterceptRequestEvent) => {
           const request = event.request
           const requestUrl = request.getRequestUrl()
-          // 原版 e8/j.F：blocked = 拦截器返回的响应非 null（字体替换同样计入）
-          // 原版 na.E0 首段：字体请求（后缀 = URL 编码字体名）优先于一切拦截
+          // blocked = 拦截器返回的响应非 null（字体替换同样计入）
+          // 字体请求（后缀 = URL 编码字体名）优先于一切拦截
           const fontResponse = this.interceptFont(requestUrl)
           if (fontResponse !== null) {
             this.recordNetworkRequest(requestUrl, true)
             return fontResponse
           }
-          // 原版 na.U1：内部页/非 http 放行
+          // 内部页/非 http 放行
           if (!requestUrl.startsWith('http')) {
             return null
           }
           if (request.isMainFrame()) {
-            // 原版 d8/d.i（e8/j.D onPageStarted 位掩码含 1 → 清空 + 换资源代次 + 重设 wlr）：
             // 主文档请求即新一轮页面，此处切代次。不能放到 onPageBegin——ArkWeb 的该回调
             // 晚于首屏子资源拦截，会把本轮刚采集的记录整批清掉。
             this.tab.networkLogs = []
             this.tab.networkLogSequence = 0
-            // 主文档（na.E0 主文档分支）：先匹配计数（U1），会话放行后再放行页面
+            // 主文档：先匹配计数，会话放行后再放行页面
             const filter = this.adBlocker.matchFilter(requestUrl, TYPE_DOCUMENT, requestUrl)
             if (filter === null || filter.isException()) {
               this.recordNetworkRequest(requestUrl, false)
@@ -1026,7 +1020,7 @@ export struct TabWeb {
           }
           this.tab.adCount = this.tab.adCount + 1
           this.settings.addAdBlocked(1)
-          // 原版 na.E0:717-718（z8.b0.F）：扩展名 html|htm|css|js → 空 text/plain，否则 GIF
+          // 扩展名 html|htm|css|js → 空 text/plain，否则 GIF 占位图
           const queryIndex = requestUrl.indexOf('?')
           const path = queryIndex >= 0 ? requestUrl.substring(0, queryIndex) : requestUrl
           const dotIndex = path.lastIndexOf('.')
@@ -1050,7 +1044,7 @@ export struct TabWeb {
           this.recordNetworkRequest(requestUrl, true)
           return response
         })
-        // 原版 k6.z（onShowCustomView → ib 视频探测）：进入全屏唤起视频播放器覆盖层
+        // 进入全屏唤起视频播放器覆盖层
         .onFullScreenEnter((event: FullScreenEnterEvent) => {
           const state = VideoOverlayState.getInstance()
           state.begin(this.tab, event.handler, this.getUIContext().getHostContext())
@@ -1060,30 +1054,28 @@ export struct TabWeb {
             state.setVideoSize(vw, vh)
           }
         })
-        // 原版 k6.V（onHideCustomView）：退出全屏，恢复状态栏/方向/亮度
+        // 退出全屏，恢复状态栏/方向/亮度
         .onFullScreenExit(() => {
           VideoOverlayState.getInstance().end()
         })
-        // 原版 k6.java:4104：状态机绑定的是独立指示视图，Web 本身不位移也不改变透明度
+        // 状态机绑定的是独立指示视图，Web 本身不位移也不改变透明度
         .onAreaChange((_old: Area, newArea: Area) => {
           this.swipeNavWidth = Number(newArea.width)
           this.swipeNavHeight = Number(newArea.height)
         })
-        // 原版 e8/i.java:124 WebView.setOnTouchListener → k6.E → GestureTouchEvent.g()：
         // 触摸事件全量喂给状态机（竖滑 AutoHideGesture + 横滑 SwipeNavGesture 并存，
         // 状态机内部 |dx|>=|dy| 让位横滑）。
         // ArkWeb 原生层吃事件，须把 PanGesture 直接挂 Web 组件且方向 All 才收得到。
         .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.All, distance: 1 })
           .onActionStart((event: GestureEvent) => {
-            // 原版 GestureTouchEvent.l()（g6:360-368）记录的是 MotionEvent.getRawX()/getRawY()，
-            // 即**屏幕绝对坐标**；ArkUI GestureEvent.globalX/globalY 语义一致（见 gestureGlobalPoint）。
+            // 记录**屏幕绝对坐标**；ArkUI GestureEvent.globalX/globalY 语义一致（见 gestureGlobalPoint）。
             // GestureEvent.timestamp 单位 μs，换算 ms 供速度窗口。
             const startPoint = this.gestureGlobalPoint(event)
             this.onAutoHideTouch(0, startPoint[0], startPoint[1])
             this.swipeNav.onDown(startPoint[0], startPoint[1], 0, this.directionBits())
           })
           .onActionUpdate((event: GestureEvent) => {
-            // 同坐标系绝对坐标（见上）；横滑 move 也走绝对坐标（原版 o(f10) 用 rawX）
+            // 同坐标系绝对坐标（见上）；横滑 move 也走绝对坐标
             const movePoint = this.gestureGlobalPoint(event)
             this.onAutoHideTouch(2, movePoint[0], movePoint[1])
             this.swipeNav.onMove(movePoint[0], movePoint[1], event.velocityX, event.velocityY)
@@ -1094,13 +1086,13 @@ export struct TabWeb {
           })
           .onActionCancel(() => {
             this.onAutoHideTouch(3, 0, 0)
-            // 原版 i() → j()：取消动画、alpha=1、translationX=0
+            // 取消动画、alpha=1、translationX=0
             this.swipeNav.onCancel()
             this.swipeIndicatorVisible = false
             this.swipeIndicatorAlpha = 1
           }))
-      // 原版 y7.f2940p 横滑指示层（参数链逐项换算见 SwipeNavIndicator.ets 文件头）。
-      // position x = -73dp（原版 marginStart）+ 状态机 translationX；y = 垂直居中。
+      // 横滑指示层（参数链逐项换算见 SwipeNavIndicator.ets 文件头）。
+      // position x = -73dp + 状态机 translationX；y = 垂直居中。
       SwipeNavIndicator({
         visible: this.settings.swipeSwitchTab && this.swipeIndicatorVisible,
         forward: this.swipeIndicatorForward,
@@ -1118,7 +1110,7 @@ export struct TabWeb {
       if (this.tab.isError) {
         this.ErrorView()
       }
-      // 原版 g6.i.h(za.g.class, pdfPath)：file:// pdf 导航被拦截后全屏打开查看器
+      // file:// pdf 导航被拦截后全屏打开查看器
       if (this.pdfPreviewPath !== '') {
         PdfViewerView({
           pdfPath: this.pdfPreviewPath,
@@ -1175,7 +1167,7 @@ export struct TabWeb {
     .justifyContent(FlexAlign.Center)
     .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal })
       .onActionEnd((event: GestureEvent) => {
-        // 原版「滑动屏幕前进后退」（cm，默认开启）：右滑后退、左滑前进（k6.java:6892）
+        // 「滑动屏幕前进后退」（默认开启）：右滑后退、左滑前进
         if (!this.settings.swipeSwitchTab) {
           return
         }
@@ -1183,7 +1175,7 @@ export struct TabWeb {
           return
         }
         const tab = this.tabStore.current()
-        // 方向闸实时查询（V7/W7 语义），导航走 U8/V8 等价实现
+        // 方向闸实时查询，导航走后退/前进
         if (event.offsetX > 0 && this.tabStore.canNavigateBack(tab)) {
           this.tabStore.goBack(tab)
         } else if (event.offsetX < 0 && this.tabStore.canNavigateForward(tab)) {
@@ -1192,9 +1184,9 @@ export struct TabWeb {
       }))
   }
 
-  // ==================== 权限询问（原版 e8/y0 + k6.Ca 1:1） ====================
+  // ==================== 权限询问 ====================
 
-  // 原版 y0.p:222-230 host 提取：非 http(s) 的 origin 直接取整串；i6/i0.e 取 scheme:// 后段。
+  // host 提取：非 http(s) 的 origin 直接取整串。
   // ArkWeb getOrigin() 返回 "http://host:port/" 形式，截 scheme:// 与尾部 '/'。
   private permRequestHost(origin: string): string {
     if (origin === '') {
@@ -1215,7 +1207,7 @@ export struct TabWeb {
     return rest.toLowerCase()
   }
 
-  // 原版 y0.O/M/N：host 空 / 无站点配置 / 未启用(s) / 该位为 0 → 全局默认（u/v/i → 询问?3:拒绝2）；否则站点值
+  // host 空 / 无站点配置 / 未启用 / 该位为 0 → 全局默认（询问?3:拒绝2）；否则站点值
   private sitePermModeFor(host: string, globalAskFirst: boolean, pick: (_s: SiteSetting) => number): number {
     const fallback = globalAskFirst ? SITE_PERM_ASK : SITE_MODE_OFF
     const site = host === '' ? null : this.settings.getSiteSetting(host)
@@ -1226,7 +1218,7 @@ export struct TabWeb {
     return mode === 0 ? fallback : mode
   }
 
-  // 原版 y0.L：勾选「不再询问」→ ba/d 写站点配置；允许=1 / 拒绝=2，仅写询问中出现的资源位
+  // 勾选「不再询问」→ 写站点配置；允许=1 / 拒绝=2，仅写询问中出现的资源位
   private rememberPermChoice(host: string, askedRes: string[], mode: number): void {
     if (host === '') {
       return
@@ -1243,8 +1235,8 @@ export struct TabWeb {
     this.settings.upsertSiteSetting(site)
   }
 
-  // 原版 y0.R / k6.Ba：grant 前系统权限申请（RECORD_AUDIO→MICROPHONE、CAMERA→CAMERA）。
-  // 用户已授权则直接 grant；系统拒绝则从集合剔除后 grant 余下（y0.G），全空则 deny
+  // grant 前系统权限申请（RECORD_AUDIO→MICROPHONE、CAMERA→CAMERA）。
+  // 用户已授权则直接 grant；系统拒绝则从集合剔除后 grant 余下，全空则 deny
   private grantWithSystemPermission(request: PermissionRequest, wanted: string[]): void {
     const sysPerms: Permissions[] = []
     if (wanted.includes(PROTECTED_RES_AUDIO)) {
@@ -1299,7 +1291,7 @@ export struct TabWeb {
     return result.authResults[index] === 0
   }
 
-  // 原版 k6.B9：资源 key → 「标签：说明」；未知 key 原样返回
+  // 资源 key → 「标签：说明」；未知 key 原样返回
   private permResourceLine(res: string): string {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const rm = context.resourceManager
@@ -1314,9 +1306,9 @@ export struct TabWeb {
     return res
   }
 
-  // 原版 k6.Ca(str, resources, callback)：
-  // 标题 nd「%1$s 请求使用」（host 空补 Vg 未知网站），
-  // 正文逐行 C7「- %1$s」（B9 资源描述，\n 分隔），按钮 V(f 允许)/P(z 拒绝)
+  // 权限询问弹窗：
+  // 标题「%1$s 请求使用」（host 空补「未知网站」），
+  // 正文逐行「- %1$s」（资源描述，\n 分隔），按钮允许/拒绝
   private showPermissionDialog(host: string, askRes: string[],
     callback: (granted: string[], remember: boolean) => void): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -1332,7 +1324,7 @@ export struct TabWeb {
       lines.push(rm.getStringByNameSync('perm_line_prefix', this.permResourceLine(res)))
     }
     this.permDialogLines = lines
-    // 原版 w5.k.f0()：模态、可取消（cancel → deny）
+    // 模态、可取消（cancel → deny）
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
       builder: (): void => {
@@ -1342,7 +1334,7 @@ export struct TabWeb {
       backgroundColor: Color.Transparent,
       autoCancel: true,
       onWillDismiss: (action: DismissDialogAction) => {
-        // 原版 T(OnCancelListener)：点遮罩/返回键 = deny
+        // 点遮罩/返回键 = deny
         action.dismiss()
         this.finishPermDialog([], this.permRemember)
       },
@@ -1379,10 +1371,11 @@ export struct TabWeb {
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      // 原版正文 J(sb)：多行 \n 连接
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
+      // 正文多行 \n 连接
       Column() {
         ForEach(this.permDialogLines, (line: string) => {
           Text(line)
@@ -1394,7 +1387,7 @@ export struct TabWeb {
       .alignItems(HorizontalAlign.Start)
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      // 原版 w(Ta rh 不再询问, false)：复选框默认不勾
+      // 「不再询问」复选框默认不勾
       Row({ space: 10 }) {
         Checkbox()
           .select(this.permRemember)
@@ -1413,7 +1406,7 @@ export struct TabWeb {
       .width('100%')
       .alignItems(VerticalAlign.Center)
       .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      // 原版按钮行 gravity=end：拒绝(eo)在左、允许(eq)在右
+      // 按钮行右对齐：拒绝在左、允许在右
       Row() {
         Blank()
         Text($r('app.string.perm_refuse'))
@@ -1490,10 +1483,10 @@ export struct TabWeb {
         }
       })
     } else {
-      // 原版 y0.H：invoke(origin,false,false)——retain 恒 false
+      // invoke(origin,false,false)——retain 恒 false
       invoke(origin, false, false)
       if (remember && this.geoPageOrigin !== '') {
-        // 原版 y0.S：拒绝记忆 = f=2
+        // 拒绝记忆 = 模式2
         const site = this.settings.obtainSiteSetting(this.geoPageOrigin)
         site.enabled = true
         site.geoMode = SITE_MODE_OFF
@@ -1510,16 +1503,17 @@ export struct TabWeb {
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      // 原版 J(Nc u9「%1$s 想要使用你的位置信息。」)
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
+      // 「%1$s 想要使用你的位置信息。」
       Text(this.geoDialogMessage)
         .fontSize(14)
         .fontColor($r('app.color.fg'))
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      // 原版 w(Ta rh 不再询问, false)
+      // 「不再询问」复选框
       Row({ space: 10 }) {
         Checkbox()
           .select(this.permRemember)
@@ -1538,7 +1532,7 @@ export struct TabWeb {
       .width('100%')
       .alignItems(VerticalAlign.Center)
       .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      // 原版 P(z 拒绝) 在左、V(f 允许) 在右
+      // 拒绝在左、允许在右
       Row() {
         Blank()
         Text($r('app.string.perm_refuse'))
@@ -1573,11 +1567,11 @@ export struct TabWeb {
     .transition(dialogTransition())
   }
 
-  // 原版 k6.a.f(view)（371-383）方向位：down 时实时查询。
-  //   bit1 后退 = V7()（可后退 || 非主页，退到底会关标签仍算有动作）
-  //   bit2 前进 = W7()（可前进 || 有最近关闭标签可重开 na.W0）
-  // 原版还有「页面横向可滚时方向位=0」的 canScrollHorizontally 闸（k6.a.f:377），
-  // ArkWeb 无等价查询接口，不实现（已记入 SwipeNavGesture.ets 差异说明）。
+  // 方向位：down 时实时查询。
+  //   bit1 后退 = 可后退 || 非主页（退到底会关标签仍算有动作）
+  //   bit2 前进 = 可前进 || 有最近关闭标签可重开
+  // 「页面横向可滚时方向位=0」的滚动闸无 ArkWeb 等价查询接口，
+  // 不实现（已记入 SwipeNavGesture.ets 差异说明）。
   private directionBits(): number {
     if (!this.settings.swipeSwitchTab) {
       return 0
@@ -1592,20 +1586,19 @@ export struct TabWeb {
     return bits
   }
 
-  // 原版 e8/h0.java I()（102-121）：把 SslError 的错误类型映射成位集合。
+  // 把 SslError 的错误类型映射成位集合。
   // Android 侧 hasError(n) 的 n 与位对应关系见调用处注释；ArkWeb 枚举只有 4 值，
   // 按语义映射：
-  //   Untrusted(3)    → bit0 SSL_BIT_UNTRUSTED   (原版 hasError(3))
-  //   DateInvalid(2)  → bit1 SSL_BIT_DATE_INVALID(原版 hasError(4))
-  //   HostMismatch(1) → bit3 SSL_BIT_ID_MISMATCH (原版 hasError(2))
-  //   Invalid(0)      → bit5 SSL_BIT_INVALID     (原版 hasError(5))
-  // 原版还有 SSL_EXPIRED(bit2)/SSL_NOTYETVALID(bit4)，ArkWeb 无对应枚举值，
+  //   Untrusted(3)    → bit0 SSL_BIT_UNTRUSTED
+  //   DateInvalid(2)  → bit1 SSL_BIT_DATE_INVALID
+  //   HostMismatch(1) → bit3 SSL_BIT_ID_MISMATCH
+  //   Invalid(0)      → bit5 SSL_BIT_INVALID
+  // SSL_EXPIRED(bit2)/SSL_NOTYETVALID(bit4) 无对应枚举值，
   // 因此这两项在白名单页勾选后不会生效（属平台枚举粒度限制，已记入差异说明）。
   // 取手势触点的屏幕绝对坐标：ArkUI 把 globalX/globalY 放在 GestureEvent.fingerList[i]
   // （component/gesture.d.ts:592 FingerInfo），GestureEvent 本身只有 offsetX/offsetY（相对起点）
-  // 与 localX/localY（相对组件）。原版 GestureTouchEvent.l()/k() 用 MotionEvent.getRawX/getRawY，
-  // 语义等同 FingerInfo.globalX/globalY。
-  // 返回 [x, y]；fingerList 为空（键盘/手柄触发）时退回 0,0，与原版无触点时行为一致。
+  // 与 localX/localY（相对组件），语义等同 FingerInfo.globalX/globalY。
+  // 返回 [x, y]；fingerList 为空（键盘/手柄触发）时退回 0,0。
   // ★ 捏合缩放（Pinch）期间系统会做未处理触摸的补偿分发（CompensateTouchMoveEvent），
   //   此时 fingerList 可能长度>0 但首元素为 undefined；真机日志（2026-11-25）：
   //   Cannot read property globalX of undefined → JS_ERROR 进程退出（闪退）。
@@ -1648,9 +1641,9 @@ export struct TabWeb {
     return 0
   }
 
-  // 原版 j()（333-342）/ i()（325-331）的指示层复位：取消动画、alpha=1、
+  // 指示层复位：取消动画、alpha=1、
   // translationX=0、隐藏（复位语义已并入 SwipeNavGesture 回调与手势回调，见上）
-  // 原版 i6/i0.c(str)：取 URL 路径扩展名（忽略查询串），判断是否 pdf
+  // 取 URL 路径扩展名（忽略查询串），判断是否 pdf
   private urlPdfExtension(url: string): boolean {
     const queryIndex = url.indexOf('?')
     const path = queryIndex >= 0 ? url.substring(0, queryIndex) : url
@@ -1661,38 +1654,35 @@ export struct TabWeb {
     return path.substring(dotIndex + 1).toLowerCase() === 'pdf'
   }
 
-  // ============ 原版 q4.p.n：页面重定向控制（q4.java:1039-1066）============
-  // 原版判断链（逐条对齐，顺序不可调换）：
-  //   1. V7()（分享面板已打开）→ 拦。V7() = f9478h1 > 0，f9478h1 是「已发起分享的标签 id」
-  //      （q4.java:4996）。本端分享走系统 ShareKit、无此宿主忙态，对应无分支，故略；
-  //   2. kVar.a() == 0 → 放行。a() 是 q4.k 的第 2 字段：正常导航为 1，
-  //      只有 r4.a.u(str)（r4/d.java:578 的 new k(str, 0, ...)）二次加载为 0——
-  //      即「允许一次」之后的这次重放必须无条件通过，这就是原版的放行机制；
+  // ============ 页面重定向控制 ============
+  // 判断链（逐条对齐，顺序不可调换）：
+  //   1. 分享面板已打开 → 拦。本端分享走系统 ShareKit、无此宿主忙态，对应无分支，故略；
+  //   2. 「允许一次」之后的重放导航标记为 0 →
+  //      即「允许一次」之后的这次重放必须无条件通过，这就是放行机制；
   //   3. 当前页或目标非 http(s) → 放行；
-  //   4. p8.d1(当前页 url) 为真（该站点已允许重定向）→ 放行；
-  //   5. a2.c 同源键相等 → 放行；
+  //   4. 该站点已允许重定向 → 放行；
+  //   5. 同源键相等 → 放行；
   //   6. 否则 → 询问。
-  // 原版对「点击跳转」与「服务端 3xx」一视同仁，都以 a()==1 进入本判定；
-  // k.d()（手势标志）未参与 n() 的决策，故本端也不按手势短路。
+  // 「点击跳转」与「服务端 3xx」一视同仁进入本判定，不按手势短路。
   private shouldAskRedirect(url: string, isMainFrame: boolean): boolean {
     if (!isMainFrame || url === '') {
       return false
     }
-    // 2：「允许一次」的重放放行，取用即消费（等价原版 k.a()==0）
+    // 2：「允许一次」的重放放行，取用即消费
     if (RedirectControl.getInstance().consume(url)) {
       return false
     }
-    // 3：仅 http(s) 参与判定（原版 a2.t）
+    // 3：仅 http(s) 参与判定
     if (!isStrictHttp(url) || !isStrictHttp(this.tab.url)) {
       return false
     }
     // 4：该站点已允许重定向（站点三态覆盖全局）。
-    // 注意原版 p8.d1 的查表键是 a2.f(str) = host（含子域、去端口），
-    // 不是 a2.c 的注册域；这里必须用 hostOf，不能复用 siteKeyOf。
+    // 查表键是 host（含子域、去端口），不是注册域；
+    // 这里必须用 hostOf，不能复用 siteKeyOf。
     if (this.settings.siteRedirectAllowed(hostOf(this.tab.url))) {
       return false
     }
-    // 5：同源键相等 → 放行（原版 strC2.equalsIgnoreCase(strC)）
+    // 5：同源键相等 → 放行（忽略大小写比较）
     const currentKey = siteKeyOf(this.tab.url)
     const targetKey = siteKeyOf(url)
     if (currentKey !== '' && targetKey.toLowerCase() === currentKey.toLowerCase()) {
@@ -1701,9 +1691,8 @@ export struct TabWeb {
     return true
   }
 
-  // 原版 q4.java:1056 `if (!q4.this.o1()) return true;`：
-  // o1() = Fragment 已 attached（g1()）且非隐藏（!i1()）且视图已附着窗口且可见。
-  // 不满足时**拦截但不弹询问**——弹了用户也看不到，且原版随后仍 return true（拦住本次加载）。
+  // 标签不在前台（非当前选中标签）时**拦截但不弹询问**——
+  // 弹了用户也看不到，且随后仍 return true（拦住本次加载）。
   // 本端等价物：该标签就是当前选中标签（非当前标签的 Web 不在前台）。
   private canShowRedirectAsk(): boolean {
     const tabs = this.tabStore.tabs
@@ -1713,9 +1702,9 @@ export struct TabWeb {
     return tabs[this.tabStore.currentIndex].id === this.tab.id
   }
 
-  // 原版 q4.java:1057-1065：命中询问时弹 Snackbar：
-  //   文案 = 目标站点键非空 ? Z0(c7「允许页面重定向到 %s 吗？」) : Y0(c6「允许页面重定向吗？」)
-  //   动作 = f13968a1(c8「允许一次」)，点击 → r4.a.u(str)（r4/d.java:561-591）
+  // 命中询问时弹 Snackbar：
+  //   文案 = 目标站点键非空 ? 「允许页面重定向到 %s 吗？」 : 「允许页面重定向吗？」
+  //   动作 = 「允许一次」，点击 → 重新 loadUrl（放行这一次导航）
   private askRedirectNavigation(url: string): void {
     const targetKey = siteKeyOf(url)
     const message = targetKey === ''
@@ -1742,7 +1731,7 @@ export struct TabWeb {
     }
   }
 
-  // 原版 k6.java:8595：g6.i.h(za.g.class, pdfPath) —— file:// uri 解析为沙箱路径后进查看器
+  // file:// uri 解析为沙箱路径后进查看器
   private openPdfPreview(url: string): void {
     let path = url.substring('file://'.length)
     try {
@@ -1776,8 +1765,8 @@ export struct TabWeb {
     return `rgba(0,0,0,${alpha.toFixed(3)})`
   }
 
-  // 原版 e8/i.M()：内部页 100；有站点缩放（ba.b.i(F0)）用站点值否则全局 F0()；
-  // liveZoom>0 时为 qb 弹窗拖动实时预览（k6.g.onProgressChanged setTextZoom）
+  // 内部页 100；有站点缩放用站点值否则全局；
+  // liveZoom>0 时为缩放弹窗拖动实时预览
   private textZoomForTab(url: string): number {
     if (this.tab.liveZoom > 0) {
       return this.tab.liveZoom
@@ -1797,7 +1786,7 @@ export struct TabWeb {
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       return
     }
-    // 原版 na.E0 → 拦截器出口：内部页（file:// 内部 html）与注入 CSS 不进日志
+    // 拦截器出口：内部页（file:// 内部 html）与注入 CSS 不进日志
     if (url.endsWith('via_inject_blocker.css')) {
       return
     }
@@ -1818,8 +1807,8 @@ export struct TabWeb {
       resourceType = path.substring(dotIndex + 1)
     }
     const mediaTypes: string[] = MEDIA_EXTENSIONS
-    // 原版 d8/c.a：wlr 白名单页（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
-    // 已置 wlr 标记（d8/d.i 于页开始按当前页 URL 设置）时不记录媒体类资源
+    // 媒体白名单页（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
+    // 已置白名单标记时不记录媒体类资源
     const inWlr = RemoteConfig.getInstance().isInWlr(this.tab.url)
     if (inWlr && mediaTypes.indexOf(resourceType) >= 0) {
       return
@@ -1833,8 +1822,8 @@ export struct TabWeb {
     if (!this.settings.autoSniffButton) {
       return
     }
-    // 原版 e8/j.o → d8.d.i：页开始按 wlr 白名单（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
-    // 标记本页；d8/c.a：wlr 页跳过媒体类资源记录（cVar.e() && f4593e → return）
+    // 页开始按媒体白名单（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
+    // 标记本页；白名单页跳过媒体类资源记录
     if (RemoteConfig.getInstance().isInWlr(this.tab.url)) {
       return
     }
@@ -1863,7 +1852,7 @@ export struct TabWeb {
     this.tab.sniffedMedia = next
   }
 
-  // BFCache 是 ArkWeb 对原版保留 WebView 栈的近似：网页不满足缓存条件或内存不足时仍可能重载。
+  // BFCache 是 ArkWeb 对保留 WebView 栈的近似：网页不满足缓存条件或内存不足时仍可能重载。
   private applyBackForwardCache(url: string): void {
     try {
       const options = new webview.BackForwardCacheOptions()
@@ -1886,7 +1875,6 @@ export struct TabWeb {
     } catch (error) {
       console.error('enableSafeBrowsing failed')
     }
-    // 原版 e8/i.java:281-284 按 w9/p.C()（bit16384）调用 setAcceptThirdPartyCookies；
     // Cookie 总开关对应 CookieManager.setAcceptCookie。鸿蒙等价 API：
     // WebCookieManager.putAcceptCookieEnabled / putAcceptThirdPartyCookieEnabled
     try {
@@ -1895,17 +1883,16 @@ export struct TabWeb {
       console.error('putAcceptCookieEnabled failed')
     }
     try {
-      // 原版语义：cookiesBlockThirdParty=true → 不接受第三方 Cookie
+      // cookiesBlockThirdParty=true → 不接受第三方 Cookie
       webview.WebCookieManager.putAcceptThirdPartyCookieEnabled(!this.settings.cookiesBlockThirdParty)
     } catch (error) {
       console.error('putAcceptThirdPartyCookieEnabled failed')
     }
   }
 
-  // 原版 p8.w1(str)：站点设定页带 changed&1 返回时——
-  //   1. 清掉本 WebView 的站点配置缓存标记（c8/i.f2217e tag 置 null），下次 Q() 重算；
-  //   2. L0().s() → 重新应用该站点全部设置；
-  //   3. reload() 让新设置立刻生效。
+  // 站点设定页带 changed&1 返回时——
+  //   1. 重新应用该站点全部设置；
+  //   2. reload() 让新设置立刻生效。
   // ArkWeb 无「站点配置缓存标记」；夜间设置通过统一状态监听显式刷新既有 WebView 属性。
   // UA 走 controller 需显式重设，
   // 故此处再调一次 applyUa，最后 reload。
@@ -2007,7 +1994,7 @@ export struct TabWeb {
         console.error('setCustomUserAgent failed')
       }
     } else if (this.lastAppliedUa !== '') {
-      // 原版默认 UA 为系统 WebView 默认：切回默认时恢复
+      // 切回默认 UA 时恢复系统默认
       try {
         this.tab.controller.setCustomUserAgent('')
         this.lastAppliedUa = ''
@@ -2036,8 +2023,8 @@ export struct TabWeb {
     TabStore.getInstance().snapshot(this.settings)
   }
 
-  // 原版 k6.A9（k6.java:3623）统一上下文菜单：str=链接、str2=图片、str3=锚文本。
-  // 普通网页（iD==-1）分支：图片 src 非空走图片菜单（10 项），否则链接非空走链接菜单
+  // 统一上下文菜单：str=链接、str2=图片、str3=锚文本。
+  // 普通网页分支：图片 src 非空走图片菜单（10 项），否则链接非空走链接菜单
   private handleContextMenu(event?: OnContextMenuShowEvent): boolean {
     if (event === undefined) {
       return false
@@ -2055,8 +2042,8 @@ export struct TabWeb {
     return true
   }
 
-  // 原版 A9 链接分支（普通网页 iD==-1）：后台打开(0)/新标签打开(1)/复制链接(3)/分享(31)。
-  // 原版无「打开」「下载链接」项；无标题无正文（w5.k 仅条目列表）。
+  // 链接分支：后台打开/新标签打开/复制链接/分享。
+  // 无「打开」「下载链接」项；无标题无正文（仅条目列表）。
   // 保留工程 longPressHidden 定制管线过滤条目
   private showLinkMenu(link: string): void {
     const hidden = this.settings.longPressHidden
@@ -2097,40 +2084,38 @@ export struct TabWeb {
       return
     }
     ActionSheet.show({
-      // ArkUI ActionSheetOptions 的 title/message 为必填（API 18 起），原版菜单无标题正文
+      // ArkUI ActionSheetOptions 的 title/message 为必填（API 18 起），菜单无标题正文
       title: '',
       message: '',
       sheets: sheets
     })
   }
 
-  // 原版 A9 普通网页图片分支（str2 非空）10 项 + 链接 2 项，
-  // 项集/顺序/条件/文案 1:1（条件 z11=s||k||l，点击分发见 k6.Q3 k6.java:1984）
+  // 图片分支（10 项）+ 链接 2 项，固定项集/顺序/条件/文案
   private showImageMenu(event: OnContextMenuShowEvent, link: string, src: string): void {
     const pageUrl = this.tab.url
     const pageHttp = pageUrl.startsWith('http://') || pageUrl.startsWith('https://')
-    // A9 z11 = s(http)||k(data:)||l(file://)（按图片 src 判定）
+    // 按图片 src 判定：http/data:/file:// 均可分享/搜索
     const shareable = src.startsWith('http://') || src.startsWith('https://') ||
       src.startsWith('data:') || src.startsWith('file://')
     const selection = event.param.getSelectionText()
     const hidden = this.settings.longPressHidden
     const sheets: SheetInfo[] = []
-    // (2, b0) 查看图片：Q3 case2 → na.k1 图片地址新标签打开
+    // 查看图片：图片地址新标签打开
     sheets.push({
       title: '查看图片',
       action: (): void => {
         this.tabStore.newTabAt(src, false)
       }
     })
-    // (38, a1) 下载图片：Q3 case38 → q8 下载管线（mime image/*）
+    // 下载图片：下载管线（mime image/*）
     sheets.push({
       title: '下载图片',
       action: (): void => {
         this.downloadLink(src)
       }
     })
-    // v7.5.0 新增（原版 PageImageActions）：复制图片 → 剪贴板 →「已复制图片」。
-    // 项序对齐原版 7.5.0 长按菜单（下载图片之后）
+    // 复制图片 → 剪贴板 →「已复制图片」（下载图片之后）
     if (hidden.indexOf('copy_image') < 0) {
       sheets.push({
         title: '复制图片',
@@ -2139,7 +2124,7 @@ export struct TabWeb {
         }
       })
     }
-    // (6, aq) 保存图片：v7.5.0 对齐（用户确认）→ photoAccessHelper 写入系统相册
+    // 保存图片：写入系统相册
     sheets.push({
       title: '保存图片',
       action: (): void => {
@@ -2147,7 +2132,7 @@ export struct TabWeb {
       }
     })
     if (shareable) {
-      // (33, ts) 分享图片：Q3 case33 → hb → Ea(str,1) 系统分享
+      // 分享图片：系统分享
       sheets.push({
         title: '分享图片',
         action: (): void => {
@@ -2156,7 +2141,7 @@ export struct TabWeb {
       })
     }
     if (src.startsWith('http')) {
-      // (7, sw) 以图搜图：Q3 case7 → Qa 12 引擎选择弹窗
+      // 以图搜图：12 引擎选择弹窗
       sheets.push({
         title: '以图搜图',
         action: (): void => {
@@ -2165,7 +2150,7 @@ export struct TabWeb {
       })
     }
     if (pageHttp && this.imageAllowedNow()) {
-      // (8, ak) 看图模式：Q3 case8 → z8 → y9(db.a)（条件 e1=当前有图）
+      // 看图模式（条件：当前有图）
       sheets.push({
         title: '看图模式',
         action: (): void => {
@@ -2173,7 +2158,7 @@ export struct TabWeb {
         }
       })
     }
-    // (22, ah) 页面信息：Q3 case22 标题/页面链接/选中链接
+    // 页面信息：标题/页面链接/选中链接
     sheets.push({
       title: '页面信息',
       action: (): void => {
@@ -2181,7 +2166,7 @@ export struct TabWeb {
       }
     })
     if (pageHttp && this.settings.siteAdBlockEnabled(hostOf(this.tab.url))) {
-      // (23, aa) 标记广告：Q3 case23 → C9() 注入元素选择器（条件 b1=广告拦截开启）
+      // 标记广告：注入元素选择器（条件：广告拦截开启）
       sheets.push({
         title: '标记广告',
         action: (): void => {
@@ -2194,8 +2179,7 @@ export struct TabWeb {
       })
     }
     if (selection !== '') {
-      // (29, u) 复制链接文本：Q3 case29（原版取 requestFocusNodeHref 锚文本，
-      // ArkWeb 无锚文本源，以当前选中文本近似）
+      // 复制链接文本（ArkWeb 无锚文本源，以当前选中文本近似）
       sheets.push({
         title: '复制链接文本',
         action: (): void => {
@@ -2204,7 +2188,7 @@ export struct TabWeb {
       })
     }
     if (shareable) {
-      // (34, si) 扫描二维码：Q3 case34 → Pa → Ea(str,2) 下载后识码
+      // 扫描二维码：下载后识码
       sheets.push({
         title: '扫描二维码',
         action: (): void => {
@@ -2213,7 +2197,7 @@ export struct TabWeb {
       })
     }
     if (link !== '') {
-      // (3, s) 复制链接 / (31, at) 分享
+      // 复制链接 / 分享
       sheets.push({
         title: '复制链接',
         action: (): void => {
@@ -2228,14 +2212,14 @@ export struct TabWeb {
       })
     }
     ActionSheet.show({
-      // ArkUI ActionSheetOptions 的 title/message 为必填（API 18 起），原版菜单无标题正文
+      // ArkUI ActionSheetOptions 的 title/message 为必填（API 18 起），菜单无标题正文
       title: '',
       message: '',
       sheets: sheets
     })
   }
 
-  // 原版 k6.Qa（k6.java:5651）：以图搜图 12 引擎选择（标题 sw），k6.k6 拼 URL 新标签打开
+  // 以图搜图 12 引擎选择，拼 URL 新标签打开
   private showImageSearchMenu(src: string): void {
     let encoded = src
     try {
@@ -2261,7 +2245,7 @@ export struct TabWeb {
     })
   }
 
-  // 原版 c8/db.a：看图模式注入（无图片 alert od「无图片」）
+  // 看图模式注入（无图片时 alert「无图片」）
   private openPictureMode(): void {
     try {
       this.tab.controller.runJavaScript(PICTURE_MODE_JS)
@@ -2270,7 +2254,7 @@ export struct TabWeb {
     }
   }
 
-  // 原版 Q3 case22：AlertDialog 标题 ah「页面信息」，正文 标题：/页面链接：/选中链接：
+  // 页面信息弹窗：正文 标题：/页面链接：/选中链接：
   private showPageInfo(link: string): void {
     showViaConfirm(this.getUIContext(), {
       title: '页面信息',
@@ -2294,7 +2278,7 @@ export struct TabWeb {
     })
   }
 
-  // 原版 Q3 case34 → Pa → Ea(str,2)：下载图片后识码（k6 t1 911 结果弹窗：确定=当前页打开、复制）。
+  // 下载图片后识码（结果弹窗：确定=当前页打开、复制）。
   // ArkTS：http 拉图落盘 cache → decodeImageFile（系统 detectBarcode 优先，无 ScanKit 时库解码）→ 结果弹窗，用后即删临时文件
   private scanQrFromImage(src: string): void {
     if (!src.startsWith('http')) {
@@ -2364,9 +2348,9 @@ export struct TabWeb {
   }
 
   private downloadLink(link: string): void {
-    // 原版下载链接与网页下载同走确认弹层（mark/via/download/m.java）
+    // 下载链接与网页下载同走确认弹层
     const pageUa = this.settings.uaForHost(hostOf(this.tab.url)) ?? ''
-    DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa)
+      DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa, '', this.tab.id)
   }
 
   private shareLink(link: string): void {
@@ -2386,7 +2370,7 @@ export struct TabWeb {
     })
   }
 
-  // v7.5.0 新增（原版 PageImageActions）：复制图片到剪贴板 →「已复制图片」toast
+  // 复制图片到剪贴板 →「已复制图片」toast
   private copyImage(src: string): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     let ua = ''
@@ -2403,7 +2387,7 @@ export struct TabWeb {
     })
   }
 
-  // v7.5.0 对齐（用户确认）：保存图片写入系统相册（photoAccessHelper + WRITE_IMAGEVIDEO）
+  // 保存图片写入系统相册（photoAccessHelper + WRITE_IMAGEVIDEO）
   private saveImageToGallery(src: string): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     let ua = ''
@@ -2430,7 +2414,7 @@ export struct TabWeb {
     })
   }
 
-  // m5 引擎同名逻辑：从 URL 提取文件名（复制/保存用）
+  // 从 URL 提取文件名（复制/保存用）
   private fileNameFromUrl(url: string): string {
     const queryStart = url.indexOf('?')
     const base = queryStart >= 0 ? url.substring(0, queryStart) : url
@@ -2446,9 +2430,9 @@ export struct TabWeb {
     return name
   }
 
-  // 原版 na.E0()：元素隐藏 CSS（via_inject_blocker.css）
-  // 原版 k6.Ja(i10=1):4573：b1(url) 命中 wlb 白名单（youku/iqiyi/mgtv/qq）时
-  // 跳过 m8.b.b（via_inject_blocker.css 注入豁免），视频站不被元素隐藏 CSS 干扰
+  // 元素隐藏 CSS（via_inject_blocker.css）
+  // 命中视频站白名单（youku/iqiyi/mgtv/qq）时
+  // 跳过元素隐藏 CSS 注入，视频站不被干扰
   private injectBlockerCss(pageUrl: string): void {
     if (RemoteConfig.getInstance().isInWlb(pageUrl)) {
       return
@@ -2464,7 +2448,7 @@ export struct TabWeb {
     }
   }
 
-  // 原版 k6:4612-4614（onPageFinished 脚本注入段）：uifont 非空注入 ta.a，路径 "/"+字体名
+  // uifont 非空注入自定义字体脚本，路径 "/"+字体名
   private injectCustomFont(): void {
     if (this.settings.uiFont === '') {
       return
@@ -2475,7 +2459,7 @@ export struct TabWeb {
     })
   }
 
-  // 原版 na.E0:707-711 + s9/d.f：请求 URL 以 URL 编码后的字体名结尾（i6.u.b）→ 回源 fonts 目录，
+  // 请求 URL 以 URL 编码后的字体名结尾 → 回源 fonts 目录，
   // 头 Cache-Control immutable / ACAO * / Content-Type（mime 按扩展名，默认 font/ttf）
   private interceptFont(requestUrl: string): WebResourceResponse | null {
     const fontName = this.settings.uiFont
@@ -2511,7 +2495,7 @@ export struct TabWeb {
     return response
   }
 
-  // 原版 c0.q + 自动阅读（c0.g/w.i state 5 时自动进入）：
+  // 阅读模式 + 自动阅读（状态 5 时自动进入）：
   // 页面加载完成后注入 Readability + isProbablyReaderable，自动开启场景下检查状态
   private prepareReader(): void {
     if (this.tab.incognito || this.tab.isHomePage() || !this.tab.url.startsWith('http')) {
@@ -2524,10 +2508,10 @@ export struct TabWeb {
       if (!this.settings.readerAuto) {
         return
       }
-      // 原版 w.i state 5：用户已确认自动进入（localStorage.__via_reader_enabled__）
+      // 用户已确认自动进入（localStorage.__via_reader_enabled__）
       return Reader.checkState(this.tab).then((state: number) => {
         if (state === 5) {
-          // 原版 Q4 state 5 → B8()：wld 命中 → g6.n.q(O1)「不支持该网站」，不进入阅读
+          // 白名单命中 →「不支持该网站」，不进入阅读
           if (RemoteConfig.getInstance().isInWld(this.tab.url)) {
             this.getUIContext().getPromptAction().showToast({
               message: $r('app.string.site_not_supported'),
@@ -2535,8 +2519,8 @@ export struct TabWeb {
             })
             return false
           }
-          // 原版 B8 → c0.j → R4 state0 → T7()：进阅读后 d8.g.f(url,color) + Nb(color)
-          // （k6.java:2229-2231），配色联动经 onPageThemeColor 回调宿主统一处理
+          // 进阅读后写配色缓存，
+          // 配色联动经 onPageThemeColor 回调宿主统一处理
           const themeColor = READER_THEME_COLORS[this.settings.readerTheme]
           return Reader.enterReader(this.tab, themeColor,
             this.settings.readerFontSize, this.settings.readerCustomCss).then((ok: boolean) => {
@@ -2558,7 +2542,7 @@ export struct TabWeb {
   }
 
   private expandFullText(): void {
-    // 原版 k6:5262/7538：!r9.g.a().e(url)——wls 白名单（v.qq.com/film.qq.com）豁免，不自动展开
+    // 白名单（v.qq.com/film.qq.com）豁免，不自动展开
     if (!this.settings.autoExpandFullText || this.tab.incognito || this.tab.isHomePage() ||
       RemoteConfig.getInstance().isInWls(this.tab.url)) {
       return
@@ -2568,9 +2552,9 @@ export struct TabWeb {
     })
   }
 
-  // 原版 k6.Nb()：网页 meta theme-color 决定工具栏/地址栏/系统栏配色（颜色模式开关控制）。
-  // 探得色值写入 d8.g 等价缓存（ThemeColorCache），重访同站时 onPageBegin 命中即上屏。
-  // view-source: 前缀与原版 i6.i0.u() 一致跳过（k0.H）。
+  // 网页 meta theme-color 决定工具栏/地址栏/系统栏配色（颜色模式开关控制）。
+  // 探得色值写入缓存（ThemeColorCache），重访同站时 onPageBegin 命中即上屏。
+  // view-source: 前缀跳过。
   private syncThemeColor(): void {
     if (this.tab.isHomePage()) {
       this.tab.themeColor = ''
@@ -2586,7 +2570,7 @@ export struct TabWeb {
       const raw = typeof result === 'string' ? result.trim() : ''
       this.tab.themeColor = raw
       if (raw !== '') {
-        // 原版 k0.G：normalize 后落缓存（k0.H 内 d8.g.f(url, 0) 同位）
+        // normalize 后落缓存
         ThemeColorCache.getInstance().put(this.tab.url, raw)
       }
       this.onPageThemeColor()
@@ -2596,7 +2580,7 @@ export struct TabWeb {
     })
   }
 
-  // 原版 c8/ra.a/b/c 的网页 Clipboard API 补丁。平台没有宿主级剪贴板读写授权钩子，
+  // 网页 Clipboard API 补丁。平台没有宿主级剪贴板读写授权钩子，
   // 因此该脚本只影响网页写入 API 和 copy 事件；原生选择菜单/宿主 pasteboard 不受它控制。
   private clipboardGuardJs(host: string): string {
     const mode = this.settings.siteClipboardMode(host)
@@ -2627,7 +2611,7 @@ export struct TabWeb {
         'document.addEventListener("copy",function(e){if(!inside&&!ask()){' +
         'e.preventDefault();e.stopImmediatePropagation()}},{capture:!0,passive:!1})})();'
     }
-    // 原版 ra.c：仅当引擎没有 navigator.clipboard 时安装 execCommand 兼容实现
+    // 仅当引擎没有 navigator.clipboard 时安装 execCommand 兼容实现
     return '(function(){if(navigator&&"clipboard"in navigator&&navigator.clipboard)return;' +
       'if(window.__uia_clip_allow__)return;window.__uia_clip_allow__=!0;' +
       'var e=function(t){return new Promise(function(ok,no){try{if(!document.hasFocus())' +
@@ -2646,9 +2630,9 @@ export struct TabWeb {
   // onPageEnd 兜底再执行一次，覆盖设置变更后已打开页面的补生效场景
   private buildPrivacyScript(url: string): string {
     let js = ''
-    // 原版 k6.Ja（k6.java:4598-4612）顺序：vibrate 屏蔽 → 剪贴板 → DNT/GPC
+    // 顺序：vibrate 屏蔽 → 剪贴板 → DNT/GPC
     if (!this.settings.vibrateEnabled) {
-      // 原版 c8.k6.Ja：`via-fake-vibrate` —— navigator.vibrate 直接返回 true 吞掉振动
+      // navigator.vibrate 直接返回 true 吞掉振动
       js += 'try{if(!window["via-fake-vibrate"]){window["via-fake-vibrate"]=!0;' +
         'window.navigator.vibrate=function(){return!0}}}catch(e){}'
     }
@@ -2664,7 +2648,7 @@ export struct TabWeb {
       js += 'try{window.RTCPeerConnection=undefined;window.webkitRTCPeerConnection=undefined;'
         + 'if(navigator.mediaDevices){navigator.mediaDevices.getUserMedia=function(){return Promise.reject(new Error("disabled"))}}}catch(e){}'
     }
-    // 原版 c8/kc.b（k6.Ja runAt=1：w9.p bit 524288 forceZoom 时注入）
+    // forceZoom 时注入
     if (this.settings.forceZoom) {
       js += '(function(){var b=document.querySelector("meta[name=viewport]");if(b){for(var d=b.getAttribute("content").split(","),e=[],c=0;c<d.length;c++){var a=d[c].trim();(a.startsWith("width")||a.startsWith("initial-scale")||a.startsWith("minimum-scale"))&&e.push(a)}b.setAttribute("content",e.join(",").trim())}})();'
     }
@@ -2672,7 +2656,7 @@ export struct TabWeb {
   }
 
   private refreshPrivacyScripts(url: string): void {
-    // 桥 JS（i6/s M()）始终在文档开始注入，隐私脚本按需拼接
+    // 桥 JS 始终在文档开始注入，隐私脚本按需拼接
     const script = this.buildPrivacyScript(url) + USER_SCRIPT_BRIDGE_JS
     this.privacyScripts = [{ script: script, scriptRules: ['*'] }]
   }
@@ -2795,20 +2779,20 @@ export struct TabWeb {
     return mime !== '' ? mime : 'text/html'
   }
 
-  // k6:1487-1512：window.via.postMessage 分发（101=注入用户脚本；108=翻译脚本被 CSP 拦截 → 弹翻译菜单）
+  // window.uia.postMessage 分发（101=注入用户脚本；108=翻译脚本被 CSP 拦截 → 弹翻译菜单）
   private onViaMessage(msg: string): void {
     try {
       const parsed = JSON.parse(msg) as ScriptRunMsg
       if (parsed.action === 101) {
         this.runUserScripts(parsed.runAt, parsed.from, parsed.top !== false)
       } else if (parsed.action === 108) {
-        // v7.5.0 对齐（原版 q4 case108 → D9）：CSP 拦截回落 → 百度/谷歌跳转菜单
+        // CSP 拦截回落 → 百度/谷歌跳转菜单
         openTranslateMenu()
       } else if (parsed.action === 120) {
-        // v7.5.0 对齐（原版 q9 分片回传）：blob 下载 chunk/end/error
+        // blob 下载 chunk/end/error 分片回传
         BlobDownloader.getInstance().onPageMessage(this.tab.id, msg)
       } else if (parsed.action === 121) {
-        // v7.5.0 新增（原版 FreeSelectController action 111）：自由复制选中文本回传
+        // 自由复制选中文本回传
         if (typeof parsed.text === 'string' && parsed.text !== '') {
           FreeSelectState.getInstance().open(parsed.text)
         }
@@ -2817,10 +2801,10 @@ export struct TabWeb {
     }
   }
 
-  // n5/a.b() 1:1：非空非 file:// 才执行；runAt 1/2 时脚本站 host 注入假 Tampermonkey；
-  // 每脚本 wrap = (b() & 1) == 0 即 !script.unwrap，code 非空门，
+  // 非空非 file:// 才执行；runAt 1/2 时脚本站 host 注入假 Tampermonkey；
+  // 每脚本 wrap = !script.unwrap，code 非空门，
   // 拼接顺序 = [wrap头] + 沙盒(脚本id, secret, grant) + 各 require 内容 + '\n\n' + code + [wrap尾]；
-  // v7.5.0 对齐：@noframes 脚本仅在顶层页面执行（isTop=false 即 iframe 上下文时跳过）
+  // @noframes 脚本仅在顶层页面执行（isTop=false 即 iframe 上下文时跳过）
   private runUserScripts(runAt: number, from: string, isTop: boolean): void {
     if (from === '' || from.startsWith('file://')) {
       return
@@ -2885,7 +2869,7 @@ export struct TabWeb {
     }
   }
 
-  // n5/a.e()：取 URL 的 host:port（小写），非网络 URL 返回空串
+  // 取 URL 的 host:port（小写），非网络 URL 返回空串
   private urlAuthority(url: string): string {
     const schemeIndex = url.indexOf('://')
     if (schemeIndex < 0) {

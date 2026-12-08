@@ -2,6 +2,7 @@ import { i18n } from '@kit.LocalizationKit'
 import { showViaConfirm } from './ViaConfirmDialog'
 ﻿import { common, Want } from '@kit.AbilityKit'
 import { print, BusinessError, emitter } from '@kit.BasicServicesKit'
+import { preferences } from '@kit.ArkData'
 import { productViewManager } from '@kit.AppGalleryKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { webview } from '@kit.ArkWeb'
@@ -10,6 +11,7 @@ import { window, display } from '@kit.ArkUI'
 import { AppSettings, applyOrientationSetting, UA_MODE_DEFAULT } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
+import { BookmarkFolderRec, BookmarkRec, HomeFavRec } from '../common/Types'
 import { hostOf } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, canUseSystemScanner, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { RemoteConfig } from '../common/RemoteConfig'
@@ -28,7 +30,7 @@ import { TAB_BOUNCE_EVENT_ID } from './Toolbar'
 import { clearAllCache } from '../common/DiskCleaner'
 import { pruneScriptCaches } from '../common/GmRuntime'
 
-// 「浏览器标识」弹窗选项：文案与原版录屏逐字一致
+// 「浏览器标识」弹窗选项文案
 class UaChoice {
   key: string
   label: string
@@ -51,7 +53,24 @@ const UA_CHOICES: UaChoice[] = [
   new UaChoice('symbian', '塞班 (Symbian)')
 ]
 
-// 原版 z8/h0.e + cleardata2：清除数据项（显示顺序与 array c 一致，鸿蒙已移除「表单数据」）
+// 添加/编辑书签弹窗「选择文件夹」页列表行（原版 a8/t0 行模型 + z7/d 树）
+class AbFolderRow {
+  id: number
+  title: string
+  level: number
+  hasChildren: boolean
+  expanded: boolean
+
+  constructor(id: number, title: string, level: number, hasChildren: boolean, expanded: boolean) {
+    this.id = id
+    this.title = title
+    this.level = level
+    this.hasChildren = hasChildren
+    this.expanded = expanded
+  }
+}
+
+// 清除数据项（鸿蒙已移除「表单数据」）
 const CLEAR_DATA_ITEMS: string[] = [
   '缓存',
   '历史',
@@ -63,13 +82,13 @@ const CLEAR_DATA_ITEMS: string[] = [
 // 各项对应 cleardata2 位：缓存1|历史4|关闭的标签页64|网页存储8|Cookies16|应用缓存32（表单数据位2仅保留存储语义）
 const CLEAR_DATA_BITS: number[] = [1, 4, 64, 8, 16, 32]
 
-// 原版 h2.java：举报网站上报接口与鉴权（Bearer Token 与 7.4.0 抓包一致）
+// 举报网站上报接口与鉴权
 const REPORT_ENDPOINT: string = 'https://ra.viayoo.com/report_abuse'
 const REPORT_TOKEN: string = 'Bearer tk_o4s4ghe1tqu60mj0ljy5im762ebrr'
 
-// 原版 C9「标记广告」：注入元素选择器，点击广告元素后经 console 通道
+// 「标记广告」：注入元素选择器，点击广告元素后经 console 通道
 // （TabWeb.onConsole）回传资源域名，加入自定义拦截规则并刷新。
-// 图片长按菜单「标记广告」项（k6.Q3 case23 → C9()）复用同一注入脚本
+// 图片长按菜单「标记广告」项复用同一注入脚本
 export const MARK_AD_INJECT_JS: string = `(function(){if(window.__uia_mark_ad__){return;}`
   + `window.__uia_mark_ad__=true;var prev=null;`
   + `function host(u){try{var h=new URL(u,location.href).hostname;return h&&h!==location.hostname?h:'';}catch(e){return '';}}`
@@ -86,14 +105,14 @@ export struct MenuSheet {
   @Event onClose: () => void = () => {}
   @Event onOpenHarmonyScan: () => void = () => {}
   @Event onOpenPage: (page: string) => void = (page: string) => {}
-  // 保留给 Index 的既有接线（Index 侧仍传入）。原版 a8/k 选中书签走 k6.K3 → k6.Ra
-  // → Ta/Ua（k6.java:5994-6023）：当前标签存在时**在当前标签打开**，故 MenuSheet 内
+  // 保留给 Index 的既有接线（Index 侧仍传入）。选中书签当前标签存在时
+  // **在当前标签打开**，故 MenuSheet 内
   // 直接用 tabStore.navigate(url)，此回调不再参与该链路。
   @Event onOpenUrlInNewTab: (url: string) => void = (url: string) => {}
-  // 原版 W9()：请求上层打开书签快捷选择对话框（承载在 Index，避免 MenuSheet 自建一份）
+  // 请求上层打开书签快捷选择对话框（承载在 Index，避免 MenuSheet 自建一份）
   @Event onOpenBookmarkDialog: () => void = () => {}
   @Event onFindInPage: () => void = () => {}
-  // v7.5.0：自由复制（进入模式，下次点按选中文本块）
+  // 自由复制（进入模式，下次点按选中文本块）
   @Event onFreeSelect: () => void = () => {}
   @Event onShare: () => void = () => {}
   @Event onSavePage: () => void = () => {}
@@ -110,13 +129,13 @@ export struct MenuSheet {
   // 默认 cleardata2=7（缓存|历史），aboutToAppear 按 settings.clearData2 重算
   @Local clearDataSelection: boolean[] = [true, true, false, false, false, false]
   @Local showImageModeDialog: boolean = false
-  // 原版 k6.P9 case4 → A0()：下载管理选择弹窗
+  // 下载管理选择弹窗
   @Local showDlManagerDialog: boolean = false
-  // 原版 k6.P9 case2 → W9() → a8.k：书签快捷选择对话框（承载在 Index，此处只发事件）
+  // 书签快捷选择对话框（承载在 Index，此处只发事件）
   @Local showReportDialog: boolean = false
   @Local showOrientationDialog: boolean = false
   @Local showAddHomeFavDialog: boolean = false
-  // 原版 k6.P9 case7 → Wa() → Xa → a8.u1：添加书签弹窗（标题/网址可编辑）
+  // 添加书签弹窗（标题/网址可编辑）
   @Local showAddBookmarkDialog: boolean = false
   @Local reportFlag1: boolean = false
   @Local reportFlag2: boolean = false
@@ -124,12 +143,34 @@ export struct MenuSheet {
   @Local reportRemarks: string = ''
   @Local addHomeFavTitle: string = ''
   @Local addHomeFavUrl: string = ''
+  // 添加/编辑主页收藏弹窗（原版 ma/h0 + layout/g.xml；入口 q4.java J6()）
+  @Local ahfEditing: boolean = false
+  @Local ahfFaviconPath: string = ''
+  @Local ahfTitleShakeX: number = 0
+  @Local ahfUrlShakeX: number = 0
+  private ahfLastSaveAt: number = 0
   @Local addBookmarkTitle: string = ''
   @Local addBookmarkUrl: string = ''
+  // 添加/编辑书签弹窗双页状态（原版 a8/n ViewPager2 双页 + a0 VM；入口 q4.java c7）
+  @Local abPage: number = 0
+  @Local abEditing: boolean = false
+  @Local abBookmarkId: number = -1
+  @Local abFolderId: number = 0
+  @Local abFolderName: string = ''
+  @Local abFolders: BookmarkFolderRec[] = []
+  @Local abCollapsed: Record<string, boolean> = {}
+  @Local abShowSearch: boolean = false
+  @Local abFolderSearch: string = ''
+  @Local abShowNewFolder: boolean = false
+  @Local abNewFolderName: string = ''
+  @Local abAddHomeFavChecked: boolean = false
+  @Local abTitleShakeX: number = 0
+  @Local abUrlShakeX: number = 0
+  @Local abNewFolderShakeX: number = 0
   @Local orientationIndex: number = 0
-  // 原版 i8/k:363-368：已收藏时「添加书签」条目文案变「已添加」
+  // 已收藏时「添加书签」条目文案变「已添加」
   @Local bookmarkUrls: string[] = []
-  // 原版 i8/k x3 id40：已收藏时「添加主页收藏」文案变「已添加」
+  // 已收藏时「添加主页收藏」文案变「已添加」
   @Local homeFavUrls: string[] = []
   // 统一翻页式菜单（工具箱即往后翻一页），由 SwiperController 驱动点击翻页
   private swiperController: SwiperController = new SwiperController()
@@ -150,7 +191,7 @@ export struct MenuSheet {
       }
       this.homeFavUrls = urls
     })
-    // 原版 cleardata2（w9/k e2）持久化上次清除数据勾选
+    // 持久化上次清除数据勾选
     const selection: boolean[] = []
     for (let i = 0; i < CLEAR_DATA_BITS.length; i++) {
       selection.push((this.settings.clearData2 & CLEAR_DATA_BITS[i]) !== 0)
@@ -158,28 +199,28 @@ export struct MenuSheet {
     this.clearDataSelection = selection
   }
 
-  // 原版 k6.java:8558：`int i10 = this.W0 == 1 ? 48 : 80;`（布局1=工具栏在上 → gravity 48 贴顶，
-  // 其余 80 贴底）——菜单容器按布局切 Top/Bottom，由 Index 经 AppStorage 'uia_menu_layout' 提供。
+  // 布局1=工具栏在上 → 菜单容器贴顶，其余贴底，
+  // 由 Index 经 AppStorage 'uia_menu_layout' 提供。
   private menuLayout(): number {
     return AppStorage.get<number>('uia_menu_layout') ?? 0
   }
 
-  // 原版 N8()（k6.java:5072-5078）：菜单宽 = min(容器宽,容器高)；大屏非布局0 时
+  // 菜单宽 = min(容器宽,容器高)；大屏非布局0 时
   //   min(短边-96dp, 384dp)。由 Index 经 AppStorage 'uia_menu_size_vp' 提供（含 384dp 宽限）。
   private menuWidthVp(): number {
     const size: number = AppStorage.get<number>('uia_menu_size_vp') ?? 0
     return size > 0 ? size : 0
   }
 
-  // 原版 i8/k.java:8557-8558 gravity = i10 | 8388613（Gravity.END）+ i8/k.java:229-232 窗口参数：
-  // 菜单横向**永远贴右缘**（TOP|END / BOTTOM|END），宽 = N8()。手机竖屏 N8()=短边=全宽看不出差异；
+  // 菜单横向**永远贴右缘**（TOP|END / BOTTOM|END）。
+  // 手机竖屏菜单宽=短边=全宽看不出差异；
   // 横屏（窗口宽>>菜单宽）时必须贴右，纵向对齐按布局贴顶/贴底，居中渲染是移植偏差。
   private menuAlignEnd(): boolean {
     return true
   }
 
   build() {
-    // 原版 gravity = (W0==1?48:80)|8388613：纵向按布局贴顶/贴底、横向贴 END（右缘）。
+    // 纵向按布局贴顶/贴底、横向贴 END（右缘）。
     // ArkUI Stack 用九宫格 Alignment 等价表达：TopEnd/BottomEnd。
     Stack({ alignContent: this.menuAlignEnd()
       ? (this.menuLayout() === 1 ? Alignment.TopEnd : Alignment.BottomEnd)
@@ -198,26 +239,25 @@ export struct MenuSheet {
         this.DotsBar()
         this.BottomRow()
       }
-      // 原版 p7()/N8()：菜单宽 = min(容器宽,容器高)，大屏非布局0 时 min(短边-96, 384)。
+      // 菜单宽 = min(容器宽,容器高)，大屏非布局0 时 min(短边-96, 384)。
       // ★ 必须给显式 width：容器原先只有 constraintSize.maxWidth，而内部 Grid/Button 全是
       //   width('100%')，百分比相对父宽、父宽又由内容决定 → 循环依赖，Column 塌成最小内容宽
       //   （表现为菜单变一条窄条、Grid 5 列挤成 1 列、文案被裁）。
-      // 原版窗口 attributes.width = N8() 全量、gravity 含 END（贴右缘），无左右 margin。
+      // 窗口宽度取全量、贴右缘，无左右 margin。
       .width(this.menuWidthVp() > 0 ? this.menuWidthVp() : '92%')
-      // 原版悬浮 Dialog 窗口不侵入系统栏：贴顶时窗口顶 = 状态栏底、贴底时窗口底 = 导航条顶，
+      // 悬浮菜单不侵入系统栏：贴顶时顶 = 状态栏底、贴底时底 = 导航条顶，
       // 无额外 +8/16 偏移；横屏贴右同理贴边。
       .margin({
         top: this.menuLayout() === 1 ? this.insets.top : 0,
         bottom: this.menuLayout() === 1 ? 0 : this.insets.bottom
       })
-      // 原版 drawable/u（v.xml）：corners radius = @dimen/ae = 18dp
+      // 圆角 18dp
       .borderRadius(18)
       .clip(true)
-      // 原版 drawable/u：1dp 描边 @color/o（#30808080），无阴影、无容器 padding
+      // 1dp 描边，无阴影、无容器 padding
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.menu_bg'))
-      // 原版按 gravity 选窗口动画：style r（gravity 含 80，贴底）→ anim/k|n；
-      // style q（gravity 含 48，贴顶）→ anim/m|l。两者位移方向相反，必须分支。
+      // 贴底/贴顶两种窗口动画位移方向相反，必须分支。
       .transition(this.menuLayout() === 1 ? menuTransitionTop() : menuTransition())
 
       if (this.showUaDialog) {
@@ -235,7 +275,7 @@ export struct MenuSheet {
       if (this.showDlManagerDialog) {
         this.DlManagerDialog()
       }
-      // 原版 a8.k 书签快捷选择对话框的承载统一收敛到 Index.ets（showBookmarkPicker），
+      // 书签快捷选择对话框的承载统一收敛到 Index.ets（showBookmarkPicker），
       // 此处不再自建一份：菜单长按经 onOpenBookmarkDialog 交回 Index，避免双份入口。
       if (this.showReportDialog) {
         this.ReportDialog()
@@ -254,7 +294,7 @@ export struct MenuSheet {
     .height('100%')
   }
 
-  // v7.5.0 对齐（原版 q4:7253 w7.u.Rh=a1o）：有选中标识时标题显示「浏览器标识（名称）」，
+  // 有选中标识时标题显示「浏览器标识（名称）」，
   // 自定义 UA 取条目名，预设取 UA_CHOICES 名；无匹配回退原静态标题
   private uaDialogTitle(): string | Resource {
     const key = this.settings.uaKey
@@ -313,7 +353,7 @@ export struct MenuSheet {
                 this.applyUaChoice(choice.key)
               })
             }, (choice: UaChoice) => choice.key)
-            // 原版 z8.b4.e：固定 9 项后追加用户自定义 UA 列表（z8/b4.java:94-98）
+            // 固定 9 项后追加用户自定义 UA 列表
             ForEach(this.settings.customUaList, (entry: CustomUaEntry) => {
               Row({ space: 24 }) {
                 Circle({ width: 16, height: 16 })
@@ -378,8 +418,8 @@ export struct MenuSheet {
     return ids
   }
 
-  // 原版 g8/k.V1（V1:247-249）：R0 = 总条目数 > 5 ? 2 : 1（横向 GridLayoutManager
-  // 的 spanCount=行数，所有页恒同高）；网格高 = R0 × 行高（行高 ≈ 87dp：条目上下
+  // 行数 = 总条目数 > 5 ? 2 : 1（网格
+  // 每页恒同高）；网格高 = 行数 × 行高（行高 ≈ 87dp：条目上下
   // padding 15×2 + 图标 24 + drawablePadding 2 + 两行 11sp 文本）。
   private gridRows(): number {
     return this.mainItemIds().length > 5 ? 2 : 1
@@ -409,7 +449,7 @@ export struct MenuSheet {
     }
     .width('100%')
     .height(this.gridHeightVp())
-    // 原版 g8/k.A1（A1:151）：网格 RecyclerView topMargin 12dp
+    // 网格 topMargin 12dp
     .margin({ top: 12 })
     .loop(false)
     .indicator(false)
@@ -429,7 +469,7 @@ export struct MenuSheet {
 
   @Builder
   MainCell(id: string) {
-    // 原版 g8/k.x3 的 enabled 状态，按 id 单独同步；checked 状态不影响可用性。
+    // enabled 状态按 id 单独同步；checked 状态不影响可用性。
     if (id === 'save') {
       this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.onClose()
@@ -437,9 +477,9 @@ export struct MenuSheet {
       }, () => {
       }, $r('app.color.menu_icon'), null, null, '', menuSkinIconName(id))
     } else if (id === 'night_mode') {
-      // 点击切换夜间模式，长按进夜间模式设置页（原版 O9 case1 / P9 case1）。
-      // 原版 h8/c 绑定：可见文字用 d()（纯标题「夜间模式」），「已开启/已关闭」只进 contentDescription；
-      // 激活时（f()）图标与文字染强调色（x8/h.j → colorPrimary #6f8de1/#617ac1）
+      // 点击切换夜间模式，长按进夜间模式设置页。
+      // 可见文字用纯标题「夜间模式」，「已开启/已关闭」只进 contentDescription；
+      // 激活时图标与文字染强调色
       this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.menuAction(id)
       }, () => {
@@ -449,27 +489,26 @@ export struct MenuSheet {
       null, this.settings.isNightActive() ? this.menuAccent() : null,
       this.nightAccessibilityText(), menuSkinIconName(id))
     } else if (id === 'image_mode') {
-      // 原版 id=17：点击弹三选一弹窗（k6.O9 case17:5224-5234，标题 kt「图像」，
-      // 选项 有图模式 w6/无图模式 v6/仅 Wi-Fi 有图 u6，勾选当前态 r()?2:q()?0:1）；
-      // 标签随状态切换（i8/k.java:398-404），无图/仅 Wi-Fi 态染强调色（x3 aVarV310.j(z13)）
+      // 点击弹三选一弹窗（选项 有图模式/无图模式/仅 Wi-Fi 有图，勾选当前态）；
+      // 标签随状态切换，无图/仅 Wi-Fi 态染强调色
       this.GridCellBody(menuIcon(id), this.imageModeLabel(), true, () => {
         this.menuAction(id)
       }, () => {
       }, this.settings.noImage || this.settings.wifiOnlyImages ? this.menuAccent() : $r('app.color.menu_icon'),
       null, null, '', menuSkinIconName(id))
-    } else if (id === 'add_bookmark' && this.bookmarkUrls.indexOf(this.tabStore.current().url) >= 0) {
-      // 原版 i8/k:363-368：已收藏时条目文案变「已添加」（x7.u.A1）并染强调色
+    } else if (id === 'add_home_fav' && this.homeFavUrls.indexOf(this.tabStore.current().url) >= 0) {
+      // 已收藏时文案变「已添加」并染强调色
       this.GridCellBody(menuIcon(id), $r('app.string.bookmark_added_state'), true, () => {
       }, () => {
       }, this.menuAccent(), null, this.menuAccent(), '', menuSkinIconName(id))
-    } else if (id === 'add_home_fav' && this.homeFavUrls.indexOf(this.tabStore.current().url) >= 0) {
-      // 原版 i8/k x3 id40：已收藏时文案变「已添加」（x7.u.f14060l5）并染强调色
+    } else if (id === 'add_bookmark' && this.bookmarkUrls.indexOf(this.tabStore.current().url) >= 0) {
+      // 已收藏时文案变「已添加」并染强调色；点击进编辑弹窗（原版 i8/k.java:363-368）
       this.GridCellBody(menuIcon(id), $r('app.string.bookmark_added_state'), true, () => {
+        this.openAddBookmarkDialog()
       }, () => {
       }, this.menuAccent(), null, this.menuAccent(), '', menuSkinIconName(id))
     } else if (id === 'script') {
-      // 原版 i8/k x3 id27（i8/k:419-423）：文案随勾选态变「脚本 已开启/已关闭」
-      // （a1(lr/lq, uc)）并染强调色；勾选 = i0.s(url) && m2().D() && !wls(url) && p5.C(url)
+      // 文案随勾选态变「脚本 已开启/已关闭」并染强调色
       this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.scriptMenuAction()
       }, () => {
@@ -478,8 +517,8 @@ export struct MenuSheet {
       this.scriptMenuChecked() ? '脚本 已开启' : '脚本 已关闭',
       this.scriptMenuChecked() ? this.menuAccent() : null, '', menuSkinIconName(id))
     } else {
-      // 原版 i8/k x3：开启态条目染强调色（电脑模式/全屏/浏览器标识/字体大小/广告拦截/游戏模式/隐身）
-      // 原版 h8/c.java:49-57 激活态图标与文案**同时**染 colorPrimary，二者必须同色
+      // 开启态条目染强调色（电脑模式/全屏/浏览器标识/字体大小/广告拦截/游戏模式/隐身）
+      // 激活态图标与文案**同时**染强调色，二者必须同色
       this.GridCellBody(menuIcon(id), menuLabel(id), this.menuItemEnabled(id), () => {
         this.menuAction(id)
       }, () => {
@@ -489,12 +528,12 @@ export struct MenuSheet {
     }
   }
 
-  // 原版 x8/h.j：条目激活态染 colorPrimary（#6f8de1/#617ac1）
+  // 条目激活态染强调色
   private menuItemColor(id: string): ResourceColor {
     return this.isMenuItemActive(id) ? this.menuAccent() : $r('app.color.menu_icon')
   }
 
-  // 原版 i8/k x3 的 f() 激活判定（逐项取自反编译 switch）
+  // 条目激活判定（逐项）
   private isMenuItemActive(id: string): boolean {
     const tab = this.tabStore.current()
     switch (id) {
@@ -517,8 +556,7 @@ export struct MenuSheet {
     }
   }
 
-  // 原版 h8/c.java:49-52 激活态 = x8.h.j(context) = attr colorPrimary 纯色直染
-  // （res/values/colors.xml p=#6f8de1，values-night q=#617ac1），不经过任何资源解析。
+  // 激活态 = 强调色纯色直染（日间 #6f8de1，夜间 #617ac1）。
   // 用字面 hex 而非 $r('app.color.accent') 是为了绕开 ViaIcon 的运行时解析链路：
   // getColorSync 一旦失败会回退 0xFFFFFFFF（纯白），把强调色显示成白图标。
   private menuAccent(): ResourceColor {
@@ -526,47 +564,44 @@ export struct MenuSheet {
     return epoch >= 0 && this.settings.isNightActive() ? '#617AC1' : '#6F8DE1'
   }
 
-  // 原版 k6.P9（k6.java:5454-5556）：长按直达对应页面/弹窗（O9/P9 由 i8/k X2 按 flags 分发）
+  // 长按直达对应页面/弹窗
   //
-  // 【B6 锚定结论——本菜单的所有长按弹层都是「居中」，原版也不用触点锚定】
-  //   原版有两种弹层：
-  //     (a) w5/k.f0()：WindowManager gravity = 17（居中），k8/a DialogFragment 同样 gravity 17。
-  //         ← 本菜单长按全部走这一种：case2 W9→a8.k、case4 A0()→f0()、case7 Wa()、
-  //           case14 Db(true)→f0()、case8 eb()。
-  //     (b) w5/k.g0(i10,i11)：按触点 x/y + gravity(48 贴顶/80 贴底) 锚定的浮动菜单
-  //         （w5/k.java:727-792，触点离边 <10px 夹到 12dp，距边 >半屏时翻到另一侧，
+  // 【锚定结论——本菜单的所有长按弹层都是「居中」，不用触点锚定】
+  //   两种弹层：
+  //     (a) 居中 Dialog：本菜单长按全部走这一种（书签选择/下载管理/添加书签等）。
+  //     (b) 按触点 x/y + gravity(贴顶/贴底) 锚定的浮动菜单
+  //         （触点离边 <10px 夹到 12dp，距边 >半屏时翻到另一侧，
   //          再减系统栏 insets）——**只** 用于 WebView 上下文菜单：
-  //           k6.java:3762（A9 图片/链接长按菜单）、k6.java:5673（Qa 以图搜图引擎菜单）。
+  //           图片/链接长按菜单、以图搜图引擎菜单。
   //   故本文件（菜单弹层宿主）不需要锚定；需要的锚定在 TabWeb 域（图片/链接长按 → 以图搜图），
   //   若将来要做：LongPressGesture 的 GestureEvent.fingerList[0].globalX/globalY 已是 vp 窗口坐标，
-  //   菜单层是铺满窗口的 Stack，可直接用 .position()/bindPopup placement+offset 复现 g0 的夹边逻辑。
+  //   菜单层是铺满窗口的 Stack，可直接用 .position()/bindPopup placement+offset 复现夹边逻辑。
   private menuLongPress(id: string): void {
     switch (id) {
       case 'settings':
-        // 原版 P9 case10 → i8.s：定制菜单页
+        // 定制菜单页
         this.onClose()
         this.onOpenPage('menuCustom')
         break
       case 'ua':
-        // 原版 P9 case19 → hb.y7：浏览器标识页
+        // 浏览器标识页
         this.onClose()
         this.onOpenPage('uaPage')
         break
-      // 原版 k6.P9 case28（k6.java:5544-5546）：`g6.i.g(this, z7.d.class)`。
-      // z7.d = 广告拦截**设置页**（5 行：主开关/内建规则/自定义规则/规则订阅/自动展开），
+      // 广告拦截**设置页**（5 行：主开关/内建规则/自定义规则/规则订阅/自动展开），
       // 对应本工程 view/SettingsAdBlockPage.ets（路由 settingsAdBlock）。
-      // 注意：不是 'rules'（RulesPage = z7.v 自定义拦截规则编辑器）。
+      // 注意：不是 'rules'（RulesPage = 自定义拦截规则编辑器）。
       case 'adblock':
         this.onClose()
         this.onOpenPage('settingsAdBlock')
         break
       case 'font_size':
-        // 原版 P9 case29 → jb.k5：字体大小页
+        // 字体大小页
         this.onClose()
         this.onOpenPage('fontSettings')
         break
       case 'site_settings':
-        // 原版 P9 case26 → jb.y4：网站设定页
+        // 网站设定页
         this.onClose()
         this.onOpenPage('siteSettings')
         break
@@ -575,69 +610,68 @@ export struct MenuSheet {
         this.onOpenPage('settingsReader')
         break
       case 'ai':
-        // 原版 P9 case39 → a9.o：AI 设置页
+        // AI 设置页
         this.onClose()
         this.onOpenPage('aiSettings')
         break
-      // 原版 k6.P9 case2（k6.java:5454 段）→ W9() → a8.k：书签**快捷选择对话框**
-      // （标题 hb/v4.java:127-128 H9=pn「打开书签对话框」，从当前页快速挑一个书签打开）。
+      // 书签**快捷选择对话框**
+      // （从当前页快速挑一个书签打开）。
       // 不是书签管理页；早期实现退化为跳 bookmarks，已改回对话框。
       case 'bookmarks':
         this.onClose()
         this.onOpenBookmarkDialog()
         break
-      // 原版 k6.P9 case3 → na.s1(3)：历史内部页
+      // 历史内部页
       case 'history':
         this.onClose()
         this.onOpenPage('history')
         break
-      // 原版 k6.P9 case4（k6.java:5467-5487）→ A0()：弹「下载管理」选择弹窗
-      // （标题 x7.u.A0=bf「下载管理」，选项来自 download/j1.e().d() 枚举的下载器，
-      // 勾选当前项，选中写 w9 dlmanager 键）。
+      // 弹「下载管理」选择弹窗
+      // （选项来自下载器枚举，勾选当前项，选中写 dlmanager 键）。
       // 鸿蒙无法枚举第三方下载器，列表只保留「内建下载器」（Settings.dlManager='builtin'），
       // 与通用设置页「下载管理」行同一数据源与写回键（settings.setDlManager）。
       case 'downloads':
         this.showDlManagerDialog = true
         break
-      // 原版 k6.P9 case6 → pa(S8())：分享当前页
+      // 分享当前页
       case 'share':
         this.onClose()
         this.onShare()
         break
-      // 原版 k6.P9 case7 → Wa() → Xa → a8.u1：添加书签弹窗（标题/网址可编辑后入库）
+      // 添加书签弹窗（标题/网址可编辑后入库）
       case 'add_bookmark':
         this.openAddBookmarkDialog()
         break
-      // 原版 k6.P9 case8 → eb()：浏览器标识单选弹窗
+      // 浏览器标识单选弹窗
       case 'pc_mode':
         this.showUaDialog = true
         break
-      // 原版 k6.P9 case9 → na.t1()：资源嗅探
+      // 资源嗅探
       case 'toolbox':
         this.sniffResources()
         break
-      // v7.5.0 对齐（原版菜单 id15 → W9）：点按内置翻译脚本 GM 菜单命令执行整页翻译
+      // 点按内置翻译脚本 GM 菜单命令执行整页翻译
       case 'translate':
         this.onClose()
         triggerTranslateEngine()
         break
-      // 原版 k6.P9 case16 → hb.n7：工具栏设置页
+      // 工具栏设置页
       case 'fullscreen':
         this.onClose()
         this.onOpenPage('toolbarCustom')
         break
-      // 原版 k6.P9 case20 / case23 → z7.v：自定义拦截规则页（网络日志/标记广告长按同页）
+      // 自定义拦截规则页（网络日志/标记广告长按同页）
       case 'netlog':
       case 'mark_ad':
         this.onClose()
         this.onOpenPage('rules')
         break
-      // 原版 k6.P9 case27 → sa.d1：脚本管理页
+      // 脚本管理页
       case 'script':
         this.onClose()
         this.onOpenPage('userScripts')
         break
-      // 原版 k6.P9 case33 → ha()：朗读网页
+      // 朗读网页
       case 'read_aloud':
         this.readAloud()
         break
@@ -646,9 +680,9 @@ export struct MenuSheet {
     }
   }
 
-  // ===== 原版 k6 O9 case27「脚本」（k6:5259-5281），ua.y「网页脚本」页由 view/WebScriptsPage 承载 =====
+  // ===== 「脚本」菜单 ===== 「网页脚本」页由 view/WebScriptsPage 承载 =====
 
-  // k6:5261-5264 z = i0.s(url) && !r9.g.a().e(url)（wls 豁免）&& lc.c().d().C(url)
+  // 脚本会在当前页执行判定：http(s) && 白名单豁免 && 匹配脚本
   private scriptWouldRun(): boolean {
     const url = this.tabStore.current().url
     if (!(url.startsWith('http://') || url.startsWith('https://'))) {
@@ -660,7 +694,7 @@ export struct MenuSheet {
     return scriptPatternMatches(url, this.settings.userScripts)
   }
 
-  // i8/k:421 勾选态 = z && m2().D()（w9/p.D() = !bit268435456，脚本已启用）
+  // 勾选态 = 脚本已启用 && 会在当前页执行
   private scriptMenuChecked(): boolean {
     return this.settings.scriptEnabled && this.scriptWouldRun()
   }
@@ -668,7 +702,7 @@ export struct MenuSheet {
   private scriptMenuAction(): void {
     const wouldRun = this.scriptWouldRun()
     if (!this.settings.scriptEnabled) {
-      // k6:5265-5273：i0(true) 开启脚本并持久化（g0），z 时 wa() 重载当前页并收起菜单；toast Jb「脚本已启用」
+      // 开启脚本并持久化，会在当前页执行时重载当前页并收起菜单；toast「脚本已启用」
       this.settings.setScriptEnabled(true)
       if (wouldRun) {
         this.onClose()
@@ -682,15 +716,15 @@ export struct MenuSheet {
       return
     }
     if (!wouldRun) {
-      // k6:5274-5276：g6.i.g(sa.d1) → 脚本管理页
+      // → 脚本管理页
       this.onOpenPage('userScripts')
       return
     }
-    // k6:5277-5280：d9() 收起菜单 + yb(url) → ua.y「网页脚本」页（该网址匹配脚本 + GM 菜单命令）
+    // 收起菜单 → 「网页脚本」页（该网址匹配脚本 + GM 菜单命令）
     this.onOpenPage('webScripts')
   }
 
-  // 原版 g8/k.x3：菜单项在当前 URL/页面状态下是否可用。
+  // 菜单项在当前 URL/页面状态下是否可用。
   private menuItemEnabled(id: string): boolean {
     const tab = this.tabStore.current()
     const url: string = tab.url
@@ -755,7 +789,7 @@ export struct MenuSheet {
     return internalFiles.indexOf(relative) >= 0
   }
 
-  // 原版三态标签：有图模式/无图模式/仅 Wi-Fi 有图
+  // 三态标签：有图模式/无图模式/仅 Wi-Fi 有图
   private imageModeLabel(): Resource {
     const index = this.imageModeIndex()
     if (index === 1) {
@@ -767,12 +801,12 @@ export struct MenuSheet {
     return $r('app.string.image_mode')
   }
 
-  // 原版 k6.qb(false, 0)：菜单「字体大小」点击快捷弹窗。
-  // 无标题无按钮，仅外点取消（X3：z10=false 时无操作）。
-  // 内容 = 预览 "%d%%"（p5：16sp、居中、fg、上下 margin 16）+
-  // w0 滑条（g5：max 30、progress=(当前-50)/5、highlight：站点模式取全局否则 100、
+  // 菜单「字体大小」点击快捷弹窗。
+  // 无标题无按钮，仅外点取消。
+  // 内容 = 预览 "%d%%"（16sp、居中、fg、上下 margin 16）+
+  // 滑条（max 30、progress=(当前-50)/5、highlight：站点模式取全局否则 100、
   // 步进 5、padH16、marginBottom16）+ 站点模式下提示「仅对当前网站生效」
-  // （f6：12sp、居中、fg_secondary、margin 上 2 下 8）
+  // （12sp、居中、fg_secondary、margin 上 2 下 8）
   @Local showFontDialog: boolean = false
   private fontSiteMode: boolean = false
   private fontHost: string = ''
@@ -791,7 +825,7 @@ export struct MenuSheet {
     this.showFontDialog = true
   }
 
-  // 原版 k6.g.onProgressChanged：仅当当前页为网页时实时 setTextZoom
+  // 仅当当前页为网页时实时 setTextZoom
   private applyFontPreview(zoom: number): void {
     const tab = this.tabStore.current()
     if (tab.url.startsWith('http')) {
@@ -799,7 +833,7 @@ export struct MenuSheet {
     }
   }
 
-  // 原版 k6.g.onStopTrackingTouch：站点模式 Q1(host) 否则 J() 全局
+  // 站点模式写站点否则写全局
   private commitFontZoom(zoom: number): void {
     if (this.fontSiteMode && this.fontHost !== '') {
       this.settings.setSiteFontZoom(this.fontHost, zoom)
@@ -925,8 +959,7 @@ export struct MenuSheet {
     })
   }
 
-  // 原版图片模式三选一：初始勾选 = r()?2:q()?0:1（w9/p：r=bit32 仅Wi-Fi，q=bit16 有图），
-  // 即 wifiOnly→2、无图→1、有图→0（k6.O9 case17:5227）
+  // 图片模式三选一：初始勾选即 wifiOnly→2、无图→1、有图→0
   private imageModeIndex(): number {
     if (this.settings.wifiOnlyImages) {
       return 2
@@ -938,13 +971,12 @@ export struct MenuSheet {
   }
 
 
-  // 原版 k6.P9 case4（k6.java:5467-5487）→ A0()：
-  //   strArrD = download/j1.e().d(ctx)（[0]=下载器键, [1]=显示名；首项 "" + d5「内建下载器」）；
-  //   当前项 = w9 K2()「dlmanager」在 [0] 中的下标；
-  //   w5.k.l(I()).d0(x7.u.A0=bf「下载管理」).b0([1], 当前项, a5).f0()  —— f0() 是**居中**弹窗，
-  //   不是 g0(i10,i11) 锚定弹层（锚定只用于图片长按/文本选择菜单，见 k6.java:3762/5673）。
-  //   点击 → k6.a5：n0.E0(str) 写 dlmanager、O0.j(str) 应用、toast m4「已设置 %1$s 为 %2$s」。
-  // 鸿蒙无法枚举第三方下载器（无 cross-app Intent 查询），列表只保留「内建下载器」（d5），
+  // 「下载管理」居中选择弹窗：
+  //   列表 = 下载器枚举（[0]=下载器键, [1]=显示名；首项「内建下载器」）；
+  //   当前项 = dlmanager 在 [0] 中的下标；
+  //   居中弹窗（锚定只用于图片长按/文本选择菜单）。
+  //   点击 → 写 dlmanager、应用、toast「已设置 %1$s 为 %2$s」。
+  // 鸿蒙无法枚举第三方下载器（无 cross-app Intent 查询），列表只保留「内建下载器」，
   // 写回键与通用设置页「下载管理」行一致（settings.dlManager='builtin'）。
   @Builder
   DlManagerDialog() {
@@ -998,7 +1030,7 @@ export struct MenuSheet {
     .width('100%')
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .onClick(() => {
-      // 原版 k6.a5（k6.java:2699-2706）：写 dlmanager → 应用下载器 → toast m4「已设置 %1$s 为 %2$s」
+      // 写 dlmanager → 应用下载器 → toast「已设置 %1$s 为 %2$s」
       this.settings.setDlManager(value)
       this.showDlManagerDialog = false
       this.onClose()
@@ -1012,7 +1044,7 @@ export struct MenuSheet {
   ImageModeDialog() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        // 原版弹窗标题 = kt「图像」（k6.O9 case17 d0(x7.u.f14235y6)），非「有图模式」
+        // 弹窗标题「图像」，非「有图模式」
         Text('图像')
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
@@ -1067,7 +1099,7 @@ export struct MenuSheet {
     })
   }
 
-  // 原版举报网站弹窗：三复选（位 1/2/4）+ 备注，确认后 POST 上报
+  // 举报网站弹窗：三复选（位 1/2/4）+ 备注，确认后 POST 上报
   @Builder
   ReportDialog() {
     Stack({ alignContent: Alignment.Center }) {
@@ -1173,7 +1205,7 @@ export struct MenuSheet {
     }
   }
 
-  // 原版屏幕方向四选一：跟随系统/自动/竖屏/横屏
+  // 屏幕方向四选一：跟随系统/自动/竖屏/横屏
   @Builder
   OrientationDialog() {
     Stack({ alignContent: Alignment.Center }) {
@@ -1233,12 +1265,16 @@ export struct MenuSheet {
     })
   }
 
-  // 原版 x8 添加主页收藏：标题/网址可编辑，确认后写入书签
+  // 添加/编辑主页收藏弹窗（原版 ma/h0 + layout/g.xml）：
+  // fk 头（新=添加主页收藏 d / 既有=编辑主页收藏 z4）+ c6 favicon 36dp +
+  // b1/b2 标题/地址输入（style i/j + drawable/x 顶边框，hint 标题/地址）+
+  // er/ew 取消/确定（style y）
   @Builder
   AddHomeFavDialog() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        Text($r('app.string.add_home_fav'))
+        // fk（style a0）
+        Text(this.ahfEditing ? $r('app.string.edit') : $r('app.string.add_home_fav'))
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
@@ -1247,42 +1283,65 @@ export struct MenuSheet {
           .width('100%')
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
           .margin({ bottom: 6 })
-        Text('标题')
-          .fontSize(13)
-          .fontColor($r('app.color.fg_secondary'))
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
         Row() {
-          TextInput({ text: this.addHomeFavTitle })
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .backgroundColor($r('app.color.surface'))
-            .width('100%')
-            .onChange((value: string) => {
-              this.addHomeFavTitle = value
-            })
+          // c6 favicon 36dp（x3：缓存 favicon；无缓存 → 无背景纯文字占位，不加灰底）
+          if (this.ahfFaviconPath !== '') {
+            Image(this.ahfFaviconPath)
+              .width(36)
+              .height(36)
+              .margin({ left: 16, right: 12, top: 8 })
+              .borderRadius(4)
+              .objectFit(ImageFit.Cover)
+          } else {
+            Text(this.ahfIconText())
+              .fontSize(16)
+              .fontColor($r('app.color.fg_secondary'))
+              .width(36)
+              .height(36)
+              .margin({ left: 16, right: 12, top: 8 })
+              .textAlign(TextAlign.Center)
+          }
+          Column() {
+            // b1 标题输入（style i/j：14sp + drawable/x 顶边框），空值校验失败时抖动
+            TextInput({ text: this.addHomeFavTitle, placeholder: $r('app.string.bookmark_title_hint') })
+              .fontSize(14)
+              .fontColor($r('app.color.fg'))
+              .placeholderColor($r('app.color.fg_secondary'))
+              .placeholderFont({ size: 14 })
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .height(44)
+              .width('100%')
+              .margin({ bottom: 12 })
+              .border({ width: { top: 1 }, color: $r('app.color.divider') })
+              .translate({ x: this.ahfTitleShakeX })
+              .onChange((value: string) => {
+                this.addHomeFavTitle = value
+              })
+            // b2 地址输入
+            TextInput({ text: this.addHomeFavUrl, placeholder: $r('app.string.bookmark_url_hint') })
+              .fontSize(14)
+              .fontColor($r('app.color.fg'))
+              .placeholderColor($r('app.color.fg_secondary'))
+              .placeholderFont({ size: 14 })
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .height(44)
+              .width('100%')
+              .margin({ bottom: 12 })
+              .border({ width: { top: 1 }, color: $r('app.color.divider') })
+              .translate({ x: this.ahfUrlShakeX })
+              .onChange((value: string) => {
+                this.addHomeFavUrl = value
+              })
+          }
+          .layoutWeight(1)
         }
         .width('100%')
-        .padding({ left: 16, right: 16, bottom: 4 })
-        Text('网址')
-          .fontSize(13)
-          .fontColor($r('app.color.fg_secondary'))
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+        .alignItems(VerticalAlign.Top)
+        // er 取消 + ew 确定（style y）
         Row() {
-          TextInput({ text: this.addHomeFavUrl })
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .backgroundColor($r('app.color.surface'))
-            .width('100%')
-            .onChange((value: string) => {
-              this.addHomeFavUrl = value
-            })
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 4 })
-        Row() {
-          Blank().layoutWeight(1)
+          Blank()
           UiaDialogButton({
             label: $r('app.string.cancel'),
             onAction: (): void => {
@@ -1297,7 +1356,7 @@ export struct MenuSheet {
           })
         }
         .width('100%')
-        .margin({ left: 16, right: 16, top: 12 })
+        .alignItems(VerticalAlign.Center)
       }
       .width(computeDialogWidthVp())
       .padding({ top: 12, bottom: 12 })
@@ -1315,73 +1374,29 @@ export struct MenuSheet {
     })
   }
 
-  // 原版 a8.u1 添加书签弹窗：标题/网址可编辑，确认入库（Xa → a8.u1.x3）
+  // 占位图标文字 = 标题首个码点（HomePage iconText 同口径）
+  private ahfIconText(): string {
+    const title = this.addHomeFavTitle.trim()
+    if (title === '') {
+      return ''
+    }
+    return Array.from(title)[0]
+  }
+
+  // 添加/编辑书签弹窗：双页结构对齐原版 a8/n（ViewPager2 承载 layout/f.xml 表单页与
+  // layout/l.xml 文件夹选择页，VM=a0），编辑/新增模式由入口按 URL 是否已入库判定
   @Builder
   AddBookmarkDialog() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        Text($r('app.string.add_bookmark'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        Text('标题')
-          .fontSize(13)
-          .fontColor($r('app.color.fg_secondary'))
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
-        Row() {
-          TextInput({ text: this.addBookmarkTitle })
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .backgroundColor($r('app.color.surface'))
-            .width('100%')
-            .onChange((value: string) => {
-              this.addBookmarkTitle = value
-            })
+        if (this.abPage === 0) {
+          this.AbFormPage()
+        } else {
+          this.AbFolderPage()
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 4 })
-        Text('网址')
-          .fontSize(13)
-          .fontColor($r('app.color.fg_secondary'))
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
-        Row() {
-          TextInput({ text: this.addBookmarkUrl })
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .backgroundColor($r('app.color.surface'))
-            .width('100%')
-            .onChange((value: string) => {
-              this.addBookmarkUrl = value
-            })
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 4 })
-        Row() {
-          Blank().layoutWeight(1)
-          UiaDialogButton({
-            label: $r('app.string.cancel'),
-            onAction: (): void => {
-              this.showAddBookmarkDialog = false
-            }
-          })
-          UiaDialogButton({
-            label: $r('app.string.confirm'),
-            onAction: (): void => {
-              this.submitAddBookmark()
-            }
-          })
-        }
-        .width('100%')
-        .margin({ left: 16, right: 16, top: 12 })
       }
       .width(computeDialogWidthVp())
+      .constraintSize({ maxHeight: '70%' })
       .padding({ top: 12, bottom: 12 })
       .backgroundColor($r('app.color.dialog_bg'))
       .borderRadius(18)
@@ -1397,7 +1412,283 @@ export struct MenuSheet {
     })
   }
 
-  // 原版同款：扫码入口。系统 ScanKit 优先，能力缺失时交给宿主弹自建取景器
+  // 表单页（layout/f.xml）：fk 标题头 + bo/b1 标题输入 + bp/b2 地址输入 +
+  // f4 文件夹行 + am 主页收藏勾选 + et/er/ew 删除/取消/确定
+  @Builder
+  AbFormPage() {
+    Column() {
+      // fk（style a0：bold 16sp paddingV8 marginH16 mb6），编辑=编辑书签/新增=添加书签
+      Text(this.abEditing ? $r('app.string.edit_bookmark') : $r('app.string.add_bookmark'))
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
+      // bo/b1（style i/j：14sp + drawable/x 顶边框），空值校验失败时左右抖动
+      TextInput({ text: this.addBookmarkTitle, placeholder: $r('app.string.bookmark_title_hint') })
+        .fontSize(14)
+        .fontColor($r('app.color.fg'))
+        .placeholderColor($r('app.color.fg_secondary'))
+        .placeholderFont({ size: 14 })
+        .backgroundColor(Color.Transparent)
+        .padding({ left: 0, right: 0 })
+        .height(44)
+        .width('100%')
+        .margin({ left: 16, right: 16, bottom: 12 })
+        .border({ width: { top: 1 }, color: $r('app.color.divider') })
+        .translate({ x: this.abTitleShakeX })
+        .onChange((value: string) => {
+          this.addBookmarkTitle = value
+        })
+      // bp/b2
+      TextInput({ text: this.addBookmarkUrl, placeholder: $r('app.string.bookmark_url_hint') })
+        .fontSize(14)
+        .fontColor($r('app.color.fg'))
+        .placeholderColor($r('app.color.fg_secondary'))
+        .placeholderFont({ size: 14 })
+        .backgroundColor(Color.Transparent)
+        .padding({ left: 0, right: 0 })
+        .height(44)
+        .width('100%')
+        .margin({ left: 16, right: 16, bottom: 12 })
+        .border({ width: { top: 1 }, color: $r('app.color.divider') })
+        .translate({ x: this.abUrlShakeX })
+        .onChange((value: string) => {
+          this.addBookmarkUrl = value
+        })
+      // f4 文件夹行（style z：14sp + drawable/y 圆角描边），点击进选择文件夹页
+      Text(this.abFolderName === '' ? $r('app.string.bookmark_folder_hint') : this.abFolderName)
+        .fontSize(14)
+        .fontColor(this.abFolderName === '' ? $r('app.color.fg_secondary') : $r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+        .margin({ left: 16, right: 16, bottom: 12 })
+        .borderRadius(8)
+        .border({ width: 1, color: $r('app.color.divider') })
+        .onClick(() => {
+          this.abFolderSearch = ''
+          this.abShowSearch = false
+          this.abShowNewFolder = false
+          this.abNewFolderName = ''
+          this.abPage = 1
+        })
+      // am 添加到主页收藏（style a3：12sp 次要色 + 系统复选框）
+      Row() {
+        Toggle({ type: ToggleType.Checkbox, isOn: this.abAddHomeFavChecked })
+          .selectedColor($r('app.color.accent'))
+          .onChange((isOn: boolean) => {
+            this.abAddHomeFavChecked = isOn
+          })
+        Text($r('app.string.add_to_home_fav'))
+          .fontSize(12)
+          .fontColor($r('app.color.fg_secondary'))
+          .margin({ left: 4 })
+      }
+      .width('100%')
+      .padding(8)
+      .margin({ left: 8, right: 8, bottom: 12 })
+      // 按钮：et 删除（编辑态，红 g=#d64146）居左；er 取消 + ew 确定（style y）居右
+      Row() {
+        if (this.abEditing) {
+          Text($r('app.string.delete'))
+            .fontSize(14)
+            .fontColor($r('app.color.danger'))
+            .maxLines(1)
+            .constraintSize({ minWidth: 56 })
+            .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+            .onClick(() => {
+              this.abDeleteBookmark()
+            })
+        }
+        Blank()
+        UiaDialogButton({
+          label: $r('app.string.cancel'),
+          onAction: (): void => {
+            this.showAddBookmarkDialog = false
+          }
+        })
+        UiaDialogButton({
+          label: $r('app.string.confirm'),
+          onAction: (): void => {
+            this.abSubmitBookmark()
+          }
+        })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+  }
+
+  // 文件夹选择页（layout/l.xml）：by 返回 + fk 标题/az 搜索输入 +
+  // cg 搜索图标 + c_ 新建图标（旋转 45°）+ ej 新建面板 + 列表 + ey 空态
+  @Builder
+  AbFolderPage() {
+    Column() {
+      Row() {
+        // by 返回：收面板/搜索并回表单页
+        ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg') })
+          .width(48)
+          .height(48)
+          .onClick(() => {
+            this.abBackFromFolderPage()
+          })
+        // az 搜索输入（搜索态）替代 fk 标题
+        if (this.abShowSearch) {
+          TextInput({ text: this.abFolderSearch, placeholder: $r('app.string.search') })
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .placeholderColor($r('app.color.fg_secondary'))
+            .placeholderFont({ size: 14 })
+            .backgroundColor(Color.Transparent)
+            .padding({ left: 0, right: 0 })
+            .height(48)
+            .layoutWeight(1)
+            .onChange((value: string) => {
+              this.abFolderSearch = value
+            })
+        } else {
+          Text($r('app.string.select_folder'))
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.fg'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .height(48)
+            .padding({ left: 16, right: 16 })
+            .layoutWeight(1)
+        }
+        // cg 搜索图标：切换搜索输入显隐
+        ViaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg') })
+          .width(48)
+          .height(48)
+          .onClick(() => {
+            this.abShowSearch = !this.abShowSearch
+            if (!this.abShowSearch) {
+              this.abFolderSearch = ''
+            }
+          })
+        // c_ 新建图标：面板打开时旋转 45°（原版 rotate 动画）
+        ViaIcon({
+          icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
+          rotateDeg: this.abShowNewFolder ? 45 : 0
+        })
+          .width(48)
+          .height(48)
+          .onClick(() => {
+            if (this.abShowSearch) {
+              this.abShowSearch = false
+              this.abFolderSearch = ''
+            } else {
+              this.abShowNewFolder = !this.abShowNewFolder
+              if (!this.abShowNewFolder) {
+                this.abNewFolderName = ''
+              }
+            }
+          })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      // ej 新建文件夹面板：ca 文件夹图标 + aw 输入 + f_ 确定
+      if (this.abShowNewFolder) {
+        Row() {
+          ViaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg') })
+            .width(48)
+            .height(48)
+          TextInput({ text: this.abNewFolderName, placeholder: $r('app.string.new_download') })
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .placeholderColor($r('app.color.fg_secondary'))
+            .placeholderFont({ size: 14 })
+            .backgroundColor(Color.Transparent)
+            .padding({ left: 0, right: 0 })
+            .height(48)
+            .layoutWeight(1)
+            .translate({ x: this.abNewFolderShakeX })
+            .onChange((value: string) => {
+              this.abNewFolderName = value
+            })
+          Text($r('app.string.confirm'))
+            .fontSize(14)
+            .fontColor($r('app.color.dialog_action'))
+            .maxLines(1)
+            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
+            .onClick(() => {
+              this.abCreateFolder()
+            })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+        .margin({ bottom: 4 })
+      }
+      // 列表（搜索态扁平过滤，树态跳过折叠后代；根目录为虚拟行 id 0）
+      List() {
+        ForEach(this.abVisibleRows(), (row: AbFolderRow) => {
+          ListItem() {
+            this.AbFolderRowView(row)
+          }
+        }, (row: AbFolderRow) => `${row.id}_${row.level}_${row.hasChildren}_${row.expanded}_${this.abFolderId}_${this.abFolderSearch}`)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .margin({ top: 4 })
+      // ey 空态（空空如也…）
+      if (this.abVisibleRows().length === 0) {
+        Text($r('app.string.empty_downloads'))
+          .fontSize(16)
+          .fontColor($r('app.color.fg_secondary'))
+          .margin({ top: 24, bottom: 24 })
+      }
+    }
+    .width('100%')
+  }
+
+  // 文件夹行（原版 a8/v0）：缩进 min(9,level)*16+3 + 展开箭头 + 文件夹图标 + 标题；
+  // 选中行背景 l=#30808080；箭头点击展开/折叠（搜索态无箭头）
+  @Builder
+  AbFolderRowView(row: AbFolderRow) {
+    Row() {
+      Row() {
+        if (row.hasChildren && this.abFolderSearch.trim() === '') {
+          ViaIcon({
+            icon: row.expanded ? $r('app.media.uia_ic_folder_expand') : $r('app.media.uia_ic_folder_collapse'),
+            iconSize: 16, iconColor: $r('app.color.fg')
+          })
+            .width(48)
+            .height(48)
+            .onClick(() => {
+              this.abToggleCollapse(row.id)
+            })
+        } else {
+          Row().width(48).height(48)
+        }
+        ViaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 20, iconColor: $r('app.color.fg') })
+        Text(row.id === 0 ? $r('app.string.root_folder') : row.title)
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .margin({ left: 4 })
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .height(48)
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: Math.min(9, row.level) * 16 + 3, right: 12 })
+      .backgroundColor(this.abFolderId === row.id ? $r('app.color.folder_row_selected') : Color.Transparent)
+      .onClick(() => {
+        this.abSelectFolder(row)
+      })
+    }
+    .width('100%')
+  }
+
+  // 扫码入口。系统 ScanKit 优先，能力缺失时交给宿主弹自建取景器
   private startScan(): void {
     if (!canUseSystemScanner()) {
       this.onOpenHarmonyScan()
@@ -1423,7 +1714,7 @@ export struct MenuSheet {
 
   private applyClearData(): void {
     const selected = this.clearDataSelection
-    // 缓存（原版 h0.a bit1：b0.k Http缓存 + b0.o 内核缓存目录 + cVar.t 脚本资源白名单）
+    // 缓存（Http 缓存 + 内核缓存目录 + 脚本资源白名单）
     if (selected[0]) {
       try {
         webview.WebviewController.removeAllCache(true)
@@ -1465,7 +1756,7 @@ export struct MenuSheet {
     if (selected[5]) {
       this.clearAppCache()
     }
-    // 原版 l.I0(i10)：确认后持久化本次勾选（cleardata2）；
+    // 确认后持久化本次勾选（cleardata2）；
     // 「表单数据」位2已从 UI 移除，保留原存储值以保证与安卓端备份互操作
     let flags = this.settings.clearData2 & 2
     for (let i = 0; i < CLEAR_DATA_BITS.length; i++) {
@@ -1504,14 +1795,14 @@ export struct MenuSheet {
         this.onShare()
         break
       case 'add_bookmark':
-        this.addBookmark()
+        this.openAddBookmarkDialog()
         break
-      // 原版行为：电脑模式切换当前站点桌面版标识（O9 case 8），toast「电脑模式 已开启/已关闭」
+      // 电脑模式切换当前站点桌面版标识，toast「电脑模式 已开启/已关闭」
       case 'pc_mode':
         this.togglePcMode()
         break
-      // 工具箱即往后翻一页（与原版一致：菜单整体翻页，不存在独立的二级面板）；
-      // 末页回绕到第 0 页（原版 i8/k m3：i11>=size→0、currentIndex→0）
+      // 工具箱即往后翻一页（菜单整体翻页，不存在独立的二级面板）；
+      // 末页回绕到第 0 页
       case 'toolbox': {
         const pageCount = this.chunk(this.mainItemIds(), 10).length
         if (this.pageIndex >= pageCount - 1) {
@@ -1524,7 +1815,7 @@ export struct MenuSheet {
       case 'settings':
         this.onOpenPage('settings')
         break
-      // 原版 O9 case 1：点击直接切换夜间模式；长按 P9 → 夜间模式设置页
+      // 点击直接切换夜间模式；长按 → 夜间模式设置页
       case 'night_mode':
         this.toggleNightMode()
         break
@@ -1546,7 +1837,7 @@ export struct MenuSheet {
         this.onOpenPage('offlinePage')
         break
       case 'translate':
-        // v7.5.0 对齐（原版菜单 id15 → W9）：触发内置整页翻译引擎
+        // 触发内置整页翻译引擎
         this.onClose()
         triggerTranslateEngine()
         break
@@ -1556,7 +1847,7 @@ export struct MenuSheet {
       case 'script':
         this.scriptMenuAction()
         break
-      // 原版 k6.O9 case28（k6.java:5283-5289）：点击切换广告拦截开关 + 持久化 + 刷新当前页 + toast「广告拦截 已开启/已关闭」
+      // 点击切换广告拦截开关 + 持久化 + 刷新当前页 + toast「广告拦截 已开启/已关闭」
       case 'adblock':
         this.toggleAdBlock()
         break
@@ -1568,7 +1859,7 @@ export struct MenuSheet {
         this.printPage()
         break
       case 'netlog':
-        // 原版 na.r1：F0(tabId)==-1 或 d8.d.f(tabId) 为空 → toast u.R8 不打开日志页
+        // 无网络日志时不打开日志页，toast 提示
         if (this.tabStore.current().networkLogs.length === 0) {
           this.onClose()
           this.getUIContext().getPromptAction().showToast({
@@ -1581,70 +1872,70 @@ export struct MenuSheet {
       case 'ua':
         this.showUaDialog = true
         break
-      // 原版行为：菜单内直达当前站点/全局网站设定页
+      // 直达当前站点/全局网站设定页
       case 'site_settings':
         this.onOpenPage('siteSettings')
         break
-      // 原版行为：抽取正文进入阅读模式
+      // 抽取正文进入阅读模式
       case 'reading_mode':
         this.onClose()
         this.onOpenReader()
         break
-      // 原版行为：直接拉起扫码，结果按网址/搜索词处理
+      // 直接拉起扫码，结果按网址/搜索词处理
       case 'scan_qr':
         this.startScan()
         break
-      // v7.5.0 新增（原版 FreeSelectController）：进入自由复制模式，下次点按选中文本块
+      // 进入自由复制模式，下次点按选中文本块
       case 'free_select':
         this.onClose()
         this.onFreeSelect()
         break
-      // 原版 i8/k z3() flags&1 → k6.O9 case29 → qb(false,0) 快捷滑条弹窗
+      // 快捷滑条弹窗
       case 'font_size':
         this.openFontDialog()
         break
-      // 原版行为：弹出与设置页一致的清除数据多选框
+      // 弹出与设置页一致的清除数据多选框
       case 'clear_data':
         this.showClearDataDialog = true
         break
-      // 原版 na.i2：新标签查看网页源码（SDK<21 同款 outerHTML 方案落盘 file:// 打开）
+      // 新标签查看网页源码（outerHTML 方案落盘 file:// 打开）
       case 'view_source':
         this.viewSource()
         break
-      // 原版 i3/k6:2806：切换全屏（沉浸系统栏），toast「全屏 已开启/已关闭」
+      // 切换全屏（沉浸系统栏），toast「全屏 已开启/已关闭」
       case 'fullscreen':
         this.toggleFullScreen()
         break
-      // 原版 e8/i.java:354：图片三态（有图/无图/仅 Wi-Fi 有图）
+      // 图片三态（有图/无图/仅 Wi-Fi 有图）
       case 'image_mode':
         this.showImageModeDialog = true
         break
-      // 原版 C9/k6:3671：注入元素选择器标记广告
+      // 注入元素选择器标记广告
       case 'mark_ad':
         this.markAd()
         break
-      // 原版 Q7→s3：举报网站（POST ra.viayoo.com）
+      // 举报网站（POST ra.viayoo.com）
       case 'report_site':
         this.openReportDialog()
         break
-      // 原版 ya/k6:8291：隐式 Want 交由其它应用打开链接
+      // 隐式 Want 交由其它应用打开链接
       case 'open_with':
         this.openWith()
         break
-      // 原版 bb/k6:6074：游戏模式（隐藏工具栏，双击返回退出）
+      // 游戏模式（隐藏工具栏，双击返回退出）
       case 'game_mode':
         this.toggleGameMode()
         break
-      // 原版读取正文朗读
+      // 读取正文朗读
       case 'read_aloud':
         this.readAloud()
         break
-      // 原版 f4/k6:2672：屏幕方向四选一，toast「已设置 屏幕方向 为 X」
+      // 屏幕方向四选一，toast「已设置 屏幕方向 为 X」
       case 'screen_orientation':
         this.orientationIndex = Math.max(0, Math.min(3, this.settings.orientation - 1))
         this.showOrientationDialog = true
         break
-      // 原版 Q7→x8：添加主页收藏（弹标题/网址编辑框，确认入书签）
+      // 添加主页收藏（弹标题/网址编辑框，确认入书签）
       case 'add_home_fav':
         this.openAddHomeFavDialog()
         break
@@ -1661,9 +1952,9 @@ export struct MenuSheet {
 
   @Builder
   DotsBar() {
-    // 原版 m1.java：半径 2dp、间距 4dp、仅一页时不渲染；m1 自身高 4dp（onMeasure
-    // 半径×2），上/下边距 = 布局1（贴顶）? 4/2 : 2/4（g8/k.A1 A1:152 B/t）；
-    // 选中色 = 主题 accent（attr ab），未选中 = #40808080（color a8）
+    // 半径 2dp、间距 4dp、仅一页时不渲染；自身高 4dp，
+    // 上/下边距 = 布局1（贴顶）? 4/2 : 2/4；
+    // 选中色 = 主题 accent，未选中 = #40808080
     if (this.chunk(this.mainItemIds(), 10).length > 1) {
       Row({ space: 4 }) {
         ForEach(this.chunk(this.mainItemIds(), 10), (_: string[], index: number) => {
@@ -1698,7 +1989,7 @@ export struct MenuSheet {
     iconColor: ResourceColor = $r('app.color.menu_icon'), labelOverride: ResourceStr | null = null,
     labelColor: ResourceColor | null = null, accessibilityText: string = '', iconName: string = '') {
     if (accessibilityText === '') {
-      // 原版 h8/c.java:48：菜单条目描述默认 = 条目标签（aVar.a()）
+      // 菜单条目描述默认 = 条目标签
       Column({ space: 4 }) {
         this.CellContent(icon, iconColor, iconName, label, labelOverride, labelColor, this.settings.textZoom)
       }
@@ -1706,7 +1997,7 @@ export struct MenuSheet {
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      // 原版 g8/c：菜单项 disabled 时 alpha=0.35。
+      // 菜单项 disabled 时 alpha=0.35。
       .opacity(enabled ? 1 : 0.35)
       .accessibilityText(label)
       .onClick(() => {
@@ -1727,7 +2018,7 @@ export struct MenuSheet {
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      // 原版 g8/c：菜单项 disabled 时 alpha=0.35。
+      // 菜单项 disabled 时 alpha=0.35。
       .opacity(enabled ? 1 : 0.35)
       .accessibilityText(accessibilityText)
       .onClick(() => {
@@ -1743,12 +2034,12 @@ export struct MenuSheet {
     }
   }
 
-  // 原版 g8/k.A1（A1:153,160-171）：底部行高 = f.d(w7.n.f13749b) = dimen b = 48dp；
-  // 两个图标 ImageView height MATCH_PARENT + padding 13dp（dimen a）→ 图标本体 ≈ 22dp
+  // 底部行高 48dp；
+  // 两个图标高撑满 + padding 13dp → 图标本体 ≈ 22dp
   @Builder
   BottomRow() {
     Row() {
-      // 原版底部行：Space(weight3) + 退出(weight1) + 关闭(weight1)（g8/k.A1:159-174）
+      // 底部行：Space(weight3) + 退出(weight1) + 关闭(weight1)
       Blank()
         .layoutWeight(3)
       Column() {
@@ -1758,7 +2049,7 @@ export struct MenuSheet {
       .height(48)
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      // 原版 i8/k:75（l3）：退出应用键 contentDescription「退出」（N4/i9）
+      // 退出应用键 contentDescription「退出」
       .accessibilityText($r('app.string.orig_i9'))
       .onClick(() => {
         this.exitApp()
@@ -1771,7 +2062,7 @@ export struct MenuSheet {
       .height(48)
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
-      // 原版 i8/k:115（o3）：关闭菜单键 contentDescription「取消」（cancel）
+      // 关闭菜单键 contentDescription「取消」
       .accessibilityText($r('app.string.cancel'))
       .onClick(() => {
         this.onClose()
@@ -1827,32 +2118,357 @@ export struct MenuSheet {
     })
   }
 
-  // 原版 k6.P9 case7 → Wa() → Xa → a8.u1：添加书签弹窗
+  // 添加/编辑书签弹窗入口（原版 q4.java I6→c7）：
+  //   当前页 URL 已入库 → 编辑模式（n.o3(id)）；未入库 → 新增（n.q3(url,title)）；
+  //   主页/内部页 → q3("https://","")。文件夹初值 = 书签文件夹 → 缓存 → 根目录。
   private openAddBookmarkDialog(): void {
     const tab = this.tabStore.current()
-    if (tab.isHomePage()) {
-      this.homePageGuard()
-      return
-    }
-    this.addBookmarkTitle = tab.title !== '' ? tab.title : hostOf(tab.url)
-    this.addBookmarkUrl = tab.url
-    this.showAddBookmarkDialog = true
+    const isHome = tab.isHomePage()
+    const url = isHome ? 'https://' : tab.url
+    const title = isHome ? '' : (tab.title !== '' ? tab.title : hostOf(tab.url))
+    const db = BrowserDb.getInstance()
+    db.findBookmarkByUrl(url).then((rec: BookmarkRec | null) => {
+      this.abEditing = rec !== null
+      this.abBookmarkId = rec !== null ? rec.id : -1
+      this.addBookmarkTitle = rec !== null ? rec.title : title
+      this.addBookmarkUrl = rec !== null ? rec.url : url
+      this.abAddHomeFavChecked = this.homeFavUrls.indexOf(url) >= 0
+      if (rec !== null) {
+        return Promise.resolve(rec.folderId)
+      }
+      return this.readAbCachedFolderId()
+    }).then((folderId: number) => {
+      return db.listAllBookmarkFolders().then((folders: BookmarkFolderRec[]) => {
+        this.abFolders = folders
+        this.abFolderId = folderId
+        this.abFolderName = this.abResolveFolderName(folderId)
+        this.abCollapsed = {}
+        this.abExpandAncestors(folderId)
+        this.abPage = 0
+        this.abShowSearch = false
+        this.abFolderSearch = ''
+        this.abShowNewFolder = false
+        this.abNewFolderName = ''
+        this.showAddBookmarkDialog = true
+      })
+    }).catch((error: BusinessError) => {
+      console.error(`open add bookmark dialog failed: ${error.message}`)
+    })
   }
 
-  private submitAddBookmark(): void {
-    const title = this.addBookmarkTitle.trim()
-    const url = this.addBookmarkUrl.trim()
-    if (title === '' || url === '') {
+  // 新增书签的文件夹缓存（原版 p5.b preferences：新建成功后记住所选文件夹）
+  private readAbCachedFolderId(): Promise<number> {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return Promise.resolve(0)
+    }
+    return preferences.getPreferences(context, 'uia_settings').then((store: preferences.Preferences) => {
+      return store.getSync('editbookmarkcache', 0) as number
+    }).catch(() => {
+      return 0
+    })
+  }
+
+  private writeAbCachedFolderId(folderId: number): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
       return
     }
-    BrowserDb.getInstance().addBookmark(title, url).then(() => {
+    preferences.getPreferences(context, 'uia_settings').then((store: preferences.Preferences) => {
+      store.putSync('editbookmarkcache', folderId)
+      return store.flush()
+    }).catch((error: BusinessError) => {
+      console.error(`cache bookmark folder failed: ${error.message}`)
+    })
+  }
+
+  // 文件夹名：根目录=根目录，其余按 id 在全量文件夹中查找
+  private abResolveFolderName(folderId: number): string {
+    if (folderId === 0) {
+      const context = this.getUIContext().getHostContext()
+      if (context !== undefined) {
+        return context.resourceManager.getStringSync($r('app.string.root_folder').id)
+      }
+      return ''
+    }
+    for (const folder of this.abFolders) {
+      if (folder.id === folderId) {
+        return folder.title
+      }
+    }
+    return ''
+  }
+
+  // ===== 文件夹树（原版 z7/d + a8/c0）=====
+
+  private abChildFolders(parentId: number): BookmarkFolderRec[] {
+    const result: BookmarkFolderRec[] = []
+    for (const folder of this.abFolders) {
+      if (folder.parentId === parentId) {
+        result.push(folder)
+      }
+    }
+    result.sort((a: BookmarkFolderRec, b: BookmarkFolderRec) => a.created - b.created)
+    return result
+  }
+
+  private abIsCollapsed(id: number): boolean {
+    return this.abCollapsed[`${id}`] === true
+  }
+
+  // 展开/折叠切换（原版 z7/d.d()：切换折叠集成员）
+  private abToggleCollapse(id: number): void {
+    const next: Record<string, boolean> = {}
+    for (const key of Object.keys(this.abCollapsed)) {
+      next[key] = this.abCollapsed[key]
+    }
+    next[`${id}`] = !this.abIsCollapsed(id)
+    this.abCollapsed = next
+  }
+
+  // 展开选中文件夹的祖先链（原版 a8/c0.a()）
+  private abExpandAncestors(folderId: number): void {
+    const next: Record<string, boolean> = {}
+    for (const key of Object.keys(this.abCollapsed)) {
+      next[key] = this.abCollapsed[key]
+    }
+    let current = folderId
+    let guard = 0
+    while (current !== 0 && guard < 64) {
+      guard++
+      let parent: number = -1
+      for (const folder of this.abFolders) {
+        if (folder.id === current) {
+          parent = folder.parentId
+          break
+        }
+      }
+      if (parent < 0) {
+        break
+      }
+      next[`${parent}`] = false
+      current = parent
+    }
+    this.abCollapsed = next
+  }
+
+  // 可见行：搜索态扁平过滤（c0.b），树态根目录 + 递归跳过折叠后代
+  private abVisibleRows(): AbFolderRow[] {
+    const rows: AbFolderRow[] = []
+    const search = this.abFolderSearch.trim().toLowerCase()
+    if (search !== '') {
+      for (const folder of this.abFolders) {
+        if (folder.title.toLowerCase().indexOf(search) >= 0) {
+          rows.push(new AbFolderRow(folder.id, folder.title, 0,
+            this.abChildFolders(folder.id).length > 0, false))
+        }
+      }
+      return rows
+    }
+    rows.push(new AbFolderRow(0, '', 0, this.abChildFolders(0).length > 0, true))
+    this.abAppendChildren(rows, 0, 1)
+    return rows
+  }
+
+  private abAppendChildren(rows: AbFolderRow[], parentId: number, level: number): void {
+    const children = this.abChildFolders(parentId)
+    for (const folder of children) {
+      const hasChildren = this.abChildFolders(folder.id).length > 0
+      const expanded = !this.abIsCollapsed(folder.id)
+      rows.push(new AbFolderRow(folder.id, folder.title, level, hasChildren, expanded))
+      if (hasChildren && expanded) {
+        this.abAppendChildren(rows, folder.id, level + 1)
+      }
+    }
+  }
+
+  // 选中文件夹 → 回表单页
+  private abSelectFolder(row: AbFolderRow): void {
+    this.abFolderId = row.id
+    this.abFolderName = row.id === 0 ? this.abResolveFolderName(0) : row.title
+    this.abPage = 0
+  }
+
+  // 返回（by）：收面板/搜索并回表单页
+  private abBackFromFolderPage(): void {
+    if (this.abShowSearch) {
+      this.abShowSearch = false
+      this.abFolderSearch = ''
+      return
+    }
+    if (this.abShowNewFolder) {
+      this.abShowNewFolder = false
+      this.abNewFolderName = ''
+      return
+    }
+    this.abPage = 0
+  }
+
+  // 新建文件夹（ej 面板 f_ 确定）：父级=当前选中文件夹，成功后选中新夹并回表单页
+  private abCreateFolder(): void {
+    const name = this.abNewFolderName.trim()
+    if (name === '') {
+      this.abShakeNewFolder()
+      return
+    }
+    const db = BrowserDb.getInstance()
+    db.addBookmarkFolder(name, this.abFolderId).then((rowId: number) => {
+      return db.listAllBookmarkFolders().then((folders: BookmarkFolderRec[]) => {
+        this.abFolders = folders
+        this.abFolderId = rowId
+        this.abFolderName = name
+        this.abNewFolderName = ''
+        this.abShowNewFolder = false
+        this.abExpandAncestors(rowId)
+        this.abPage = 0
+      })
+    }).catch((error: BusinessError) => {
+      console.error(`create bookmark folder failed: ${error.message}`)
+    })
+  }
+
+  // 空值抖动（原版 EditText shake 动画）
+  private abShakeTitle(): void {
+    this.abShakeField('title')
+  }
+
+  private abShakeUrl(): void {
+    this.abShakeField('url')
+  }
+
+  private abShakeNewFolder(): void {
+    this.abShakeField('folder')
+  }
+
+  private abShakeField(field: string): void {
+    this.getUIContext().keyframeAnimateTo({ iterations: 1 }, [
+      {
+        duration: 100,
+        curve: Curve.Linear,
+        event: () => {
+          this.applyAbShake(field, -8)
+        }
+      },
+      {
+        duration: 100,
+        curve: Curve.Linear,
+        event: () => {
+          this.applyAbShake(field, 8)
+        }
+      },
+      {
+        duration: 100,
+        curve: Curve.Linear,
+        event: () => {
+          this.applyAbShake(field, -8)
+        }
+      },
+      {
+        duration: 100,
+        curve: Curve.Linear,
+        event: () => {
+          this.applyAbShake(field, 8)
+        }
+      },
+      {
+        duration: 100,
+        curve: Curve.Linear,
+        event: () => {
+          this.applyAbShake(field, 0)
+        }
+      }
+    ])
+  }
+
+  private applyAbShake(field: string, offset: number): void {
+    if (field === 'title') {
+      this.abTitleShakeX = offset
+    } else if (field === 'url') {
+      this.abUrlShakeX = offset
+    } else {
+      this.abNewFolderShakeX = offset
+    }
+  }
+
+  // 保存（原版 a8/h.java q8()→VM a0.T()）：校验空值抖动 + 补协议头 +
+  // 勾选则加主页收藏 + 更新/插入 + toast「已添加书签」+ 关弹窗（菜单保持打开）
+  private abSubmitBookmark(): void {
+    const title = this.addBookmarkTitle.trim()
+    const url = this.addBookmarkUrl.trim()
+    if (title === '') {
+      this.abShakeTitle()
+      return
+    }
+    if (url === '') {
+      this.abShakeUrl()
+      return
+    }
+    const normalizedUrl = url.indexOf('://') >= 0 ? url : `https://${url}`
+    const db = BrowserDb.getInstance()
+    const persist: Promise<void> = this.abEditing
+      ? db.updateBookmarkWithFolder(this.abBookmarkId, title, normalizedUrl, this.abFolderId)
+      : db.addBookmark(title, normalizedUrl, this.abFolderId).then((_id: number) => {
+        this.writeAbCachedFolderId(this.abFolderId)
+      })
+    const homeFavNeeded = this.abAddHomeFavChecked && this.homeFavUrls.indexOf(normalizedUrl) < 0
+    const homeFavAdd: Promise<void> = homeFavNeeded
+      ? db.listHomeFavs().then((items: HomeFavRec[]) => {
+        return db.addHomeFav(title, normalizedUrl, '', items.length)
+      }).then((_id: number) => {
+      })
+      : Promise.resolve()
+    Promise.all([persist, homeFavAdd]).then(() => {
+      const bookmarkUrls: string[] = []
+      for (const item of this.bookmarkUrls) {
+        bookmarkUrls.push(item)
+      }
+      if (bookmarkUrls.indexOf(normalizedUrl) < 0) {
+        bookmarkUrls.push(normalizedUrl)
+      }
+      this.bookmarkUrls = bookmarkUrls
+      if (homeFavNeeded) {
+        const homeFavUrls: string[] = []
+        for (const item of this.homeFavUrls) {
+          homeFavUrls.push(item)
+        }
+        homeFavUrls.push(normalizedUrl)
+        this.homeFavUrls = homeFavUrls
+      }
       this.showAddBookmarkDialog = false
-      this.onClose()
       this.getUIContext().getPromptAction().showToast({
         message: $r('app.string.bookmark_added'), duration: 1500
       })
     }).catch((error: BusinessError) => {
-      console.error(`add bookmark dialog failed: ${error.message}`)
+      console.error(`save bookmark failed: ${error.message}`)
+    })
+  }
+
+  // 删除（仅编辑态，原版 a8/h.java 删除 + toast m6「"%1$s" 已删除」）
+  private abDeleteBookmark(): void {
+    if (!this.abEditing) {
+      return
+    }
+    const title = this.addBookmarkTitle.trim()
+    const url = this.addBookmarkUrl
+    const db = BrowserDb.getInstance()
+    db.deleteBookmark(this.abBookmarkId).then(() => {
+      const bookmarkUrls: string[] = []
+      for (const item of this.bookmarkUrls) {
+        if (item !== url) {
+          bookmarkUrls.push(item)
+        }
+      }
+      this.bookmarkUrls = bookmarkUrls
+      this.showAddBookmarkDialog = false
+      const context = this.getUIContext().getHostContext()
+      if (context !== undefined) {
+        const template = context.resourceManager.getStringSync($r('app.string.bookmark_deleted').id)
+        this.getUIContext().getPromptAction().showToast({
+          message: template.replace('%s', title), duration: 1500
+        })
+      }
+    }).catch((error: BusinessError) => {
+      console.error(`delete bookmark failed: ${error.message}`)
     })
   }
 
@@ -1897,8 +2513,8 @@ export struct MenuSheet {
     }
   }
 
-  // 资源嗅探：原版 na.t1 —— wlr 白名单页（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
-  // 直接 toast zn「该网站不支持资源嗅探」；否则空结果提示（页面无资源时的 Snackbar 文案逐字一致）
+  // 资源嗅探：媒体白名单页（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
+  // 直接 toast「该网站不支持资源嗅探」；否则空结果提示（页面无资源时的 Snackbar 同文案）
   private sniffResources(): void {
     const tab = this.tabStore.current()
     if (tab.isHomePage()) {
@@ -1911,7 +2527,7 @@ export struct MenuSheet {
       return
     }
     const urls: string[] = []
-    // 原版 na.u1：遍历该标签全部日志取 media 类条目（不截 64，64 只是 log.html 的展示上限）
+    // 遍历该标签全部日志取 media 类条目（不截 64，64 只是 log.html 的展示上限）
     for (let i = tab.networkLogs.length - 1; i >= 0; i--) {
       const entry = tab.networkLogs[i]
       if (entry.media) {
@@ -1926,7 +2542,7 @@ export struct MenuSheet {
     this.getUIContext().getPromptAction().showToast({ message: $r('app.string.res_sniffer_empty'), duration: 2500 })
   }
 
-  // 原版 k6.O9 case 8：切换全局 requestdesktopsite、保存并刷新当前页；首页也可切换
+  // 切换全局 requestdesktopsite、保存并刷新当前页；首页也可切换
   private togglePcMode(): void {
     const next = this.settings.desktopAllSites !== 1
     this.settings.setDesktopAllSites(next ? 1 : 0)
@@ -1954,14 +2570,14 @@ export struct MenuSheet {
     this.getUIContext().getPromptAction().showToast({ message: $r('app.string.no_page_open'), duration: 1500 })
   }
 
-  // 原版 k6.cb()：!隐身→A8() 进入；已隐身且标签>1→确认框（关闭/保留）；否则 l8(true) 退出
+  // !隐身→进入；已隐身且标签>1→确认框（关闭/保留）；否则退出
   private openIncognito(): void {
     this.onClose()
     if (!this.tabStore.sessionIncognito) {
       this.tabStore.sessionIncognito = true
       this.tabStore.newTab(true)
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.entered_incognito'), duration: 1500 })
-      // 原版 k6.A8()（k6.java:3592-3601）进入隐身前调用 g0.j() 标签栈回弹
+      // 进入隐身前标签栈回弹
       emitter.emit({ eventId: TAB_BOUNCE_EVENT_ID })
       return
     }
@@ -1990,7 +2606,7 @@ export struct MenuSheet {
     this.exitIncognito(false)
   }
 
-  // 原版 l8(close)：close=关闭全部隐身标签后退出；否则保留标签仅退出会话；toast la「退出隐身浏览」
+  // close=关闭全部隐身标签后退出；否则保留标签仅退出会话；toast「退出隐身浏览」
   private exitIncognito(close: boolean): void {
     this.tabStore.exitIncognitoSession(close)
     this.getUIContext().getPromptAction().showToast({ message: $r('app.string.exit_incognito'), duration: 1500 })
@@ -2003,21 +2619,7 @@ export struct MenuSheet {
     context.terminateSelf()
   }
 
-  private addBookmark(): void {
-    const tab = this.tabStore.current()
-    if (tab.isHomePage()) {
-      return
-    }
-    const title = tab.title !== '' ? tab.title : hostOf(tab.url)
-    BrowserDb.getInstance().addBookmark(title, tab.url).then(() => {
-      this.onClose()
-      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.bookmark_added'), duration: 1500 })
-    }).catch((error: BusinessError) => {
-      console.error(`add bookmark failed: ${error.message}`)
-    })
-  }
-
-  // 原版 h8/c 绑定：contentDescription =「夜间模式 已开启/已关闭」（i8/k x3 → a1(lr/lq, ae)）
+  // contentDescription =「夜间模式 已开启/已关闭」
   private nightAccessibilityText(): string {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -2027,7 +2629,7 @@ export struct MenuSheet {
     return context.resourceManager.getStringSync(id)
   }
 
-  // 夜间模式：点击切换（原版 O9 case1 → T0/Ib），进入跟随态时 toast「跟随系统暗模式已启用」
+  // 夜间模式：点击切换，进入跟随态时 toast「跟随系统暗模式已启用」
   private toggleNightMode(): void {
     this.onClose()
     const follow = this.settings.toggleNightMode()
@@ -2036,7 +2638,7 @@ export struct MenuSheet {
     }
   }
 
-  // 广告拦截：点击切换开关 + 刷新当前页 + toast（原版 k6.O9 case28，k6.java:5283-5289）
+  // 广告拦截：点击切换开关 + 刷新当前页 + toast
   private toggleAdBlock(): void {
     this.onClose()
     const next = !this.settings.adBlockOn
@@ -2055,8 +2657,8 @@ export struct MenuSheet {
     }
   }
 
-  // 原版 na.i2()：查看源码。URL 为空 → toast（M1「仅支持 http/https 开头的网址」）；
-  // 否则 outerHTML 快照按原版 SDK<21 骨架落盘，新标签插入当前标签之后并选中。
+  // 查看源码。URL 为空 → toast「仅支持 http/https 开头的网址」；
+  // 否则 outerHTML 快照落盘，新标签插入当前标签之后并选中。
   private viewSource(): void {
     const tab = this.tabStore.current()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -2091,9 +2693,8 @@ export struct MenuSheet {
     this.onClose()
   }
 
-  // 原版 k6.Z4（c8/k6.java:2548）：选中项写位（0 有图=U(false)T(true) / 1 无图=U(false)T(false) /
-  // 2 仅 Wi-Fi=U(true)T(true)）→ 持久化 g0 → 工具栏刷新 m1(true) → toast 所选项文案。
-  // 原版不重载当前页（na.n1 → r4/d.t 仅应用 WebView 设置，无 reload）
+  // 选中项写位（0 有图 / 1 无图 / 2 仅 Wi-Fi）→ 持久化 → 工具栏刷新 → toast 所选项文案。
+  // 不重载当前页（仅应用 WebView 设置，无 reload）
   private applyImageMode(index: number): void {
     this.settings.setWifiOnlyImages(index === 2)
     this.settings.setNoImage(index === 1)
@@ -2142,7 +2743,7 @@ export struct MenuSheet {
     this.showReportDialog = true
   }
 
-  // 原版 s3：POST {url, reason(位1/2/4), title?, note?, locale}
+  // POST {url, reason(位1/2/4), title?, note?, locale}
   private submitReport(): void {
     const tab = this.tabStore.current()
     if (tab.url === '') {
@@ -2226,7 +2827,7 @@ export struct MenuSheet {
     this.onClose()
   }
 
-  // 朗读网页：交由主页处理（原版 va()：抽取正文 → j8 朗读管线）
+  // 朗读网页：交由主页处理（抽取正文 → 朗读管线）
   private readAloud(): void {
     this.onReadAloud()
     this.onClose()
@@ -2254,14 +2855,17 @@ export struct MenuSheet {
     this.onClose()
   }
 
+  // 添加主页收藏入口（原版 q4.java J6()：内部页 → e7("https://", null)，
+  // 普通页 → e7(url, s7()=页面标题)；一律弹窗，不拦截、不关菜单）
   private openAddHomeFavDialog(): void {
     const tab = this.tabStore.current()
     if (tab.isHomePage()) {
-      this.homePageGuard()
-      return
+      this.addHomeFavTitle = ''
+      this.addHomeFavUrl = 'https://'
+    } else {
+      this.addHomeFavTitle = tab.title
+      this.addHomeFavUrl = tab.url
     }
-    this.addHomeFavTitle = tab.title !== '' ? tab.title : hostOf(tab.url)
-    this.addHomeFavUrl = tab.url
     this.showAddHomeFavDialog = true
   }
 

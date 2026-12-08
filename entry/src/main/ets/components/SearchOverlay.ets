@@ -22,29 +22,29 @@ import { ViaIcon } from './ViaIcon'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { SearchEngineDialog } from './SearchEngineDialog'
 
-// 原版 tb/k0.C1：输入行高 = 图标槽 = 建议行图标 = dimen bi(48dp)
+// 输入行高 = 图标槽 = 建议行图标 = 48dp
 const URL_BAR_HEIGHT: number = 48
-// 原版 dimen bh(13dp)：ImageView paddingRelative(13,13,13,13)，实图 48-2*13 = 22dp
+// 图标 padding 13dp，实图 48-2*13 = 22dp
 const URL_ICON_PADDING: number = 13
 const URL_ICON_SIZE: number = 22
-// 原版 dimen ae(18dp)：输入条/建议列表外侧圆角
+// 输入条/建议列表外侧圆角 18dp
 const URL_PANEL_RADIUS: number = 18
-// 原版 k0.C1：RecyclerView 远离输入条一侧留 72dp（.r(1,0,zB?0:72,0,zB?72:0)）
+// 建议列表远离输入条一侧留 72dp
 const URL_FAR_MARGIN: number = 72
-// 原版 a1.xml：paddingTop/Bottom 4dp + 图标 48dp = 56dp 恒定行高
+// paddingTop/Bottom 4dp + 图标 48dp = 56dp 恒定行高
 const URL_ROW_HEIGHT: number = 56
 
-// 原版固定 5 条（pa/c：ma.e.c(str,5,i10,i11)）
+// 固定 5 条
 const SUGGEST_LIMIT: number = 5
-// 原版 ka/i：connectTimeout 3000，UA 固定 Mozilla/5.0
+// connectTimeout 3000，UA 固定 Mozilla/5.0
 const SUGGEST_TIMEOUT: number = 3000
 const SUGGEST_UA: string = 'Mozilla/5.0'
-// 原版 ka/g：建议 LRU 缓存 128 条，缓存键 "source:query"
+// 建议 LRU 缓存 128 条，缓存键 "source:query"
 const SUGGEST_CACHE_SIZE: number = 128
-// 原版 ka/g.q()：网络建议仅当输入长度 ≤ 200
+// 网络建议仅当输入长度 ≤ 200
 const SUGGEST_MAX_INPUT: number = 200
 
-// 建议行类型（原版 ka/a d 字段：0 URL、1 标签页、2 书签、8 历史、16 网络、64 计算器）
+// 建议行类型：0 URL、1 标签页、2 书签、8 历史、16 网络、64 计算器
 class SuggestRow {
   type: number = 0
   text: string = ''
@@ -59,12 +59,12 @@ class SuggestRow {
   }
 }
 
-// 原版 tb/b：计算器求值（BigDecimal 14 位 HALF_UP、% 后缀除 100、^ 右结合、
+// 计算器求值（BigDecimal 14 位 HALF_UP、% 后缀除 100、^ 右结合、
 // 隐式乘法、pi/e、sin/cos/tan/log/ln/abs/sqrt、×÷、≤256 字符、结果 0 → "0"）
 class Calculator {
   private src: string = ''
   private pos: number = 0
-  // 原版 f12358c：必须出现过运算符才算计算器
+  // 必须出现过运算符才算计算器
   private hasOp: boolean = false
 
   static evaluate(input: string): string | null {
@@ -80,7 +80,7 @@ class Calculator {
         return Calculator.formatResult(value)
       }
     } catch (error) {
-      // 原版吞掉 RuntimeException 返回 null
+      // 吞掉解析异常返回 null
     }
     return null
   }
@@ -143,7 +143,7 @@ class Calculator {
     return false
   }
 
-  // 原版 a.e()：整串解析，结尾必须到达末尾
+  // 整串解析，结尾必须到达末尾
   private parseRoot(): number {
     const value = this.parseAddSub()
     this.skipSpace()
@@ -153,7 +153,7 @@ class Calculator {
     return value
   }
 
-  // 原版 a.b()：加减
+  // 加减
   private parseAddSub(): number {
     let value = this.parseMulDiv()
     while (true) {
@@ -169,7 +169,7 @@ class Calculator {
     }
   }
 
-  // 原版 a.l()：乘除/÷× 与隐式乘法（"2pi"、"2(3)"），"2 3" 抛异常
+  // 乘除/÷× 与隐式乘法（"2pi"、"2(3)"），"2 3" 抛异常
   private parseMulDiv(): number {
     let value = this.parseUnary()
     while (true) {
@@ -197,7 +197,7 @@ class Calculator {
     }
   }
 
-  // 原版 a.m()：一元正负
+  // 一元正负
   private parseUnary(): number {
     if (this.consume('+')) {
       return this.parseUnary()
@@ -209,7 +209,7 @@ class Calculator {
     return this.parsePower()
   }
 
-  // 原版 a.f()：^ 右结合 + % 后缀（连续 % 连除 100）
+  // ^ 右结合 + % 后缀（连续 % 连除 100）
   private parsePower(): number {
     let value = this.parseAtom()
     if (this.consume('^')) {
@@ -223,7 +223,7 @@ class Calculator {
     return value
   }
 
-  // 原版 a.j()：下一字符是否 ( . 数字 字母（隐式乘法判定）
+  // 下一字符是否 ( . 数字 字母（隐式乘法判定）
   private startsFactor(): boolean {
     this.skipSpace()
     if (this.pos >= this.src.length) {
@@ -233,7 +233,7 @@ class Calculator {
     return ch === '(' || ch === '.' || this.isDigit(ch) || this.isLetter(ch)
   }
 
-  // 原版 a.i()：下一字符是否 . 或数字
+  // 下一字符是否 . 或数字
   private startsNumber(): boolean {
     this.skipSpace()
     if (this.pos >= this.src.length) {
@@ -251,7 +251,7 @@ class Calculator {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
   }
 
-  // 原版 a.g()：括号 / 数字 / pi / e / 函数
+  // 括号 / 数字 / pi / e / 函数
   private parseAtom(): number {
     this.skipSpace()
     if (this.consume('(')) {
@@ -312,7 +312,7 @@ class Calculator {
     throw new Error('unknown-func')
   }
 
-  // 原版 a.d()：数字
+  // 数字
   private parseNumber(): number {
     this.skipSpace()
     const start = this.pos
@@ -331,7 +331,7 @@ class Calculator {
     return Number.parseFloat(this.src.substring(start, this.pos))
   }
 
-  // 原版 a.c()：连续字母（函数名/pi/e）
+  // 连续字母（函数名/pi/e）
   private parseName(): string {
     this.skipSpace()
     const start = this.pos
@@ -342,7 +342,7 @@ class Calculator {
   }
 }
 
-// 原版 ka/g：书签/历史轻量匹配项
+// 书签/历史轻量匹配项
 class LinkItem {
   title: string = ''
   url: string = ''
@@ -353,7 +353,7 @@ class LinkItem {
   }
 }
 
-// 原版 c.a()：默认引擎快捷词表条目（负 id 内置，≥1 自定义主键）
+// 默认引擎快捷词表条目（负 id 内置，≥1 自定义主键）
 class ShortcutPair {
   id: number = 0
   word: string = ''
@@ -376,11 +376,11 @@ class PanelCorners {
 export struct SearchOverlay {
   @Event onClose: () => void = () => {}
   @Param initialText: string = ''
-  // 原版 C3 uiflags bit1（k6.oa z10）：布局0/1 输入条贴顶、2/3 贴底
+  // uiflags bit1：布局0/1 输入条贴顶、2/3 贴底
   @Param barAtTop: boolean = true
-  // 原版 k6.oa U0：工具栏当前背景色（theme-color 适配）；0/'' = 默认色。
-  // 对应 C3 uiflags bit2（zB2 = U0!=0）：非默认时图标/文字按背景亮度反色，
-  // 输入条底色直接用该背景色（I3:762-776）。
+  // 工具栏当前背景色（theme-color 适配）；0/'' = 默认色。
+  // 对应 uiflags bit2：非默认时图标/文字按背景亮度反色，
+  // 输入条底色直接用该背景色。
   @Param toolbarBg: string = ''
   @Param nightActive: boolean = false
   @Param themeEpoch: number = 0
@@ -388,29 +388,29 @@ export struct SearchOverlay {
   @Local rows: SuggestRow[] = []
   @Local showExpandEditor: boolean = false
   @Local expandDraft: string = ''
-  // 原版 k0.K0：命中引擎快捷词的暂存引擎 id（0=无）；仅 K0≠0 时 chip 显示且 commit 走该引擎
+  // 命中引擎快捷词的暂存引擎 id（0=无）；仅 ≠0 时 chip 显示且 commit 走该引擎
   @Local qualifiedEngineId: number = 0
   private settings: AppSettings = AppSettings.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
   private textController: TextInputController = new TextInputController()
-  // 原版 tb/k0.U2()（207-213）清空按钮只 setText("")+D3()、不清 K0；
+  // 清空按钮只清文本并重取建议、不清快捷词命中引擎 id；
   // ArkTS 的 onChange 无法区分「清空按钮」与「回删到空」，用该一次性旗标标记清空动作来源：
   // 置位后第一个空值 onChange 视为清空按钮路径（不复位 K0），随后立即失效
   private clearButtonArmed: boolean = false
   private engineDialogId: number = -1
   private timerId: number = -1
   private currentRequest: http.HttpRequest | null = null
-  // 原版 ka/g：LRU 建议缓存，键 "source:query"
+  // LRU 建议缓存，键 "source:query"
   private cache: Map<string, string[]> = new Map()
   private bookmarks: LinkItem[] = []
   private histories: LinkItem[] = []
-  // 原版 bit1 = 主页收藏（fa.a.o 搜索收藏表）
+  // 主页收藏（搜索收藏表）
   private favorites: LinkItem[] = []
   private networkRows: SuggestRow[] = []
   private activeQuery: string = ''
 
-  // 原版 g6.y.C（亮度 0.299R+0.587G+0.114B >= 192 判亮）
+  // 亮度 0.299R+0.587G+0.114B >= 192 判亮
   private static isLightColor(hex: string): boolean {
     const value = hex.replace('#', '')
     if (value.length < 6) {
@@ -422,8 +422,8 @@ export struct SearchOverlay {
     return (r * 0.299 + g * 0.587 + b * 0.114) >= 192.0
   }
 
-  // 原版 I3:762-776：bit2 自定义背景色时的前景色 —— 背景亮用 color t(#232323)，否则白
-  // （I3:766 iB = zC ? color t : white；771 g6.y.S 同时染四个图标；772-774 文字/chip 同色）
+  // 自定义背景色时的前景色 —— 背景亮用 #232323，否则白；
+  // 同时染四个图标与文字/chip 同色
   private fgOnCustomBg(): string {
     if (this.toolbarBg !== '' && SearchOverlay.isLightColor(this.toolbarBg)) {
       return '#232323'
@@ -431,8 +431,8 @@ export struct SearchOverlay {
     return '#FFFFFF'
   }
 
-  // 原版 x8.h.c(I())：正常面板底色 —— 亮白/暗黑（z8.l.d() 走 a2 实色，否则 a3 半透）。
-  // bit2 自定义背景色时输入条底色直接用该背景色（I3:776）。
+  // 正常面板底色 —— 亮白/暗黑。
+  // 自定义背景色时输入条底色直接用该背景色。
   private panelThemeColor(colorResource: Resource): ResourceColor {
     const epoch: number = this.themeEpoch
     if (epoch < 0) {
@@ -453,12 +453,10 @@ export struct SearchOverlay {
     return this.panelThemeColor($r('app.color.url_input_panel_bg'))
   }
 
-  // 原版 I3:762-775（bit2/zB2）：自定义背景色时输入行整体反色 ——
-  // 图标 x7.t0/r0/s0/v0 经 g6.y.S 染 fgOnCustomBg、文字/输入框/chip 同色。
-  // 无自定义背景时输入行走主题 attr ac（日 #de000000 / 夜 #beffffff），此处经资源自适应。
-  // 原版 v8.h.o() 读 ?attr/ad（0x7F040028），非 ac：
-  // Theme.App 日间 ad=@color/a1=#DE000000、夜间 ad=@color/a2=#BEFFFFFF。
-  // utils/g 的 l() 设 1dp 描边，k0 用 o() 取色，故 chip 描边近纯黑/近纯白。
+  // 自定义背景色时输入行整体反色 ——
+  // 图标染 fgOnCustomBg、文字/输入框/chip 同色。
+  // 无自定义背景时输入行走主题 attr：日 #de000000 / 夜 #beffffff。
+  // chip 描边：日间 #DE000000、夜间 #BEFFFFFF，1dp 描边，近纯黑/近纯白。
   private chipBorderColor(): ResourceColor {
     const epoch: number = this.themeEpoch
     if (epoch < 0) {
@@ -475,7 +473,7 @@ export struct SearchOverlay {
     return epoch >= 0 ? this.panelThemeColor($r('app.color.url_input_text')) : $r('app.color.url_input_text')
   }
 
-  // 原版 I3:771 g6.y.S(t0, r0, s0, v0)：bit2 时四个输入行图标染前景色
+  // 自定义背景色时四个输入行图标染前景色
   private inputIconFg(): ResourceColor {
     if (this.hasCustomBg()) {
       return this.fgOnCustomBg()
@@ -484,14 +482,13 @@ export struct SearchOverlay {
     return epoch >= 0 ? this.panelThemeColor($r('app.color.url_input_icon_tint')) : $r('app.color.url_input_icon_tint')
   }
 
-  // 原版 k0.C1 bit2（zB2）：uiflags 由 k6.oa z11 = (U0!=0 && !n0.d()) 计算；
-  // bit4（z12 = z10 && !z11 && b9()）：圆角卡模式 —— 非自定义色且窗口背景开启时生效
+  // 自定义背景态 = 非夜间且工具栏背景色非空。
   private hasCustomBg(): boolean {
     const epoch: number = this.themeEpoch
     return epoch >= 0 && !this.nightActive && this.toolbarBg !== ''
   }
 
-  // 原版 S3()（bit4 圆角卡）：输入条底色 View 圆角 —— g6.g.e(左上,右上,右下,左下)；
+  // 输入条底色 View 圆角；
   // 上侧圆角 = (贴顶 || 列表空) ? 18 : 0；下侧圆角 = (贴顶 && 列表非空) ? 0 : 18
   private barRadius(): PanelCorners {
     const radius = URL_PANEL_RADIUS
@@ -506,7 +503,7 @@ export struct SearchOverlay {
     return corners
   }
 
-  // 原版 I3:781：建议列表圆角恒为远侧两角 18dp（贴顶圆下侧、贴底圆上侧）
+  // 建议列表圆角恒为远侧两角 18dp（贴顶圆下侧、贴底圆上侧）
   private listRadius(): PanelCorners {
     const radius = URL_PANEL_RADIUS
     const corners = new PanelCorners()
@@ -525,7 +522,7 @@ export struct SearchOverlay {
   }
 
   aboutToAppear(): void {
-    // 原版每次打开面板 K0 复位 0、chip GONE（k0.E3）；初始文本同样走 z3 资格判定
+    // 每次打开面板快捷词命中引擎 id 复位 0、chip 隐藏；初始文本同样走资格判定
     this.qualifiedEngineId = 0
     this.inputText = this.initialText
     this.applyShortcutQualification(this.inputText)
@@ -561,11 +558,11 @@ export struct SearchOverlay {
   }
 
   build() {
-    // 原版 tb/k0.C1（UrlInputFragment）：整屏 RelativeLayout 压暗，三个独立兄弟视图——
-    // f12390w0 输入条底色 / f12391x0 建议 RecyclerView / f12383p0 输入行，全宽 edge-to-edge，
+    // 整屏压暗，三个独立兄弟视图——
+    // 输入条底色 / 建议 RecyclerView / 输入行，全宽 edge-to-edge，
     // 贴顶（布局0/1）或贴底（布局2/3），绝不是包在一起的居中浮卡。
     // 这里只渲染「输入行 + 建议列表」两个兄弟视图；压暗层与贴顶/底定位由 Index.ets 承载。
-    // 原版 k0.J3 → tb/w0：展开编辑器占满整个面板
+    // 展开编辑器占满整个面板
     if (this.showExpandEditor) {
       this.ExpandEditor()
     } else {
@@ -575,13 +572,12 @@ export struct SearchOverlay {
 
   @Builder
   InputPanel() {
-    // 原版 k0.C1：贴顶（bit1=1）时输入条在上、建议列表 BELOW；
+    // 贴顶时输入条在上、建议列表 BELOW；
     // 贴底时输入条在下、建议列表 ABOVE。两个视图各自独立底色，绝不合并成一张卡。
-    // 动画：tb/k0 内部**没有任何** alpha/translate/scale 动效（全文件仅 setRotation(-90)、
-    // x.r.d0 窗口 insets），整个搜索面板的进出场由 k6.oa 的
-    // .v(anim_c, anim_j, anim_j, anim_d) 承担 = 进场 anim/c（alpha 0→1，integer/a=240ms 线性），
-    // 退场 anim/j（fromAlpha=toAlpha=1，即**无视觉变化**）。
-    // 故此处不再挂 dialogTransition（原版无 translate/scale/bounce），
+    // 动画：面板内部**没有任何** alpha/translate/scale 动效，
+    // 整个搜索面板的进出场由外层容器承担 = 进场 alpha 0→1，240ms 线性，
+    // 退场无视觉变化。
+    // 故此处不再挂 dialogTransition（无 translate/scale/bounce），
     // alpha 淡入由 Index.ets 外层容器的 fadeInTransition()（240ms Linear）实现。
     Column() {
       if (this.barAtTop) {
@@ -595,9 +591,9 @@ export struct SearchOverlay {
     .width('100%')
   }
 
-  // 原版 f12391x0（RecyclerView）：全宽 wrap 高、远离输入条一侧留 72dp、
-  // 外侧两角 18dp 圆角、底色 ?attr/a2、滚动条 3dp/#80808080。
-  // V2()：LinearLayoutManager reverseLayout/stackFromEnd = !zB —— 贴底时条目自下往上堆叠。
+  // 建议 RecyclerView：全宽 wrap 高、远离输入条一侧留 72dp、
+  // 外侧两角 18dp 圆角、底色主题色、滚动条 3dp/#80808080。
+  // 贴底时条目自下往上堆叠（reverseLayout/stackFromEnd）。
   @Builder
   SuggestionList() {
     Scroll() {
@@ -614,18 +610,18 @@ export struct SearchOverlay {
       .clip(true)
     }
     .width('100%')
-    // 原版 RecyclerView 为 wrap_content（-2）；上限取屏高扣除输入条与 72dp 留白
+    // 列表为 wrap 高；上限取屏高扣除输入条与 72dp 留白
     .constraintSize({ maxHeight: this.maxListHeight() })
     .scrollBar(BarState.Auto)
     .scrollBarColor($r('app.color.url_input_scrollbar'))
     .scrollBarWidth(3)
     .align(this.barAtTop ? Alignment.Top : Alignment.Bottom)
-    // 原版 .r(1,0,zB?0:72,0,zB?72:0)：远离输入条一侧 72dp 留白
+    // 远离输入条一侧 72dp 留白
     .margin(this.barAtTop ? { bottom: URL_FAR_MARGIN } : { top: URL_FAR_MARGIN })
     .visibility(this.displayRows().length > 0 ? Visibility.Visible : Visibility.None)
   }
 
-  // 原版 RecyclerView 无固定高度（wrap_content），但必须不越出屏幕：
+  // 列表无固定高度（wrap），但必须不越出屏幕：
   // 上限 = 屏高 - 输入条 48dp - 远侧留白 72dp
   private maxListHeight(): number {
     try {
@@ -637,7 +633,7 @@ export struct SearchOverlay {
     }
   }
 
-  // 原版 ka/g.j：候选行在前，搜索历史(type32) 在后；
+  // 候选行在前，搜索历史(type32) 在后；
   // 贴底布局 reverseLayout 时整体倒序，保证贴近输入条的是第一条候选
   private displayRows(): SuggestRow[] {
     const list: SuggestRow[] = []
@@ -660,17 +656,17 @@ export struct SearchOverlay {
     return reversed
   }
 
-  // 原版 f12383p0（输入行 LinearLayout）：全宽 48dp，无行级 padding，
-  // 子控件顺序 = 引擎(de) → 引擎名 chip → 输入框 → 清空(b8) → 展开(bl) → 前往(a3)
+  // 输入行：全宽 48dp，无行级 padding，
+  // 子控件顺序 = 引擎 → 引擎名 chip → 输入框 → 清空 → 展开 → 前往
   @Builder
   InputBar() {
     Row() {
-      // 1) 引擎选择（f12387t0）：drawable de / ic_search，点弹引擎单选
+      // 1) 引擎选择：点弹引擎单选
       this.IconSlot($r('app.media.uia_ic_url_engine'), $r('app.string.search_engine'), () => {
         this.openEngineDialog()
       })
-      // 2) 引擎名 chip（f12388u0 / k0.u0）：仅命中引擎快捷词（K0≠0）时显示；
-      // 原版 u0：16sp + 1dp 描边 + 4dp 圆角（k0.C1:575），空输入恒 GONE（k0.E3）
+      // 2) 引擎名 chip：仅命中引擎快捷词时显示；
+      // 16sp + 1dp 描边 + 4dp 圆角，空输入恒隐藏
       if (this.qualifiedEngineId !== 0) {
         Text(this.engineNameById(this.qualifiedEngineId))
           .fontSize(16)
@@ -699,16 +695,16 @@ export struct SearchOverlay {
         })
         .onChange((value: string) => {
           this.inputText = value
-          // 原版 p3 → z3：每次变更先做快捷词资格判定（命中则剥离前缀并重取建议）
+          // 每次变更先做快捷词资格判定（命中则剥离前缀并重取建议）
           this.applyShortcutQualification(value)
         })
         .onSubmit((enterKey: EnterKeyType) => {
           this.commit(this.inputText)
         })
-      // 4) 清空（f12385r0）：drawable b8 / ic_close，空文本 GONE
-      // 原版 tb/k0.java U2()（207-213）：清空按钮**只** setText("") + D3()（重取建议），
-      // **不复位 K0**（引擎 chip 保持）。K0 只在「回删到空」(E3，:399-400) 或
-      // 「切换引擎」(:527-530) 时复位。
+      // 4) 清空：空文本隐藏
+      // 清空按钮**只**清文本并重取建议，
+      // **不复位快捷词命中引擎 id**（引擎 chip 保持）。该 id 只在「回删到空」或
+      // 「切换引擎」时复位。
       // 注意：不能走 applyShortcutQualification('')——那条路会清 K0。
       if (this.inputText.length > 0) {
         this.IconSlot($r('app.media.uia_ic_url_clear'), $r('app.string.url_input_clear_text'), () => {
@@ -724,13 +720,12 @@ export struct SearchOverlay {
           }, 300)
         })
       }
-      // 5) 展开文本（f12386s0）：drawable bl / ic_expand_text → tb/w0 全屏编辑器
+      // 5) 展开文本：全屏编辑器
       this.IconSlot($r('app.media.uia_ic_url_expand'), $r('app.string.url_input_expand_text'), () => {
         this.expandDraft = this.inputText
         this.showExpandEditor = true
       })
-      // 6) 前往（f12389v0）：原版 k0.t3 → drawable j0 = a3（b2 旋转 180°，箭头朝右），
-      // 与工具栏前进按钮同一画法：via_ic_back + rotateDeg 180（k6 前进分支同款）
+      // 6) 前往：返回图标旋转 180°（箭头朝右），与工具栏前进按钮同一画法
       this.IconSlot($r('app.media.uia_ic_back'), $r('app.string.search'), (): void => {
         this.commit(this.inputText)
       }, 180)
@@ -742,8 +737,8 @@ export struct SearchOverlay {
     .clip(true)
   }
 
-  // 原版 C1：ImageView 48×48dp、padding 13dp（实图 22dp）、drawable q 圆形按压、tint ?attr/a9；
-  // bit2 自定义背景色时经 g6.y.S 染 fgOnCustomBg（I3:771）
+  // ImageView 48×48dp、padding 13dp（实图 22dp）、圆形按压背景；
+  // 自定义背景色时染 fgOnCustomBg
   @Builder
   IconSlot(icon: Resource, desc: Resource, action: () => void, rotateDeg: number = 0) {
     Stack() {
@@ -765,7 +760,7 @@ export struct SearchOverlay {
     })
   }
 
-  // 原版 k0.O3：w5.k.l().d0(搜索引擎).b0(引擎名数组, 当前项, 回调).f0()
+  // 引擎单选弹窗
   private openEngineDialog(): void {
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
@@ -792,7 +787,7 @@ export struct SearchOverlay {
     this.engineDialogId = -1
   }
 
-  // 原版 v2.b：内置引擎按 locale 排序 + 自定义引擎
+  // 内置引擎按 locale 排序 + 自定义引擎
   private builtinEngines(): SearchEngineDef[] {
     const locale = i18n.System.getSystemLanguage()
     const isZh = locale.startsWith('zh')
@@ -800,7 +795,7 @@ export struct SearchOverlay {
     return getBuiltinEngines(isZh, isRu)
   }
 
-  // 原版单选引擎窗与地址栏共用同一壳和条目几何。
+  // 单选引擎窗与地址栏共用同一壳和条目几何。
   @Builder
   EngineDialog() {
     SearchEngineDialog({
@@ -828,12 +823,12 @@ export struct SearchOverlay {
     return items
   }
 
-  // 原版 resources/r/f/a1.xml：水平行、48dp 图标槽(13dp padding)、双行 14sp/11sp、
-  // 右侧 48dp 箭头按钮(c1/ic_fill_url) 点击填入输入框；行按压底 #30808080
+  // 建议行：水平行、48dp 图标槽(13dp padding)、双行 14sp/11sp、
+  // 右侧 48dp 箭头按钮 点击填入输入框；行按压底 #30808080
   @Builder
   EntryRow(row: SuggestRow, action: () => void) {
     Row() {
-      // 左图标：按 ka/a.d() 类型 —— 收藏1(bt)/书签2(b5)/标签页4(dw)/历史8,32(c_)/其它(de)
+      // 左图标：按类型 —— 收藏1/书签2/标签页4/历史8,32/其它
       Stack() {
         ViaIcon({ icon: this.suggestIcon(row.type), iconSize: URL_ICON_SIZE,
           iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
@@ -859,7 +854,7 @@ export struct SearchOverlay {
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-      // 右箭头：填入文本（a.q()），贴底布局时旋转 -90°
+      // 右箭头：填入文本，贴底布局时旋转 -90°
       Stack() {
         ViaIcon({ icon: $r('app.media.uia_ic_sug_fill'), iconSize: URL_ICON_SIZE,
           iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
@@ -889,7 +884,7 @@ export struct SearchOverlay {
     .onClick(() => {
       action()
     })
-    // 原版 k0.e3：长按 type32 搜索历史行 → 清除搜索历史确认弹窗
+    // 长按 type32 搜索历史行 → 清除搜索历史确认弹窗
     .gesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
       if (row.type === 32) {
         this.confirmClearHistory()
@@ -897,8 +892,8 @@ export struct SearchOverlay {
     }))
   }
 
-  // 原版 a1.xml：建议行文字色 = ?attr/ac（日 @color/a1 #de000000 / 夜 @color/a2 #beffffff），
-  // 副文字 = ?attr/ad（日 #8a000000 / 夜 #99ffffff）——均经主题资源自适应，非 fg 通用色
+  // 建议行文字色（日 #de000000 / 夜 #beffffff），
+  // 副文字（日 #8a000000 / 夜 #99ffffff）——均经主题资源自适应，非 fg 通用色
   private rowTextFg(): ResourceColor {
     const epoch: number = this.themeEpoch
     return epoch >= 0 ? this.panelThemeColor($r('app.color.url_input_text')) : $r('app.color.url_input_text')
@@ -920,7 +915,7 @@ export struct SearchOverlay {
     return $r('app.media.uia_ic_sug_de')
   }
 
-  // 原版 a.q()：把建议文本填入 EditText 并把光标移到末尾
+  // 把建议文本填入输入框并把光标移到末尾
   private fillFromRow(row: SuggestRow): void {
     const text = row.type === 2 ? row.text : (row.sub !== '' ? row.sub : row.text)
     this.inputText = text
@@ -928,7 +923,7 @@ export struct SearchOverlay {
     this.fetchSuggestions(text)
   }
 
-  // 原版 k0.e3：w5.k 确认弹窗（dt/du）
+  // 确认弹窗
   private confirmClearHistory(): void {
     showViaConfirm(this.getUIContext(), {
       title: $r('app.string.clear_search_history'),
@@ -947,8 +942,8 @@ export struct SearchOverlay {
     })
   }
 
-  // 原版 k0.s3（481-496）：type4 切标签、type64 只回填输入、其余 N3(a.b()) 前往；
-  // a.b()（ka/a.java:45）优先取 url(sub)，为空则取标题(text)。
+  // type4 切标签、type64 只回填输入、其余前往；
+  // 前往目标优先取 url(sub)，为空则取标题(text)。
   private commitRow(row: SuggestRow): void {
     if (row.type === 64) {
       // 计算器结果：只填回输入框，不跳转
@@ -956,7 +951,7 @@ export struct SearchOverlay {
       return
     }
     if (row.type === 4) {
-      // 切换到该标签页（原版 VIA-SWITCH-TAB）
+      // 切换到该标签页
       if (row.tabIndex >= 0 && row.tabIndex < this.tabStore.tabs.length) {
         this.tabStore.switchTo(row.tabIndex)
         this.onClose()
@@ -966,7 +961,7 @@ export struct SearchOverlay {
     this.commit(row.sub !== '' ? row.sub : row.text)
   }
 
-  // 原版 c.a()：默认引擎快捷词表（id→词），locale 无关
+  // 默认引擎快捷词表（id→词），locale 无关
   private static readonly DEFAULT_SHORTCUTS: ShortcutPair[] = [
     new ShortcutPair(-1, 'gg'), new ShortcutPair(-2, 'bd'), new ShortcutPair(-3, 'bn'),
     new ShortcutPair(-4, 'sm'), new ShortcutPair(-5, 'qh'), new ShortcutPair(-6, 'sg'),
@@ -974,7 +969,7 @@ export struct SearchOverlay {
     new ShortcutPair(-10, 'dd'), new ShortcutPair(-11, 'tt'), new ShortcutPair(-12, 'mt')
   ]
 
-  // 原版 c.f()：默认表叠加用户 searchshortcuts JSON（{"<引擎id>":"<词>"}）
+  // 默认表叠加用户 searchshortcuts JSON（{"<引擎id>":"<词>"}）
   private shortcutWordToEngine(): Map<string, number> {
     const map: Map<string, number> = new Map()
     for (const pair of SearchOverlay.DEFAULT_SHORTCUTS) {
@@ -997,7 +992,7 @@ export struct SearchOverlay {
     return map
   }
 
-  // 原版 k0.y3：引擎名（g6.p.j(str,16) 截 16）
+  // 引擎名（截 16）
   private engineNameById(id: number): string {
     const key = engineKeyFromId(id)
     if (key === null) {
@@ -1013,7 +1008,7 @@ export struct SearchOverlay {
     return name.length > 16 ? name.substring(0, 16) : name
   }
 
-  // 原版 k0.F3：K0≠0 且非空 → d.b(str,K0) 按命中引擎搜索
+  // 命中引擎 id 非 0 且非空 → 按命中引擎搜索
   private buildSearchUrlForEngine(id: number, query: string): string {
     const key = engineKeyFromId(id)
     if (key === null) {
@@ -1029,23 +1024,23 @@ export struct SearchOverlay {
     return applyTemplate(findEngine(key).template, query)
   }
 
-  // 原版 k0.z3/p3（beforeTextChanged）：首词命中快捷词表 → K0=id、chip 显示、
-  // 剥离快捷词前缀（g6.p.e 首空格位之后 trim）并重取建议；已命中(K0≠0)不重复判定。
-  // 空文本分支对应原版两条**互不相同**的路径：
-  //   · 回删到空：l3()（tb/k0.java:397-402）KEYCODE_DEL 且 selectionStart/End==0 → E3()（清 K0）
-  //   · 清空按钮：U2()（tb/k0.java:207-213）只 setText("") + D3()，**不调 E3()、不清 K0**
+  // 首词命中快捷词表 → 记下引擎 id、chip 显示、
+  // 剥离快捷词前缀（首空格位之后 trim）并重取建议；已命中不重复判定。
+  // 空文本分支对应两条**互不相同**的路径：
+  //   · 回删到空：复位命中引擎 id、chip 隐藏
+  //   · 清空按钮：只清文本并重取建议，**不清命中引擎 id**
   // ArkTS 的 TextInput 无法在 onChange 里区分这两者（都得到 value===''），
-  // 故用 clearButtonArmed 一次性旗标把「点清空按钮引起的这一次置空」排除在清 K0 之外；
-  // 切换引擎另走 EngineOption 的 w3 等价分支（tb/k0.java:527-531）。
+  // 故用 clearButtonArmed 一次性旗标把「点清空按钮引起的这一次置空」排除在外；
+  // 切换引擎时另行复位命中引擎 id。
   private applyShortcutQualification(value: string): void {
     if (value === '') {
-      // 清空按钮路径（U2）：保留 K0，仅 D3() 等价的重取建议；旗标只消费一次
+      // 清空按钮路径：保留命中引擎 id，仅重取建议；旗标只消费一次
       if (this.clearButtonArmed) {
         this.clearButtonArmed = false
         this.fetchSuggestions('')
         return
       }
-      // 回删到空（l3 → E3）：复位 K0、chip 隐藏
+      // 回删到空：复位命中引擎 id、chip 隐藏
       this.qualifiedEngineId = 0
       this.fetchSuggestions('')
       return
@@ -1069,7 +1064,7 @@ export struct SearchOverlay {
     }
     const remaining = value.substring(iE).trim()
     this.qualifiedEngineId = id
-    // 原版 q0.setText(strTrim)：数据绑定改写输入框（等价程序化 setText），K0 已置位 → 后续 z3 早退
+    // 数据绑定改写输入框（等价程序化 setText），命中引擎 id 已置位 → 后续判定早退
     this.inputText = remaining
     this.textController.caretPosition(remaining.length)
     this.fetchSuggestions(remaining)
@@ -1095,7 +1090,7 @@ export struct SearchOverlay {
     this.onClose()
   }
 
-  // 原版 tb/w0.J3：全屏「展开文本」编辑器（多行 EditText + 收起/前往两个按钮）
+  // 全屏「展开文本」编辑器（多行输入 + 收起/前往两个按钮）
   @Builder
   ExpandEditor() {
     Column() {
@@ -1173,7 +1168,7 @@ export struct SearchOverlay {
   }
 
   private suggestSourceKey(): string {
-    // 原版 v2.f：引擎 → 建议源（google/bing/so360/baidu），其余引擎无建议接口
+    // 引擎 → 建议源（google/bing/so360/baidu），其余引擎无建议接口
     const key = this.settings.engineKey
     if (key.startsWith('custom')) {
       return ''
@@ -1182,7 +1177,7 @@ export struct SearchOverlay {
     return source !== null ? key : ''
   }
 
-  // 原版 ka/g + k0/m3：候选（URL/标签页/书签/历史/计算器）先发，网络建议后发追加
+  // 候选（URL/标签页/书签/历史/计算器）先发，网络建议后发追加
   private fetchSuggestions(query: string): void {
     this.cancelPending()
     const text = query.trim()
@@ -1197,18 +1192,18 @@ export struct SearchOverlay {
   }
 
   private buildLocalRows(query: string): SuggestRow[] {
-    // 原版 k0.q3：计算器命中 → 单行结果（type 64），取代其他建议
+    // 计算器命中 → 单行结果（type 64），取代其他建议
     const calc = Calculator.evaluate(query)
     if (calc !== null) {
       return [new SuggestRow(64, calc, query)]
     }
     const rows: SuggestRow[] = []
     const lower = query.toLowerCase()
-    // 原版 ka/g.k()：URL 候选行（type 0 → 走网络建议/直接前往）
+    // URL 候选行（type 0 → 走网络建议/直接前往）
     if (isUrlLike(query)) {
       rows.push(new SuggestRow(0, query, normalizeUrl(query)))
     }
-    // 原版 la/a.a：位表 收藏1/书签2/标签页4/历史8，行序 = 标签页(4)→收藏(1)→书签(2)→历史(8)，
+    // 位表 收藏1/书签2/标签页4/历史8，行序 = 标签页(4)→收藏(1)→书签(2)→历史(8)，
     // 各源 limit 5，按 url 去重；bit16 走网络建议；bit32 搜索历史仅在空输入时展示
     const flags = this.settings.searchSuggestion
     const seen = new Set<string>()
@@ -1265,7 +1260,7 @@ export struct SearchOverlay {
     return rows
   }
 
-  // 原版 ka/g.q()：(flags & 16) 且输入 ≤ 200 才请求网络建议
+  // (flags & 16) 且输入 ≤ 200 才请求网络建议
   private maybeFetchNetwork(query: string): void {
     if (!this.settings.isNetworkSuggestOn() || query.length > SUGGEST_MAX_INPUT) {
       return
@@ -1290,7 +1285,7 @@ export struct SearchOverlay {
       rows.push(new SuggestRow(16, words[i]))
     }
     this.networkRows = rows
-    // 原版 k0/m3：网络建议到达后追加到候选之后（第二次发射）
+    // 网络建议到达后追加到候选之后（第二次发射）
     if (this.activeQuery === query) {
       this.rows = this.buildLocalRows(query).concat(rows)
     }
@@ -1337,22 +1332,19 @@ export struct SearchOverlay {
 
   private parseSuggestions(sourceKey: string, response: http.HttpResponse, query: string): string[] {
     if (sourceKey === 'baidu') {
-      // 原版 ma/a：GB2312 + suggestion({...}) 前缀 + 实体反转义（仅百度）
+      // GB2312 + suggestion({...}) 前缀 + 实体反转义（仅百度）
       return this.parseBaidu(response)
     }
     if (sourceKey === 'bing') {
-      // 原版 ma/b
       return this.parseBing(response)
     }
     if (sourceKey === 'so360') {
-      // 原版 ma/d
       return this.parse360(response)
     }
-    // 原版 ma/c：Google
     return this.parseGoogle(response)
   }
 
-  // Google：XML <suggestion data="..."/>（ma/c）
+  // Google：XML <suggestion data="..."/>
   private parseGoogle(response: http.HttpResponse): string[] {
     const raw = response.result
     if (typeof raw !== 'string') {
@@ -1363,14 +1355,14 @@ export struct SearchOverlay {
     const regex = /<suggestion data="([^"]*)"/g
     let match = regex.exec(body)
     while (match !== null && list.length < SUGGEST_LIMIT) {
-      // 原版 Html.fromHtml：反转义 HTML 实体
+      // 反转义 HTML 实体
       list.push(unescapeEntities(match[1]))
       match = regex.exec(body)
     }
     return list
   }
 
-  // 百度：GB2312 JSONP suggestion({"s":[...]})（ma/a）
+  // 百度：GB2312 JSONP suggestion({"s":[...]})
   private parseBaidu(response: http.HttpResponse): string[] {
     const raw = response.result
     let body: string
@@ -1386,7 +1378,7 @@ export struct SearchOverlay {
     } else {
       return []
     }
-    // 原版 ma/a：startsWith("suggestion({")，substring(11, lastIndexOf(')'))，取 "s" 数组
+    // startsWith("suggestion({")，substring(11, lastIndexOf(')'))，取 "s" 数组
     if (body.length < 15 || !body.startsWith('suggestion({')) {
       return []
     }
@@ -1399,7 +1391,7 @@ export struct SearchOverlay {
       if (words instanceof Array) {
         for (const word of words) {
           if (typeof word === 'string' && list.length < SUGGEST_LIMIT) {
-            // 原版 ma/a.b()：实体反转义（仅百度做此处理）
+            // 实体反转义（仅百度做此处理）
             list.push(unescapeEntities(word as string))
           }
         }
@@ -1410,8 +1402,7 @@ export struct SearchOverlay {
     }
   }
 
-  // 必应：JSON {"AS":{"Results":[{"Suggests":[{"Txt":"..."}]}]}}（ma/b：
-  // indexOf(",\"Suggests\":[")+12 到 indexOf("]}]}}", start+13)+1）
+  // 必应：JSON {"AS":{"Results":[{"Suggests":[{"Txt":"..."}]}]}}
   private parseBing(response: http.HttpResponse): string[] {
     const raw = response.result
     if (typeof raw !== 'string') {
@@ -1444,7 +1435,7 @@ export struct SearchOverlay {
     }
   }
 
-  // 360：JSON {"result":[{"word":"..."}]}（ma/d）
+  // 360：JSON {"result":[{"word":"..."}]}
   private parse360(response: http.HttpResponse): string[] {
     const raw = response.result
     if (typeof raw !== 'string') {
@@ -1476,7 +1467,7 @@ export struct SearchOverlay {
   }
 }
 
-// 原版 ma/a + Html.fromHtml：HTML 实体反转义（含数字实体）
+// HTML 实体反转义（含数字实体）
 function unescapeEntities(text: string): string {
   return text
     .replace(/&amp;/g, '&')

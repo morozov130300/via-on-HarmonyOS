@@ -125,6 +125,19 @@ export class Reader {
     }
   }
 
+  static async extractAiContextText(tab: TabItem): Promise<string> {
+    if (tab.isHomePage()) {
+      return ''
+    }
+    try {
+      const result = await tab.controller.runJavaScript(READER_AI_CONTEXT_SCRIPT)
+      return JSON.parse(result) as string
+    } catch (error) {
+      console.error('extract ai page context failed')
+      return ''
+    }
+  }
+
   // 原版 c0.n：主题 CSS（背景色/文字色/暗色变体/字号/自定义 CSS）
   static buildThemeCss(themeColor: number, fontSize: number, customCss: string): string {
     let color = themeColor
@@ -272,6 +285,8 @@ export class Reader {
     return text
   }
 }
+
+const READER_AI_CONTEXT_SCRIPT: string = '(function(){if(!document||!document.body)return"";var e=document.getElementsByClassName("via-reader-body");if(e.length>0)return JSON.stringify(e[0].innerText);var t=document.body.innerText;const n=document.getElementsByTagName("iframe");for(let e=0;e<n.length;e++)try{n[e].contentDocument&&n[e].contentDocument.body&&(t+="\\n"+n[e].contentDocument.body.innerText)}catch(e){}if(t.length<2e3)return JSON.stringify(t);if("undefined"!=typeof Readability){var o=document.cloneNode(!0),i=new Readability(o,{classesToPreserve:["caption","emoji","hidden","invisible","sr-only","visually-hidden","visuallyhidden","wp-caption","wp-caption-text","wp-smiley"],keepIds:!1}).parse();if(i&&i.textContent&&i.textContent.length>200)return JSON.stringify(i.textContent)}return JSON.stringify(t)})();'
 
 // 应用上下文持有（rawfile 读取需要）
 export class AppContextHolder {

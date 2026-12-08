@@ -6,7 +6,7 @@ import { engineIdFromKey, builtinKeyById } from './SearchEngines'
 import { BackupCrypto } from './BackupCrypto'
 import { MENU_DEFAULT_ORDER, menuKeysToIdCsv, menuIdCsvToKeys } from './MenuItems'
 
-// 导出时搜索引擎/UA 状态（m9/l.c 与 l9/f 共用 w9.l.L2 数据源）
+// 导出时搜索引擎/UA 状态（settings 行与 ZIP 导出共用同一数据源）
 export interface SettingsExportState {
   search2: number
   selectedEngine: CustomEngineRec | null
@@ -15,31 +15,30 @@ export interface SettingsExportState {
   skipUaRecordIdx: number
 }
 
-// 原版 m9/l.a：settings.txt 导出（1:1）
+// settings.txt 导出
 // 行序：meta → settings → settingsData → siteConf → script → filters
-// 每行格式 {"<type>":{...}}\n（m9/l.q）
+// 每行格式 {"<type>":{...}}\n
 //
-// 已亲自核实的原版依据：
-// - m9/l.java a/e/c/g/h/f/d/q（行序与各生成器）
-// - w9/k.java L2(405)/j1(1056)（settings 白名单导出/导入）
-// - w9/i.java（白名单：boolean[nightcss]；String 15 键；int 41 键；long 2 键）
-// - ja/c.java w()/n()（settingsData 序列化：id/title/content/note/flag/type/
-//   lastUpdatedAt/createdAt，putOpt 跳过 null）
-// - m9/l.g：type1 且 uachoice==id 的当前 UA 记录跳过；type2 且 search2==id 的
+// 安卓端导出依据（已亲自核实）：
+// - 行序与各生成器（meta/settings/settingsData/siteConf/script/filters）
+// - settings 白名单导出/导入（boolean 白名单 [nightcss]；String 15 键；int 41 键；long 2 键）
+// - settingsData 序列化：id/title/content/note/flag/type/
+//   lastUpdatedAt/createdAt，putOpt 跳过 null
+// - type1 且 uachoice==id 的当前 UA 记录跳过；type2 且 search2==id 的
 //   当前引擎记录加 "selected":true
-// - ba/c.java l()（siteConf 序列化：uastring?/uachoice?/enabled?/textsize?/flags）
-// - ba/b.java（S(1) 启用、Z(2) JS、X(4) 图像、M(16) 广告拦截、U/H 位集写法）
-// - z8/b4.java b()（预设 UA id：0 默认 / -1..-8）
-// - z8/c0.java f() 恒 true → searchtoolbardisabled 默认 "-1,-10"、appflag 默认含 1024
-// - w9/p.java（webflag 位布局，默认 96495261）、w9/a.java（appflag 默认 1250）、
-//   w9/o.java（webflag2 仅 bit0 = 自定义 UA 兼容规整，k.java:393 → b4.c 第 7 参）
-// - m9/l.d（:249-286）：filters 行遍历全部订阅（url 恒写、title?/enabled? 仅非空/true，
-//   规则文件存在时 path/size/lastUpdated 并打包文件；path = "filters-" + m9/l.i(title)
-//   + z8/v0.g(url) 小写 md5hex + ".txt"）；custom 仅打包 filters-custom.txt 文件不写行
-// - l9/*（data-for-older-versions 七键）与 w4/c.o()（:172-190 订阅行：
-//   title/url/homepage/license/filePath/enabled?/size?）
+// - siteConf 序列化：uastring?/uachoice?/enabled?/textsize?/flags
+// - 位集写法：S(1) 启用、Z(2) JS、X(4) 图像、M(16) 广告拦截
+// - 预设 UA id：0 默认 / -1..-8
+// - searchtoolbardisabled 默认 "-1,-10"、appflag 默认含 1024
+// - webflag 位布局（默认 96495261）、appflag（默认 1250）、
+//   webflag2 仅 bit0 = 自定义 UA 兼容规整
+// - filters 行遍历全部订阅（url 恒写、title?/enabled? 仅非空/true，
+//   规则文件存在时 path/size/lastUpdated 并打包文件；path = "filters-" + name 前缀
+//   + url 小写 md5hex + ".txt"）；custom 仅打包 filters-custom.txt 文件不写行
+// - data-for-older-versions 七键与订阅行：
+//   title/url/homepage/license/filePath/enabled?/size?
 export class BackupSettings {
-  // 原版 z8/b4.b：预设 UA id 表（键为本工程 uaKey）
+  // 预设 UA id 表（键为本工程 uaKey）
   private static readonly UA_PRESET_CHOICE: Record<string, number> = {
     'default': 0,
     'android_phone': -1,
@@ -52,7 +51,7 @@ export class BackupSettings {
     'symbian': -8
   }
 
-  // 原版 w9/k.l0 默认 uachoice=0；桌面 UA：z8/b4.c duachoice 0=默认（Win Chrome）
+  // 桌面 UA：duachoice 0=默认（Win Chrome）
   private static readonly DESKTOP_UA_CHOICE: Record<string, number> = {
     'win_chrome': 0,
     'win_ie11': -4,
@@ -63,7 +62,7 @@ export class BackupSettings {
     return on ? (value | mask) : (value & ~mask)
   }
 
-  // m9/l.q：单行序列化（obj 为空跳过）
+  // 单行序列化（obj 为空跳过）
   private static line(type: string, obj: Record<string, Object>): string {
     if (obj === null) {
       return ''
@@ -73,7 +72,7 @@ export class BackupSettings {
     return JSON.stringify(wrapper) + '\n'
   }
 
-  // m9/l.i：文件名清洗（trim → 非法字符与空白替换为 '-' → 连续 '-' 合并 →
+  // 文件名清洗（trim → 非法字符与空白替换为 '-' → 连续 '-' 合并 →
   // 小写 → 截断 128 → 追加 '-'；空返回 ''）
   private static namePrefix(name: string | null): string {
     if (name === null || name === '') {
@@ -89,7 +88,7 @@ export class BackupSettings {
     return cleaned + '-'
   }
 
-  // 搜索引擎 + UA 导出状态（m9/l.c 前置计算，l9 复用）
+  // 搜索引擎 + UA 导出状态（settings 行前置计算，ZIP 导出复用）
   static collectExportState(s: AppSettings): SettingsExportState {
     let search2 = engineIdFromKey(s.engineKey)
     let selectedEngine: CustomEngineRec | null = null
@@ -130,15 +129,15 @@ export class BackupSettings {
     return state
   }
 
-  // w9/k.L2(false)：settings 行对象（m9/l.c 与 l9/f 同源复用）
+  // settings 行对象（settings 行与 ZIP 导出同源复用）
   static buildSettingsRecord(s: AppSettings, state: SettingsExportState): Record<string, Object> {
-    // webflag（w9/p 默认 96495261）：
+    // webflag（默认 96495261）：
     // bit0 菜单快捷开关 / bit8 JavaScript / bit16 显示图像 / bit128 不跟踪 /
     // bit256 流量节省 / bit2048 电脑模式 / bit4096 允许调试网页 / bit65536 不出售 /
-    // bit268435456 广告拦截总开关（置反，w9/p.i0/k） / bit536870912 禁用 WebRTC
+    // bit268435456 广告拦截总开关（置反）/ bit536870912 禁用 WebRTC
     let webflag = 96495261
-    // 原版 w9/p.java:88 I()/ :123 g() 的 bit0 是另一开关，不由本工程设置驱动；
-    // 广告拦截只由 bit268435456 表达（w9/p.java D()/i0()，置反语义）。
+    // bit0 是另一开关，不由本工程设置驱动；
+    // 广告拦截只由 bit268435456 表达（置反语义）。
     webflag = BackupSettings.bit(webflag, 268435456, !s.adBlockOn)
     webflag = BackupSettings.bit(webflag, 8, s.jsEnabled)
     webflag = BackupSettings.bit(webflag, 16, !s.noImage)
@@ -150,16 +149,16 @@ export class BackupSettings {
     webflag = BackupSettings.bit(webflag, 65536, s.doNotSell)
     webflag = BackupSettings.bit(webflag, 536870912, s.disableWebRtc)
 
-    // appflag（w9/a 默认 1250，z8/c0.f() 恒 true）：
-    // bit5(32) 滑动前进后退 / bit3(8) 音量键翻页（w9/a.v/M0）
+    // appflag（默认 1250）：
+    // bit5(32) 滑动前进后退 / bit3(8) 音量键翻页
     let appflag = 1250
     appflag = BackupSettings.bit(appflag, 32, s.swipeSwitchTab)
     appflag = BackupSettings.bit(appflag, 8, s.volumePageFlip)
 
     const st: Record<string, Object> = {}
-    // boolean 白名单（w9/i.a = [nightcss]）
+    // boolean 白名单（[nightcss]）
     st['nightcss'] = s.nightCss
-    // String 白名单（w9/i.d，仅导出有对应值的键）
+    // String 白名单（仅导出有对应值的键）
     if (s.homepageMode === 1 && s.homeUrl !== '') {
       st['home'] = s.homeUrl
     } else if (s.homepageMode === 2) {
@@ -168,8 +167,8 @@ export class BackupSettings {
       st['home'] = 'about:bookmarks'
     }
     if (state.selectedEngine !== null) {
-      // 原版 searchurl：自定义搜索引擎模板（w9/k.N 默认 google，自定义时被
-      // z8/v2.c 用作记录缺失的回退模板）
+      // 自定义搜索引擎模板（默认 google，自定义时用作
+      // 记录缺失的回退模板）
       st['searchurl'] = state.selectedEngine.template
     }
     if (state.uastring !== '') {
@@ -189,13 +188,13 @@ export class BackupSettings {
     if (s.searchToolbarDisabled !== '') {
       st['searchtoolbardisabled'] = s.searchToolbarDisabled
     }
-    // 原版 searchshortcuts（w9/k.java:943 f1）：搜索快捷词 JSON 串
-    // （{"<引擎id>":"<快捷词>"}）；仅 pref 存在才导（L2 contains），本工程未实施值为空不导
+    // 搜索快捷词 JSON 串（{"<引擎id>":"<快捷词>"}）；
+    // 仅 pref 存在才导，本工程未实施值为空不导
     if (s.searchshortcuts !== '') {
       st['searchshortcuts'] = s.searchshortcuts
     }
-    // 原版 taghome（w9/k.java:751 a0 / 1571 z0）：主页 logo 内容，pref 存 Base64(trim(内容))，
-    // 仅 pref 存在才导；按当前 homeLogoType（=原版 logochioce 0默认/1图片/2文字/3HTML/4无）取内容：
+    // 主页 logo 内容，pref 存 Base64(trim(内容))，
+    // 仅 pref 存在才导；按当前 homeLogoType（=logochioce 0默认/1图片/2文字/3HTML/4无）取内容：
     // 图片=e9/u.b3 "<img class=\"smaller\" src=\"...\" />"、无=d3 case4 "<br>"
     let taghomeContent = ''
     if (s.homeLogoType === 1 && s.homeLogoImage !== '') {
@@ -210,26 +209,25 @@ export class BackupSettings {
     if (taghomeContent !== '') {
       st['taghome'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(taghomeContent.trim()))
     }
-    // 原版 csstheme（w9/k.java:765 s3("csstheme", v0.b(str.trim()))）：
     // 存 Base64(trim 后 CSS)，导出即 pref 原值（Base64）
     if (s.customCss !== '') {
       st['csstheme'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(s.customCss.trim()))
     }
-    // 原版 readercustomcss（w9/k.java:1115 s3("readercustomcss", v0.b(str))）：Base64 原值
+    // Base64 原值
     if (s.readerCustomCss !== '') {
       st['readercustomcss'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(s.readerCustomCss))
     }
-    // 原版 videoplayer（w9/k.java:366）：仅 prefs 含键才导出；键语义（w9/k.w0 + k6.U7）
+    // 仅 prefs 含键才导出；键语义：
   // 空串 = 系统分享、非空 = 播放器包名，导出条件 = 键存在且非空
     if (s.videoPlayer !== '') {
       st['videoplayer'] = s.videoPlayer
     }
-    // 原版 dlmanager（w9/k.java:228）：默认值时不导
+    // 默认值时不导
     if (s.dlManager !== '' && s.dlManager !== 'builtin') {
       st['dlmanager'] = s.dlManager
     }
-    // 原版 displayedmenus/hiddenmenus（w9/k.java:495/307）：逗号数字串；
-    // 与默认顺序一致时不导（原版 pref 仅定制后存在）
+    // 逗号数字串；
+    // 与默认顺序一致时不导（pref 仅定制后存在）
     const orderCsv = menuKeysToIdCsv(s.menuOrder)
     const defaultCsv = menuKeysToIdCsv(MENU_DEFAULT_ORDER)
     if (orderCsv !== '' && orderCsv !== defaultCsv) {
@@ -238,7 +236,7 @@ export class BackupSettings {
     if (s.menuHidden.length > 0) {
       st['hiddenmenus'] = menuKeysToIdCsv(s.menuHidden)
     }
-    // int 白名单（w9/i.b，仅导出有对应值的键）
+    // int 白名单（仅导出有对应值的键）
     st['search2'] = state.search2
     st['textsize'] = s.textZoom
     st['uachoice'] = state.uachoice
@@ -257,28 +255,28 @@ export class BackupSettings {
     st['nightfilter'] = s.nightFilter
     st['readertextsize'] = s.readerFontSize
     st['readerthemecolor'] = s.readerTheme
-    // 原版 fullscreenmode（w9/k.java:1428 q3，默认 0）：int 0/1；本工程 fullScreen bool，
-    // 默认（false=0）不导，与原版「pref 未设置即默认」一致
+    // int 0/1；本工程 fullScreen bool，
+    // 默认（false=0）不导，「pref 未设置即默认」
     if (s.fullScreen) {
       st['fullscreenmode'] = 1
     }
-    // 原版 screenOrientation（w9/k.java:534，默认 1=跟随系统）：1..4 直传
+    // 1..4 直传（默认 1=跟随系统）
     if (s.orientation !== 1) {
       st['screenOrientation'] = s.orientation
     }
-    // 原版 videoorientation（w9/k.java:1149，默认 0=自动）：默认不导
+    // 默认 0=自动，不导
     if (s.videoOrientation !== 0) {
       st['videoorientation'] = s.videoOrientation
     }
-    // 原版 cleardata2（w9/k.java:318，默认 7）：默认不导
+    // 默认 7，不导
     if (s.clearData2 !== 7) {
       st['cleardata2'] = s.clearData2
     }
-    // 原版 labflag（w9/k.java:1413，默认 0）：默认不导
+    // 默认 0，不导
     if (s.labFlag !== 0) {
       st['labflag'] = s.labFlag
     }
-    // 原版 bookmarksviewmode/bookmarksorder（w9/k.java:564/640，默认 0）：仅 pref 存在才导；
+    // 仅 pref 存在才导（默认 0）；
     // 本工程书签页功能未实施，默认值不导
     if (s.bookmarksviewmode !== 0) {
       st['bookmarksviewmode'] = s.bookmarksviewmode
@@ -286,56 +284,56 @@ export class BackupSettings {
     if (s.bookmarksorder !== 0) {
       st['bookmarksorder'] = s.bookmarksorder
     }
-    // 原版 favinfo（w9/k.java:690 X2 → i9.c，默认 1638446）：主页收藏设计打包 int——
-    // 宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 / 隐藏图标 bit21 / 无彩色 bit22（i9/c.java）；
-    // 原版 x9/c.java:21 迁移（版本 2）首启即写四键 → pref 恒存在 → 恒导出；
+    // 主页收藏设计打包 int（默认 1638446）——
+    // 宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 / 隐藏图标 bit21 / 无彩色 bit22；
+    // 安卓端首启即写四键 → pref 恒存在 → 恒导出；
     // 鸿蒙 homeFavIconStyle 1=文字（隐藏图标→bit21）、homeFavShadow 1=透明（无彩色→bit22）
     st['favinfo'] = (s.homeFavWidth & 127)
       | ((s.homeFavHeight & 127) << 7)
       | ((s.homeFavCorner & 127) << 14)
       | (s.homeFavIconStyle === 1 ? 2097152 : 0)
       | (s.homeFavShadow === 1 ? 4194304 : 0)
-    // 原版 logoinfo2（w9/k.java r0/W1 → i9.d，默认 193766400）：主页 Logo 设计打包 int——
-    // 宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 / 字号 bits21-26(6b) / 粗体 bit27 / 斜体 bit28
-    // （i9/d.java）；鸿蒙 homeLogoStyle 0常规/1粗体/2斜体/3粗斜体 → 粗体/斜体位
+    // 主页 Logo 设计打包 int（默认 193766400）——
+    // 宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 / 字号 bits21-26(6b) / 粗体 bit27 / 斜体 bit28；
+    // 鸿蒙 homeLogoStyle 0常规/1粗体/2斜体/3粗斜体 → 粗体/斜体位
     st['logoinfo2'] = (s.homeLogoWidth & 127)
       | ((s.homeLogoHeight & 127) << 7)
       | ((s.homeLogoCorner & 127) << 14)
       | ((s.homeLogoSize & 63) << 21)
       | ((s.homeLogoStyle === 1 || s.homeLogoStyle === 3) ? 134217728 : 0)
       | ((s.homeLogoStyle === 2 || s.homeLogoStyle === 3) ? 268435456 : 0)
-    // 原版 searchinfo（w9/k.java V2/W0 → i9.e，默认 2490468）：搜索框设计打包 int——
+    // 搜索框设计打包 int（默认 2490468）——
     // 圆角 bits0-6 / 不透明度 bits7-13 / 描边不透明度 bits14-20 / 描边宽 bits21-23(3b) /
-    // 线条样式 bit24（i9/e.java）；鸿蒙 homePillStyle 0矩形/1线条 → bit24
+    // 线条样式 bit24；鸿蒙 homePillStyle 0矩形/1线条 → bit24
     st['searchinfo'] = (s.homePillCorner & 127)
       | ((s.homePillOpacity & 127) << 7)
       | ((s.homePillStrokeOpacity & 127) << 14)
       | ((s.homePillStrokeWidth & 7) << 21)
       | (s.homePillStyle === 1 ? 16777216 : 0)
-    // 原版 custominfo（w9/k.java X()/h1 → i9.b，默认 0）：主页高级设计打包 int——
-    // 模糊 bit0 / 隐藏搜索区 bit1 / 背景不透明度 bits2-8（i9/b.java）；
+    // 主页高级设计打包 int（默认 0）——
+    // 模糊 bit0 / 隐藏搜索区 bit1 / 背景不透明度 bits2-8；
     // 鸿蒙 homeAdvEffect 0透明/1模糊 → bit0、homeAdvArea 0展示/1隐藏 → bit1；
-    // bits2-8 原版恒 0（i9.b.a() 无消费方），对齐写 0
+    // bits2-8 恒 0（无消费方），对齐写 0
     st['custominfo'] = (s.homeAdvEffect === 1 ? 1 : 0)
       | (s.homeAdvArea === 1 ? 2 : 0)
-    // 原版 appui2（w9/k.java:1524/1046，默认 -1 自动）：界面布局 0传统/1工具栏在上/
-    // 2工具栏在下/3双行（hb/n7.java 单选写 0-3）；-1 自动与 4 平板强制鸿蒙无对应，
+    // 界面布局 0传统/1工具栏在上/2工具栏在下/3双行（默认 -1 自动）；
+    // -1 自动与 4 平板强制鸿蒙无对应，
     // 非默认不导（鸿蒙 appLayout 0-3 同序，默认 0=传统）
     if (s.appLayout !== 0) {
       st['appui2'] = s.appLayout
     }
-    // 原版 urlbox（w9/k.java:973/185，默认 0）：地址栏内容 0标题/1地址/2域名（hb/n7.java 单选）；
+    // 地址栏内容 0标题/1地址/2域名（默认 0）；
     // 鸿蒙 addressBarContent 0-2 同序，默认不导
     if (s.addressBarContent !== 0) {
       st['urlbox'] = s.addressBarContent
     }
-    // 原版 logochioce（w9/k.java:559/1100，默认 0）：主页 Logo 类型 0默认/1图片/2文字/
-    // 3HTML/4无；鸿蒙 homeLogoType 0-4 同序，默认不导
+    // 主页 Logo 类型 0默认/1图片/2文字/3HTML/4无（默认 0）；
+    // 鸿蒙 homeLogoType 0-4 同序，默认不导
     if (s.homeLogoType !== 0) {
       st['logochioce'] = s.homeLogoType
     }
-    // 原版 fab 族 / urlbarcolor：默认值（80/12/13/23/1/-1）不导，与原版
-    // 「pref 未定制不持久化 → L2 contains 不导」一致
+    // 默认值（80/12/13/23/1/-1）不导
+    //（「pref 未定制不持久化 → 不导」）
     if (s.fab !== 80) {
       st['fab'] = s.fab
     }
@@ -354,17 +352,17 @@ export class BackupSettings {
     if (s.urlbarcolor !== -1) {
       st['urlbarcolor'] = s.urlbarcolor
     }
-    // 原版 version（w9/k.java:956 f3 / 1406 t3）：偏好迁移版本 int（非应用版本号），
-    // u3() 迁移链最高版本 = 14（x9.i=12、w9/k 内 a(12)/b(14)），安卓端导出恒为 14，
+    // 偏好迁移版本 int（非应用版本号），
+    // 迁移链最高版本 = 14，安卓端导出恒为 14，
     // 对齐写 14；导入忽略（本工程无偏好迁移系统）
     st['version'] = 14
     st['webflag'] = webflag
     st['webflag2'] = s.simplifyUa ? 1 : 0
     st['appflag'] = appflag
-    // 原版 long 白名单（w9/i.c）：updater_filter_subscriptions = 最近一次订阅规则更新时间戳；
+    // long 白名单：updater_filter_subscriptions = 最近一次订阅规则更新时间戳；
     // 本工程取各订阅 lastUpdate 最大值。updater_scripts = 最近一次脚本自动更新时间戳，
     // 本工程对应 Settings.lastScriptUpdate（Settings.ets:238，由 markScriptsUpdated() 写入，
-    // ScriptUpdater.ets:91 = 原版 w9/k.p0("scripts", now)）——真实存在，必须导出以保证
+    // ScriptUpdater.ets:91 对等）——真实存在，必须导出以保证
     // 安卓端 ↔ 鸿蒙端自动更新节流互认（拍板要求 settings.txt 真互通）。
     let lastFilterUpdate = 0
     for (let i = 0; i < s.ruleSubscriptions.length; i++) {
@@ -375,17 +373,17 @@ export class BackupSettings {
     if (lastFilterUpdate > 0) {
       st['updater_filter_subscriptions'] = lastFilterUpdate
     }
-    // 原版 w9/i.c long 白名单第 2 项：updater_scripts（脚本自动更新最近时间戳）
+    // long 白名单第 2 项：updater_scripts（脚本自动更新最近时间戳）
     if (s.lastScriptUpdate > 0) {
       st['updater_scripts'] = s.lastScriptUpdate
     }
     return st
   }
 
-  // settingsData 记录（ja/c.w：putOpt 跳过 null；时间戳 = Date.now()）
-  // mode 0 = settings.txt（m9/l.g：跳过当前 UA 记录、当前引擎 selected）
-  // mode 1 = data-for-older-versions kvdata（l9/i:41-47：type1 id==uachoice 跳过、
-  // type2 id==uachoice 加 selected，基准同为 w9/k.l0()=uachoice）
+  // settingsData 记录（putOpt 跳过 null；时间戳 = Date.now()）
+  // mode 0 = settings.txt（跳过当前 UA 记录、当前引擎 selected）
+  // mode 1 = data-for-older-versions kvdata（type1 id==uachoice 跳过、
+  // type2 id==uachoice 加 selected，基准同为 uachoice）
   static settingsDataRecords(s: AppSettings, state: SettingsExportState, mode: number): Record<string, Object>[] {
     const records: Record<string, Object>[] = []
     const now = Date.now()
@@ -427,17 +425,17 @@ export class BackupSettings {
     return records
   }
 
-  // 单个 siteConf 序列化（ba/c.l 1:1 = y9/c.l）：
+  // 单个 siteConf 序列化：
   //   uastring（非空才写）、uachoice（≠-1000 才写）、enabled（≠0 才写）、textsize（≠0 才写）、flags（恒写）
-  // 位集对应原版 enabledFlags/flags；U(bit,on,val) 同步写两个位集。
+  // 位集对应 enabledFlags/flags；U(bit,on,val) 同步写两个位集。
   static siteConfRecord(site: SiteSetting): Record<string, Object> {
     const conf: Record<string, Object> = {}
     if (site.customUa !== '') {
       conf['uastring'] = site.customUa
     }
     if (site.uaMode !== '') {
-      // 原版 uachoice：-999 = 自定义 UA，内置项为负索引；本工程以 key 字符串存在，
-      // 导出时按 UA_TABLE 下标取 -idx，custom 映射 -999（ba/c.l + z8/b4 表位一致）。
+      // uachoice：-999 = 自定义 UA，内置项为负索引；本工程以 key 字符串存在，
+      // 导出时按 UA_TABLE 下标取 -idx，custom 映射 -999。
       conf['uachoice'] = site.uaMode === 'custom' ? -999 : -BackupSettings.uaIndex(site.uaMode)
     }
     let enabled = 0
@@ -509,7 +507,7 @@ export class BackupSettings {
     return conf
   }
 
-  // 内置 UA key → 原版负索引（UA_TABLE 顺序即 z8/b4 顺序）
+  // 内置 UA key → 负索引（UA_TABLE 顺序即预设 UA 表顺序）
   private static uaIndex(key: string): number {
     const keys = ['default', 'android_phone', 'android_tablet', 'win_chrome', 'win_ie11',
       'mac', 'iphone', 'ipad', 'symbian']
@@ -517,7 +515,7 @@ export class BackupSettings {
     return idx < 0 ? 0 : idx
   }
 
-  // 原版 ba/b.N(i10) 剪贴板三态（y9/b.java:88-99），U(bit,on,val)=enabled写on/flags写val：
+  // 剪贴板三态，U(bit,on,val)=enabled写on/flags写val：
   //   1 允许 → U(16384,false,false) + U(8192,true,false)
   //   2 禁止 → U(16384,false,false) + U(8192,true,true)
   //   3 询问 → U(16384,true,true) + U(8192,false,false)
@@ -535,7 +533,7 @@ export class BackupSettings {
     return [0, 24576, 0, 24576]
   }
 
-  // 原版 ba/b.O(i10) 打开应用三态（y9/b.java:105-116）：位 64 允许 / 128 询问
+  // 打开应用三态：位 64 允许 / 128 询问
   private static openAppBits(mode: number): number[] {
     if (mode === 1) {
       return [64, 128, 0, 64 | 128]
@@ -549,7 +547,7 @@ export class BackupSettings {
     return [0, 192, 0, 192]
   }
 
-  // l9/j：全站 siteConf map（host → ba/c.l）
+  // 全站 siteConf map（host → siteConf 记录）
   static siteConfMap(s: AppSettings): Record<string, Object> {
     const map: Record<string, Object> = {}
     for (let i = 0; i < s.siteSettings.length; i++) {
@@ -619,31 +617,31 @@ export class BackupSettings {
     meta['appVersion'] = 20260920
     out += BackupSettings.line('meta', meta)
 
-    // ---- settings（m9/l.c → w9/k.L2(false)）----
+    // ---- settings----
     const state = BackupSettings.collectExportState(s)
     const st = BackupSettings.buildSettingsRecord(s, state)
     out += BackupSettings.line('settings', st)
 
-    // ---- settingsData（m9/l.g）----
+    // ---- settingsData----
     const records = BackupSettings.settingsDataRecords(s, state, 0)
     for (let i = 0; i < records.length; i++) {
       out += BackupSettings.line('settingsData', records[i])
     }
 
-    // ---- siteConf（m9/l.h）----
+    // ---- siteConf----
     for (let i = 0; i < s.siteSettings.length; i++) {
       const site: SiteSetting = s.siteSettings[i]
       if (site.host === '') {
         continue
       }
-      // m9/l.h：{"siteConf": {"<host>": {...}}}，host 为内层键
+      // {"siteConf": {"<host>": {...}}}，host 为内层键
       const hostMap: Record<string, Object> = {}
       hostMap[site.host] = BackupSettings.siteConfRecord(site)
       out += BackupSettings.line('siteConf', hostMap)
     }
 
-    // ---- script（m9/l.f：Collections.reverse 后倒序输出）----
-    // v7.5.0 对齐：负数 id 为内置脚本（翻译引擎），不参与备份导出
+    // ---- script（倒序输出）----
+    // 负数 id 为内置脚本（翻译引擎），不参与备份导出
     for (let i = s.userScripts.length - 1; i >= 0; i--) {
       const script: UserScriptRec = s.userScripts[i]
       if (script.id < 0) {
@@ -667,13 +665,13 @@ export class BackupSettings {
       out += BackupSettings.line('script', rec)
     }
 
-    // ---- filters（m9/l.d:249-286）----
+    // ---- filters----
     for (let i = 0; i < s.ruleSubscriptions.length; i++) {
       const sub = s.ruleSubscriptions[i]
       if (sub.url === '') {
         continue
       }
-      // 原版 f() 为已添加订阅列表：启用中或已有规则文件的订阅视为已添加
+      // 已添加订阅列表：启用中或已有规则文件的订阅视为已添加
       const ruleContent = BackupSettings.readRuleFile(context, sub.key)
       if (!sub.enabled && ruleContent === '') {
         continue
@@ -703,7 +701,7 @@ export class BackupSettings {
   }
 
   // ---------------------------------------------------------------------
-  // 导入（m9/l.b 1:1）：settings 行即时语义；EOF 后按
+  // 导入：settings 行即时语义；EOF 后按
   // settingsData → siteConf → script → filters 顺序恢复
   // ---------------------------------------------------------------------
 
@@ -731,7 +729,7 @@ export class BackupSettings {
     return typeof v === 'string' ? v : def
   }
 
-  // m9/j.b：逗号串逐 token 重映射（负 id 原样；正 id 查 map 未命中丢弃；去重保序）
+  // 逗号串逐 token 重映射（负 id 原样；正 id 查 map 未命中丢弃；去重保序）
   private static remapIdList(raw: string, map: Record<string, number>): string {
     if (raw === '') {
       return raw
@@ -761,7 +759,7 @@ export class BackupSettings {
     return result
   }
 
-  // m9/j.c：搜索快捷词 JSON 串引擎 id 键重映射（负 id 原样；0/正 id 查 map 未命中丢弃；
+  // 搜索快捷词 JSON 串引擎 id 键重映射（负 id 原样；0/正 id 查 map 未命中丢弃；
   // 去重；解析失败原样返回）
   private static remapShortcutJson(raw: string, map: Record<string, number>): string {
     if (raw === '') {
@@ -795,17 +793,17 @@ export class BackupSettings {
     }
   }
 
-  // ba/b.u：enabledFlags(bit) 置位时读 flags(bit)，否则取默认
+  // enabledFlags(bit) 置位时读 flags(bit)，否则取默认
   private static siteBit(enabled: number, flags: number, bit: number, def: boolean): boolean {
     return (enabled & bit) !== 0 ? (flags & bit) !== 0 : def
   }
 
-  // 原版 ba/b.u(bit, z)：位存在于 enabledFlags 才取 flags 值，否则用默认 z
+  // 位存在于 enabledFlags 才取 flags 值，否则用默认
   private static siteBitRaw(enabled: number, flags: number, bit: number): boolean {
     return (enabled & bit) !== 0 && (flags & bit) !== 0
   }
 
-  // 原版 ba/b 三态位 → 0 跟随 / 1 置位 / 2 清位
+  // 三态位 → 0 跟随 / 1 置位 / 2 清位
   private static siteTri(enabled: number, flags: number, bit: number): number {
     if ((enabled & bit) === 0) {
       return 0
@@ -813,7 +811,7 @@ export class BackupSettings {
     return (flags & bit) !== 0 ? 1 : 2
   }
 
-  // 原版 ba/b.N()/O() 反解：bitAsk 置位 → 3 优先询问；bitAllow 置位 → 2；
+  // 剪贴板/打开应用三态反解：bitAsk 置位 → 3 优先询问；bitAllow 置位 → 2；
   // bitAllow 清位但位存在 → 1；都无 → 0 跟随
   private static clipTri(enabled: number, flags: number, bitAllow: number, bitAsk: number): number {
     if ((enabled & bitAsk) !== 0) {
@@ -880,11 +878,11 @@ export class BackupSettings {
       return
     }
 
-    // 最终写入通道：内部键名 kv → applyBackupKv（等价 w9/k.j1 四组白名单回写）
+    // 最终写入通道：内部键名 kv → applyBackupKv（四组白名单回写）
     const kv: Record<string, Object> = {}
     const st = settingsLines.length > 0 ? settingsLines[0] : null
 
-    // ---- settings 行（m9/l.l → w9/k.j1）----
+    // ---- settings 行 ----
     if (st !== null) {
       if (typeof st['nightcss'] === 'boolean') {
         kv['nightCss'] = st['nightcss']
@@ -934,12 +932,12 @@ export class BackupSettings {
           kv[intKeys[androidKey]] = v
         }
       }
-      // ---- 原版 int 白名单中本工程有等价设置、需类型/语义转换的键 ----
-      // fullscreenmode（w9/k.java:1341 d3 默认 0）：int 0/1 → 本工程 fullScreen bool
+      // ---- int 白名单中本工程有等价设置、需类型/语义转换的键 ----
+      // fullscreenmode（默认 0）：int 0/1 → 本工程 fullScreen bool
       if (typeof st['fullscreenmode'] === 'number') {
         kv['fullScreen'] = (st['fullscreenmode'] as number) !== 0
       }
-      // screenOrientation（w9/k.java:1021 d3 默认 1）：1..4 直传（本工程 orientation 同语义）；
+      // screenOrientation（默认 1）：1..4 直传（本工程 orientation 同语义）；
       // 同时写 orientationV2 标记跳过旧枚举迁移
       if (typeof st['screenOrientation'] === 'number') {
         kv['orientation'] = st['screenOrientation'] as number
@@ -978,13 +976,13 @@ export class BackupSettings {
         kv['homePillStyle'] = (searchinfo & 16777216) !== 0 ? 1 : 0
       }
       // custominfo（i9/b 位布局）：模糊 bit0 / 隐藏搜索区 bit1 /
-      // 背景不透明度 bits2-8（原版无消费方，忽略）→ 鸿蒙分散键
+      // 背景不透明度 bits2-8（无消费方，忽略）→ 鸿蒙分散键
       if (typeof st['custominfo'] === 'number') {
         const custominfo = st['custominfo'] as number
         kv['homeAdvEffect'] = (custominfo & 1) !== 0 ? 1 : 0
         kv['homeAdvArea'] = (custominfo & 2) !== 0 ? 1 : 0
       }
-      // appui2（w9/k.java:1524，默认 -1）：0传统/1工具栏在上/2工具栏在下/3双行（hb/n7.java）；
+      // appui2（默认 -1）：0传统/1工具栏在上/2工具栏在下/3双行；
       // 鸿蒙 appLayout 0-3 同序；-1 自动与 4 平板强制鸿蒙无对应，忽略
       if (typeof st['appui2'] === 'number') {
         const appui2 = st['appui2'] as number
@@ -992,14 +990,14 @@ export class BackupSettings {
           kv['appLayout'] = appui2
         }
       }
-      // urlbox（w9/k.java:973，默认 0）：0标题/1地址/2域名；鸿蒙 addressBarContent 同序
+      // urlbox（默认 0）：0标题/1地址/2域名；鸿蒙 addressBarContent 同序
       if (typeof st['urlbox'] === 'number') {
         const urlbox = st['urlbox'] as number
         if (urlbox >= 0 && urlbox <= 2) {
           kv['addressBarContent'] = urlbox
         }
       }
-      // logochioce（w9/k.java:559，默认 0）：0默认/1图片/2文字/3HTML/4无；
+      // logochioce（默认 0）：0默认/1图片/2文字/3HTML/4无；
       // 鸿蒙 homeLogoType 0-4 同序
       if (typeof st['logochioce'] === 'number') {
         const logochioce = st['logochioce'] as number
@@ -1007,9 +1005,9 @@ export class BackupSettings {
           kv['homeLogoType'] = logochioce
         }
       }
-      // videoorientation / cleardata2 / labflag：键名与默认值（0/7/0）均与原版一致，直传
-      // bookmarksviewmode / bookmarksorder：键名与默认值（0/0）与原版一致，直传（功能未实施仅存储）
-      // fab 族 / urlbarcolor：键名与默认值（80/12/13/23/1/-1）与原版一致，直传（功能未实施仅存储）
+      // videoorientation / cleardata2 / labflag：键名与默认值（0/7/0）一致，直传
+      // bookmarksviewmode / bookmarksorder：键名与默认值（0/0）一致，直传（功能未实施仅存储）
+      // fab 族 / urlbarcolor：键名与默认值（80/12/13/23/1/-1）一致，直传（功能未实施仅存储）
       const intDirectKeys: string[] = ['videoorientation', 'cleardata2', 'labflag',
         'bookmarksviewmode', 'bookmarksorder',
         'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'urlbarcolor']
@@ -1019,12 +1017,12 @@ export class BackupSettings {
           kv[rawKey] = st[rawKey] as number
         }
       }
-      // csstheme（原版 pref 存 Base64；getter v0.a 解码+trim，w9/k.java:869-875）
+      // csstheme（pref 存 Base64；导入解码+trim）
       const csstheme = BackupSettings.getString(st, 'csstheme', '')
       if (csstheme !== '') {
         kv['customCss'] = BackupCrypto.utf8Decode(BackupCrypto.base64Decode(csstheme)).trim()
       }
-      // readercustomcss（原版 pref 存 Base64；getter v0.a 解码，w9/k.java:1545）
+      // readercustomcss（pref 存 Base64；导入解码）
       const readercustomcss = BackupSettings.getString(st, 'readercustomcss', '')
       if (readercustomcss !== '') {
         kv['readerCustomCss'] = BackupCrypto.utf8Decode(BackupCrypto.base64Decode(readercustomcss)).trim()
@@ -1054,11 +1052,11 @@ export class BackupSettings {
       // 标量可回写，导入侧忽略（导出侧取最大值，足以让安卓端节流正确）。
       // updater_scripts（long 白名单）：对应 Settings.lastScriptUpdate，单值可直接回写，
       // 保证从安卓备份恢复到鸿蒙后自动更新节流不立刻重跑。
-      // updater_scripts → lastScriptUpdate（w9/k.p0("scripts", now) 对等）
+      // updater_scripts → lastScriptUpdate 对等
       if (typeof st['updater_scripts'] === 'number' && st['updater_scripts'] > 0) {
         kv['lastScriptUpdate'] = st['updater_scripts'] as number
       }
-      // webflag（w9/p）位分解
+      // webflag 位分解
       if (typeof st['webflag'] === 'number') {
         const webflag = st['webflag'] as number
         kv['adBlockOn'] = (webflag & 268435456) === 0
@@ -1071,18 +1069,18 @@ export class BackupSettings {
         kv['doNotSell'] = (webflag & 65536) !== 0
         kv['disableWebRtc'] = (webflag & 536870912) !== 0
       }
-      // webflag2（w9/o）：bit0 = 自定义 UA 兼容规整
+      // webflag2：bit0 = 自定义 UA 兼容规整
       if (typeof st['webflag2'] === 'number') {
         const webflag2 = st['webflag2'] as number
         kv['simplifyUa'] = (webflag2 & 1) !== 0
       }
-      // appflag（w9/a）：bit5 滑动前进后退 / bit3 音量键翻页
+      // appflag：bit5 滑动前进后退 / bit3 音量键翻页
       if (typeof st['appflag'] === 'number') {
         const appflag = st['appflag'] as number
         kv['swipeSwitchTab'] = (appflag & 32) !== 0
         kv['volumePageFlip'] = (appflag & 8) !== 0
       }
-      // 桌面 UA（duachoice/duastring，z8/b4.c）
+      // 桌面 UA（duachoice/duastring）
       const duachoice = BackupSettings.getNumber(st, 'duachoice', 0)
       if (duachoice === 0) {
         kv['desktopUaKey'] = 'win_chrome'
@@ -1102,14 +1100,14 @@ export class BackupSettings {
       if (searchtoolbardisabled !== '') {
         kv['searchToolbarDisabled'] = searchtoolbardisabled
       }
-      // searchshortcuts（w9/k.java:943 f1）：搜索快捷词 JSON 串，原样存储，
-      // 引擎 id 键在 settingsData 合并后重映射（m9/l.k → m9/j.c）
+      // searchshortcuts：搜索快捷词 JSON 串，原样存储，
+      // 引擎 id 键在 settingsData 合并后重映射
       const searchshortcuts = BackupSettings.getString(st, 'searchshortcuts', '')
       if (searchshortcuts !== '') {
         kv['searchshortcuts'] = searchshortcuts
       }
-      // taghome（w9/k.java:751/1571）：主页 logo 内容（Base64 编码，v0.b(trim))；
-      // 原版形态由 logochioce 区分（不在本批映射），按解码内容推断归入本工程 logo 存储：
+      // taghome：主页 logo 内容（Base64 编码）；
+      // 形态由 logochioce 区分（不在本批映射），按解码内容推断归入本工程 logo 存储：
       // '<br>'→无、'<img'开头→图片(取 src)、含'<'→HTML、其余→文字
       const taghome = BackupSettings.getString(st, 'taghome', '')
       if (taghome !== '') {
@@ -1133,10 +1131,10 @@ export class BackupSettings {
           kv['homeLogoText'] = logoContent
         }
       }
-      // version（w9/k.java:956）：偏好迁移版本，本工程无迁移系统，导入忽略
+      // version：偏好迁移版本，本工程无迁移系统，导入忽略
     }
 
-    // ---- settingsData（m9/l.o → ja/c.n 恢复）----
+    // ---- settingsData 恢复 ----
     // type2 自定义引擎：按 title 合并现有记录，id 沿用现有或自增；建 旧id→新id 映射
     let engines: CustomEngineRec[] = []
     for (let i = 0; i < s.customEngines.length; i++) {
@@ -1218,8 +1216,8 @@ export class BackupSettings {
       }
       kv['customUaList'] = JSON.stringify(payload)
     }
-    // 搜索引擎（m9/l.o selected → w9/l.q；k() id 重映射 order/disabled）
-    // search2 缺省时不动 engineKey（原版 j1 仅在键存在时回写）
+    // 搜索引擎（selected 引擎；id 重映射 order/disabled）
+    // search2 缺省时不动 engineKey（仅在键存在时回写）
     const search2Present = st !== null && typeof st['search2'] === 'number'
     const search2 = search2Present ? st['search2'] as number : 0
     if (selectedEngineId >= 1) {
@@ -1234,7 +1232,7 @@ export class BackupSettings {
       if (mapped !== undefined) {
         kv['engineKey'] = `custom:${mapped}`
       } else {
-        // 记录缺失：回退 searchurl 模板（z8/v2.c 自定义分支）
+        // 记录缺失：回退 searchurl 模板（自定义分支）
         const searchurl = BackupSettings.getString(st, 'searchurl', '')
         if (searchurl !== '') {
           kv['engineKey'] = `custom:${search2}`
@@ -1251,13 +1249,13 @@ export class BackupSettings {
     if (disabledRaw !== '') {
       kv['searchToolbarDisabled'] = BackupSettings.remapIdList(disabledRaw, engineIdMap)
     }
-    // searchshortcuts：引擎 id JSON 键重映射（m9/l.java:439 → m9/j.c）
+    // searchshortcuts：引擎 id JSON 键重映射
     const shortcutsRaw = typeof kv['searchshortcuts'] === 'string'
       ? kv['searchshortcuts'] as string : ''
     if (shortcutsRaw !== '') {
       kv['searchshortcuts'] = BackupSettings.remapShortcutJson(shortcutsRaw, engineIdMap)
     }
-    // 浏览器标识：uachoice>0 → type1 记录 content / uastring（z8/b4.c 默认分支）
+    // 浏览器标识：uachoice>0 → type1 记录 content / uastring（默认分支）
     if (uachoice >= 1) {
       const entry = uaById[String(uachoice)]
       kv['uaKey'] = 'custom'
@@ -1277,7 +1275,7 @@ export class BackupSettings {
       }
     }
 
-    // ---- siteConf（m9/l.p → ba/c.j → ba/b.u 位分解）----
+    // ---- siteConf 位分解 ----
     if (siteConfLines.length > 0) {
       const sites: SiteSetting[] = []
       for (let i = 0; i < s.siteSettings.length; i++) {
@@ -1299,7 +1297,7 @@ export class BackupSettings {
           const enabled = BackupSettings.getNumber(confObj, 'enabled', 0)
           const flags = BackupSettings.getNumber(confObj, 'flags', 0)
           const site = new SiteSetting(host)
-          // 原版 ba/b.u(bit, z)：enabledFlags 有该位 → 取 flags 该位，否则取全局默认 z
+          // enabledFlags 有该位 → 取 flags 该位，否则取全局默认
           site.enabled = BackupSettings.siteBitRaw(enabled, flags, 1)
           site.javaScript = BackupSettings.siteBit(enabled, flags, 2, true)
           site.noImage = !BackupSettings.siteBit(enabled, flags, 4, true)
@@ -1313,7 +1311,7 @@ export class BackupSettings {
           site.geoMode = BackupSettings.askTri(enabled, flags, 2)
           site.cameraMode = BackupSettings.askTri(enabled, flags, 8388608)
           site.micMode = BackupSettings.askTri(enabled, flags, 16777216)
-          // uastring / uachoice / textsize（ba/c.i）
+          // uastring / uachoice / textsize
           const uaString = BackupSettings.getString(confObj, 'uastring', '')
           const uaChoice = BackupSettings.getNumber(confObj, 'uachoice', -1000)
           if (uaChoice === -999) {
@@ -1375,7 +1373,7 @@ export class BackupSettings {
       kv['siteSettings'] = JSON.stringify(payload)
     }
 
-    // ---- script（m9/l.n）----
+    // ---- script----
     if (scriptLines.length > 0) {
       const scripts: UserScriptRec[] = []
       for (let i = 0; i < s.userScripts.length; i++) {
@@ -1446,7 +1444,7 @@ export class BackupSettings {
       kv['scriptNextId'] = nextId
     }
 
-    // ---- filters（m9/l.m → u4/a.h：订阅按 url 合并 + 规则文件落盘）----
+    // ---- filters：订阅按 url 合并 + 规则文件落盘 ----
     let subsChanged = false
     let firstUrl = ''
     let newKeySeq = 0
@@ -1485,7 +1483,7 @@ export class BackupSettings {
           subsChanged = true
         }
       } else {
-        // 新订阅（u4/a.h b() → c.g(url) 添加）
+        // 新订阅（按 url 添加）
         const key = `c${Date.now()}${newKeySeq}`
         newKeySeq++
         const entry = new RuleSubEntry(key, title !== '' ? title : url, url, enabled, 0, lastUpdated, false)
@@ -1504,7 +1502,7 @@ export class BackupSettings {
     }
     const customFilters = readFile('filters-custom.txt')
     if (customFilters !== null && customFilters !== '') {
-      // 原版 m()：本地与备份自定义规则逐行并集去重
+      // 本地与备份自定义规则逐行并集去重
       const merged: string[] = []
       const sources: string[] = [s.customRulesText, customFilters]
       for (let sIdx = 0; sIdx < sources.length; sIdx++) {

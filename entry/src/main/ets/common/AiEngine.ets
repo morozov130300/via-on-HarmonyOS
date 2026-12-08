@@ -82,6 +82,20 @@ export function invalidBackend(backend: AiBackend | null): boolean {
   if (url === '' || url.trim() === '') {
     return true
   }
+  const lowerUrl = url.toLowerCase()
+  if (!(lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://') ||
+    lowerUrl.startsWith('file://'))) {
+    return true
+  }
+  const schemeEnd = url.indexOf('://')
+  const afterScheme = schemeEnd >= 0 ? url.substring(schemeEnd + 3) : ''
+  if (lowerUrl.startsWith('file://') && afterScheme === '') {
+    return true
+  }
+  if ((lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://')) &&
+    (afterScheme === '' || afterScheme.startsWith('/'))) {
+    return true
+  }
   const token = backend.token
   if (token === null || token === '') {
     return true
@@ -175,6 +189,11 @@ function parseFullResponse(raw: string): AiChatResult {
     return AiChatResult.failed('Bad response')
   }
   if (obj === null) {
+    return AiChatResult.failed('Bad response')
+  }
+  const created = obj['created']
+  const usage = obj['usage']
+  if (typeof created !== 'number' || usage === null || usage === undefined || typeof usage !== 'object') {
     return AiChatResult.failed('Bad response')
   }
   const choices = obj['choices'] as Object[]
@@ -281,6 +300,7 @@ export class AiEngine {
     let finished = false
     let lastEmit = 0
     let buffer = ''
+    let eventData: string[] = []
     let httpCode = 0
     let httpBody = ''
     const decoder = util.TextDecoder.create('utf-8')
@@ -288,6 +308,12 @@ export class AiEngine {
     const finishWith = (result: AiChatResult): void => {
       if (finished) {
         return
+      }
+      if (result.status === 100) {
+        result.content = content
+        result.reasoning = reasoning
+        result.role = role
+        result.finishReason = finishReason
       }
       finished = true
       this.streaming = false
@@ -334,10 +360,29 @@ export class AiEngine {
     })
 
     const processLine = (line: string): void => {
-      if (!line.startsWith('data:')) {
+      if (line === '') {
+        if (eventData.length > 0) {
+          processEvent(eventData.join('\n'))
+          eventData = []
+        }
         return
       }
-      const data = line.substring(5)
+      if (line.startsWith(':')) {
+        return
+      }
+      const colon = line.indexOf(':')
+      const field = colon < 0 ? line : line.substring(0, colon)
+      if (field !== 'data') {
+        return
+      }
+      let data = colon < 0 ? '' : line.substring(colon + 1)
+      if (data.startsWith(' ')) {
+        data = data.substring(1)
+      }
+      eventData.push(data)
+    }
+
+    const processEvent = (data: string): void => {
       // p9/m.a.c()：[DONE] → 完成
       if (data === '[DONE]') {
         finishWith(AiChatResult.done(content, reasoning, role, finishReason))
@@ -382,8 +427,13 @@ export class AiEngine {
       }
       // 流正常结束但未收到 [DONE]（p9/m.a.d()：未完成 → g.c status 100「请求未完成」，
       // 仅 :65-70 收到字面 [DONE] 才算完成——断流时半截回答不当完整回答落库）
-      if (buffer.startsWith('data:')) {
+      if (buffer !== '') {
         processLine(buffer)
+        buffer = ''
+      }
+      if (eventData.length > 0) {
+        processEvent(eventData.join('\n'))
+        eventData = []
       }
       if (!finished) {
         finishWith(AiChatResult.failed('请求未完成（流中断，未收到结束标记）'))
@@ -396,7 +446,8 @@ export class AiEngine {
         header: {
           'Authorization': `Bearer ${backend.token}`,
           'Content-Type': 'application/json; charset=utf-8',
-          'Accept': 'text/event-stream'
+          'Accept': 'text/event-stream',
+          'Cache-Control': 'no-cache'
         },
         extraData: buildChatBody(model, messages, true),
         connectTimeout: 30000,

@@ -30,6 +30,7 @@ import { CopilotStore, AiThread, AiMsg, AiBackend, AiAttachment, AiSuggestion,
   defaultSystemPrompt, webpageSystemPrompt } from '../common/CopilotStore'
 import { ViaIcon } from './ViaIcon'
 import { computeDialogWidthVp } from './ViaDialogCard'
+import { AiMarkdownPreview } from './AiMarkdownPreview'
 
 // ----- 展示模型 -----
 
@@ -363,11 +364,14 @@ export struct AiPanel {
       return
     }
     this.gen++
+    const requestGen = this.gen
     this.busy = true
     let t = this.thread
     let text = raw
     if (t === null) {
-      t = this.createThread(raw)
+      this.input = ''
+      this.inputController.caretPosition(0)
+      t = await this.createThread(raw)
       this.v0()
     } else {
       text = this.applyTemplate(raw)
@@ -376,8 +380,14 @@ export struct AiPanel {
     if (this.sysPrompt !== '') {
       reqs.push(new ChatMsgIn(ROLE_SYSTEM, this.sysPrompt))
     }
+    const requestThread = t
+    this.input = ''
+    this.inputController.caretPosition(0)
     const um = userMsg(text, t.id)
     await this.store.insertMessage(um)
+    if (this.gen !== requestGen) {
+      return
+    }
     this.pushCtx(um)
     for (let i = 0; i < this.ctx.length; i++) {
       reqs.push(this.ctx[i])
@@ -400,13 +410,12 @@ export struct AiPanel {
     next.push(da)
     this.msgs = next
     this.scrollToBottom()
-    this.input = ''
-    this.inputController.caretPosition(0)
-    this.streamChat(t, am, reqs)
+    this.streamChat(requestThread, am, reqs)
   }
 
   // p9/v.A()：取服务商并流式请求
   private async streamChat(t: AiThread, am: AiMsg, reqs: ChatMsgIn[]): Promise<void> {
+    const requestGen = this.gen
     if (reqs.length === 0) {
       this.onStreamResult(t, am, AiChatResult.failed(this.str('ai_no_messages')))
       return
@@ -418,19 +427,26 @@ export struct AiPanel {
     const backend = this.backend
     const model = this.currentModel()
     await this.engine.stream(backend, model, reqs, (r: AiChatResult) => {
-      this.onStreamResult(t, am, r)
+      if (this.gen === requestGen) {
+        this.onStreamResult(t, am, r)
+      } else if (r.status === 100 && (r.content !== '' || r.reasoning !== '')) {
+        am.content = r.content
+        am.reasoning = r.reasoning
+        am.updatedAt = Date.now()
+        this.store.updateMessage(am.id, am)
+      }
     })
   }
 
   // e0.p()：流回调
   private onStreamResult(t: AiThread, am: AiMsg, r: AiChatResult): void {
-    if (r.status === 0 || r.status === 1) {
+    if (r.status === 0 || r.status === 1 || r.content !== '' || r.reasoning !== '') {
       am.content = r.content
       am.reasoning = r.reasoning
       am.updatedAt = Date.now()
     }
     const done = r.status === 1 || r.status === 100
-    const hasContent = !(r.status === 1 && am.content === '' && am.reasoning === '')
+    const hasContent = r.status === 1 || am.content !== '' || am.reasoning !== ''
     if (done && !hasContent) {
       am.flags |= 1
       am.content = `❗${this.errorText(r)}`
@@ -491,7 +507,7 @@ export struct AiPanel {
   }
 
   // ----- e0.x0()：新建主题 -----
-  private createThread(input: string): AiThread {
+  private async createThread(input: string): Promise<AiThread> {
     const t = new AiThread()
     t.id = util.generateRandomUUID(false)
     t.createdAt = Date.now()
@@ -501,8 +517,8 @@ export struct AiPanel {
     this.thread = t
     this.titleText = this.str('ai_new_topic')
     this.sysPrompt = this.buildSystemPrompt(this.attachment)
-    this.store.insertThread(t)
-    this.store.insertMessage(systemMsg(this.sysPrompt, t.id))
+    await this.store.insertThread(t)
+    await this.store.insertMessage(systemMsg(this.sysPrompt, t.id))
     this.genTitle(input)
     if (this.attachment !== null) {
       this.store.bindUrl(t.id, this.attachment.url)
@@ -527,18 +543,19 @@ export struct AiPanel {
     }
     reqs.push(new ChatMsgIn(ROLE_USER, input))
     let name = truncate(input, 20)
-    if (this.backend !== null) {
-      const r = await this.engine.complete(this.backend, this.currentModel(), reqs)
+    const titleBackend = this.backend
+    const titleModel = this.currentModel()
+    if (titleBackend !== null) {
+      const r = await new AiEngine().complete(titleBackend, titleModel, reqs)
       if (r.status === 1 && r.content !== '') {
         name = r.content.trim()
       }
     }
-    if (this.gen !== myGen || this.thread === null || this.thread.id !== t.id) {
-      return
-    }
     t.name = name
-    this.titleText = name
-    this.store.updateThread(t.id, t)
+    await this.store.updateThread(t.id, t)
+    if (this.gen === myGen && this.thread !== null && this.thread.id === t.id) {
+      this.titleText = name
+    }
     this.w0()
   }
 
@@ -610,7 +627,9 @@ export struct AiPanel {
     t.preview = ''
     t.updatedAt = Date.now()
     await this.store.updateThread(t.id, t)
-    this.t0(t.id)
+    this.msgs = []
+    this.ctx = []
+    this.ctxIds = []
     this.w0()
   }
 
@@ -638,7 +657,8 @@ export struct AiPanel {
         if (next.length === 0) {
           t.preview = ''
         } else {
-          t.preview = truncate(next[next.length - 1].text, 200) || ' '
+          const last = await this.store.message(next[next.length - 1].id)
+          t.preview = truncate(last === null ? '' : last.content, 200) || ' '
         }
         await this.store.updateThread(t.id, t)
         this.w0()
@@ -671,19 +691,16 @@ export struct AiPanel {
     }
     const list = await this.store.messages(t.id)
     let sb = ''
-    let skippingSystem = true
     for (let i = 0; i < list.length; i++) {
       const m = list[i]
-      if (skippingSystem) {
-        if (m.role !== ROLE_SYSTEM) {
-          skippingSystem = false
-        }
+      if (m.role === ROLE_SYSTEM) {
+        continue
       }
       if (m.role === ROLE_USER) {
         sb += `## ${m.content}\n\n`
       } else {
         if (m.reasoning !== '') {
-          sb += `> ${m.reasoning}`
+          sb += `> ${m.reasoning.split('\n').join('\n> ')}`
         }
         sb += `${m.content}\n\n`
       }
@@ -1371,12 +1388,17 @@ export struct AiPanel {
       .padding({ left: 7, right: 7, top: 7, bottom: 7 })
       .alignItems(VerticalAlign.Center)
       Scroll() {
-        Text(this.previewText)
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .textSelectable(TextSelectableMode.SELECTABLE_FOCUSABLE)
-          .width('100%')
-          .padding(16)
+        if (this.previewMarkdown) {
+          AiMarkdownPreview({ value: this.previewText })
+            .padding(16)
+        } else {
+          Text(this.previewText)
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .textSelectable(TextSelectableMode.SELECTABLE_FOCUSABLE)
+            .width('100%')
+            .padding(16)
+        }
       }
       .align(Alignment.Top)
       .layoutWeight(1)

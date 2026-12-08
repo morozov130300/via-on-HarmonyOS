@@ -634,6 +634,7 @@ export class TabStore {
     }
     try {
       const settings = AppSettings.getInstance()
+      tab.prepareNavigation?.(url)
       if (settings.dataSaver) {
         tab.controller.loadUrl(url, [{ headerKey: 'Save-Data', headerValue: 'on' }])
       } else {

@@ -5,7 +5,6 @@ import { BrowserDb } from './Database'
 import { DownloadRec } from './Types'
 import { DownloadEngine } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
-import { BlobDownloader } from './BlobDownloader'
 
 // 原版 mark/uia/download/m.java：下载前确认弹层（可编辑文件名 + 文件大小 + 取消/下载）
 // 10003 已被 OPEN_DOWNLOADS_EVENT_ID 占用，取 10007（原 10003 冲突会串扰打开下载页）
@@ -24,7 +23,7 @@ export class DownloadCoordinator {
   private saveDir: string = ''
   // 确认前的暂存（原版 m.java 弹层期间不启动下载）
   private pendingWeb: Map<string, PendingWebDownload> = new Map<string, PendingWebDownload>()
-  private pendingUrl: PendingUrlDownload | null = null
+  private pendingUrls: Map<number, PendingUrlDownload> = new Map<number, PendingUrlDownload>()
   private appContext: Context | null = null
 
   static getInstance(): DownloadCoordinator {
@@ -77,6 +76,10 @@ export class DownloadCoordinator {
     const base = queryStart >= 0 ? url.substring(0, queryStart) : url
     const slash = base.lastIndexOf('/')
     let name = slash >= 0 ? base.substring(slash + 1) : ''
+    try {
+      name = decodeURIComponent(name)
+    } catch (error) {
+    }
     name = name.replace(/[\\/:*?"<>|]/g, '_')
     if (name.length > 100) {
       name = name.substring(name.length - 100)
@@ -173,7 +176,7 @@ export class DownloadCoordinator {
   }
 
   // 原版上下文菜单「下载链接」同样走确认层；GM_download 透传脚本指定文件名（k6.s download）
-  requestUrlDownload(url: string, referer: string, ua: string, name: string = ''): void {
+  requestUrlDownload(url: string, referer: string, ua: string, name: string = '', sourceTabId: number = -1): void {
     // v7.5.0 对齐：blob: 链接走页面分片读取确认层（不进 HTTP 引擎）
     if (url.startsWith('blob:')) {
       this.emitConfirm({
@@ -181,35 +184,45 @@ export class DownloadCoordinator {
         'guid': '',
         'url': url,
         'fileName': name.trim() !== '' ? name.trim() : this.fileNameFromUrl(url),
-        'size': 0
+        'size': 0,
+        'sourceTabId': sourceTabId
       })
       return
     }
-    this.pendingUrl = {
+    const requestId = Date.now()
+    const pending: PendingUrlDownload = {
+      id: requestId,
       url: url,
       referer: referer,
       ua: ua,
-      fileName: name.trim() !== '' ? name.trim() : this.fileNameFromUrl(url)
+      fileName: name.trim() !== '' ? name.trim() : this.fileNameFromUrl(url),
+      sourceTabId: sourceTabId
     }
+    this.pendingUrls.set(requestId, pending)
     this.emitConfirm({
       'kind': 'url',
-      'guid': '',
+      'guid': String(requestId),
       'url': url,
-      'fileName': this.pendingUrl.fileName,
-      'size': 0
+      'fileName': pending.fileName,
+      'size': 0,
+      'sourceTabId': sourceTabId
     })
   }
 
-  cancelPendingUrlDownload(): void {
-    this.pendingUrl = null
+  cancelPendingUrlDownload(guid: string): void {
+    const requestId = Number(guid)
+    if (!Number.isNaN(requestId)) {
+      this.pendingUrls.delete(requestId)
+    }
   }
 
-  confirmUrlDownload(fileName: string): void {
-    const pending = this.pendingUrl
-    if (pending === null || this.appContext === null) {
+  confirmUrlDownload(guid: string, fileName: string): void {
+    const requestId = Number(guid)
+    const pending = this.pendingUrls.get(requestId)
+    if (pending === undefined || this.appContext === null) {
       return
     }
-    this.pendingUrl = null
+    this.pendingUrls.delete(requestId)
     const safeName = fileName.trim() !== '' ? fileName.trim() : pending.fileName
     // 自研分块引擎（原版 m5.i.f()）
     DownloadEngine.getInstance().createTask(pending.url, safeName, pending.referer, pending.ua)
@@ -266,8 +279,10 @@ export class DownloadCoordinator {
 }
 
 interface PendingUrlDownload {
+  id: number
   url: string
   referer: string
   ua: string
   fileName: string
+  sourceTabId: number
 }

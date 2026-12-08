@@ -35,6 +35,7 @@ export struct Toolbar {
   @Event onHome: () => void = () => {}
   @Event onTabs: () => void = () => {}
   @Event onMenu: () => void = () => {}
+  @Event onTryCloseTabPanel: () => boolean = () => false
   @Event onAddressTap: () => void = () => {}
   @Event onOpenMedia: (urls: string[]) => void = (urls: string[]) => {
   }
@@ -446,7 +447,9 @@ export struct Toolbar {
         // 单条 280ms 三关键帧动画（关键帧 0 / 0.5 / 1），作用对象只是标签栈本身，不是整条工具栏。
         // 鸿蒙用 keyframeAnimateTo 一条时间轴承载两段 140ms，替代分段 animateTo + setTimeout 拼接。
         .onClick(() => {
-          this.onTabs()
+          if (!this.onTryCloseTabPanel()) {
+            this.onTabs()
+          }
         })
         .gesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
           this.longPressAction(this.keyOf('tabs'))
@@ -525,7 +528,7 @@ export struct Toolbar {
       this.longPressAction(this.keyOf(id))
     }))
     .onClick(() => {
-      if (enabled) {
+      if (enabled && !this.onTryCloseTabPanel()) {
         action()
       }
     })

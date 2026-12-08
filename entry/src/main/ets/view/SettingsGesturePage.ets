@@ -516,9 +516,10 @@ export struct SettingsGesturePage {
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.dialog_text'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
 
       Scroll(this.scroller) {
         Column() {

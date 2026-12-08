@@ -7,6 +7,10 @@ import { CopilotStore, AiSuggestion, extractVars, webpageVarFlags } from '../com
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+
+function normalizePromptContent(value: string): string {
+  return value.replace(new RegExp('[\\t\\n\\r]+', 'g'), ' ').trim()
+}
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 class PromptVariable {
@@ -79,12 +83,12 @@ export struct SettingsAiPromptEditPage {
     this.titleDraft = found.name
     this.contentDraft = found.content
     // 原版 b3：f304s0 = v0.d(name, content)
-    this.baseline = `${found.name}\n${found.content}`
+    this.baseline = `${found.name.trim()}\n${normalizePromptContent(found.content)}`
   }
 
   // 原版 o3()：与进入时一致视为未修改
   private isUnchanged(): boolean {
-    const current = `${this.titleDraft.trim()}\n${this.contentDraft}`
+    const current = `${this.titleDraft.trim()}\n${normalizePromptContent(this.contentDraft)}`
     return (this.baseline === '' && current === '\n') || current === this.baseline
   }
 
@@ -114,12 +118,14 @@ export struct SettingsAiPromptEditPage {
       return
     }
     const title = this.titleDraft.trim()
-    const content = this.contentDraft
+    const content = normalizePromptContent(this.contentDraft)
     // 原版 g6.y.X + g6.n.i：空值抖动聚焦，无文字提示
     if (title === '') {
+      this.getUIContext().getFocusController().requestFocus('ai_prompt_title')
       return
     }
-    if (content === '') {
+    if (content.trim() === '') {
+      this.getUIContext().getFocusController().requestFocus('ai_prompt_content')
       return
     }
     // 原版 d3：required = s.i(content, type)，flags = s.g(required)，时间戳刷新
@@ -178,6 +184,7 @@ export struct SettingsAiPromptEditPage {
           Column() {
             // 原版 f1.k3：标题输入框（hint「标题」）
             TextInput({ text: this.titleDraft, placeholder: $r('app.string.ai_title_label') })
+              .id('ai_prompt_title')
               .fontSize(15)
               .fontColor($r('app.color.fg'))
               .placeholderColor($r('app.color.fg_secondary'))
@@ -190,6 +197,7 @@ export struct SettingsAiPromptEditPage {
               })
             // 原版 f1.g3：内容输入框（hint「内容」，多行）
             TextArea({ text: this.contentDraft, placeholder: $r('app.string.ai_content_label') })
+              .id('ai_prompt_content')
               .fontSize(15)
               .fontColor($r('app.color.fg'))
               .placeholderColor($r('app.color.fg_secondary'))

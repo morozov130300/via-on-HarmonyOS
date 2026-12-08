@@ -701,7 +701,7 @@ export function searchSettingsEntries(context: Context, keyword: string): Settin
   if (query === '') {
     return []
   }
-  const tokens = query.split(/s+/)
+  const tokens = query.split(/\s+/)
   const items = buildSearchItems(context)
   const results: SettingsIndexEntry[] = []
   for (let i = 0; i < items.length; i++) {

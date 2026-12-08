@@ -1509,6 +1509,11 @@ struct BookmarkEditOverlay {
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         Column({ space: 8 }) {
           Text($r('app.string.name_label'))
             .fontSize(12)
@@ -1612,6 +1617,11 @@ struct NewFolderOverlay {
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
         TextInput({ placeholder: $r('app.string.name_label'), text: this.name })
           .height(40)
           .fontSize(14)
@@ -1778,4 +1788,3 @@ struct FolderPickerOverlay {
     })
   }
 }
-

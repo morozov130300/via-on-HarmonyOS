@@ -96,6 +96,7 @@ export class TabItem {
   // 由 TabWeb 在初始文档提交完成（onPageEnd(about:blank)）时补载。
   initialDocCommitted: boolean = false
   pendingLoad: string = ''
+  prepareNavigation: ((url: string) => void) | undefined = undefined
   controller: webview.WebviewController
   private closed: boolean = false
 

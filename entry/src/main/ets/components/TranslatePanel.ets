@@ -737,9 +737,10 @@ export struct TranslatePanel {
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
       Scroll() {
         Column() {
           ForEach(this.pickerOptions, (label: string, index: number) => {
