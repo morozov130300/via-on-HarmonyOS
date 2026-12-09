@@ -100,13 +100,14 @@ export class DownloadErr {
     return new DownloadErr(code, text)
   }
 
+  // m5.h.i()：HTTP Error: code message（无消息时省略尾空格）
   static httpError(code: number, message: string): DownloadErr {
-    return new DownloadErr(code, `HTTP Error: ${code} ${message}`)
+    return new DownloadErr(code, message !== '' ? `HTTP Error: ${code} ${message}` : `HTTP Error: ${code}`)
   }
 
-  // m5.h.e()：可重试错误（500/503/20/31）
+  // m5.h.e()：可重试错误（500/503/20/23/31）
   isRetryable(): boolean {
-    return this.code === 503 || this.code === 500 || this.code === 20 || this.code === 31
+    return this.code === 503 || this.code === 500 || this.code === 20 || this.code === 23 || this.code === 31
   }
 }
 
@@ -251,16 +252,28 @@ function fileNameFromDisposition(disposition: string): string | null {
   if (result === '') {
     return null
   }
-  return result.indexOf('%') > 0 ? decodeURIComponent(result) : result
+  // l5.b.a()：解码失败回退原文
+  if (result.indexOf('%') > 0) {
+    try {
+      return decodeURIComponent(result)
+    } catch (error) {
+      return result
+    }
+  }
+  return result
 }
 
-// l5.b.b()：URL/Disposition/MIME 综合猜文件名
+// l5.b.b()：URL/Disposition/MIME 综合猜文件名（1:1：source 跟踪来源，'/'→'_'，
+// 非 Disposition 来源且 URL 扩展名不在表内时用 MIME 扩展名替换）
 export function guessFileName(url: string, disposition: string, mime: string): string {
   let base: string | null = null
+  let source = 0
   if (disposition !== '') {
     base = fileNameFromDisposition(disposition)
+    source = 1
   }
   if (base === null) {
+    source = 2
     let u = url
     const query = u.indexOf('?')
     if (query > 0) {
@@ -273,30 +286,45 @@ export function guessFileName(url: string, disposition: string, mime: string): s
       }
     }
   }
-  if (base !== null && base.indexOf('%') >= 0) {
-    try {
-      base = decodeURIComponent(base)
-    } catch (error) {
+  if (base !== null) {
+    if (base.indexOf('%') >= 0) {
+      try {
+        base = decodeURIComponent(base)
+      } catch (error) {
+      }
     }
+    base = base.split('/').join('_')
   }
   if (base === null) {
+    source = 3
     base = 'downloadfile'
   }
   const dot = base.lastIndexOf('.')
   if (dot < 0) {
-    let ext: string | null = null
+    let extWithDot: string | null = null
     if (mime !== '') {
-      ext = extOfMime(mime)
-      if (ext === null && mime.startsWith('image/')) {
-        ext = 'png'
+      const ext = extOfMime(mime)
+      if (ext !== null) {
+        extWithDot = `.${ext}`
+      } else if (mime.startsWith('image/')) {
+        extWithDot = '.png'
       }
     }
-    if (ext === null || ext === 'bin') {
-      ext = ''
+    if (extWithDot === null || extWithDot.toLowerCase() === '.bin') {
+      extWithDot = ''
     }
-    return ext === '' ? base : `${base}.${ext}`
+    return `${base}${extWithDot}`
   }
-  return base
+  let extWithDot = base.substring(dot)
+  const name = base.substring(0, dot)
+  if (source !== 1 && !isKnownExt(extWithDot.substring(1)) && mime !== '') {
+    const mimeExt = extOfMime(mime)
+    if (mimeExt !== null && mimeExt.toLowerCase() !== 'bin' &&
+      mimeExt.toLowerCase() !== extWithDot.substring(1).toLowerCase()) {
+      extWithDot = `.${mimeExt}`
+    }
+  }
+  return `${name}${extWithDot}`
 }
 
 // l5.b.f()：Content-Range 总长解析
@@ -307,10 +335,6 @@ function totalFromContentRange(range: string): number {
   const body = range.substring(6)
   const slash = body.indexOf('/')
   const dash = body.indexOf('-')
-  const parseLong = (text: string): number => {
-    const value = Number(text)
-    return Number.isFinite(value) && value >= 0 ? value : -1
-  }
   if (slash > 0) {
     const after = body.substring(slash + 1)
     if (after !== '*') {
@@ -327,12 +351,6 @@ function totalFromContentRange(range: string): number {
 }
 
 // ===== g5.a：分块 =====
-// m5.e：单次探测尝试结果（err=请求错误；matched=响应类型与任务匹配并已应用 q()）
-interface ProbeAttempt {
-  err: DownloadErr | null
-  matched: boolean
-}
-
 class EngineChunk {
   id: number
   taskId: number
@@ -413,6 +431,11 @@ class EngineTask {
     }
   }
 
+  // g5.c.X()：MIME 未知（m1.A3 图片保存注入，flag 16）
+  isMimeUnknown(): boolean {
+    return (this.flags & 16) === 16
+  }
+
   headerOf(key: string): string {
     const keys = Object.keys(this.headers)
     for (let i = 0; i < keys.length; i++) {
@@ -470,9 +493,17 @@ function headerValue(headers: Record<string, string>, key: string): string {
   return ''
 }
 
+// l5.b.g()：Long.parseLong——格式非法/越界返回 -1（'' 视为缺失而非 0）
 function parseLong(value: string): number {
-  const num = Number(value)
-  return Number.isFinite(num) && num >= 0 ? num : -1
+  const trimmed = value.trim()
+  if (!/^[+-]?\d+$/.test(trimmed)) {
+    return -1
+  }
+  const num = Number(trimmed)
+  if (!Number.isFinite(num) || num > 9223372036854775807 || num < -9223372036854775808) {
+    return -1
+  }
+  return num
 }
 
 // m5.e：相对 Location 解析为绝对地址（协议相对 //、根相对 /、目录相对）
@@ -613,8 +644,8 @@ class ChunkDownloader {
         method: http.RequestMethod.GET,
         header: headers,
         expectDataType: http.HttpDataType.ARRAY_BUFFER,
-        readTimeout: 60000,
-        connectTimeout: 60000
+        readTimeout: 20000,
+        connectTimeout: 20000
       }
       session.requestInStream(this.task.rec.url, options).then((code: number) => {
         if (resolved) {
@@ -726,12 +757,16 @@ class ChunkDownloader {
     this.runner.onChunkProgress(this.chunk, final)
   }
 
-  // m5.d 回调错误映射
+  // m5.d.e()：IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
+  // （m5.h.h()：message 取 h.b() 文案，不带异常消息）
   private mapHttpError(error: BusinessError): DownloadErr {
     if (error.code === 2300028) {
       return DownloadErr.make(23)
     }
-    return DownloadErr.make(20, error.message)
+    if (error.code === 2300006) {
+      return DownloadErr.make(21)
+    }
+    return DownloadErr.make(20)
   }
 }
 
@@ -822,29 +857,25 @@ class TaskRunner {
     }
     if (!task.isProbed()) {
       this.engine.setTaskState(task, ENGINE_STATE_PROBING)
-      // m5.e：先解析重定向拿最终地址，再探测
-      err = await this.resolveRedirects()
-      if (err === null) {
-        err = await this.probe()
-      }
+      err = await this.probe()
     }
     if (err === null) {
       this.engine.setTaskState(task, ENGINE_STATE_DOWNLOADING)
       this.openFile()
       err = await this.execute()
       if (err !== null) {
-        // m5.e.call()：24/416 时降为单线程重试；4xx 时单线程重试
+        // m5.e.call()：任意首错后调整标记——24/416 且非(可续传单线程)→不可续传单线程；
+        // 4xx 且非单线程→单线程
         if ((err.code === 24 || err.code === 416) && !(task.isResumable() && task.threads === 1)) {
           task.setResumable(false)
           task.threads = 1
         } else if (err.code >= 400 && err.code < 500 && task.threads !== 1) {
           task.threads = 1
-        } else {
-          this.closeFile()
-          this.engine.onTaskFinished(task, err)
-          return
         }
+        // f5.d.m()：无条件清分块（含取消/暂停），1s 后重试一次
+        this.closeFile()
         await this.engine.clearChunks(task)
+        await sleep(1000)
         this.openFile()
         err = await this.execute()
       }
@@ -889,96 +920,27 @@ class TaskRunner {
     }
   }
 
-  // m5.e：重定向解析——maxRedirects=0（API 23+）关闭自动跟随，3xx 读 Location 逐跳手动跟随
-  // 上限 5 跳（i5.b:61-72 i10>=5 → 错误 25）；低于 API 23 的设备忽略 maxRedirects 字段自动跟随，
-  // headersReceive 收到最终响应头无 Location，首跳即退出（降级为原路径）
-  private async resolveRedirects(): Promise<DownloadErr | null> {
-    if (!connection.hasDefaultNet()) {
-      return DownloadErr.make(32)
-    }
-    const task = this.task
-    let current = task.rec.url
-    for (let hop = 0; hop < 5; hop++) {
-      if (this.cancelled) {
-        return DownloadErr.make(1)
-      }
-      const session = http.createHttp()
-      this.addSession(session)
-      const headers: Record<string, string> = {}
-      const taskHeaders = Object.keys(task.headers)
-      for (let i = 0; i < taskHeaders.length; i++) {
-        headers[taskHeaders[i]] = task.headers[taskHeaders[i]]
-      }
-      headers['Accept-Encoding'] = 'identity'
-      const freshCookie = freshWebCookie(current)
-      if (freshCookie !== '') {
-        headers['Cookie'] = freshCookie
-      }
-      let location = ''
-      let gotHeaders = false
-      const gotHeaderPromise: Promise<void> = new Promise<void>((resolve: () => void) => {
-        session.on('headersReceive', (header: Object) => {
-          location = headerValue(header as Record<string, string>, 'Location')
-          gotHeaders = true
-          resolve()
-        })
-      })
-      const options: http.HttpRequestOptions = {
-        method: http.RequestMethod.GET,
-        header: headers,
-        expectDataType: http.HttpDataType.ARRAY_BUFFER,
-        readTimeout: 30000,
-        connectTimeout: 30000,
-        maxRedirects: 0
-      }
-      const done: Promise<void> = session.requestInStream(current, options)
-        .then((): void => {
-        }, (): void => {
-        })
-      await Promise.race([gotHeaderPromise, done])
-      session.destroy()
-      this.removeSession(session)
-      if (this.cancelled) {
-        return DownloadErr.make(1)
-      }
-      if (!gotHeaders || location === '') {
-        break
-      }
-      if (hop === 4) {
-        // i5.b：第 5 次请求仍重定向 → 错误 25
-        return DownloadErr.make(25)
-      }
-      const next = resolveLocation(current, location)
-      if (next === '') {
-        return DownloadErr.make(2)
-      }
-      current = next
-    }
-    if (current !== task.rec.url) {
-      task.rec.url = current
-    }
-    return null
-  }
-
-  // m5.e.j()：探测——普通 GET（不预发 Range），Referer×UA 候选回退循环（e.j():333-363），
-  // 任一候选命中（2xx 且 q() 类型匹配）即成功；全部候选耗尽返回最后一次错误（q() 不匹配视为放行）
+  // m5.e.j()：探测——Referer×UA 候选回退循环，每候选 T(strT) 重置起始 URL；
+  // 任一候选命中（q() 匹配）即保存生效 Referer/UA（w() 语义，空=移除）并完成探测；
+  // 错误 1/21 立即返回；全部候选耗尽返回最后一次错误
   private async probe(): Promise<DownloadErr | null> {
     if (!connection.hasDefaultNet()) {
       return DownloadErr.make(32)
     }
-    // Referer 候选（原版 strArr，o()=备用 URL，这里以任务 Referer 为备用语义）：
-    // 无备用→[无, 主URL]；备用==主→[主, 无]；否则→[备用, 主URL, 无]（按原版从末位起试）
-    const referer = this.task.headerOf('Referer')
+    const task = this.task
+    const startUrl = task.rec.url
+    // Referer 候选（o()=headers.Referer）：无→[无, 主URL]；==主→[主, 无]；否则→[备用, 主URL, 无]
+    const referer = task.headerOf('Referer')
     let refererCandidates: string[] = []
     if (referer === '') {
-      refererCandidates = ['', this.task.rec.url]
-    } else if (referer === this.task.rec.url) {
+      refererCandidates = ['', task.rec.url]
+    } else if (referer === task.rec.url) {
       refererCandidates = [referer, '']
     } else {
-      refererCandidates = [referer, this.task.rec.url, '']
+      refererCandidates = [referer, task.rec.url, '']
     }
-    // UA 候选（原版 strArr2）：有任务 UA→[任务UA, 无]；无→[无]
-    const taskUa = this.task.headerOf('User-Agent')
+    // UA 候选（headers.User-Agent）：有→[任务UA, 无]；无→[无]
+    const taskUa = task.headerOf('User-Agent')
     const uaCandidates: string[] = taskUa === '' ? [''] : [taskUa, '']
     let lastErr: DownloadErr | null = null
     for (let uaIdx = 0; uaIdx < uaCandidates.length; uaIdx++) {
@@ -986,108 +948,187 @@ class TaskRunner {
         if (this.cancelled) {
           return DownloadErr.make(1)
         }
-        const attempt = await this.probeOnce(refererCandidates[refIdx], uaCandidates[uaIdx])
-        if (attempt.matched) {
-          // m5.e.q()：命中即保存生效的 Referer/UA 并完成探测
-          if (refererCandidates[refIdx] !== '') {
-            this.task.setHeader('Referer', refererCandidates[refIdx])
+        const refererValue = refererCandidates[refIdx]
+        const uaValue = uaCandidates[uaIdx]
+        // m5.e.j()：T(strT) 每候选重置起始 URL
+        task.rec.url = startUrl
+        lastErr = await this.probeOnce(refererValue, uaValue)
+        if (this.cancelled) {
+          return DownloadErr.make(1)
+        }
+        if (lastErr === null) {
+          // m5.e.q() w()：保存生效候选（空值=移除请求头）
+          if (refererValue !== '') {
+            task.setHeader('Referer', refererValue)
+          } else {
+            task.removeHeader('Referer')
           }
-          if (uaCandidates[uaIdx] !== '') {
-            this.task.setHeader('User-Agent', uaCandidates[uaIdx])
+          if (uaValue !== '') {
+            task.setHeader('User-Agent', uaValue)
+          } else {
+            task.removeHeader('User-Agent')
           }
           return null
         }
-        if (attempt.err !== null) {
-          lastErr = attempt.err
-        } else {
-          // 2xx 但类型不匹配（q() false）→ 下一候选；全部不匹配照原版放行下载
-          lastErr = null
+        // m5.e.j()：取消/域名解析失败不换候选
+        if (lastErr.code === 1 || lastErr.code === 21) {
+          return lastErr
         }
       }
     }
     return lastErr
   }
 
-  // m5.e.a.d()/c()：单次探测请求（普通 GET，maxRedirects=0，Cookie 每次实时取）
-  private async probeOnce(referer: string, ua: string): Promise<ProbeAttempt> {
-    const session = http.createHttp()
-    this.addSession(session)
-    // m5.e.f()：任务头复制但排除 Referer/User-Agent（由候选值决定）
-    const headers: Record<string, string> = {}
-    const taskHeaders = Object.keys(this.task.headers)
-    for (let i = 0; i < taskHeaders.length; i++) {
-      const key = taskHeaders[i]
-      if (key.toLowerCase() !== 'referer' && key.toLowerCase() !== 'user-agent') {
-        headers[key] = this.task.headers[key]
-      }
-    }
-    headers['Accept-Encoding'] = 'identity'
-    const freshCookie = freshWebCookie(this.task.rec.url)
-    if (freshCookie !== '') {
-      headers['Cookie'] = freshCookie
-    }
-    if (referer !== '') {
-      headers['Referer'] = referer
-    }
-    if (ua !== '') {
-      headers['User-Agent'] = ua
-    }
-    let responseHeaders: Record<string, string> = {}
-    const gotHeaders: Promise<boolean> = new Promise<boolean>((resolve: (v: boolean) => void) => {
-      session.on('headersReceive', (header: Object) => {
-        responseHeaders = header as Record<string, string>
-        resolve(true)
-      })
-    })
-    const options: http.HttpRequestOptions = {
-      method: http.RequestMethod.GET,
-      header: headers,
-      expectDataType: http.HttpDataType.ARRAY_BUFFER,
-      readTimeout: 30000,
-      connectTimeout: 30000,
-      maxRedirects: 0
-    }
-    const result: Promise<number> = session.requestInStream(this.task.rec.url, options)
-    result.then((): void => {
-    }, (): void => {
-    })
-    // 头到达或请求结束（失败）都放行，避免挂起
-    let code = 0
-    try {
-      await Promise.race([gotHeaders, result.then((): boolean => true).catch((): boolean => true)])
-      code = await result
-    } catch (error) {
-      this.removeSession(session)
-      session.destroy()
+  // m5.e.a + i5.b：单候选探测请求链——重定向行内跟随（≤4 次请求，第 4 次仍重定向 → 25）；
+  // 每跳 f() 复制任务头（排除 Referer/UA）+ 候选值 + 实时 Cookie；超时 20000；
+  // 最终响应 q() 匹配即应用并断开（i5.b getResponseCode 头到达即 disconnect，响应体从不消费）
+  private async probeOnce(referer: string, ua: string): Promise<DownloadErr | null> {
+    const task = this.task
+    for (let hop = 0; hop < 4; hop++) {
       if (this.cancelled) {
-        return { err: DownloadErr.make(1), matched: false }
+        return DownloadErr.make(1)
       }
-      const be = error as BusinessError
-      return { err: DownloadErr.make(20, be.message), matched: false }
+      const headers: Record<string, string> = {}
+      const taskHeaders = Object.keys(task.headers)
+      for (let i = 0; i < taskHeaders.length; i++) {
+        const key = taskHeaders[i]
+        if (key.toLowerCase() !== 'referer' && key.toLowerCase() !== 'user-agent') {
+          headers[key] = task.headers[key]
+        }
+      }
+      headers['Accept-Encoding'] = 'identity'
+      const freshCookie = freshWebCookie(task.rec.url)
+      if (freshCookie !== '') {
+        headers['Cookie'] = freshCookie
+      }
+      if (referer !== '') {
+        headers['Referer'] = referer
+      }
+      if (ua !== '') {
+        headers['User-Agent'] = ua
+      }
+      const session = http.createHttp()
+      this.addSession(session)
+      let responseHeaders: Record<string, string> = {}
+      let sawHeaders = false
+      let received = 0
+      const gotHeaders: Promise<boolean> = new Promise<boolean>((resolve: (v: boolean) => void) => {
+        session.on('headersReceive', (header: Object) => {
+          responseHeaders = header as Record<string, string>
+          sawHeaders = true
+          resolve(true)
+        })
+      })
+      // 类型不匹配时限量续读响应体取状态码（平台头阶段无状态码），128KB 封顶
+      session.on('dataReceive', (data: ArrayBuffer) => {
+        received += data.byteLength
+        if (received > 131072) {
+          session.destroy()
+        }
+      })
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.GET,
+        header: headers,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
+        readTimeout: 20000,
+        connectTimeout: 20000,
+        maxRedirects: 0
+      }
+      const result: Promise<number> = session.requestInStream(task.rec.url, options)
+      // 头到达或请求结束（失败）都放行，避免挂起
+      const settled: Promise<boolean> = result.then((): boolean => true, (): boolean => true)
+      await Promise.race([gotHeaders, settled])
+      if (!sawHeaders) {
+        this.removeSession(session)
+        session.destroy()
+        if (this.cancelled) {
+          return DownloadErr.make(1)
+        }
+        try {
+          await result
+          return DownloadErr.make(20)
+        } catch (error) {
+          if (this.cancelled) {
+            return DownloadErr.make(1)
+          }
+          return this.mapProbeError(error as BusinessError)
+        }
+      }
+      const location = headerValue(responseHeaders, 'Location')
+      if (location !== '') {
+        this.removeSession(session)
+        session.destroy()
+        if (this.cancelled) {
+          return DownloadErr.make(1)
+        }
+        if (hop === 3) {
+          // i5.b：第 4 次请求仍重定向（i10 将达 5）→ 错误 25
+          return DownloadErr.make(25)
+        }
+        const next = resolveLocation(task.rec.url, location)
+        if (next === '') {
+          // i5.b：new URL(base, spec) 失败 → IOException → e() → 错误 20
+          return DownloadErr.make(20)
+        }
+        // i5.b 回调 b()：跟随重定向更新任务 URL
+        task.rec.url = next
+        continue
+      }
+      // m5.e.a.c()：最终响应应用探测结果
+      const matched = this.applyProbeResult(responseHeaders)
+      if (matched) {
+        this.removeSession(session)
+        session.destroy()
+        task.setProbed(true)
+        return null
+      }
+      // q() 不匹配：续读取状态码——200/206 → h.f(20)；其余 → h.i(code)；
+      // 128KB 封顶 destroy 后按请求失败映射（≈20）
+      try {
+        const code = await result
+        this.removeSession(session)
+        session.destroy()
+        if (this.cancelled) {
+          return DownloadErr.make(1)
+        }
+        if (code === 200 || code === 206) {
+          return DownloadErr.make(20)
+        }
+        return DownloadErr.httpError(code, '')
+      } catch (error) {
+        this.removeSession(session)
+        session.destroy()
+        if (this.cancelled) {
+          return DownloadErr.make(1)
+        }
+        return this.mapProbeError(error as BusinessError)
+      }
     }
-    this.removeSession(session)
-    session.destroy()
-    if (this.cancelled) {
-      return { err: DownloadErr.make(1), matched: false }
-    }
-    if (code !== 200 && code !== 206) {
-      return { err: DownloadErr.httpError(code, ''), matched: false }
-    }
-    // m5.e.q()：响应头与任务类型匹配时应用并标记探测完成
-    const matched = this.applyProbeResult(code, responseHeaders)
-    if (matched) {
-      this.task.setProbed(true)
-    }
-    return { err: null, matched }
+    return DownloadErr.make(25)
   }
 
-  // m5.e.q()：应用探测结果（修正文件名/MIME/总长/续传判定/ETag/线程数）；false=类型与任务不匹配（q() 返回 false）
-  private applyProbeResult(code: number, responseHeaders: Record<string, string>): boolean {
+  // m5.e.a.e()：IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
+  private mapProbeError(error: BusinessError): DownloadErr {
+    if (error.code === 2300028) {
+      return DownloadErr.make(23)
+    }
+    if (error.code === 2300006) {
+      return DownloadErr.make(21)
+    }
+    return DownloadErr.make(20)
+  }
+
+  // m5.e.q()：应用探测结果（修正 MIME/文件名/总长/续传判定/ETag/线程数）；false=类型与任务不匹配
+  private applyProbeResult(responseHeaders: Record<string, string>): boolean {
     const task = this.task
     let contentType = headerValue(responseHeaders, 'Content-Type')
-    const semi = contentType.indexOf(';')
-    if (semi > 0) {
-      contentType = contentType.substring(0, semi).trim().toLowerCase()
+    if (contentType !== '') {
+      const semi = contentType.indexOf(';')
+      if (semi >= 0) {
+        contentType = contentType.substring(0, semi)
+      }
+      // m5.e.q()：无论有无 ';' 一律 trim + 小写
+      contentType = contentType.trim().toLowerCase()
     }
     let ext = extOfMime(contentType)
     if (contentType === '' || contentType === 'application/octet-stream') {
@@ -1100,12 +1141,12 @@ class TaskRunner {
       }
     }
     const html = looksLikeHtml(contentType, ext === null ? '' : ext)
-    // m5.e.q()：zD != "text/html".equals(task.k()) → 返回 false 换下一候选
-    if (html !== (task.rec.mime === 'text/html')) {
+    // m5.e.q()：!X() 且 html 判定与任务 MIME 不一致 → false 换下一候选
+    if (!task.isMimeUnknown() && html !== (task.rec.mime === 'text/html')) {
       return false
     }
-    // 修正文件名扩展（m5.e.q() T() 分支：canRename 且类型有变）
-    if (task.canRename() && contentType !== '' && contentType !== task.rec.mime) {
+    // 修正文件名（V() 且 MIME 有变）：换扩展名并回写任务 MIME（K()+J()）
+    if (task.canRename() && contentType !== '' && task.rec.mime.toLowerCase() !== contentType) {
       let name = this.baseName()
       if (ext !== null && ext !== '' && ext !== 'bin') {
         const dot = name.lastIndexOf('.')
@@ -1116,6 +1157,10 @@ class TaskRunner {
         }
       }
       task.rec.path = `${this.engine.saveDirOf()}/${name}`
+      task.rec.mime = contentType
+    } else if (task.isMimeUnknown()) {
+      // m5.e.q()：X() 时回写真实 MIME（缺失回退 octet-stream）
+      task.rec.mime = contentType !== '' ? contentType : 'application/octet-stream'
     }
     let total = parseLong(headerValue(responseHeaders, 'Content-Length'))
     if (headerValue(responseHeaders, 'Transfer-Encoding') !== '') {
@@ -1392,7 +1437,8 @@ export class DownloadEngine {
     rec.created = Date.now()
     rec.state = ENGINE_STATE_QUEUED
     rec.chunks = threads
-    rec.flags = 4
+    // DownloadController.u()：O(true)（可续传）建任务；原版从不设 V()（改名标记）
+    rec.flags = 1
     rec.updatedAt = Date.now()
     const headers: Record<string, string> = {}
     if (referer !== '') {

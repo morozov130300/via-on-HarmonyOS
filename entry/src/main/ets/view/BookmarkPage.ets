@@ -20,25 +20,25 @@ import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import { preferences } from '@kit.ArkData'
 import { RecordBackController } from './RecordTypes'
 
-// 原版 cb/e0.java 1:1 移植（书签页）：
-// - 底栏 a0（com.tuyafeng/support/widget/a0.java）：普通态 [更多(nu)|编辑(a3)]，
-//   多选态 [全选(ta)/取消全选(d_)、移动(nw)、删除(x)/删除(N)(fj)、打开(ox)|完成(gm)]，
-//   k()=隐藏 / j()=禁用 / i()=强调色文本（a0.java:242-243）
-// - 更多弹层 c4（e0.c4）：添加书签(c)/新建文件夹(o6)/排序方式(uk)/显示细节(tw)|隐藏细节(ka)/
-//   [根目录]导入书签(l0)/备份书签(ie)
-// - 排序 d4：[最旧的优先(uj)/最新的优先(ui)/名称顺序(uh)]（cb/b.java 比较器 0=ordering 正序
+// 书签页整体移植：
+// - 底栏：普通态 [更多|编辑]，
+//   多选态 [全选/取消全选、移动、删除、打开|完成]，
+//   按钮支持隐藏/禁用/强调色文本
+// - 更多弹层：添加书签/新建文件夹/排序方式/显示细节|隐藏细节/
+//   [根目录]导入书签/备份书签
+// - 排序：[最旧的优先/最新的优先/名称顺序]（0=ordering 正序
 //   1=ordering 倒序 2=标题）
-// - 长按菜单：文件夹 Y3 = [后台打开(af)/新标签打开(ag)/编辑(a3)/添加到主页收藏(e)/删除(x)]，
-//   书签 Z3 = 前 5 项 + 复制链接(s)/分享(at)（e0.Z3/Y3）
-// - 视图 h0.r：0=紧凑 / 1=细节（第二行显示主机名/文件夹内条目数，h0.w）
-// - HTML 导入 K3 → 计数提示 d4「%1$d 个书签已导入」/「无法导入」；导出 I3 →
-//   「Uia_书签_yyyyMMdd.html」→ g8 提示「书签备份到：%1$s」，0 书签提示「没有书签~」（e0.a4/b4）
+// - 长按菜单：文件夹 = [后台打开/新标签打开/编辑/添加到主页收藏/删除]，
+//   书签 = 前 5 项 + 复制链接/分享
+// - 视图：0=紧凑 / 1=细节（第二行显示主机名/文件夹内条目数）
+// - HTML 导入 → 计数提示「%1$d 个书签已导入」/「无法导入」；导出 →
+//   「Uia_书签_yyyyMMdd.html」→ 提示「书签备份到：%1$s」，0 书签提示「没有书签~」
 
 const UI_PREF_NAME: string = 'uia_bookmark_ui'
 const KEY_SORT_MODE: string = 'bookmarkSortMode'
 const KEY_DETAIL_MODE: string = 'bookmarkDetailMode'
 
-// 文件夹层级导航状态（原版 fp「%1$s 文件夹」/ tb 选择文件夹）
+// 文件夹层级导航状态（标题「%1$s 文件夹」/ 选择文件夹）
 class FolderStackEntry {
   id: number
   title: string
@@ -54,13 +54,13 @@ export struct BookmarkPage {
   private db: BrowserDb = BrowserDb.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
-  // 容器页（RecordContainerPage）注入：返回拦截回调（原版 bb.i.c W()/l() 语义）
+  // 容器页（RecordContainerPage）注入：返回拦截回调
   //   true = 已消费返回（退出多选/回上级文件夹/清空搜索），容器不得 pop
   @Param backController: RecordBackController = new RecordBackController()
-  // 容器页注入：v://bookmarks 深链的文件夹定位（原版 cb.e0.T3 预置），@Monitor 感知变化
+  // 容器页注入：v://bookmarks 深链的文件夹定位，@Monitor 感知变化
   @Param folderParamId: number = 0
   @Param folderParamName: string = ''
-  // 容器页注入：请求弹出整个容器页（原版容器 N0().e1() 的等价动作）
+  // 容器页注入：请求弹出整个容器页
   @Event onRequestPop: () => void = () => {}
   @Local items: BookmarkRec[] = []
   @Local folders: BookmarkFolderRec[] = []
@@ -72,17 +72,17 @@ export struct BookmarkPage {
   // 0=根目录；非 0 表示当前浏览的文件夹
   @Local currentFolderId: number = 0
   @Local folderStack: FolderStackEntry[] = []
-  // 多选（原版 b6.a 选择器 + N0「编辑」进入）
+  // 多选（选择器 + 「编辑」进入）
   @Local selecting: boolean = false
   @Local selectedKeys: string[] = []
   // 视图模式（h0.r：0=紧凑 1=细节）
   @Local detailMode: boolean = false
   // 排序（cb.b：0=最旧的优先 1=最新的优先 2=名称顺序）
   @Local sortMode: number = 0
-  // 弹层开关（原版 w5.k 锚定弹卡等价 bindPopup）：0=关 1=更多弹层(c4) 2=排序子弹层(d4)
+  // 弹层开关（锚定弹卡等价 bindPopup）：0=关 1=更多弹层 2=排序子弹层
   @Local menuLevel: number = 0
   @Local menuRowKey: string = ''
-  // 导入/导出加载态（原版 e4「稍等片刻…」Nh 非取消进度框）
+  // 导入/导出加载态（「稍等片刻…」非取消进度框）
   @Local loading: boolean = false
   // 移动至文件夹弹层（Q3 → a8.b2）
   @Local showFolderPicker: boolean = false
@@ -91,7 +91,7 @@ export struct BookmarkPage {
   private uiStore: preferences.Preferences | null = null
 
   aboutToAppear(): void {
-    // 原版 cb.e0.W()（880-897）返回拦截顺序：多选退出 → 清空搜索 → 回上级文件夹 → 未消费
+    // 返回拦截顺序：多选退出 → 清空搜索 → 回上级文件夹 → 未消费
     this.backController.handlers.set(0, (): boolean => {
       if (this.selecting) {
         this.exitSelection()
@@ -115,7 +115,6 @@ export struct BookmarkPage {
   }
 
   // 深链文件夹定位（v://bookmarks?folder=）：容器页改 Param 后落到这里
-  // （原版 k6.u 8665 aa(str) → cb.e0.T3(str) 预置定位）
   @Monitor('folderParamId')
   onFolderParamChange(): void {
     if (this.folderParamId > 0 && this.folderParamId !== this.currentFolderId) {
@@ -243,7 +242,7 @@ export struct BookmarkPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      // 原版 cb.i0 + l8.b：多选态行尾 48dp 拖选热区（l8.b.p(LTR ? -48dp : +48dp)）
+      // 多选态行尾 48dp 拖选热区
       if (this.selecting) {
         this.DragStrip(this.rowIndexOf(`f${folder.id}`))
       }
@@ -315,7 +314,7 @@ export struct BookmarkPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      // 原版 cb.i0 + l8.b：多选态行尾 48dp 拖选热区（l8.b.p(LTR ? -48dp : +48dp)）
+      // 多选态行尾 48dp 拖选热区
       if (this.selecting) {
         this.DragStrip(this.rowIndexOf(`b${item.id}`))
       }
@@ -329,7 +328,7 @@ export struct BookmarkPage {
         this.toggleSelect(`b${item.id}`)
         return
       }
-      // 原版点击书签记录热度（ea/b click_times）
+      // 点击书签记录热度（click_times）
       this.db.clickBookmark(item.id)
       this.tabStore.navigate(item.url)
       this.onRequestPop()
@@ -354,8 +353,8 @@ export struct BookmarkPage {
       }))
   }
 
-  // 原版 cb.i0 + l8.b（RowGesture）：多选态行尾 48dp 热区，纵向拖动按步长扩展选择区间。
-  // 原版只认热区内的 ACTION_DOWN（l8.b.j(view, x)：LTR 下 x ≥ 宽 - 56dp），
+  // 多选态行尾 48dp 热区，纵向拖动按步长扩展选择区间。
+  // 只认热区内的按下（LTR 下 x ≥ 宽 - 56dp），
   // 故热区仅在多选态渲染，非多选态整行点击/长按完全不受影响。
   @Builder
   DragStrip(index: number) {
@@ -367,7 +366,7 @@ export struct BookmarkPage {
           if (!this.selecting || index < 0) {
             return
           }
-          // 原版 l8.b.n(true, row)：快照初始选中态 → 翻转锚点行 → 进入拖选态
+          // 快照初始选中态 → 翻转锚点行 → 进入拖选态
           this.dragSnapshot = this.snapshotSelection()
           this.dragAnchorIndex = index
           this.toggleSelect(this.rowAt(index))
@@ -405,7 +404,7 @@ export struct BookmarkPage {
 
   @Builder
   LoadingOverlay() {
-    // 原版 e4：w5.k「稍等片刻…」非取消进度框（Nh）
+    // 「稍等片刻…」非取消进度框
     Column() {
       Column({ space: 14 }) {
         LoadingProgress()
@@ -429,7 +428,7 @@ export struct BookmarkPage {
     .transition(dimTransition(240))
   }
 
-  // ===== 底栏（a0 1:1）=====
+  // ===== 底栏 =====
 
   @Builder
   BottomBar() {
@@ -468,7 +467,7 @@ export struct BookmarkPage {
       }
       .width('100%')
       .height(44)
-      // 更多/排序子弹层锚定底栏（原版 c4/d4 先后锚定 P0 按钮；同一锚点单弹层互斥切换）
+      // 更多/排序子弹层锚定底栏（同一锚点单弹层互斥切换）
       .bindPopup(this.menuLevel > 0, {
         builder: (): void => {
           if (this.menuLevel === 2) {
@@ -511,7 +510,7 @@ export struct BookmarkPage {
       })
   }
 
-  // ===== 更多弹层（e0.c4 1:1）=====
+  // ===== 更多弹层 =====
 
   @Builder
   MoreMenu() {
@@ -573,7 +572,7 @@ export struct BookmarkPage {
     .border({ width: 1, color: $r('app.color.dialog_border') })
   }
 
-  // q0：写回排序并刷新（原版 k1.q0：n1 持久化 + k0 重载）
+  // 写回排序并刷新（持久化 + 重载）
   private applySortMode(mode: number): void {
     this.menuLevel = 0
     if (this.sortMode !== mode) {
@@ -604,7 +603,7 @@ export struct BookmarkPage {
 
   // ===== 长按菜单 =====
 
-  // 文件夹菜单（e0.Y3：[后台打开 af/新标签打开 ag/编辑 a3/添加到主页收藏 e/删除 x]）
+  // 文件夹菜单（[后台打开/新标签打开/编辑/添加到主页收藏/删除]）
   @Builder
   FolderMenu(folder: BookmarkFolderRec) {
     Column() {
@@ -631,12 +630,12 @@ export struct BookmarkPage {
     .border({ width: 1, color: $r('app.color.dialog_border') })
   }
 
-  // 书签菜单（e0.Z3：前 5 项同文件夹 + 复制链接 s/分享 at）
+  // 书签菜单（前 5 项同文件夹菜单 + 复制链接/分享）
   @Builder
   BookmarkMenu(item: BookmarkRec) {
     Column() {
       this.RowMenuItem('后台打开', (): void => {
-        // 原版 l8.a mode 2：新后台标签 + toast pc 已在后台打开
+        // 新后台标签 + toast「已在后台打开」
         this.tabStore.newTabAt(item.url, true)
         this.toastMsg('已在后台打开')
       })
@@ -683,10 +682,10 @@ export struct BookmarkPage {
       })
   }
 
-  // ===== 行为（e0 1:1）=====
+  // ===== 行为 =====
 
-  // 文件夹长按打开（e0.q3 pos0/1 → a0(folder) 子书签列表 → I(list)：
-  // 后台=全部 mode 2；新标签=首个 mode 1（前台并关页），其余 mode 3 后台）
+  // 文件夹长按打开（子书签列表逐个打开：
+  // 后台=全部后台开；新标签=首个前台开（并关页），其余后台）
   private openFolderTabs(folder: BookmarkFolderRec, background: boolean): void {
     this.db.listBookmarks(folder.id).then((folderItems: BookmarkRec[]) => {
       const urls: string[] = []
@@ -712,12 +711,12 @@ export struct BookmarkPage {
     })
   }
 
-  // 添加到主页收藏（原版 bb.v.x → w9.n s：成功 toast be「已添加到主页收藏」）
+  // 添加到主页收藏（成功 toast「已添加到主页收藏」）
   private addBookmarkToHome(item: BookmarkRec): void {
     this.addHomeFav(item.title !== '' ? item.title : item.url, item.url)
   }
 
-  // 文件夹收藏为 folder:// 链接（原版 n9.b(w2.e(folderId, name), name)）
+  // 文件夹收藏为 folder:// 链接
   private addFolderToHome(folder: BookmarkFolderRec): void {
     this.addHomeFav(folder.title, `folder://${folder.id}`)
   }
@@ -748,7 +747,7 @@ export struct BookmarkPage {
     }
   }
 
-  // 分享（原版 z8.f1.k：系统分享面板）
+  // 分享（系统分享面板）
   private shareUrl(url: string): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -767,7 +766,7 @@ export struct BookmarkPage {
     })
   }
 
-  // 删除确认（原版 d3 case4：标题「删除」+「你确定删除 %1$s 吗？」）
+  // 删除确认（标题「删除」+「你确定删除 %1$s 吗？」）
   private confirmDeleteBookmark(item: BookmarkRec): void {
     const shown = item.title !== '' ? item.title : item.url
     showViaConfirm(this.getUIContext(), {
@@ -791,7 +790,7 @@ export struct BookmarkPage {
     })
   }
 
-  // 原版 nz「你想要删除此文件夹吗？」：递归删除子文件夹与内含书签
+  // 「你想要删除此文件夹吗？」：递归删除子文件夹与内含书签
   private confirmDeleteFolder(folder: BookmarkFolderRec): void {
     showViaConfirm(this.getUIContext(), {
       title: folder.title,
@@ -814,7 +813,7 @@ export struct BookmarkPage {
     })
   }
 
-  // ===== 多选（b6.a 1:1）=====
+  // ===== 多选 =====
 
   private enterSelection(): void {
     this.selecting = true
@@ -843,8 +842,8 @@ export struct BookmarkPage {
     this.selectedKeys = next
   }
 
-  // ===== 拖选（原版 cb.i0 + l8.b，等价 db.n 的 n8.b 实现）=====
-  // 行索引按「文件夹在前、书签在后」的可见顺序（与原版 adapter 展平顺序一致）。
+  // ===== 拖选 =====
+  // 行索引按「文件夹在前、书签在后」的可见顺序。
   private dragAnchorIndex: number = -1
   private dragTargetSelected: boolean = false
   private dragSnapshot: boolean[] = []
@@ -889,7 +888,7 @@ export struct BookmarkPage {
     return snapshot
   }
 
-  // 原版 l8.b.r()：区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
+  // 区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
   private applyDragRange(target: number): void {
     const total = this.visibleFolders().length + this.visibleBookmarks().length
     if (total === 0) {
@@ -938,7 +937,7 @@ export struct BookmarkPage {
     this.selectedKeys = keys
   }
 
-  // 多选删除（e0.t3 M0：确认框「删除」+「你确定继续吗？」→ P(选中)）
+  // 多选删除（确认框「删除」+「你确定继续吗？」）
   private confirmDeleteSelected(): void {
     if (this.selectedKeys.length === 0) {
       return
@@ -999,7 +998,7 @@ export struct BookmarkPage {
     }
   }
 
-  // 多选打开（e0.t3 R0 → k1.Y/t：选中文件夹的子书签 + 选中书签，首个前台、其余后台，随后关页）
+  // 多选打开（选中文件夹的子书签 + 选中书签，首个前台、其余后台，随后关页）
   private async openSelected(): Promise<void> {
     const bookmarks = this.visibleBookmarks()
     const urls: string[] = []
@@ -1007,7 +1006,7 @@ export struct BookmarkPage {
       const key = this.selectedKeys[i]
       if (key.startsWith('f')) {
         const folderId = Number(key.substring(1))
-        // 原版文件夹展开仅查询该目录中的书签，而非遍历全库缓存。
+        // 文件夹展开仅查询该目录中的书签，而非遍历全库缓存。
         const folderBookmarks = await this.db.listBookmarks(folderId)
         for (let j = 0; j < folderBookmarks.length; j++) {
           urls.push(folderBookmarks[j].url)
@@ -1033,7 +1032,7 @@ export struct BookmarkPage {
   }
 
   // 目标目录是否位于 folderId 内部（含自身）——移入自身/子孙会成环，跳过
-  // （原版 k1.H：目标祖先链上的文件夹从移动列表剔除，等价效果）
+  // （目标祖先链上的文件夹从移动列表剔除，等价效果）
   private async isFolderInsideOf(folderId: number, targetId: number): Promise<boolean> {
     let current = folderId
     let guard = 0
@@ -1051,7 +1050,7 @@ export struct BookmarkPage {
     return false
   }
 
-  // 多选移动（e0.t3 Q0 → b2 选目录 → k1.j0：书签/文件夹均移入目标目录）
+  // 多选移动（选目录后：书签/文件夹均移入目标目录）
   private async moveSelectedTo(targetFolderId: number): Promise<void> {
     const keys = this.selectedKeys
     if (keys.length === 0) {
@@ -1086,7 +1085,7 @@ export struct BookmarkPage {
           }
         } else {
           const folderId = Number(key.substring(1))
-          // 目标在所选文件夹内部（或就是它）时跳过，避免目录成环（原版 k1.H 等价）
+          // 目标在所选文件夹内部（或就是它）时跳过，避免目录成环
           const createsCycle = await this.isFolderInsideOf(targetFolderId, folderId)
           if (createsCycle) {
             continue
@@ -1119,9 +1118,9 @@ export struct BookmarkPage {
     })
   }
 
-  // ===== HTML 导入/导出（e0.K3/I3 → k1.B/Q 1:1）=====
+  // ===== HTML 导入/导出 =====
 
-  // K3：选择 text/html → 解析合并 → b4：>0 toast「%1$d 个书签已导入」，否则「无法导入」
+  // 选择 text/html → 解析合并 → >0 toast「%1$d 个书签已导入」，否则「无法导入」
   private importBookmarksHtml(): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -1227,7 +1226,7 @@ export struct BookmarkPage {
 
   // ===== 视图/排序/拖拽 =====
 
-  // 拖拽重排（e0.e ItemTouchHelper：排序=名称顺序或搜索时禁用；仅书签行参与）
+  // 拖拽重排（排序=名称顺序或搜索时禁用；仅书签行参与）
   private dragTitle(index: number): string {
     const folders = this.visibleFolders()
     if (index < folders.length) {
@@ -1239,7 +1238,7 @@ export struct BookmarkPage {
 
   private moveItem(from: number, to: number): void {
     if (this.sortMode === 2 || this.query.trim() !== '') {
-      // 原版 e.y：名称顺序排序与搜索态禁用拖拽
+      // 名称顺序排序与搜索态禁用拖拽
       this.reload()
       return
     }
@@ -1297,7 +1296,7 @@ export struct BookmarkPage {
     return result
   }
 
-  // cb.b 比较器：0=ordering 正序（最旧的优先）1=ordering 倒序（最新的优先）2=标题（名称顺序）
+  // 排序：0=ordering 正序（最旧的优先）1=ordering 倒序（最新的优先）2=标题（名称顺序）
   private filteredSortedItems(): BookmarkRec[] {
     const keyword = this.query.trim().toLowerCase()
     let list: BookmarkRec[] = []
@@ -1345,7 +1344,7 @@ export struct BookmarkPage {
     this.getUIContext().getPromptAction().showToast({ message: message, duration: TOAST_SHORT })
   }
 
-  // 视图/排序持久化（原版 w9.l h(viewMode)/n1(sortMode) 设置位）
+  // 视图/排序持久化（viewMode/sortMode 设置位）
   private async loadUiPrefs(): Promise<void> {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -1433,7 +1432,7 @@ export struct BookmarkPage {
     return this.folderStack[this.folderStack.length - 1].title
   }
 
-  // 原版文件夹层级：进入子文件夹（fp %1$s 文件夹），返回上级或退出页面
+  // 文件夹层级：进入子文件夹（标题「%1$s 文件夹」），返回上级或退出页面
   private enterFolder(folder: BookmarkFolderRec): void {
     this.folderStack.push(new FolderStackEntry(folder.id, folder.title))
     this.currentFolderId = folder.id
@@ -1473,7 +1472,7 @@ export struct BookmarkPage {
   }
 }
 
-// 原版 z8.t1.d（yyyyMMdd）
+// 日期戳（yyyyMMdd）
 function formatDateStamp(date: Date): string {
   const y = date.getFullYear().toString()
   const m = date.getMonth() + 1
@@ -1558,6 +1557,9 @@ struct BookmarkEditOverlay {
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
       .transition(dialogTransition())
+      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -1595,7 +1597,7 @@ struct BookmarkEditOverlay {
   }
 }
 
-// 原版 o6「新建文件夹」弹层 / a8.d0 重命名弹层（renameTarget 非空时改名）
+// 「新建文件夹」弹层 / 重命名弹层（renameTarget 非空时改名）
 @ComponentV2
 struct NewFolderOverlay {
   @Param renameTarget: BookmarkFolderRec | null = null
@@ -1648,6 +1650,9 @@ struct NewFolderOverlay {
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
       .transition(dialogTransition())
+      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -1777,6 +1782,9 @@ struct FolderPickerOverlay {
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
       .transition(dialogTransition())
+      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')

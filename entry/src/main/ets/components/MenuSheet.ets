@@ -24,6 +24,7 @@ import { triggerTranslateEngine } from './TranslateMenu'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { UiInsets, applyStatusBarVisible } from '../common/Immersive'
 import { UiaDialogButton } from './UiaDialogButton'
+import { ViaStandardDialog, ViaStandardDialogAction, ViaStandardDialogItem } from './ViaStandardDialog'
 import { dialogTransition, menuTransition, menuTransitionTop, dimTransition } from '../common/Transitions'
 import { ViewSource } from '../common/ViewSource'
 import { TAB_BOUNCE_EVENT_ID } from './Toolbar'
@@ -53,7 +54,7 @@ const UA_CHOICES: UaChoice[] = [
   new UaChoice('symbian', '塞班 (Symbian)')
 ]
 
-// 添加/编辑书签弹窗「选择文件夹」页列表行（原版 a8/t0 行模型 + z7/d 树）
+// 添加/编辑书签弹窗「选择文件夹」页列表行
 class AbFolderRow {
   id: number
   title: string
@@ -143,7 +144,7 @@ export struct MenuSheet {
   @Local reportRemarks: string = ''
   @Local addHomeFavTitle: string = ''
   @Local addHomeFavUrl: string = ''
-  // 添加/编辑主页收藏弹窗（原版 ma/h0 + layout/g.xml；入口 q4.java J6()）
+  // 添加/编辑主页收藏弹窗
   @Local ahfEditing: boolean = false
   @Local ahfFaviconPath: string = ''
   @Local ahfTitleShakeX: number = 0
@@ -151,7 +152,7 @@ export struct MenuSheet {
   private ahfLastSaveAt: number = 0
   @Local addBookmarkTitle: string = ''
   @Local addBookmarkUrl: string = ''
-  // 添加/编辑书签弹窗双页状态（原版 a8/n ViewPager2 双页 + a0 VM；入口 q4.java c7）
+  // 添加/编辑书签弹窗双页状态（表单页 + 选文件夹页）
   @Local abPage: number = 0
   @Local abEditing: boolean = false
   @Local abBookmarkId: number = -1
@@ -388,6 +389,9 @@ export struct MenuSheet {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
+      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -502,7 +506,7 @@ export struct MenuSheet {
       }, () => {
       }, this.menuAccent(), null, this.menuAccent(), '', menuSkinIconName(id))
     } else if (id === 'add_bookmark' && this.bookmarkUrls.indexOf(this.tabStore.current().url) >= 0) {
-      // 已收藏时文案变「已添加」并染强调色；点击进编辑弹窗（原版 i8/k.java:363-368）
+      // 已收藏时文案变「已添加」并染强调色；点击进编辑弹窗
       this.GridCellBody(menuIcon(id), $r('app.string.bookmark_added_state'), true, () => {
         this.openAddBookmarkDialog()
       }, () => {
@@ -880,6 +884,9 @@ export struct MenuSheet {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
+      // 卡片吞掉点击：防止点百分比文字/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -891,64 +898,50 @@ export struct MenuSheet {
   }
 
   // 清除数据弹窗：条目与设置-通用-清除数据完全一致
+  private clearDataDialogItems(): ViaStandardDialogItem[] {
+    const items: ViaStandardDialogItem[] = []
+    for (let i = 0; i < CLEAR_DATA_ITEMS.length; i++) {
+      const item = new ViaStandardDialogItem()
+      item.label = CLEAR_DATA_ITEMS[i]
+      item.selected = this.clearDataSelection[i]
+      item.action = (): void => {
+        this.clearDataSelection[i] = !this.clearDataSelection[i]
+      }
+      items.push(item)
+    }
+    return items
+  }
+
+  private clearDataDialogActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const cancel = new ViaStandardDialogAction()
+    cancel.label = $r('app.string.cancel')
+    cancel.action = (): void => {
+      this.showClearDataDialog = false
+    }
+    actions.push(cancel)
+    const confirm = new ViaStandardDialogAction()
+    confirm.label = $r('app.string.confirm')
+    confirm.action = (): void => {
+      this.applyClearData()
+      this.showClearDataDialog = false
+      this.onClose()
+    }
+    actions.push(confirm)
+    return actions
+  }
+
   @Builder
   ClearDataDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        Text($r('app.string.clear_data'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        ForEach(CLEAR_DATA_ITEMS, (label: string, index: number) => {
-          Row({ space: 24 }) {
-            Circle({ width: 16, height: 16 })
-              .fill(this.clearDataSelection[index] ? $r('app.color.accent') : Color.Transparent)
-              .stroke(this.clearDataSelection[index] ? Color.Transparent : $r('app.color.dialog_border'))
-              .strokeWidth(2)
-            Text(label)
-              .fontSize(14)
-              .fontColor($r('app.color.fg'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
-          }
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-          .onClick(() => {
-            this.clearDataSelection[index] = !this.clearDataSelection[index]
-          })
-        }, (label: string) => label)
-        Row() {
-          Blank().layoutWeight(1)
-          UiaDialogButton({
-            label: $r('app.string.cancel'),
-            onAction: (): void => {
-              this.showClearDataDialog = false
-            }
-          })
-          UiaDialogButton({
-            label: $r('app.string.confirm'),
-            onAction: (): void => {
-              this.applyClearData()
-              this.showClearDataDialog = false
-              this.onClose()
-            }
-          })
-        }
-        .width('100%')
-        .margin({ left: 16, right: 16, top: 12 })
+      ViaStandardDialog({
+        title: $r('app.string.clear_data'),
+        items: this.clearDataDialogItems(),
+        actions: this.clearDataDialogActions(),
+        selectable: true
+      }) {
+        Column() {}
       }
-      .width(computeDialogWidthVp())
-      .padding({ top: 12, bottom: 12 })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
@@ -957,6 +950,21 @@ export struct MenuSheet {
     .onClick(() => {
       this.showClearDataDialog = false
     })
+  }
+
+  private simpleSelectionItems(labels: ResourceStr[], selectedIndex: number,
+    onSelect: (index: number) => void): ViaStandardDialogItem[] {
+    const items: ViaStandardDialogItem[] = []
+    for (let i = 0; i < labels.length; i++) {
+      const item = new ViaStandardDialogItem()
+      item.label = labels[i]
+      item.selected = i === selectedIndex
+      item.action = (): void => {
+        onSelect(i)
+      }
+      items.push(item)
+    }
+    return items
   }
 
   // 图片模式三选一：初始勾选即 wifiOnly→2、无图→1、有图→0
@@ -981,28 +989,20 @@ export struct MenuSheet {
   @Builder
   DlManagerDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        Text($r('app.string.orig_bf'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        Column() {
-          this.DlManagerRow('内建下载器', 'builtin')
-        }
-        .width('100%')
+      ViaStandardDialog({
+        title: $r('app.string.orig_bf'),
+        items: this.simpleSelectionItems(['内建下载器'], 0, (index: number): void => {
+          this.settings.setDlManager('builtin')
+          this.showDlManagerDialog = false
+          this.onClose()
+          this.getUIContext().getPromptAction().showToast({
+            message: '已设置 下载器 为 内建下载器', duration: 1500
+          })
+        }),
+        selectable: true
+      }) {
+        Column() {}
       }
-      .width(computeDialogWidthVp())
-      .padding({ top: 12, bottom: 12 })
-      .constraintSize({ maxHeight: '70%' })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
@@ -1014,60 +1014,21 @@ export struct MenuSheet {
   }
 
   @Builder
-  DlManagerRow(label: string, value: string) {
-    Row({ space: 24 }) {
-      Circle({ width: 16, height: 16 })
-        .fill(this.settings.dlManager === value ? $r('app.color.accent') : Color.Transparent)
-        .stroke(this.settings.dlManager === value ? Color.Transparent : $r('app.color.dialog_border'))
-        .strokeWidth(2)
-      Text(label)
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .onClick(() => {
-      // 写 dlmanager → 应用下载器 → toast「已设置 %1$s 为 %2$s」
-      this.settings.setDlManager(value)
-      this.showDlManagerDialog = false
-      this.onClose()
-      this.getUIContext().getPromptAction().showToast({
-        message: `已设置 下载器 为 ${label}`, duration: 1500
-      })
-    })
-  }
-
-  @Builder
   ImageModeDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        // 弹窗标题「图像」，非「有图模式」
-        Text('图像')
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        Column() {
-          this.ImageModeRow(0, $r('app.string.image_mode'))
-          this.ImageModeRow(1, $r('app.string.image_mode_block'))
-          this.ImageModeRow(2, $r('app.string.image_mode_wifi'))
-        }
-        .width('100%')
+      ViaStandardDialog({
+        title: '图像',
+        items: this.simpleSelectionItems([
+          $r('app.string.image_mode'),
+          $r('app.string.image_mode_block'),
+          $r('app.string.image_mode_wifi')
+        ], this.imageModeIndex(), (index: number): void => {
+          this.applyImageMode(index)
+        }),
+        selectable: true
+      }) {
+        Column() {}
       }
-      .width(computeDialogWidthVp())
-      .padding({ top: 12, bottom: 12 })
-      .constraintSize({ maxHeight: '70%' })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
@@ -1100,59 +1061,49 @@ export struct MenuSheet {
   }
 
   // 举报网站弹窗：三复选（位 1/2/4）+ 备注，确认后 POST 上报
+  private reportDialogActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const cancel = new ViaStandardDialogAction()
+    cancel.label = $r('app.string.cancel')
+    cancel.action = (): void => {
+      this.showReportDialog = false
+    }
+    actions.push(cancel)
+    const submit = new ViaStandardDialogAction()
+    submit.label = $r('app.string.confirm')
+    submit.action = (): void => {
+      this.submitReport()
+    }
+    actions.push(submit)
+    return actions
+  }
+
   @Builder
   ReportDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        Text($r('app.string.report_site'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      ViaStandardDialog({
+        title: $r('app.string.report_site'),
+        actions: this.reportDialogActions()
+      }) {
+        Column() {
+          this.ReportCheckRow(1, $r('app.string.report_reason_distracting'))
+          this.ReportCheckRow(2, $r('app.string.report_reason_dangerous'))
+          this.ReportCheckRow(3, $r('app.string.report_reason_broken'))
+          Row() {
+            TextInput({ text: this.reportRemarks, placeholder: $r('app.string.report_remarks_hint') })
+              .fontSize(14)
+              .fontColor($r('app.color.fg'))
+              .placeholderColor($r('app.color.fg_secondary'))
+              .backgroundColor($r('app.color.surface'))
+              .width('100%')
+              .onChange((value: string) => {
+                this.reportRemarks = value
+              })
+          }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        this.ReportCheckRow(1, $r('app.string.report_reason_distracting'))
-        this.ReportCheckRow(2, $r('app.string.report_reason_dangerous'))
-        this.ReportCheckRow(3, $r('app.string.report_reason_broken'))
-        Row() {
-          TextInput({ text: this.reportRemarks, placeholder: $r('app.string.report_remarks_hint') })
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .placeholderColor($r('app.color.fg_secondary'))
-            .backgroundColor($r('app.color.surface'))
-            .width('100%')
-            .onChange((value: string) => {
-              this.reportRemarks = value
-            })
+          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 4, bottom: 4 })
-        Row() {
-          Blank().layoutWeight(1)
-          UiaDialogButton({
-            label: $r('app.string.cancel'),
-            onAction: (): void => {
-              this.showReportDialog = false
-            }
-          })
-          UiaDialogButton({
-            label: $r('app.string.confirm'),
-            onAction: (): void => {
-              this.submitReport()
-            }
-          })
-        }
-        .width('100%')
-        .margin({ left: 16, right: 16, top: 12 })
       }
-      .width(computeDialogWidthVp())
-      .padding({ top: 12, bottom: 12 })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
@@ -1209,31 +1160,20 @@ export struct MenuSheet {
   @Builder
   OrientationDialog() {
     Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        Text($r('app.string.screen_orientation'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        Column() {
-          this.OrientationRow(0, $r('app.string.orientation_system'))
-          this.OrientationRow(1, $r('app.string.orientation_auto'))
-          this.OrientationRow(2, $r('app.string.orientation_portrait'))
-          this.OrientationRow(3, $r('app.string.orientation_landscape'))
-        }
-        .width('100%')
+      ViaStandardDialog({
+        title: $r('app.string.screen_orientation'),
+        items: this.simpleSelectionItems([
+          $r('app.string.orientation_system'),
+          $r('app.string.orientation_auto'),
+          $r('app.string.orientation_portrait'),
+          $r('app.string.orientation_landscape')
+        ], this.orientationIndex, (index: number): void => {
+          this.applyOrientationChoice(index)
+        }),
+        selectable: true
+      }) {
+        Column() {}
       }
-      .width(computeDialogWidthVp())
-      .padding({ top: 12, bottom: 12 })
-      .constraintSize({ maxHeight: '70%' })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .transition(dialogTransition())
     }
     .width('100%')
     .height('100%')
@@ -1265,10 +1205,10 @@ export struct MenuSheet {
     })
   }
 
-  // 添加/编辑主页收藏弹窗（原版 ma/h0 + layout/g.xml）：
-  // fk 头（新=添加主页收藏 d / 既有=编辑主页收藏 z4）+ c6 favicon 36dp +
-  // b1/b2 标题/地址输入（style i/j + drawable/x 顶边框，hint 标题/地址）+
-  // er/ew 取消/确定（style y）
+  // 添加/编辑主页收藏弹窗：
+  // 标题（新=添加主页收藏 / 既有=编辑主页收藏）+ favicon 36vp +
+  // 标题/地址输入（顶边框样式，hint 标题/地址）+
+  // 取消/确定
   @Builder
   AddHomeFavDialog() {
     Stack({ alignContent: Alignment.Center }) {
@@ -1364,6 +1304,9 @@ export struct MenuSheet {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
+      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -1383,8 +1326,8 @@ export struct MenuSheet {
     return Array.from(title)[0]
   }
 
-  // 添加/编辑书签弹窗：双页结构对齐原版 a8/n（ViewPager2 承载 layout/f.xml 表单页与
-  // layout/l.xml 文件夹选择页，VM=a0），编辑/新增模式由入口按 URL 是否已入库判定
+  // 添加/编辑书签弹窗：双页结构（表单页 + 文件夹选择页），
+  // 编辑/新增模式由入口按 URL 是否已入库判定
   @Builder
   AddBookmarkDialog() {
     Stack({ alignContent: Alignment.Center }) {
@@ -1397,11 +1340,16 @@ export struct MenuSheet {
       }
       .width(computeDialogWidthVp())
       .constraintSize({ maxHeight: '70%' })
-      .padding({ top: 12, bottom: 12 })
+      // f.xml 根 paddingTop=12 / l.xml 根 paddingTop=6，均无 bottom；
+      // 底距由表单页按钮 padding（style y=16）或列表贴边提供
+      .padding({ top: this.abPage === 0 ? 12 : 6 })
       .backgroundColor($r('app.color.dialog_bg'))
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .transition(dialogTransition())
+      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -1427,85 +1375,106 @@ export struct MenuSheet {
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
         .margin({ bottom: 6 })
-      // bo/b1（style i/j：14sp + drawable/x 顶边框），空值校验失败时左右抖动
-      TextInput({ text: this.addBookmarkTitle, placeholder: $r('app.string.bookmark_title_hint') })
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .placeholderColor($r('app.color.fg_secondary'))
-        .placeholderFont({ size: 14 })
-        .backgroundColor(Color.Transparent)
-        .padding({ left: 0, right: 0 })
-        .height(44)
-        .width('100%')
-        .margin({ left: 16, right: 16, bottom: 12 })
-        .border({ width: { top: 1 }, color: $r('app.color.divider') })
-        .translate({ x: this.abTitleShakeX })
-        .onChange((value: string) => {
-          this.addBookmarkTitle = value
-        })
-      // bp/b2
-      TextInput({ text: this.addBookmarkUrl, placeholder: $r('app.string.bookmark_url_hint') })
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .placeholderColor($r('app.color.fg_secondary'))
-        .placeholderFont({ size: 14 })
-        .backgroundColor(Color.Transparent)
-        .padding({ left: 0, right: 0 })
-        .height(44)
-        .width('100%')
-        .margin({ left: 16, right: 16, bottom: 12 })
-        .border({ width: { top: 1 }, color: $r('app.color.divider') })
-        .translate({ x: this.abUrlShakeX })
-        .onChange((value: string) => {
-          this.addBookmarkUrl = value
-        })
-      // f4 文件夹行（style z：14sp + drawable/y 圆角描边），点击进选择文件夹页
-      Text(this.abFolderName === '' ? $r('app.string.bookmark_folder_hint') : this.abFolderName)
-        .fontSize(14)
-        .fontColor(this.abFolderName === '' ? $r('app.color.fg_secondary') : $r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-        .margin({ left: 16, right: 16, bottom: 12 })
-        .borderRadius(8)
-        .border({ width: 1, color: $r('app.color.divider') })
-        .onClick(() => {
-          this.abFolderSearch = ''
-          this.abShowSearch = false
-          this.abShowNewFolder = false
-          this.abNewFolderName = ''
-          this.abPage = 1
-        })
-      // am 添加到主页收藏（style a3：12sp 次要色 + 系统复选框）
+      // bo/b1（style j + drawable/x：底部 1dp 发丝线 #30808080；f.xml 覆盖 mb=16）：
+      // EditText style i（14sp、fg、hint ae、左对齐），空值校验失败时左右抖动；
+      // 外层用 padding 实现 marginH16（width('100%') + margin 会横向溢出卡片）
       Row() {
-        Toggle({ type: ToggleType.Checkbox, isOn: this.abAddHomeFavChecked })
-          .selectedColor($r('app.color.accent'))
-          .onChange((isOn: boolean) => {
-            this.abAddHomeFavChecked = isOn
+        TextInput({ text: this.addBookmarkTitle, placeholder: $r('app.string.bookmark_title_hint') })
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .placeholderColor($r('app.color.dialog_hint'))
+          .placeholderFont({ size: 14 })
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 0, right: 0 })
+          .height(44)
+          .width('100%')
+          .border({ width: { bottom: 1 }, color: $r('app.color.divider') })
+          .translate({ x: this.abTitleShakeX })
+          .onChange((value: string) => {
+            this.addBookmarkTitle = value
           })
-        Text($r('app.string.add_to_home_fav'))
-          .fontSize(12)
-          .fontColor($r('app.color.fg_secondary'))
-          .margin({ left: 4 })
       }
       .width('100%')
-      .padding(8)
-      .margin({ left: 8, right: 8, bottom: 12 })
-      // 按钮：et 删除（编辑态，红 g=#d64146）居左；er 取消 + ew 确定（style y）居右
+      .padding({ left: 16, right: 16 })
+      .margin({ bottom: 16 })
+      // bp/b2
+      Row() {
+        TextInput({ text: this.addBookmarkUrl, placeholder: $r('app.string.bookmark_url_hint') })
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .placeholderColor($r('app.color.dialog_hint'))
+          .placeholderFont({ size: 14 })
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 0, right: 0 })
+          .height(44)
+          .width('100%')
+          .border({ width: { bottom: 1 }, color: $r('app.color.divider') })
+          .translate({ x: this.abUrlShakeX })
+          .onChange((value: string) => {
+            this.addBookmarkUrl = value
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
+      .margin({ bottom: 16 })
+      // f4 文件夹行（style z/a1 + drawable/y：同款底部发丝线，触摸无按压态），
+      // 点击进选择文件夹页；空值显示 hint（ae 色），非空显示文件夹名（fg 色）
+      Row() {
+        Text(this.abFolderName === '' ? $r('app.string.bookmark_folder_hint') : this.abFolderName)
+          .fontSize(14)
+          .fontColor(this.abFolderName === '' ? $r('app.color.dialog_hint') : $r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .padding({ top: 8, bottom: 8 })
+          .border({ width: { bottom: 1 }, color: $r('app.color.divider') })
+          .onClick(() => {
+            this.abFolderSearch = ''
+            this.abShowSearch = false
+            this.abShowNewFolder = false
+            this.abNewFolderName = ''
+            this.abPage = 1
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
+      .margin({ bottom: 16 })
+      // am 添加到主页收藏（style a3：12sp ae + padding 8 + marginH 16 + mb 12）
+      // 整行可点：点文字与点复选框等效（Toggle 自身手势优先，点框不会二次翻转）
+      Row() {
+        Row() {
+          Toggle({ type: ToggleType.Checkbox, isOn: this.abAddHomeFavChecked })
+            .selectedColor($r('app.color.accent'))
+            .onChange((isOn: boolean) => {
+              this.abAddHomeFavChecked = isOn
+            })
+          Text($r('app.string.add_to_home_fav'))
+            .fontSize(12)
+            .fontColor($r('app.color.dialog_hint'))
+            .margin({ left: 4 })
+        }
+        .width('100%')
+        .padding(8)
+        .onClick(() => {
+          this.abAddHomeFavChecked = !this.abAddHomeFavChecked
+        })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
+      .margin({ bottom: 12 })
+      // 按钮：et 删除（编辑态，textColor=@color/g 红）居左；er 取消 + ew 确定（style y）居右；
+      // 行无 margin，按钮 padding 16 提供底距（f.xml 根无 bottom padding）
       Row() {
         if (this.abEditing) {
-          Text($r('app.string.delete'))
-            .fontSize(14)
-            .fontColor($r('app.color.danger'))
-            .maxLines(1)
-            .constraintSize({ minWidth: 56 })
-            .padding({ left: 16, right: 16, top: 16, bottom: 16 })
-            .onClick(() => {
+          UiaDialogButton({
+            label: $r('app.string.delete'),
+            labelColor: $r('app.color.danger'),
+            onAction: (): void => {
               this.abDeleteBookmark()
-            })
+            }
+          })
         }
-        Blank()
+        Blank().layoutWeight(1)
         UiaDialogButton({
           label: $r('app.string.cancel'),
           onAction: (): void => {
@@ -1531,28 +1500,40 @@ export struct MenuSheet {
   AbFolderPage() {
     Column() {
       Row() {
-        // by 返回：收面板/搜索并回表单页
-        ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg') })
-          .width(48)
-          .height(48)
-          .onClick(() => {
-            this.abBackFromFolderPage()
-          })
-        // az 搜索输入（搜索态）替代 fk 标题
+        // by 返回（54x48、padding 13、drawable/p 按压 18dp 圆角灰底）：收面板/搜索并回表单页
+        Row() {
+          ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg') })
+        }
+        .width(54)
+        .height(48)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .borderRadius(18)
+        .stateStyles({
+          pressed: { .backgroundColor($r('app.color.dialog_btn_pressed')) },
+          normal: { .backgroundColor(Color.Transparent) }
+        })
+        .onClick(() => {
+          this.abBackFromFolderPage()
+        })
+        // az 搜索输入（搜索态）替代 fk 标题：16sp 粗体 + style a1 底部发丝线，左对齐
         if (this.abShowSearch) {
           TextInput({ text: this.abFolderSearch, placeholder: $r('app.string.search') })
-            .fontSize(14)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.fg'))
-            .placeholderColor($r('app.color.fg_secondary'))
-            .placeholderFont({ size: 14 })
+            .placeholderColor($r('app.color.dialog_hint'))
+            .placeholderFont({ size: 16, weight: FontWeight.Bold })
             .backgroundColor(Color.Transparent)
             .padding({ left: 0, right: 0 })
             .height(48)
             .layoutWeight(1)
+            .border({ width: { bottom: 1 }, color: $r('app.color.divider') })
             .onChange((value: string) => {
               this.abFolderSearch = value
             })
         } else {
+          // fk 标题（l.xml 覆盖 a0：padding/margin 归零、高对齐 by=48、垂直居中）
           Text($r('app.string.select_folder'))
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
@@ -1560,73 +1541,109 @@ export struct MenuSheet {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .height(48)
-            .padding({ left: 16, right: 16 })
             .layoutWeight(1)
         }
-        // cg 搜索图标：切换搜索输入显隐
-        ViaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg') })
-          .width(48)
-          .height(48)
-          .onClick(() => {
-            this.abShowSearch = !this.abShowSearch
-            if (!this.abShowSearch) {
-              this.abFolderSearch = ''
-            }
-          })
-        // c_ 新建图标：面板打开时旋转 45°（原版 rotate 动画）
-        ViaIcon({
-          icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
-          rotateDeg: this.abShowNewFolder ? 45 : 0
+        // cg 搜索图标（48x48、padding 13、drawable/r 按压椭圆灰底）：切换搜索输入显隐
+        Row() {
+          ViaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg') })
+        }
+        .width(48)
+        .height(48)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .borderRadius(24)
+        .stateStyles({
+          pressed: { .backgroundColor($r('app.color.dialog_btn_pressed')) },
+          normal: { .backgroundColor(Color.Transparent) }
         })
-          .width(48)
-          .height(48)
-          .onClick(() => {
-            if (this.abShowSearch) {
-              this.abShowSearch = false
-              this.abFolderSearch = ''
-            } else {
-              this.abShowNewFolder = !this.abShowNewFolder
-              if (!this.abShowNewFolder) {
-                this.abNewFolderName = ''
-              }
-            }
+        .onClick(() => {
+          this.abShowSearch = !this.abShowSearch
+          if (!this.abShowSearch) {
+            this.abFolderSearch = ''
+          }
+        })
+        // c_ 新建图标（48x48、drawable/r 按压椭圆灰底）：面板打开时旋转 45°
+        Row() {
+          ViaIcon({
+            icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
+            rotateDeg: this.abShowNewFolder ? 45 : 0
           })
+        }
+        .width(48)
+        .height(48)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .borderRadius(24)
+        .stateStyles({
+          pressed: { .backgroundColor($r('app.color.dialog_btn_pressed')) },
+          normal: { .backgroundColor(Color.Transparent) }
+        })
+        .onClick(() => {
+          if (this.abShowSearch) {
+            this.abShowSearch = false
+            this.abFolderSearch = ''
+          } else {
+            this.abShowNewFolder = !this.abShowNewFolder
+            if (!this.abShowNewFolder) {
+              this.abNewFolderName = ''
+            }
+          }
+        })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      // ej 新建文件夹面板：ca 文件夹图标 + aw 输入 + f_ 确定
+      // ej 新建文件夹面板（高 48、mb 4）：ca 文件夹图标（54x48）+ aw 输入（marginV 4 → 高 40）+ f_ 确定
       if (this.abShowNewFolder) {
         Row() {
-          ViaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg') })
-            .width(48)
-            .height(48)
+          Row() {
+            ViaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg') })
+          }
+          .width(54)
+          .height(48)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
           TextInput({ text: this.abNewFolderName, placeholder: $r('app.string.new_download') })
             .fontSize(14)
             .fontColor($r('app.color.fg'))
-            .placeholderColor($r('app.color.fg_secondary'))
+            .placeholderColor($r('app.color.dialog_hint'))
             .placeholderFont({ size: 14 })
             .backgroundColor(Color.Transparent)
             .padding({ left: 0, right: 0 })
-            .height(48)
+            .height(40)
+            .margin({ top: 4, bottom: 4 })
             .layoutWeight(1)
+            .border({ width: { bottom: 1 }, color: $r('app.color.divider') })
             .translate({ x: this.abNewFolderShakeX })
             .onChange((value: string) => {
               this.abNewFolderName = value
             })
-          Text($r('app.string.confirm'))
-            .fontSize(14)
-            .fontColor($r('app.color.dialog_action'))
-            .maxLines(1)
-            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
-            .onClick(() => {
-              this.abCreateFolder()
-            })
+          // f_ 确定（14sp ?attr/a8 蓝、padding 12、minWidth 54、高 48、drawable/p 按压反馈）
+          Row() {
+            Text($r('app.string.confirm'))
+              .fontSize(14)
+              .fontColor($r('app.color.dialog_action'))
+              .maxLines(1)
+          }
+          .height(48)
+          .constraintSize({ minWidth: 54 })
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .padding({ left: 12, right: 12 })
+          .borderRadius(18)
+          .stateStyles({
+            pressed: { .backgroundColor($r('app.color.dialog_btn_pressed')) },
+            normal: { .backgroundColor(Color.Transparent) }
+          })
+          .onClick(() => {
+            this.abCreateFolder()
+          })
         }
         .width('100%')
+        .height(48)
         .alignItems(VerticalAlign.Center)
         .margin({ bottom: 4 })
       }
-      // 列表（搜索态扁平过滤，树态跳过折叠后代；根目录为虚拟行 id 0）
+      // 列表（搜索态扁平过滤，树态跳过折叠后代；根目录为虚拟行 id 0），贴卡片底边（无 margin）
       List() {
         ForEach(this.abVisibleRows(), (row: AbFolderRow) => {
           ListItem() {
@@ -1636,20 +1653,21 @@ export struct MenuSheet {
       }
       .width('100%')
       .layoutWeight(1)
-      .margin({ top: 4 })
-      // ey 空态（空空如也…）
+      // ey 空态（空空如也…：16sp ae 色，原版 centerInParent）
       if (this.abVisibleRows().length === 0) {
         Text($r('app.string.empty_downloads'))
           .fontSize(16)
-          .fontColor($r('app.color.fg_secondary'))
+          .fontColor($r('app.color.dialog_hint'))
+          .width('100%')
+          .textAlign(TextAlign.Center)
           .margin({ top: 24, bottom: 24 })
       }
     }
     .width('100%')
   }
 
-  // 文件夹行（原版 a8/v0）：缩进 min(9,level)*16+3 + 展开箭头 + 文件夹图标 + 标题；
-  // 选中行背景 l=#30808080；箭头点击展开/折叠（搜索态无箭头）
+  // 文件夹行：缩进 min(9,level)*16+3 + 展开箭头 + 文件夹图标 + 标题；
+  // 选中行半透明灰背景；箭头点击展开/折叠（搜索态无箭头）
   @Builder
   AbFolderRowView(row: AbFolderRow) {
     Row() {
@@ -2118,9 +2136,9 @@ export struct MenuSheet {
     })
   }
 
-  // 添加/编辑书签弹窗入口（原版 q4.java I6→c7）：
-  //   当前页 URL 已入库 → 编辑模式（n.o3(id)）；未入库 → 新增（n.q3(url,title)）；
-  //   主页/内部页 → q3("https://","")。文件夹初值 = 书签文件夹 → 缓存 → 根目录。
+  // 添加/编辑书签弹窗入口：
+  //   当前页 URL 已入库 → 编辑模式；未入库 → 新增；
+  //   主页/内部页 → 空地址新增。文件夹初值 = 书签文件夹 → 缓存 → 根目录。
   private openAddBookmarkDialog(): void {
     const tab = this.tabStore.current()
     const isHome = tab.isHomePage()
@@ -2156,7 +2174,7 @@ export struct MenuSheet {
     })
   }
 
-  // 新增书签的文件夹缓存（原版 p5.b preferences：新建成功后记住所选文件夹）
+  // 新增书签的文件夹缓存（新建成功后记住所选文件夹）
   private readAbCachedFolderId(): Promise<number> {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -2199,7 +2217,7 @@ export struct MenuSheet {
     return ''
   }
 
-  // ===== 文件夹树（原版 z7/d + a8/c0）=====
+  // ===== 文件夹树 =====
 
   private abChildFolders(parentId: number): BookmarkFolderRec[] {
     const result: BookmarkFolderRec[] = []
@@ -2216,7 +2234,7 @@ export struct MenuSheet {
     return this.abCollapsed[`${id}`] === true
   }
 
-  // 展开/折叠切换（原版 z7/d.d()：切换折叠集成员）
+  // 展开/折叠切换（切换折叠集成员）
   private abToggleCollapse(id: number): void {
     const next: Record<string, boolean> = {}
     for (const key of Object.keys(this.abCollapsed)) {
@@ -2226,7 +2244,7 @@ export struct MenuSheet {
     this.abCollapsed = next
   }
 
-  // 展开选中文件夹的祖先链（原版 a8/c0.a()）
+  // 展开选中文件夹的祖先链
   private abExpandAncestors(folderId: number): void {
     const next: Record<string, boolean> = {}
     for (const key of Object.keys(this.abCollapsed)) {
@@ -2327,7 +2345,7 @@ export struct MenuSheet {
     })
   }
 
-  // 空值抖动（原版 EditText shake 动画）
+  // 空值抖动（输入框左右摇晃提示）
   private abShakeTitle(): void {
     this.abShakeField('title')
   }
@@ -2390,7 +2408,7 @@ export struct MenuSheet {
     }
   }
 
-  // 保存（原版 a8/h.java q8()→VM a0.T()）：校验空值抖动 + 补协议头 +
+  // 保存：校验空值抖动 + 补协议头 +
   // 勾选则加主页收藏 + 更新/插入 + toast「已添加书签」+ 关弹窗（菜单保持打开）
   private abSubmitBookmark(): void {
     const title = this.addBookmarkTitle.trim()
@@ -2443,7 +2461,7 @@ export struct MenuSheet {
     })
   }
 
-  // 删除（仅编辑态，原版 a8/h.java 删除 + toast m6「"%1$s" 已删除」）
+  // 删除（仅编辑态）：删除书签 + toast「已删除」
   private abDeleteBookmark(): void {
     if (!this.abEditing) {
       return
@@ -2855,8 +2873,8 @@ export struct MenuSheet {
     this.onClose()
   }
 
-  // 添加主页收藏入口（原版 q4.java J6()：内部页 → e7("https://", null)，
-  // 普通页 → e7(url, s7()=页面标题)；一律弹窗，不拦截、不关菜单）
+  // 添加主页收藏入口：内部页 → 空标题 + 空地址，
+  // 普通页 → url + 页面标题；一律弹窗，不拦截、不关菜单
   private openAddHomeFavDialog(): void {
     const tab = this.tabStore.current()
     if (tab.isHomePage()) {

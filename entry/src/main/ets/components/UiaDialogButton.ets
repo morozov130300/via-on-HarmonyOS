@@ -16,12 +16,15 @@
 export struct UiaDialogButton {
   @Param @Require label: ResourceStr = ''
   @Param actionEnabled: boolean = true
+  // style y 的 textColor @color/p 固定蓝；f.xml et 删除按钮额外覆盖 textColor=@color/g（红），
+  // 需要异色文字时传入（默认保持 style y 蓝）
+  @Param labelColor: ResourceColor = $r('app.color.dialog_action')
   @Event onAction: () => void = () => {}
 
   build() {
     Text(this.label)
       .fontSize(14)
-      .fontColor($r('app.color.dialog_action'))
+      .fontColor(this.labelColor)
       .maxLines(1)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
       .textAlign(TextAlign.Center)

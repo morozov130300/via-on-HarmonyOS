@@ -8,25 +8,25 @@ import { emitter } from '@kit.BasicServicesKit'
 import { normalizeThemeColor, toolbarBackgroundColor, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 
-// 原版 g0.j() 的触发事件：k6.A8()（进隐身）与 k6.b0()（标签事件且标签数>1）两处。
-// 退出隐身 l8() 原版不调用，禁止在此路径触发。
+// 标签栈回弹事件的触发点：进隐身与标签事件（且标签数>1）两处。
+// 退出隐身不触发，禁止在此路径调用。
 export const TAB_BOUNCE_EVENT_ID: number = 30002
 
 // re-export 保持 Index 等既有 import 路径不变
 export { toolbarBackgroundColor } from '../common/ChromeColors'
 
 const BAR_HEIGHT: number = 48
-// 原版 dimens a=13dp 内边距 → 88px(@4x)=22dp 图标本体
+// 13dp 内边距 → 22dp 图标本体
 const ICON_SIZE: number = 22
 
 @ComponentV2
 export struct Toolbar {
   @Param @Require tab: TabItem
-  // 原版 g0.f()/k()：地址栏内嵌进工具栏首槽（应用布局 1/2），否则独立成行（布局 0/3）
+  // 地址栏内嵌进工具栏首槽（应用布局 1/2），否则独立成行（布局 0/3）
   @Param embedAddress: boolean = false
   @Event onOpenSearch: () => void = () => {}
   @Event onOpenBookmarks: () => void = () => {}
-  // 原版 W9()：打开书签快捷选择对话框（工具栏动作 30）
+  // 打开书签快捷选择对话框（工具栏动作 30）
   @Event onBookmarkDialog: () => void = () => {}
   @Event onOpenHistory: () => void = () => {}
   @Event onSiteInfoLong: () => void = () => {}
@@ -39,30 +39,30 @@ export struct Toolbar {
   @Event onAddressTap: () => void = () => {}
   @Event onOpenMedia: (urls: string[]) => void = (urls: string[]) => {
   }
-  // 原版 v4.b 动作中需要页面级能力的项，由 Index 统一分发
+  // 工具栏动作中需要页面级能力的项，由 Index 统一分发
   @Event onCommand: (cmd: string) => void = (cmd: string) => {
   }
   private tabStore: TabStore = TabStore.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
   @Local swipeOffset: number = 0
-  // 原版 k6.B1：横滑预览方向（0 无 / -1 上一标签 / +1 下一标签），预览时标签图标 alpha 0.15（g0.l）
+  // 横滑预览方向（0 无 / -1 上一标签 / +1 下一标签），预览时标签图标 alpha 0.15
   @Local swipePreviewCur: number = -1
   private swipeDir: number = 0
-  // 原版 DragContainer：拖拽距离 84dp，比例 |f10| > 0.8 触发（k6.W4）
+  // 拖拽距离 84dp，比例 |位移| > 0.8 触发
   private swipeDistance: number = 84
   @Local barWidth: number = 0
-  // 原版 g0.j()：标签栈 translationY 回弹（0 → -0.3*height → 0，280ms，0.2/0.2/0.8/0.8）
+  // 标签栈 translationY 回弹（0 → -0.3*height → 0，280ms，0.2/0.2/0.8/0.8）
   @Local tabBounceY: number = 0
 
   private toolbarBg(): ResourceColor {
-    // 原版 Z7 z13&&zB9：主页有背景图时工具栏背景全透明，壁纸透出
+    // 主页有背景图时工具栏背景全透明，壁纸透出
     if (homeWallpaperThrough(this.tab, this.settings)) {
       return Color.Transparent
     }
     return toolbarBackgroundColor(this.tab, this.settings)
   }
 
-  // 原版 k6.Z7（change color）三分支：工具栏图标/标签数着色
+  // 工具栏图标/标签数着色三分支：
   //   夜间(zD) → color u = #9F9F9F
   //   非夜间且工具栏背景偏亮（y.C 亮度>=192）→ color t = #232323
   //   其余（非夜间暗背景）→ 白色
@@ -119,7 +119,7 @@ export struct Toolbar {
     }
   }
 
-  // 原版 g0.m()：按宽度决定返回/前进是否显示及地址槽权重
+  // 按宽度决定返回/前进是否显示及地址槽权重
   private wideBar(): boolean {
     if (!this.embedAddress) {
       return true
@@ -147,7 +147,7 @@ export struct Toolbar {
     return count <= 99 ? String(count) : ':)'
   }
 
-  // 原版 g0.java:203/249 的 contentDescription：普通态播报标签总数（plurals e，
+  // 无障碍播报：普通态播报标签总数（「N 个标签页」单元串）；
   // 鸿蒙用「N 个标签页」单元串等价）；横滑预览态播报 vr「第 %1$d 个标签，共 %2$d 个」。
   private tabAccessibilityText(): string {
     const total = this.tabStore.tabs.length
@@ -172,10 +172,10 @@ export struct Toolbar {
     return `${total} ${unit}`
   }
 
-  // 原版 g0.j()：ObjectAnimator.ofFloat(f9648m, "translationY", 0, -0.3f*height, 0)
-  //   .setDuration(280) + PathInterpolator(0.2,0.2,0.8,0.8)。
+  // 标签栈 translationY 关键帧动画：0 → -0.3*height → 0，
+  //   总时长 280ms + PathInterpolator(0.2,0.2,0.8,0.8)。
   // 关键帧 0 / 0.5 / 1 即两段 140ms。只动标签栈，不动整条工具栏。
-  // 触发点仅两处（原版实测）：k6.A8() 进隐身、k6.b0() 标签事件且标签数>1。
+  // 触发点仅两处：进隐身、标签事件且标签数>1。
   playTabBounce(): void {
     const amplitude: number = BAR_HEIGHT * 0.3
     const frames: KeyframeState[] = [
@@ -207,7 +207,7 @@ export struct Toolbar {
     emitter.off(TAB_BOUNCE_EVENT_ID)
   }
 
-  // 原版 g0.l(cur, total)：cur>=0 时标签数显示 "%d/%d" 且标签图标 alpha 0.15；cur<0 恢复
+  // 预览态：cur>=0 时标签数显示 "%d/%d" 且标签图标 alpha 0.15；cur<0 恢复
   private swipePreviewText(): string {
     if (this.swipePreviewCur >= 0) {
       return `${this.swipePreviewCur}/${this.tabStore.tabs.length}`
@@ -215,8 +215,8 @@ export struct Toolbar {
     return this.tabCountText()
   }
 
-  // 原版 k6.W4 预览分支：|f10|>0.8 时按方向动作键映射 i10（10→-1，11→+1），
-  // i11 = k()+1+i10（越下界取 total，越上界保持 1）
+  // 横滑预览：|比例|>0.8 时按方向动作键映射（10→-1，11→+1），
+  // 预览序号 = 当前+1+delta（越下界取 total，越上界保持 1）
   private updateSwipePreview(fraction: number): void {
     let action: number = 0
     if (Math.abs(fraction) > 0.8) {
@@ -242,7 +242,7 @@ export struct Toolbar {
     }
   }
 
-  // 原版 hb/v4.b()：长按动作全集（v4.java:65-130）
+  // 长按动作全集：
   // 0=无 1=刷新 2=回顶部 3=到底部 4=输入网址 5=新建标签 6=添加书签 7=书签 8=历史
   // 9=关闭标签 10=上一标签 11=下一标签 12=网页后退 13=网页前进 14=页内查找 15=翻译
   // 16=关闭所有 17=上翻页 18=下翻页 19=保存网页 20=源码 23=标签面板 24=朗读
@@ -275,17 +275,14 @@ export struct Toolbar {
         this.onCommand('addBookmark')
         break
       case 7:
-        // 原版 k6.ra case7（k6.java:8279-8281）→ ja(true) → aa(null)（k6.java:6731-6740）
-        // → g6.i.i(this, bb.i, bb.i.n3(true,1))：打开 bb.i 记录容器（f2116t0={1,2,3}，1=e0）
-        // = **书签管理页**（不是对话框）；case8 同分支 ja(false) → fa() = 历史页。
-        // 动作文案 hb/v4.java:81-84：case7 = po「打开书签」、case8 = K9「历史」。
+        // 动作 7 = 打开**书签管理页**（不是对话框）；动作 8 = 历史页。
+        // 动作文案：case7 =「打开书签」、case8 =「历史」。
         this.onOpenBookmarks()
         break
       case 30:
-        // 原版 k6.ra case30（k6.java:8357-8359）→ W9()（k6.java:6224-6227）
-        // → open a8.k：书签**快捷选择对话框**（动作文案 hb/v4.java:127-128 = x7.u.H9 = pn
-        // 「打开书签对话框」），点书签后在当前标签打开（a8/k.onDismiss → k6.K3 → k6.Ra）。
-        // 不是跳书签管理页，也不是 case7 的「添加书签」（Wa()/a8.u1）。
+        // 动作 30 = 书签**快捷选择对话框**（文案「打开书签对话框」），
+        // 点书签后在当前标签打开。
+        // 不是跳书签管理页，也不是「添加书签」。
         this.onBookmarkDialog()
         break
       case 8:
@@ -378,7 +375,7 @@ export struct Toolbar {
         Row() {
           AddressBar({
             tab: this.tab,
-            // 原版 k6.Tb()：布局 1/2 的嵌入式地址栏带 4dp 内缩的圆角底（非透明）
+            // 布局 1/2 的嵌入式地址栏带 4dp 内缩的圆角底（非透明）
             style: 'card',
             onAddressTap: () => {
               this.onAddressTap()
@@ -393,18 +390,18 @@ export struct Toolbar {
         }
         .layoutWeight(this.addressWeight())
         .height('100%')
-        // 原版 g0.i()：地址槽 P(1,12) 左 12dp / L(1,0) 右 0
+        // 地址槽左 12dp / 右 0
         .padding({ left: 12, right: 0 })
       }
       if (this.showNavButtons('back')) {
-        // 原版 g0.g()/k6.f.a()：不可后退时按钮仍可点，由 U8() 决定后退或关闭当前标签。
+        // 不可后退时按钮仍可点，由后退逻辑决定后退或关闭当前标签。
         this.ToolButton('back', $r('app.media.uia_ic_back'), true, () => {
           this.onBack()
         })
       }
       if (this.showNavButtons('forward')) {
-        // 原版前进 = drawable/a3.xml：<rotate drawable=@drawable/b2 180°>
-        // 原版 V8()：可前进则前进，否则重开最近关闭的标签（na.U0），同样恒可点。
+        // 前进图标 = 返回图标旋转 180°。
+        // 可前进则前进，否则重开最近关闭的标签，同样恒可点。
         this.ToolButton('forward', $r('app.media.uia_ic_back'), true, () => {
           this.onForward()
         }, 180)
@@ -415,11 +412,11 @@ export struct Toolbar {
         })
       }
       if (!this.hidden('tabs')) {
-        // 原版 g0.h()：栈叠图标 + 加粗标签数叠加（>99 显示 :)）
-        // g0.l(cur,total) 只由 k6.W4 横滑预览分支调用（k6.java:2471/2480），不涉隐身；
-        // g0.j() 回弹的调用点只有 k6.A8()（进隐身）与 k6.b0()（标签事件且数>1）——
-        // 退出隐身 l8()（k6.java:7551-7572）全文无 j()，不要往退出路径加动画。
-        // 图标与数字色 = setAccentColor 三分支（k6.Z7）：夜间 #9F9F9F / 亮背景 #232323 / 其余白
+        // 栈叠图标 + 加粗标签数叠加（>99 显示 :)）
+        // 预览态（%d/%d）只由横滑预览分支调用，不涉隐身；
+        // 回弹动画的调用点只有进隐身与标签事件（且数>1）——
+        // 退出隐身路径无回弹，不要往退出路径加动画。
+        // 图标与数字色三分支：夜间 #9F9F9F / 亮背景 #232323 / 其余白
         Stack() {
           ViaIcon({
             icon: $r('app.media.uia_ic_tabs'),
@@ -438,12 +435,11 @@ export struct Toolbar {
         .alignContent(Alignment.Center)
         .opacity(this.swipePreviewCur >= 0 ? 0.15 : 1)
         .translate({ y: this.tabBounceY })
-        // 原版 g0.java:203/249：标签栈 contentDescription 播报标签数/预览序号
+        // 标签栈无障碍播报标签数/预览序号
         .accessibilityGroup(true)
         .accessibilityText(this.tabAccessibilityText() as string)
-        // 原版 mark/via/common/widget/g0.java:181-185 g0.j()：
-        //   ObjectAnimator.ofFloat(标签栈 f9648m, "translationY", 0f, -0.3f*height, 0f)
-        //   .setDuration(280L) + setInterpolator(x8.h.b()) 即 PathInterpolator(0.2,0.2,0.8,0.8)。
+        // 标签栈回弹动画：
+        //   translationY 0 → -0.3*height → 0，280ms，PathInterpolator(0.2,0.2,0.8,0.8)。
         // 单条 280ms 三关键帧动画（关键帧 0 / 0.5 / 1），作用对象只是标签栈本身，不是整条工具栏。
         // 鸿蒙用 keyframeAnimateTo 一条时间轴承载两段 140ms，替代分段 animateTo + setTimeout 拼接。
         .onClick(() => {
@@ -463,7 +459,7 @@ export struct Toolbar {
     }
     .width('100%')
     .height(BAR_HEIGHT)
-    // 原版 q4.c3（q4.java:1955-1965）：一个 ArgbEvaluator 动画器逐帧把**同一个**插值色
+    // 一个 ArgbEvaluator 动画器逐帧把**同一个**插值色
     // 同时推给工具栏、底栏容器 f9505y0、搜索工具栏 D0 —— 三者同帧同色。
     // 本端工具栏行必须与容器取同一动画值：直接刷计算值会在 themeColor/url 状态翻转时
     // 瞬切（该重渲染不在 Index.runToolbarColorAnimation 的 animateTo 闭包内，不补间），
@@ -474,7 +470,7 @@ export struct Toolbar {
     .onAreaChange((_old: Area, newArea: Area) => {
       this.barWidth = Number(newArea.width)
     })
-    // 原版 DragContainer 使用系统 touch slop 开始跟手，动作仍由 84dp * 0.8 提交门槛控制。
+    // 拖拽使用系统 touch slop 开始跟手，动作仍由 84dp * 0.8 提交门槛控制。
     .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
       .onActionUpdate((event: GestureEvent) => {
         this.swipeOffset = event.offsetX
@@ -496,7 +492,7 @@ export struct Toolbar {
       }))
   }
 
-  // 原版 k()：地址栏未内嵌时返回/前进恒显；内嵌时仅宽屏显示
+  // 地址栏未内嵌时返回/前进恒显；内嵌时仅宽屏显示
   private showNavButtons(id: string): boolean {
     if (this.hidden(id)) {
       return false
@@ -511,7 +507,7 @@ export struct Toolbar {
   @Builder
   ToolButton(id: string, icon: Resource, enabled: boolean, action: () => void, rotate: number = 0) {
     Column() {
-      // 原版 g0.setAccentColor（k6.Z7 三分支）：工具栏图标着色随背景明暗
+      // 工具栏图标着色随背景明暗（三分支）
       ViaIcon({
         icon: icon,
         iconSize: ICON_SIZE,
@@ -523,7 +519,7 @@ export struct Toolbar {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
-    // 原版 g0.g()：图标 ImageView 无禁用态灰化，不可后退时仍为 accent 原色（k6 点击分支自行判断）
+    // 图标无禁用态灰化，不可后退时仍为 accent 原色（点击分支自行判断）
     .gesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
       this.longPressAction(this.keyOf(id))
     }))

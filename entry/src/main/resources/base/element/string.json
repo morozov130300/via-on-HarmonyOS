@@ -346,7 +346,7 @@
     },
     {
       "name": "download_started",
-      "value": "开始下载"
+      "value": "正在开始下载…"
     },
     {
       "name": "download_failed",
@@ -2687,6 +2687,34 @@
     {
       "name": "orig_e",
       "value": "添加到主页收藏"
+    },
+    {
+      "name": "more_options",
+      "value": "更多选项"
+    },
+    {
+      "name": "home_fav_sort",
+      "value": "排序"
+    },
+    {
+      "name": "edit_home_fav",
+      "value": "编辑主页收藏"
+    },
+    {
+      "name": "copy_image",
+      "value": "复制图片"
+    },
+    {
+      "name": "required_field_hint",
+      "value": "%s 为必填项"
+    },
+    {
+      "name": "home_fav_title_hint",
+      "value": "标题"
+    },
+    {
+      "name": "home_fav_addr_hint",
+      "value": "地址"
     }
   ]
 }

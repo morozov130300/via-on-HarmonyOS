@@ -12,7 +12,7 @@ import { TOOLBAR_ACTION_NAMES } from './SettingsToolbarPage'
 
 const ROW_H: number = 48
 
-// 原版 ib/m 的 5 个按钮槽 → 动作存储键 target（同 SettingsToolbarPage 语义）
+// 5 个按钮槽 → 动作存储键 target（同 SettingsToolbarPage 语义）
 type SlotTarget = 'back' | 'forward' | 'home' | 'tab' | 'menu'
 
 @ComponentV2
@@ -20,13 +20,13 @@ export struct SettingsGesturePage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // 动作选择弹窗状态（原版 hb/l6 disposable 模式：点行立即写入返回）
+  // 动作选择弹窗状态（disposable 模式：点行立即写入返回）
   @Local pickerDialogId: number = -1
   @Local pickerTarget: string = ''
   @Local pickerValue: number = 0
-  // Snackbar 状态（原版 g6/n.t：底部深色条 + 「修改」动作按钮，2750ms 自动消失）
+  // Snackbar 状态（底部深色条 + 「修改」动作按钮，2750ms 自动消失）
   @Local snackbarText: string = ''
   @Local snackbarActionText: string = ''
   private snackbarCallback: (() => void) | null = null
@@ -49,7 +49,7 @@ export struct SettingsGesturePage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -75,7 +75,7 @@ export struct SettingsGesturePage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 搜索定位高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -124,7 +124,7 @@ export struct SettingsGesturePage {
                 this.settings.setVideoGesture(isOn)
               }
             })
-            // v7.5.0 对齐（原版 mark/via/data/preference/VideoGesture 位掩码）：
+            // 视频手势位掩码：
             // 滑动快进快退/长按倍速/音量调节/亮度调节 四项细分开关（总开关关闭时禁用）
             SettingCheckRow({
               rowLabel: $r('app.string.vg_seek'), searchId: 'ssi_c8_1',
@@ -169,7 +169,7 @@ export struct SettingsGesturePage {
             SettingNavRow({ rowLabel: $r('app.string.orig_m5'), searchId: 'ssi_v4_3', onTapRow: () => {
               this.navPathStack.pushPathByName('keyboardShortcuts', '', true)
             } })
-            // 原版 u4.X1 尾部 add("")：String 行由 ib.m 渲染 = 工具栏动作分配预览
+            // 工具栏动作分配预览
             this.ToolbarActionPreview()
           }
           .width('100%')
@@ -202,7 +202,7 @@ export struct SettingsGesturePage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -217,8 +217,7 @@ export struct SettingsGesturePage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -241,11 +240,11 @@ export struct SettingsGesturePage {
     })
   }
 
-  // ============ 原版 ib/m：工具栏动作分配预览 ============
-  // 说明文字（x7.u.Gg→zu）+ 一条 5 槽工具栏（g0.i：back/forward/home/tabs/menu）。
-  // 点击槽位 → n3 → 直接开 hb/l6 动作选择器（disposable）；
-  // 长按槽位 → m3 → Snackbar 显示当前动作 + 「修改」按钮 → 选择器；
-  // 横滑整条（|比例| >= 0.8，拖距 84dp）→ n3(5/6) → 左/右滑动动作选择器。
+  // ============ 工具栏动作分配预览 ============
+  // 说明文字 + 一条 5 槽工具栏（back/forward/home/tabs/menu）。
+  // 点击槽位 → 直接开动作选择器（disposable）；
+  // 长按槽位 → Snackbar 显示当前动作 + 「修改」按钮 → 选择器；
+  // 横滑整条（|比例| >= 0.8，拖距 84dp）→ 左/右滑动动作选择器。
   @Builder
   ToolbarActionPreview() {
     Column() {
@@ -255,7 +254,7 @@ export struct SettingsGesturePage {
         .width('100%')
         .padding({ left: 16, right: 16, top: 10, bottom: 10 })
 
-      // 原版 g0.i()：五个图标槽各 weight 1（预览无地址槽）
+      // 五个图标槽各 weight 1（预览无地址槽）
       Row() {
         this.PreviewSlot('back', $r('app.media.uia_ic_back'), 0)
         this.PreviewSlot('forward', $r('app.media.uia_ic_back'), 180)
@@ -265,21 +264,21 @@ export struct SettingsGesturePage {
       }
       .width('100%')
       .height(ROW_H)
-      // 原版 ib/m.n()：拖动 |f10| >= 0.8（84dp 拖距）按方向打开滑动动作设置
+      // 拖动 |比例| >= 0.8（84dp 拖距）按方向打开滑动动作设置
       .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 1 })
         .onActionEnd((event: GestureEvent) => {
           const fraction = px2vp(event.offsetX) / 84
           if (Math.abs(fraction) < 0.8) {
             return
           }
-          // 原版 ib/m.m：f10>0 → b(5) 左滑动作；否则 b(6) 右滑动作
+          // 比例>0 → 左滑动作；否则右滑动作
           this.openActionPicker(fraction > 0 ? 'swipe0' : 'swipe1')
         }))
     }
     .width('100%')
   }
 
-  // 原版 g0.g()：图标 22dp accent 着色；点击 = b(i) 选择器，长按 = a(i) Snackbar
+  // 图标 22dp accent 着色；点击 = 选择器，长按 = Snackbar
   @Builder
   PreviewSlot(target: SlotTarget, icon: Resource, rotate: number) {
     Column() {
@@ -302,7 +301,7 @@ export struct SettingsGesturePage {
     }))
   }
 
-  // 原版 g0.h()：标签槽 = 方框图标 + 居中加粗数字
+  // 标签槽 = 方框图标 + 居中加粗数字
   @Builder
   PreviewTabsSlot() {
     Stack() {
@@ -379,15 +378,15 @@ export struct SettingsGesturePage {
     }
   }
 
-  // 原版 u4.m3(i10)：g6.n.t(当前动作名, Z0(u.M=ab 修改), click→n3)
-  // Snackbar 文案 = v4.b(当前动作)（不带槽位前缀，与工具栏设置页 zq/zr 格式不同）
+  // Snackbar 显示当前动作名 + 「修改」动作按钮
+  // 文案 = 当前动作名（不带槽位前缀，与工具栏设置页格式不同）
   private showActionSnackbar(action: number, target: string): void {
     this.showSnackbar(this.actionNameOf(action), this.modifyLabel(), (): void => {
       this.openActionPicker(target)
     })
   }
 
-  // x7.u.M → ab「修改」（Snackbar 动作按钮文案；跟随系统语言取资源）
+  // 「修改」按钮文案（Snackbar 动作按钮；跟随系统语言取资源）
   private modifyLabel(): string {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -400,7 +399,7 @@ export struct SettingsGesturePage {
     }
   }
 
-  // 原版 g6/n.t → u()：Snackbar（消息 + 动作按钮，2750ms 自动消失）
+  // Snackbar（消息 + 动作按钮，2750ms 自动消失）
   private showSnackbar(text: string, actionText: string, onAction: () => void): void {
     this.snackbarText = text
     this.snackbarActionText = actionText
@@ -430,7 +429,7 @@ export struct SettingsGesturePage {
     }
   }
 
-  // 原版 Snackbar 视图（f6.i.c 进场：alpha 0→1 + translationY 20→0；y/f6.i 布局）：
+  // Snackbar 视图（进场：alpha 0→1 + translationY 20→0）：
   // 底部深色圆角条，消息白 14sp 左侧，动作按钮强调色加粗右侧，2750ms 自动消失
   @Builder
   SnackbarHost() {
@@ -463,7 +462,7 @@ export struct SettingsGesturePage {
     }
   }
 
-  // ============ 原版 hb/l6：动作选择器（disposable 模式） ============
+  // ============ 动作选择器（disposable 模式） ============
   private openActionPicker(target: string): void {
     this.pickerTarget = target
     this.pickerValue = this.actionValueOf(target)
@@ -484,7 +483,7 @@ export struct SettingsGesturePage {
     })
   }
 
-  // 原版 u4.h3：disposable 选择器点击行立即写入（Q1/t/l2/G0/B0/f0/J0 按槽分派）
+  // disposable 选择器点击行立即写入（按槽分派）
   private saveActionPicker(): void {
     if (this.pickerTarget === 'swipe0' || this.pickerTarget === 'swipe1') {
       this.settings.setGestureToolbar(this.pickerTarget === 'swipe0' ? 0 : 1, this.pickerValue)
@@ -506,8 +505,8 @@ export struct SettingsGesturePage {
     this.pickerDialogId = -1
   }
 
-  // 原版 hb/l6.i3() 列表结构 = 无操作 + 四分组（与 SettingsToolbarPage 共用数据），
-  // 此处仅弹窗壳（w5.k 卡片），不重复分组数据定义
+  // 列表结构 = 无操作 + 四分组（与 SettingsToolbarPage 共用数据），
+  // 此处仅弹窗壳，不重复分组数据定义
   @Builder
   ActionPicker() {
     Column() {
@@ -549,7 +548,7 @@ export struct SettingsGesturePage {
     .transition(dialogTransition())
   }
 
-  // a6/i 行：14sp，选中 accent；点击立即写入返回（l6 disposable）
+  // 行：14sp，选中 accent；点击立即写入返回（disposable）
   @Builder
   ActionRow(action: number) {
     Row() {
@@ -576,14 +575,14 @@ export struct SettingsGesturePage {
     })
   }
 
-  // 原版 hb/v4.b()：动作编号 → 文案（复用 SettingsToolbarPage 的名称表，表内是资源键）
+  // 动作编号 → 文案（复用 SettingsToolbarPage 的名称表，表内是资源键）
   private actionPickerLabel(action: number): string {
     return this.actionText(action)
   }
 }
 
-// 原版 hb/l6.i3()：无操作 + 四分组（顺序与归属逐项照搬）。
-// 「操作设定」页与「工具栏设置」页共用同一份分组数据（l6 被两处调用）。
+// 无操作 + 四分组。
+// 「操作设定」页与「工具栏设置」页共用同一份分组数据。
 class ActionPickerGroup {
   titleKey: string
   items: number[]

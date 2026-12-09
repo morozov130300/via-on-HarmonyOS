@@ -1,7 +1,7 @@
 import { fileIo } from '@kit.CoreFileKit'
 import { webview } from '@kit.ArkWeb'
 
-// 原版 s8/c.java：代理配置模型
+// 代理配置模型
 // 配置文件 files/proxy/config.txt，行格式 key=value：
 // enabled=1|0 / proxyUrl=<url> / reverseBypassRules=1|0 / bypassRule=<rule>（可多行，去重）
 export class ProxyConfig {
@@ -16,12 +16,12 @@ export class ProxyConfig {
     this.configPath = configPath
   }
 
-  // 原版 c.e()：proxyUrl 非空判定
+  // proxyUrl 非空判定
   hasProxyUrl(): boolean {
     return this.proxyUrl !== ''
   }
 
-  // 原版 c.a()：空规则不加入
+  // 空规则不加入
   addRule(rule: string): void {
     if (rule === '') {
       return
@@ -29,12 +29,12 @@ export class ProxyConfig {
     this.bypassRules.add(rule)
   }
 
-  // 原版 c.k()
+  // 移除规则
   removeRule(rule: string): void {
     this.bypassRules.delete(rule)
   }
 
-  // 原版 h5.p3：规则排序后逐行显示
+  // 规则排序后逐行显示
   sortedRules(): string[] {
     const rules: string[] = []
     this.bypassRules.forEach((rule: string) => {
@@ -47,12 +47,12 @@ export class ProxyConfig {
     return `${this.enabled}|${this.reverseBypassRules}|${this.proxyUrl}|${this.sortedRules().join('\n')}`
   }
 
-  // 原版 c.g()：配置与缓存哈希不一致（有变化）
+  // 配置与缓存哈希不一致（有变化）
   isChanged(): boolean {
     return this.cachedSignature !== this.signature()
   }
 
-  // 原版 c.i()：逐行读取 config.txt
+  // 逐行读取 config.txt
   load(): void {
     if (this.configPath === '') {
       return
@@ -74,7 +74,7 @@ export class ProxyConfig {
       if (line === '') {
         continue
       }
-      // 原版 c.j()：按第一个 = 拆 key/value
+      // 按第一个 = 拆 key/value
       const eq = line.indexOf('=')
       const key = eq < 0 ? line : line.substring(0, eq)
       const value = eq < 0 ? '' : line.substring(eq + 1)
@@ -91,7 +91,7 @@ export class ProxyConfig {
     this.cachedSignature = this.signature()
   }
 
-  // 原版 c.b()：哈希未变化不写盘
+  // 哈希未变化不写盘
   save(): void {
     if (this.configPath === '') {
       return
@@ -132,8 +132,8 @@ export class ProxyConfig {
 
 }
 
-// 原版 s8/b.java：代理启停管理（原版 q0/c → AndroidX WebView ProxyController，
-// 鸿蒙对应 webview.ProxyController，对应用内所有 Web 组件生效）
+// 代理启停管理
+//（AndroidX WebView ProxyController → 鸿蒙对应 webview.ProxyController，对应用内所有 Web 组件生效）
 export class ProxyManager {
   private static instance: ProxyManager | null = null
   private config: ProxyConfig | null = null
@@ -148,13 +148,13 @@ export class ProxyManager {
     return ProxyManager.instance
   }
 
-  // 原版 s8/b.c()：PROXY_OVERRIDE 特性判定；
+  // PROXY_OVERRIDE 特性判定；
   // webview.ProxyController API 15+（工程 API 26）→ 恒 true
   isSupported(): boolean {
     return true
   }
 
-  // 原版 s8/b.d()：PROXY_OVERRIDE_REVERSE_BYPASS 特性判定；
+  // PROXY_OVERRIDE_REVERSE_BYPASS 特性判定；
   // webview.ProxyConfig.enableReverseBypass API 15+ 原生支持 → 恒 true
   isReverseBypassSupported(): boolean {
     return true
@@ -181,8 +181,8 @@ export class ProxyManager {
     this.enginePrepared = true
   }
 
-  // 原版 s8/b.e()：enabled 且 proxyUrl 非空则对应用内所有 Web 组件应用代理。
-  // 构建顺序 1:1 对应原版 b.a 链：d(proxyUrl) → g() → b() → j(reverse) → a(rule)*
+  // enabled 且 proxyUrl 非空则对应用内所有 Web 组件应用代理。
+  // 构建顺序：insertProxyRule → 本地绕过 → direct 兜底 → reverse → bypass 列表
   start(context: Context): boolean {
     if (this.running || !this.isSupported()) {
       return false
@@ -193,18 +193,18 @@ export class ProxyManager {
     }
     const proxyConfig = new webview.ProxyConfig()
     try {
-      // 原版 d(url)：代理地址原样直传，格式 [scheme://]host[:port]，
-      // scheme http/https/socks（socks 默认端口 1080），原版 socks://host:port 原生可建隧道
+      // 代理地址原样直传，格式 [scheme://]host[:port]，
+      // scheme http/https/socks（socks 默认端口 1080）
       proxyConfig.insertProxyRule(config.proxyUrl)
-      // 原版 g()：本地地址绕过
+      // 本地地址绕过
       proxyConfig.insertBypassRule('<local>')
-      // 原版 b()：direct:// 兜底（未匹配规则 URL 直连），默认 MATCH_ALL_SCHEMES
+      // direct:// 兜底（未匹配规则 URL 直连），默认 MATCH_ALL_SCHEMES
       proxyConfig.insertDirectRule()
-      // 原版 j(true)：仅 d() 且 h() 时反转 bypass 语义（列表内走代理、其余直连）
+      // 仅支持时反转 bypass 语义（列表内走代理、其余直连）
       if (this.isReverseBypassSupported() && config.reverseBypassRules) {
         proxyConfig.enableReverseBypass(true)
       }
-      // 原版 a(rule)：bypass 列表逐条插入
+      // bypass 列表逐条插入
       const rules = config.sortedRules()
       for (let i = 0; i < rules.length; i++) {
         proxyConfig.insertBypassRule(rules[i])
@@ -214,7 +214,7 @@ export class ProxyManager {
     }
     this.prepareWebEngine()
     try {
-      // 原版 q0/c.c(config, executor, runnable)：应用代理；回调在 UI 线程（原版日志 webview proxy changed!）
+      // 应用代理；回调在 UI 线程
       webview.ProxyController.applyProxyOverride(proxyConfig, () => {
         console.info('webview proxy changed!')
       })
@@ -225,7 +225,7 @@ export class ProxyManager {
     return true
   }
 
-  // 原版 s8/b.f()：移除代理配置，恢复默认网络连接
+  // 移除代理配置，恢复默认网络连接
   stop(context: Context): boolean {
     if (!this.running || !this.isSupported()) {
       return false
@@ -242,7 +242,7 @@ export class ProxyManager {
     return true
   }
 
-  // 原版 mark/uia/Shell 启动时机：应用启动读 config → enabled 则启动代理
+  // 启动时机：应用启动读 config → enabled 则启动代理
   applyOnStartup(context: Context): void {
     const config = this.getConfig(context)
     if (config.enabled) {

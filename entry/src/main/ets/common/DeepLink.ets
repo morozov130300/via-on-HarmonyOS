@@ -1,38 +1,36 @@
 import { util } from '@kit.ArkTS'
 
-// 原版 uia://(v://) 深链内部命令协议解析 —— 1:1 移植 z8/w2.java + z8/b0.Q() + k6.u() 分发顺序。
-// 入口链路：原版 Trampoline/Search → Shell → k6.c0 → na.l("intentTab") → b0.A/b0.Q → k6.u()；
-// 鸿蒙侧：EntryAbility.extractEntryUrl（uia scheme want）→ AppStorage/emitter → Index.handleInternalCmd。
+// uia://(v://) 深链内部命令协议解析。
+// 入口链路：鸿蒙侧 EntryAbility.extractEntryUrl（uia scheme want）→ AppStorage/emitter → Index.handleInternalCmd。
 
 export const UIA_CMD_EVENT_ID = 10004
-// 原版 q4.p.n → g6.n.t Snackbar「允许页面重定向到 %s 吗？」+「允许一次」：
-// TabWeb 内的导航拦截无法直接画宿主级 Snackbar，经此事件交给 Index 呈现。
+// 页面重定向确认：TabWeb 内的导航拦截无法直接画宿主级 Snackbar，经此事件交给 Index 呈现
+// 「允许页面重定向到 %s 吗？」+「允许一次」。
 export const UIA_REDIRECT_EVENT_ID: number = 10012
-// 原版 p8.w1(str)：站点设定页返回时 bundle["changed"]&1 → 清当前 WebView 的站点缓存标签位
-// （c8/i.f2217e）+ L0().s()（重新应用 UA/缩放/JS/图像等站点级设置）+ reload()。
+// 站点设定页返回时通知当前标签：清站点缓存标签位 + 重新应用 UA/缩放/JS/图像等站点级设置 + reload。
 // 站点设定页在 NavDestination 栈内，拿不到目标 TabWeb，经此事件交 Index 转发给当前标签。
 export const UIA_SITE_CONF_CHANGED_EVENT_ID: number = 10013
 
-// 原版命令 → 动作对照（k6.u() 各分支）：
-// folder://X → k6.u 8567：书签文件夹（主页型 2/11 时 s1，否则 Z9）
-// history:// → k6.u 8577：s1(3) 历史页
-// v://blocker/jump?url= → k6.u 8598：打开解码后 url
-// v://error/jump?url= → k6.u 8612：打开解码后 url
-// v://scanner → k6.u 8624：ga() 扫码
-// v://skins → k6.u 8628：lb.k 皮肤页
-// v://search[?q=] → k6.u 8632：k() 取 q；空→na() 搜索界面，否则 Ta(q,true) 搜索
-// v://history → k6.u 8641：主页型 5 时 s1(3)，否则 fa() 历史页
-// v://downloader → k6.u 8649：ca() 下载页
-// v://readaloud → k6.u 8653：ha() 朗读
-// v://bookmarks[/?folder=&folderName=] → k6.u 8657：aa/X9/s1 书签页
-// v://translator/translate?text= → k6.u 8669：Eb(text) 翻译文本弹窗
-// v://tabs/restore?ids=&selected= → k6.u 8682：F1(ids, selected) 恢复标签
-// 非 v:// 的特殊 scheme（k6.u 8581-8597，注意顺序在 w2.z(v://) 判定之后）：
-//   thunder:// / qqdl:// / flashget:// → z8.b0.D(str) 解出直链后 mb(...) 下载
+// 命令 → 动作对照：
+// folder://X → 书签文件夹（主页型 2/11 时进主页文件夹，否则进文件夹页）
+// history:// → 历史页
+// v://blocker/jump?url= → 打开解码后 url
+// v://error/jump?url= → 打开解码后 url
+// v://scanner → 扫码
+// v://skins → 皮肤页
+// v://search[?q=] → 取 q；空→搜索界面，否则搜索
+// v://history → 主页型 5 时进历史页，否则历史页
+// v://downloader → 下载页
+// v://readaloud → 朗读
+// v://bookmarks[/?folder=&folderName=] → 书签页
+// v://translator/translate?text= → 翻译文本弹窗
+// v://tabs/restore?ids=&selected= → 恢复标签
+// 非 v:// 的特殊 scheme（注意顺序在 v:// 判定之后）：
+//   thunder:// / qqdl:// / flashget:// → 解出直链后下载
 //   baidubox:// / baiduboxapp:// / baiduboxlite:// → 直接 return true（忽略）
-//   file:// 且扩展名 pdf → g6.i.h(za.g.class, pdfPath) 内置 PDF 查看器
-//   其余 → V9(str)（外部 Intent / 应用内跳转）
-// 其余 v://xxx → b0.Q()：home→V0()、log→s1(6)、offline→s1(7)、about→s1(4)、未知→s1(5 catalog)
+//   file:// 且扩展名 pdf → 内置 PDF 查看器
+//   其余 → 外部 Intent / 应用内跳转
+// 其余 v://xxx → 通用分发：home→主页、log→日志页、offline→离线页、about→关于页、未知→catalog
 export enum UiaCmdKind {
   NONE = 0,
   FOLDER = 1,
@@ -53,12 +51,12 @@ export enum UiaCmdKind {
   OFFLINE = 16,
   ABOUT = 17,
   CATALOG = 18,
-  // —— 非 v:// 特殊 scheme（k6.u 8581-8597）——
-  // 三种下载描述 scheme → z8.b0.D() 解直链后走下载管线
+  // —— 非 v:// 特殊 scheme ——
+  // 三种下载描述 scheme → 解直链后走下载管线
   SCHEME_DOWNLOAD = 19,
-  // baidubox:// / baiduboxapp:// / baiduboxlite:// → 原版直接 return true（忽略，不打开）
+  // baidubox:// / baiduboxapp:// / baiduboxlite:// → 忽略，不打开
   SCHEME_IGNORED = 20,
-  // file:// 且扩展名 pdf → g6.i.h(za.g.class, pdfPath) 内置 PDF 查看器
+  // file:// 且扩展名 pdf → 内置 PDF 查看器
   SCHEME_PDF = 21
 }
 
@@ -73,13 +71,13 @@ export class UiaDeepLink {
   selected: string = ''
 }
 
-// z8.w2.C：忽略大小写前缀匹配
+// 忽略大小写前缀匹配
 function hasPrefix(text: string, prefix: string): boolean {
   return text.length >= prefix.length &&
     prefix.toLowerCase() === text.substring(0, prefix.length).toLowerCase()
 }
 
-// z8.w2.a：前缀匹配 + 紧随字符为 '?' 或 '/'
+// 前缀匹配 + 紧随字符为 '?' 或 '/'
 function hasPrefixSep(text: string, prefix: string): boolean {
   if (!hasPrefix(text, prefix)) {
     return false
@@ -91,8 +89,8 @@ function hasPrefixSep(text: string, prefix: string): boolean {
   return next === '?' || next === '/'
 }
 
-// 原版 i6/i0.s()（481-486）= m() || n()：严格 http:// 或 https://（忽略大小写），
-// 且要求长度足够（m 要 >6、n 要 >7）。
+// 严格 http:// 或 https://（忽略大小写），
+// 且要求长度足够（http 要 >6、https 要 >7）。
 export function isStrictHttp(url: string): boolean {
   if (url.length > 6 && url.substring(0, 7).toLowerCase() === 'http://') {
     return true
@@ -100,7 +98,7 @@ export function isStrictHttp(url: string): boolean {
   return url.length > 7 && url.substring(0, 8).toLowerCase() === 'https://'
 }
 
-// 原版 i6/i0.p()（347-356）：长度 > 10 且前 11 字符 equalsIgnoreCase("javascript:")
+// 长度 > 10 且前 11 字符忽略大小写为 "javascript:"
 export function isJavaScriptUrl(url: string): boolean {
   if (url.length <= 10) {
     return false
@@ -117,7 +115,7 @@ function urlDecode(text: string): string {
   }
 }
 
-// z8.w2.k → i6.i0.g(str, "q=", true)：取 q 参数值并解码
+// 取 q 参数值并解码
 function extractQuery(text: string): string {
   const marker: string = 'q='
   const from: number = text.indexOf('?')
@@ -143,7 +141,7 @@ function extractQuery(text: string): string {
   return ''
 }
 
-// z8.w2.i：v://bookmarks 的 ?folder= 值（不解码，原样保留）
+// v://bookmarks 的 ?folder= 值（不解码，原样保留）
 function extractFolder(text: string): string {
   const marker: string = '?folder='
   const idx: number = text.indexOf(marker)
@@ -158,7 +156,7 @@ function extractFolder(text: string): string {
   return text.substring(start, end)
 }
 
-// z8.w2.h 的 folderName 部分：&folderName= 值（解码）
+// &folderName= 值（解码）
 function extractFolderName(text: string): string {
   const marker: string = '&folderName='
   const idx: number = text.indexOf(marker)
@@ -173,8 +171,8 @@ function extractFolderName(text: string): string {
   return urlDecode(text.substring(start, end))
 }
 
-// 原版 i6/i0.c(str)：取 URL 扩展名（忽略大小写）。
-// i0.d()（105-130）从串尾反向扫：'#'/'?' 收缩右界、'.' 记录起点、'/' 截断。
+// 取 URL 扩展名（忽略大小写）。
+// 从串尾反向扫：'#'/'?' 收缩右界、'.' 记录起点、'/' 截断。
 function urlExtension(url: string): string {
   let right: number = url.length
   let dotIndex: number = -1
@@ -202,7 +200,7 @@ function urlExtension(url: string): string {
   return url.substring(dotIndex, right).toLowerCase()
 }
 
-// 原版 z8.v0.a(str)：Base64 解码（失败回退空串）
+// Base64 解码（失败回退空串）
 function base64Decode(text: string): string {
   try {
     const helper: util.Base64Helper = new util.Base64Helper()
@@ -213,7 +211,7 @@ function base64Decode(text: string): string {
   }
 }
 
-// 原版 z8.b0.D(str)（96-113）：迅雷/快车/QQ 旋风三种下载描述 scheme 解出真实直链。
+// 迅雷/快车/QQ 旋风三种下载描述 scheme 解出真实直链。
 //   thunder://  解码后去掉首尾各 2 字符（AA...ZZ）
 //   qqdl://     直接解码
 //   flashget:// 解码后去掉 "[FLASHGET]"
@@ -233,17 +231,17 @@ export function decodeDownloadScheme(raw: string): string {
   return decoded.trim()
 }
 
-// 原版 k6.u() 8581-8597：非 v:// 的 scheme 分流（顺序即代码顺序，不可调换）。
-//  8522 thunder:// / qqdl:// / flashget:// → z8.b0.D 解直链后 mb() 下载（空直链则忽略）
-//  8589 baidubox:// / baiduboxapp:// / baiduboxlite:// → return true（什么都不做）
-//  8592 file:// 且 i0.c() == "pdf" → g6.i.h(za.g.class, pdfPath)
-//  8594 其余 → V9(str)（外部 Intent，鸿蒙侧由系统 want 打开，本命令表不处理）
+// 非 v:// 的 scheme 分流（顺序即代码顺序，不可调换）。
+//  thunder:// / qqdl:// / flashget:// → 解直链后下载（空直链则忽略）
+//  baidubox:// / baiduboxapp:// / baiduboxlite:// → return true（什么都不做）
+//  file:// 且扩展名 == "pdf" → 内置 PDF 查看器
+//  其余 → 外部 Intent，鸿蒙侧由系统 want 打开，本命令表不处理
 function parseSpecialScheme(text: string): UiaDeepLink | null {
   const result: UiaDeepLink = new UiaDeepLink()
   if (text.startsWith('thunder://') || text.startsWith('qqdl://') || text.startsWith('flashget://')) {
     const link: string = decodeDownloadScheme(text)
     if (link === '') {
-      // 原版：直链为空时仍 return true（已消费），只是不发起下载
+      // 直链为空时仍视为已消费，只是不发起下载
       result.kind = UiaCmdKind.SCHEME_IGNORED
       return result
     }
@@ -264,8 +262,8 @@ function parseSpecialScheme(text: string): UiaDeepLink | null {
   return null
 }
 
-// uia:// → v://（k6.u 8564：前 6 位忽略大小写匹配即替换）。
-// 豁免项5：本工程对外协议为 uia://；原版 via:// 深链（清单仍声明 scheme via）
+// uia:// → v://（前 6 位忽略大小写匹配即替换）。
+// 豁免项5：本工程对外协议为 uia://；via:// 深链（清单仍声明 scheme via）
 // 同样归一到 v:// 处理，避免被当网页 URL 塞进标签。
 export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
   let text: string = raw
@@ -275,7 +273,7 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
     text = 'v://' + text.substring(6)
   }
   const result: UiaDeepLink = new UiaDeepLink()
-  // k6.u() 分发顺序 1:1
+  // 分发顺序逐一对齐
   if (hasPrefix(text, 'folder://')) {
     result.kind = UiaCmdKind.FOLDER
     result.url = text.substring(9)
@@ -285,19 +283,15 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
     result.kind = UiaCmdKind.HISTORY_URI
     return result
   }
-  // 原版 k6.u() 8581：先问 w2.z(str)（是否 v://）。非 v:// 才进入下面的
-  // 「特殊 scheme → V9」分支；v:// 继续走后面的内部命令表。
+  // 先判定是否 v://。非 v:// 才进入下面的
+  // 「特殊 scheme → 外部拉起」分支；v:// 继续走后面的内部命令表。
   if (!hasPrefix(text, 'v://')) {
     return parseSpecialScheme(text)
   }
-  // 原版 k6.u()（8581-8630）两条跳转分支的守卫条件不同，必须分别对齐：
-  //  · blocker/jump（w2.o）：取 url 后 if (i6.i0.s(url)) 才打开；
-  //    i0.s()（i6/i0.java:481-486）要求严格 http:// 或 https:// 前缀，否则不打开。
-  //  · error/jump（w2.r）：取 url 后 if (!empty && !i6.i0.p(url)) 才打开；
-  //    i0.p()（i6/i0.java:347-356）判定前 11 字符是否 equalsIgnoreCase("javascript:")，
+  // 两条跳转分支的守卫条件不同，必须分别对齐：
+  //  · blocker/jump：取 url 后要求严格 http:// 或 https:// 前缀才打开，否则不打开。
+  //  · error/jump：取 url 后要求非空且非 javascript: 才打开，
   //    即明确阻止 error/jump 打开 javascript: URL（安全约束）。
-  // blocker/jump（w2.o）：原版取参后 if (i6.i0.s(url)) 才打开 —— i0.s()（i6/i0.java:481-486）
-  // 要求严格 http:// 或 https:// 前缀；不满足则分支消费但不打开。
   if (hasPrefix(text, 'v://blocker/jump?url=')) {
     const jump: string = urlDecode(text.substring(21))
     if (isStrictHttp(jump)) {
@@ -306,8 +300,7 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
     }
     return result
   }
-  // error/jump（w2.r）：原版取参后 if (!empty && !i6.i0.p(url)) 才打开 ——
-  // i0.p()（i6/i0.java:347-356）判前 11 字符是否 equalsIgnoreCase("javascript:")。
+  // error/jump：取参后要求非空且非 javascript: 才打开。
   // 即在解析层就拒绝把 javascript: URL 变成可执行跳转（安全约束）。
   if (hasPrefix(text, 'v://error/jump?url=')) {
     let end: number = text.indexOf('&', 19)
@@ -362,7 +355,7 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
     return result
   }
   if (hasPrefix(text, 'v://tabs')) {
-    // z8.w2.j：仅 /restore?ids= 变体有动作；纯 v://tabs 原版为 no-op
+    // 仅 /restore?ids= 变体有动作；纯 v://tabs 为 no-op
     const restoreIdx: number = text.indexOf('/restore?ids=')
     if (restoreIdx < 0) {
       return result
@@ -381,7 +374,7 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
     result.ids = idsText.split(',')
     return result
   }
-  // z8.b0.Q()：通用 v://xxx → host 段分发
+  // 通用 v://xxx → host 段分发
   let segEnd: number = text.indexOf('/', 4)
   if (segEnd < 0) {
     segEnd = text.indexOf('?', 4)
@@ -399,13 +392,13 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
   } else if (segment === 'about') {
     result.kind = UiaCmdKind.ABOUT
   } else {
-    // 原版默认 id 5 → catalog.html（站点目录页）
+    // 未知段默认 → catalog（站点目录页）
     result.kind = UiaCmdKind.CATALOG
   }
   return result
 }
 
-// —— 原版 k6.V9（c8/k6.java:6108-6158）：外部应用拉起链接分类 ——
+// —— 外部应用拉起链接分类 ——
 // GENERIC 走 openLink/隐式 Want 拉起；DIAL/SMS/MAIL/BUNDLE 走各专用 API。
 export enum AppLaunchKind {
   GENERIC = 0,
@@ -421,13 +414,13 @@ export class AppLaunchTarget {
   link: string = ''
   // DIAL 专用：tel: 后的电话号码
   phone: string = ''
-  // BUNDLE 专用：intent:// 无 scheme= 时按 package= 显式拉起（原版 parseUri 包约束）
+  // BUNDLE 专用：intent:// 无 scheme= 时按 package= 显式拉起
   bundleName: string = ''
 }
 
-// 原版 Intent.parseUri(str, URI_INTENT_SCHEME)：intent://host/path#Intent;scheme=a;package=b;end
+// intent://host/path#Intent;scheme=a;package=b;end
 // → data = a://host/path，package=b 作为目标约束。仅解析 scheme=/package= 两个参数。
-// 无 #Intent; 段 = parseUri 抛 URISyntaxException → 原版 f1.c 返回 null → V9 返回 false（内部加载）。
+// 无 #Intent; 段 = 解析失败 → 返回 null → 走内部加载。
 function parseIntentUri(url: string): AppLaunchTarget | null {
   const body: string = url.substring('intent://'.length)
   const hash: number = body.indexOf('#Intent;')
@@ -465,8 +458,8 @@ function parseIntentUri(url: string): AppLaunchTarget | null {
   return null
 }
 
-// 原版 V9 6126-6128 含 "://" 分支的排除表：i0.l(file) / i0.s(http,https) / w2.z(v://) /
-// w2.t(folder://) / data: / javascript: / ftp:// / tg:（上方已构造）/ view-source:。
+// 含 "://" 分支的排除表：file/http/https/v:///
+// folder:///data:/javascript:/ftp:// / tg:/view-source:。
 // uia/folder/history 由 parseUiaDeepLink 在调用方先行消费；about/blob/asset/resource/inline/
 // content/ws/wss 为 ArkWeb 与本应用内部 scheme，照内部加载处理。
 const GENERIC_EXCLUDED: string[] = [
@@ -474,8 +467,8 @@ const GENERIC_EXCLUDED: string[] = [
   'v', 'uia', 'folder', 'history', 'about', 'blob', 'asset', 'resource', 'inline', 'content', 'ws', 'wss'
 ]
 
-// 原版 k6.V9（6108-6131）：逐段判定哪些链接要交给系统拉起外部应用。
-// 顺序即原版顺序：mailto → tel/sms → intent:// → magnet: → tg: → 含 :// → 裸 scheme。
+// 逐段判定哪些链接要交给系统拉起外部应用。
+// 顺序固定：mailto → tel/sms → intent:// → magnet: → tg: → 含 :// → 裸 scheme。
 export function parseAppLaunch(raw: string): AppLaunchTarget | null {
   const url: string = raw
   if (url.startsWith('mailto:')) {
@@ -522,7 +515,7 @@ export function parseAppLaunch(raw: string): AppLaunchTarget | null {
     target.link = url
     return target
   }
-  // 6129-6130 裸 scheme：str.indexOf(':') > 0 且非 data:/javascript:/about: → 外部 Intent
+  // 裸 scheme：str.indexOf(':') > 0 且非 data:/javascript:/about: → 外部拉起
   const colonIdx: number = url.indexOf(':')
   if (colonIdx > 0 && !url.startsWith('data:') && !url.startsWith('javascript:') && !url.startsWith('about:')) {
     const target: AppLaunchTarget = new AppLaunchTarget()

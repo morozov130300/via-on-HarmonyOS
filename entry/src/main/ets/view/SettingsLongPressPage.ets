@@ -7,7 +7,7 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingCheckRow } from '../components/SettingRows'
 
-// 原版 i8/w.j3()：长按菜单 14 项（顺序与文案逐项对齐，
+  // 原版 i8/w.j3()：长按菜单 16 项（顺序与文案逐项对齐，
 // id 沿用 TabWeb 已消费的 open_new_tab/open_background/copy_link/share，
 // 其余为图片/链接长按动作，见原版 a6.n(id, label) 列表）
 class LongPressEntry {
@@ -33,6 +33,7 @@ const LONG_PRESS_ENTRIES: LongPressEntry[] = [
   new LongPressEntry('page_info', '页面信息'),
   new LongPressEntry('mark_ad', '标记广告'),
   new LongPressEntry('copy_link_text', '复制链接文本'),
+  new LongPressEntry('free_select', '自由复制'),
   new LongPressEntry('scan_qr', '扫描二维码'),
   new LongPressEntry('copy_link', '复制链接'),
   new LongPressEntry('share', '分享')
@@ -52,6 +53,7 @@ const LP_SEARCH_IDS: Record<string, string> = {
   "page_info": "ssi_w_22",
   "mark_ad": "ssi_w_23",
   "copy_link_text": "ssi_w_29",
+  "free_select": "ssi_w_35",
   "scan_qr": "ssi_w_34",
   "copy_link": "ssi_w_3",
   "share": "ssi_w_31"
@@ -236,7 +238,8 @@ export struct SettingsLongPressPage {
     this.settings.setLongPressHidden(next)
   }
 
-  // 原版 i8/w.a3()：「重置为默认设置」/「你确定继续吗？」→ U1(null) 恢复默认（仅隐藏 保存图片）
+  // 原版 i8/w.a3()：「重置为默认设置」/「你确定继续吗？」→ U1(null) 恢复默认
+  // （E1 默认隐藏：保存图片/复制链接文本/复制图片）
   private confirmReset(): void {
     showViaConfirm(this.getUIContext(), {
       title: $r('app.string.reset_default_title'),
@@ -244,7 +247,7 @@ export struct SettingsLongPressPage {
       primaryButton: {
         value: $r('app.string.reset'),
         action: () => {
-          this.settings.setLongPressHidden(['save_image'])
+          this.settings.setLongPressHidden(['save_image', 'copy_link_text', 'copy_image'])
         }
       },
       secondaryButton: {

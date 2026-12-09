@@ -20,7 +20,7 @@ export class NetworkLogEntry {
   media: boolean
   blocked: boolean
   timestamp: number
-  // 原版 u9/c.h 内联 boldDomain 脚本：URL 中 host 段加粗。此处预先拆好三段供 UI 渲染
+  // URL 中 host 段加粗：预先拆好三段供 UI 渲染
   urlHostPrefix: string
   urlHost: string
   urlHostSuffix: string
@@ -79,15 +79,15 @@ export class TabItem {
   @Trace sniffedMedia: string[]
   @Trace networkLogs: NetworkLogEntry[]
   @Trace networkLogSequence: number
-  // 原版 k6.g 拖动实时预览：onProgressChanged 直接对当前 WebView setTextZoom，
-  // 不落库；页面跳转后由 e8/i.M() 重新应用正式缩放（此处 onPageBegin 清零）
+  // 字体缩放拖动实时预览：拖动中直接对当前 WebView 生效，
+  // 不落库；页面跳转后重新应用正式缩放（此处 onPageBegin 清零）
   @Trace liveZoom: number = 0
-  // 原版 p4/c.java:110 onReceivedIcon：标签捕获的站点图标
+  // 标签捕获的站点图标
   @Trace icon: image.PixelMap | null
-  // 原版 k6.Nb()：网页 meta theme-color，用于工具栏/地址栏配色自适应
+  // 网页 meta theme-color，用于工具栏/地址栏配色自适应
   @Trace themeColor: string = ''
-  // 原版 k6.b5 给新建窗口 WebView 打标 e8.i.f4821d：window.open/onWindowNew 建出的
-  // 待定标签 url 为空，不代表主页——目标页落定前不呈现主页覆盖层（否则闪主页）。
+  // 新建窗口（window.open/onWindowNew 建出）的待定标签 url 为空，不代表主页——
+  // 目标页落定前不呈现主页覆盖层（否则闪主页）。
   // 首个真实页面 commit 后即清除。
   @Trace pendingWindow: boolean = false
   // ArkWeb 初始 about:blank 文档「真实提交」标记（PC 自由窗口下提交晚于 onControllerAttached
@@ -158,9 +158,9 @@ export class BookmarkRec {
   title: string
   url: string
   folder: string
-  // 原版 bookmark_items.folder_id（o9/g.java:28）：0=根目录
+  // folder_id：0=根目录
   folderId: number
-  // 原版 bookmark_items.ordering（o9/g.java:28）：文件夹内排序，独立于 created
+  // ordering：文件夹内排序，独立于 created
   ordering: number
   created: number
   updatedAt: number
@@ -211,14 +211,14 @@ export class BookmarkRec {
   }
 }
 
-// 原版 bookmark_folders 表（o9/g.java:29-30）
+// 书签文件夹表记录
 export class BookmarkFolderRec {
   id: number
   title: string
   parentId: number
   ordering: number
   created: number
-  // 原版 o9/a.f()（f10475f lastModified）：z8/p.m 输出 LAST_MODIFIED 用
+  // 最后修改时间（lastModified）：输出 LAST_MODIFIED 用
   updatedAt: number
 
   constructor() {
@@ -297,7 +297,7 @@ export class DownloadRec {
   status: DownloadStatus
   created: number
   errorMessage: string
-  // 原版 downloader tasks 表列（g5.c/f5.d.java）：引擎状态码（90/91/92/95/80/100/200+），0=非引擎托管
+  // downloader tasks 表列：引擎状态码（90/91/92/95/80/100/200+），0=非引擎托管
   state: number
   speed: number
   chunks: number
@@ -392,11 +392,11 @@ export class DownloadRec {
   }
 }
 
-// 原版 ba/b（SiteConf）三态取值：0 = 跟随全局（无覆盖），1/2 = 开关两态覆盖
+// SiteConf 三态取值：0 = 跟随全局（无覆盖），1/2 = 开关两态覆盖
 export const SITE_MODE_DEFAULT: number = 0
 export const SITE_MODE_ON: number = 1
 export const SITE_MODE_OFF: number = 2
-// 原版 ba/b 权限类四态取值（jb/e0：0 跟随 / 1 允许 / 2 禁止 / 3 优先询问）
+// 权限类四态取值：0 跟随 / 1 允许 / 2 禁止 / 3 优先询问
 export const SITE_PERM_ASK: number = 3
 
 export class SiteSetting {
@@ -405,30 +405,30 @@ export class SiteSetting {
   noImage: boolean
   allowAds: boolean
   forceDark: boolean
-  // 原版网站设定 JavaScript（jb/y4）：默认允许（true）
+  // 网站设定 JavaScript：默认允许（true）
   javaScript: boolean
-  // ---- 原版 ba/b SiteConf 扩展（jb/u4 单站点页 1:1）----
-  // bit1：启用 "%1$s" 的网站设定（ba/b.S/s），未启用时各行为默认值
+  // ---- SiteConf 扩展（单站点页）----
+  // bit1：启用该网站的网站设定，未启用时各行为默认值
   enabled: boolean
-  // 每站字体缩放（ba/b d0/i），0 = 跟随全局
+  // 每站字体缩放，0 = 跟随全局
   fontZoom: number
-  // 每站浏览器标识（ba/b e0/j/c）：'' = 跟随全局，'custom' = 自定义（customUa），其余为 UA_TABLE key
+  // 每站浏览器标识：'' = 跟随全局，'custom' = 自定义（customUa），其余为 UA_TABLE key
   uaMode: string
-  // 每站自定义 UA（ba/b Q/c）
+  // 每站自定义 UA
   customUa: string
-  // 电脑模式（ba/b bit8：R/G/p/q）
+  // 电脑模式
   desktopMode: number
-  // 图像（ba/b bit4：X/J/x/y）
+  // 图像
   imageMode: number
-  // JavaScript（ba/b bit2：Z/B/C）——0 跟随 / 1 允许 / 2 禁止
+  // JavaScript——0 跟随 / 1 允许 / 2 禁止
   javaScriptMode: number
-  // 广告拦截（ba/b bit16：W/D/l/m）
+  // 广告拦截
   adBlockMode: number
-  // 隐身（ba/b bit32：Y/K/z/A）
+  // 隐身
   incognitoMode: number
-  // 返回不重载（ba/b bit131072：W/I/v/w）
+  // 返回不重载
   backReloadMode: number
-  // 页面重定向（ba/b bit1024：P/F/n/o）——0 跟随 / 1 允许 / 2 优先询问
+  // 页面重定向——0 跟随 / 1 允许 / 2 优先询问
   redirectMode: number
   // 权限四态（0 跟随 / 1 允许 / 2 禁止 / 3 优先询问）
   clipboardMode: number
@@ -462,8 +462,8 @@ export class SiteSetting {
     this.micMode = SITE_MODE_DEFAULT
   }
 
-  // 原版 ba/b.r()：全部字段均为默认值（无任何覆盖）时站点条目可删除；
-  // 注意原版 r() 用 (enabledFlags >> 1) == 0 —— 启用位(bit1)不计入空判定
+  // 全部字段均为默认值（无任何覆盖）时站点条目可删除；
+  // 空判定用 (enabledFlags >> 1) == 0 —— 启用位(bit1)不计入
   isEmptyConf(): boolean {
     return this.customUa === '' && this.uaMode === '' && this.fontZoom === 0 &&
       this.desktopMode === SITE_MODE_DEFAULT && this.imageMode === SITE_MODE_DEFAULT &&
@@ -573,27 +573,27 @@ export class UserScriptRec {
   name: string
   code: string
   enabled: boolean
-  // r5/d.j()：合并后的模式列表（JSON 数组串，includes=@include+@match，excludes=@exclude+@exclude-match）
+  // 合并后的模式列表（JSON 数组串，includes=@include+@match，excludes=@exclude+@exclude-match）
   includes: string
   excludes: string
-  // r5/b：runAt（1=document-start/2=document-end/4=默认，打包位）与 grant 位（1=GM_setValue 已授予）
+  // runAt（1=document-start/2=document-end/4=默认，打包位）与 grant 位（1=GM_setValue 已授予）
   runAt: number
   grantBits: number
   unwrap: boolean
   downloadUrl: string
   homepageUrl: string
   version: string
-  // r5/a.f：@require 解析结果（JSON 数组串，s5.e.d）
+  // @require 解析结果（JSON 数组串）
   requires: string
-  // r5/a.f:289：script_id = MD5(来源 host + 脚本名)（p5.i/o5 isInstalled 的匹配键）
+  // script_id = MD5(来源 host + 脚本名)（isInstalled 的匹配键）
   scriptId: string
-  // r5/a.f:364-368 → r5/c.p：@icon 图标地址（icon_url 列）
+  // @icon 图标地址（icon_url 列）
   iconUrl: string
-  // r5/a.f:343-348 → r5/c.u：@supportURL 支持地址（support_url 列）
+  // @supportURL 支持地址（support_url 列）
   supportUrl: string
-  // r5/a.f:355-363 → r5/b.z：@resource 解析结果（JSON 对象串 {资源名: 解析后 URL}，无资源为空串，s5.e.e）
+  // @resource 解析结果（JSON 对象串 {资源名: 解析后 URL}，无资源为空串）
   resources: string
-  // v7.5.0 新增 @noframes：仅在顶层页面运行，不在 frame/iframe 中运行（元数据标记，无需值）
+  // @noframes：仅在顶层页面运行，不在 frame/iframe 中运行（元数据标记，无需值）
   noframes: boolean
 
   constructor() {
@@ -692,7 +692,7 @@ export class UserScriptRec {
   }
 }
 
-// s5/c.a(String)：MD5 十六进制小写（script_id 与 @resource 缓存文件名共用；失败返回空串）
+// MD5 十六进制小写（script_id 与 @resource 缓存文件名共用；失败返回空串）
 export function md5Hex(text: string): string {
   if (text === '') {
     return ''
@@ -713,7 +713,7 @@ export function md5Hex(text: string): string {
   }
 }
 
-// s5/a.java：glob/regex 匹配（小写化；/regex/ 去斜杠补 .*；仅 '*' 通配；scheme://*.host 双匹配）
+// glob/regex 匹配（小写化；/regex/ 去斜杠补 .*；仅 '*' 通配；scheme://*.host 双匹配）
 export function globMatches(pattern: string, url: string): boolean {
   const lowerPattern = pattern.toLowerCase()
   const lowerUrl = url.toLowerCase()
@@ -735,7 +735,7 @@ export function globMatches(pattern: string, url: string): boolean {
   return false
 }
 
-// s5/a.d()：仅 '*' 通配（无 '^'/'|'），逐段前缀匹配
+// 仅 '*' 通配（无 '^'/'|'），逐段前缀匹配
 export function wildcardOnlyMatch(pattern: string, text: string): boolean {
   if (pattern === text) {
     return true
@@ -784,7 +784,7 @@ export function parseJsonArray(text: string): string[] {
   return []
 }
 
-// r5/a.b()：@grant 位映射（1:1）
+// @grant 位映射
 export function grantBitOf(name: string): number {
   switch (name) {
     case 'GM_deleteValue':
@@ -859,10 +859,10 @@ export function grantBitOf(name: string): number {
   }
 }
 
-// s5/b.k()：@require/@resource 相对地址解析——java.net.URL(base, spec) 语义：
+// @require/@resource 相对地址解析——java.net.URL(base, spec) 语义：
 // data: 直接返回；绝对 spec 原样；相对 spec = 基 origin + 基目录合并，并做 . / .. 段归一化
 // （基址无路径时目录为根，如 https://example.com + lib.js → https://example.com/lib.js）；
-// 基址缺失/非法且 spec 为相对地址时返回 null（原版异常路径，调用方跳过）
+// 基址缺失/非法且 spec 为相对地址时返回 null（调用方跳过）
 function resolveRequireUrl(url: string, baseUrl: string): string | null {
   if (url.length > 5 && url.substring(0, 5).toLowerCase() === 'data:') {
     return url
@@ -952,7 +952,7 @@ function removeLastSegment(path: string): string {
   return path.substring(0, idx)
 }
 
-// r5/a.f()：解析用户脚本元数据块，未找到 ==/UserScript== 结束标记返回 null
+// 解析用户脚本元数据块，未找到 ==/UserScript== 结束标记返回 null
 export function parseUserScriptMeta(code: string, sourceUrl: string): UserScriptRec | null {
   if (code === null || code === '') {
     return null
@@ -990,7 +990,7 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
   const resourceMap: Record<string, string> = {} as Record<string, string>
   let localizedMetaName: string | null = null
   const lines = code.split('\n')
-  // r5/a.f:274-275：langTag = "name:" + 系统语言；country 识别 lang-COUNTRY 变体（zh-Hans-CN → CN）
+  // langTag = "name:" + 系统语言；country 识别 lang-COUNTRY 变体（zh-Hans-CN → CN）
   const sysLangSegments = i18n.System.getSystemLanguage().split('-')
   const langTag = `name:${sysLangSegments[0].toLowerCase()}`
   let sysCountry = ''
@@ -1010,7 +1010,7 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
       continue
     }
     if (line.startsWith('// ==/UserScript==')) {
-      // r5/a.f:283-296：名称必填（本地化名 > @name > 来源文件名）；来源 host 允许为空
+      // 名称必填（本地化名 > @name > 来源文件名）；来源 host 允许为空
       // （编辑器新建脚本以 null 基址解析，仍须可保存）
       let name = localizedMetaName
       if (name === null) {
@@ -1039,7 +1039,7 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
     if (key === 'unwrap') {
       rec.unwrap = true
     } else if (key === 'noframes') {
-      // v7.5.0：@noframes 仅顶层页面运行（原版 r5/a.f 同 unwrap 一样取元数据标记）
+      // @noframes 仅顶层页面运行（同 unwrap 一样取元数据标记）
       rec.noframes = true
     } else if (trimmed !== '') {
       switch (key) {
@@ -1067,7 +1067,7 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
           excludeMatches.push(trimmed)
           break
         case 'resource': {
-          // r5/a.f:355-363：值格式 "资源名 地址"（(\S+)\s+(.*)），地址按 s5.b.k 解析
+          // 值格式 "资源名 地址"（(\S+)\s+(.*)），地址按相对地址规则解析
           const resMatch = /^(\S+)\s+(.*)$/.exec(trimmed)
           if (resMatch !== null && resMatch[1] !== '') {
             const resolved = resolveRequireUrl(resMatch[2], sourceUrl)
@@ -1093,7 +1093,7 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
           rec.version = trimmed
           break
         case 'require': {
-          // r5/a.f:394-402：解析失败（null）跳过
+          // 解析失败（null）跳过
           const required = resolveRequireUrl(trimmed, sourceUrl)
           if (required !== null) {
             requires.push(required)
@@ -1110,7 +1110,7 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
           break
         default:
           if (key.startsWith(langTag)) {
-            // r5/a.f:420-429：首个 name:<系统语言>* 生效；其后仅精确语言键或
+            // 首个 name:<系统语言>* 生效；其后仅精确语言键或
             // 国家变体（endsWith(country)，如 zh 系统 name:zh-CN）覆盖
             if (localizedMetaName === null || key === langTag ||
               (sysCountry !== '' && key.endsWith(sysCountry))) {
@@ -1143,8 +1143,8 @@ export class RuleEntry {
   }
 }
 
-// 原版 w4/c.java（FilterSubscription）：enabled/ruleCount/lastUpdate 可原地变更，
-// 故加 V2 观测，使规则订阅页勾选、更新时间、规则数改动即时上屏（对应原版 notifyItemChanged）
+// 规则订阅条目：enabled/ruleCount/lastUpdate 可原地变更，
+// 故加 V2 观测，使规则订阅页勾选、更新时间、规则数改动即时上屏
 @ObservedV2
 export class RuleSubEntry {
   readonly key: string
@@ -1166,7 +1166,7 @@ export class RuleSubEntry {
   }
 }
 
-// 原版 b5/d.java（ZH 区域）：预设订阅 URL 与顺序 1:1
+// 预设订阅 URL 与顺序（ZH 区域）
 export const RULE_SUB_PRESETS: RuleSubEntry[] = [
   new RuleSubEntry('easylist', 'Easylist', 'https://easylist-downloads.adblockplus.org/easylist.txt', false, 0, 0, true),
   new RuleSubEntry('easylistchina', 'Easylist China', 'https://easylist-downloads.adblockplus.org/easylistchina.txt', false, 0, 0, true),
@@ -1175,7 +1175,7 @@ export const RULE_SUB_PRESETS: RuleSubEntry[] = [
   new RuleSubEntry('antiadblock', 'Easylist Warning Removal', 'https://easylist-downloads.adblockplus.org/antiadblockfilters.txt', false, 0, 0, true)
 ]
 
-// 原版主页收藏独立存储（y9.a/n9.b），与书签是两个列表；icon 为本地图标文件路径
+// 主页收藏独立存储，与书签是两个列表；icon 为本地图标文件路径
 export class HomeFavRec {
   id: number
   title: string

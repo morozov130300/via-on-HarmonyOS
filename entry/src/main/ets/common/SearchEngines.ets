@@ -2,7 +2,7 @@ export class SearchEngineDef {
   key: string
   name: string
   template: string
-  // 原版引擎 int id（z8/v2.b/c）：内置为负数，自定义引擎为记录主键（≥1）
+  // 引擎 int id：内置为负数，自定义引擎为记录主键（≥1）
   id: number
 
   constructor(key: string, name: string, template: string, id: number = 0) {
@@ -13,7 +13,7 @@ export class SearchEngineDef {
   }
 }
 
-// 原版 z8/v2.b/c：内置引擎 key ↔ int id 映射
+// 内置引擎 key ↔ int id 映射
 // -2 百度、-3 必应、-1 谷歌、-5 360、-12 秘塔、-6 搜狗、-4 神马、-11 头条、
 // -8 Yahoo、-9 StartPage、-7 Yandex、-10 DuckDuckGo；≥1 为自定义引擎记录主键
 class EngineIdPair {
@@ -86,22 +86,22 @@ export function engineKeyFromId(id: number): string | null {
   return null
 }
 
-// 原版 z8/v2.b(Context)：内置引擎表（中文名取 values-zh-rCN/strings.xml，品牌名保留英文）
+// 内置引擎表（中文名走本地化资源，品牌名保留英文）
 // CN 环境顺序：百度、谷歌、必应、秘塔、搜狗、头条、神马、360、DuckDuckGo
 // 非 CN 环境顺序：谷歌、百度、必应、Yahoo、StartPage、DuckDuckGo（RU 环境在谷歌后加 Yandex）
-// URL 为触屏版模板（已去除原版 z9 各引擎 getUrl 中的渠道计费参数 from=/bid= 等）：
+// URL 为触屏版模板（已去除各引擎渠道计费参数 from=/bid= 等）：
 //   baidu  = https://m.baidu.com/s?word=
-//   bing   = https://www.bing.com/search?q=（z9/b）
-//   sogou  = https://wap.sogou.com/web/sl?keyword=（z9/j）
-//   360    = https://m.so.com/s?q=（z9/f，触屏版为 m.so.com，非桌面 www.so.com）
-//   shenma = https://yz.m.sm.cn/s?q=（z9/i）
-//   duckduckgo = https://duckduckgo.com/?q=（z9/d）
-//   toutiao = https://so.toutiao.com/search?keyword=（z9/l）
-//   metaso = https://metaso.cn/?q=（z9/g）
-//   yahoo  = https://search.yahoo.com/search?p=（z9/m）
-//   google = https://www.google.com/search?q=（z9/e）
-//   yandex = https://yandex.com/search/touch/?text=（z9/n 触屏版）
-//   startpage = https://startpage.com/do/search?query=（z9/k）
+//   bing   = https://www.bing.com/search?q=
+//   sogou  = https://wap.sogou.com/web/sl?keyword=
+//   360    = https://m.so.com/s?q=（触屏版为 m.so.com，非桌面 www.so.com）
+//   shenma = https://yz.m.sm.cn/s?q=
+//   duckduckgo = https://duckduckgo.com/?q=
+//   toutiao = https://so.toutiao.com/search?keyword=
+//   metaso = https://metaso.cn/?q=
+//   yahoo  = https://search.yahoo.com/search?p=
+//   google = https://www.google.com/search?q=
+//   yandex = https://yandex.com/search/touch/?text=（触屏版）
+//   startpage = https://startpage.com/do/search?query=
 export const SEARCH_ENGINES: SearchEngineDef[] = [
   new SearchEngineDef('baidu', '百度', 'https://m.baidu.com/s?word=%s', -2),
   new SearchEngineDef('google', '谷歌', 'https://www.google.com/search?q=%s', -1),
@@ -117,7 +117,7 @@ export const SEARCH_ENGINES: SearchEngineDef[] = [
   new SearchEngineDef('yandex', 'Yandex', 'https://yandex.com/search/touch/?text=%s', -7)
 ]
 
-// 原版 z8/v2.b：按 locale 返回引擎列表（中英文环境顺序不同）
+// 按 locale 返回引擎列表（中英文环境顺序不同）
 export function getBuiltinEngines(isZh: boolean, isRu: boolean): SearchEngineDef[] {
   const byKey = (key: string): SearchEngineDef => {
     const found = SEARCH_ENGINES.find((engine: SearchEngineDef): boolean => engine.key === key)
@@ -156,7 +156,7 @@ export function defaultEngineKey(isZh: boolean): string {
 }
 
 
-// 原版 ma/e.b(int)：按建议源 id 返回接口（1=ma/c Google、2=ma/a 百度、3=ma/b 必应、4=ma/d 360）
+// 按建议源 id 返回接口（1=Google、2=百度、3=必应、4=360）
 export class SuggestSource {
   engineKey: string
   url: string
@@ -177,7 +177,7 @@ export const SUGGEST_SOURCES: SuggestSource[] = [
   new SuggestSource('so360', 'https://sug.so.360.cn/suggest?encodein=utf-8&encodeout=utf-8&format=json&word={q}')
 ]
 
-// 原版 z8/v2.f(int, int)：引擎 → 建议源映射
+// 引擎 → 建议源映射
 // -1 谷歌→1(Google)、-2 百度→2(百度)、-3 必应→3(必应)、-5 360→4(360)，其余返回持久化的建议源设置
 export function findSuggestSource(engineKey: string): SuggestSource | null {
   for (const source of SUGGEST_SOURCES) {
@@ -188,7 +188,7 @@ export function findSuggestSource(engineKey: string): SuggestSource | null {
   return null
 }
 
-// 原版 i6/u.b + z8/v0.j：URLEncoder.encode(UTF-8) 后把 '+' 换成 '%20'
+// 对齐 Java URLEncoder.encode(UTF-8)：编码后把 '+' 换成 '%20'
 // Java URLEncoder 与 encodeURIComponent 差异：'!'"'"'('')' 需补编码，'~' 需补为 %7E，'*' 两者均不编码
 export function encodeQueryValue(text: string): string {
   let encoded = encodeURIComponent(text)
@@ -200,7 +200,7 @@ export function encodeQueryValue(text: string): string {
   return encoded
 }
 
-// 原版 ma/c.b：Google 建议 hl 参数
+// Google 建议 hl 参数
 // zh 且 TW/HK → zh-hant；zh → zh；其他语言 → 语言码
 export function googleSuggestHl(language: string, region: string): string {
   if (language === 'zh') {
@@ -223,7 +223,7 @@ export function findEngine(key: string): SearchEngineDef {
   return found !== undefined ? found : SEARCH_ENGINES[0]
 }
 
-// 原版 i6/g0.h：模板套词。%@→%s→%S 依次查找；trim(query) 后编码；
+// 模板套词。%@→%s→%S 依次查找；trim(query) 后编码；
 // 模板空或 query 空返回原 query；模板恰为 marker（len==2）返回未编码的原 query；
 // 无 marker 时编码后的 query 追加到模板末尾
 export function applyTemplate(template: string, query: string): string {
@@ -256,18 +256,18 @@ export function buildSearchUrl(engineKey: string, customTemplate: string, query:
   return applyTemplate(engine.template, query)
 }
 
-// 原版特殊 scheme（i6/i0.java）：about:/data:/file://javascript:/view-source: 均按 URL 处理
+// 特殊 scheme：about:/data:/file://javascript:/view-source: 均按 URL 处理
 const SPECIAL_SCHEMES: string[] = ['about:', 'data:', 'file://', 'javascript:', 'view-source:']
 
 function isIpAddress(host: string): boolean {
-  // 原版 i0.o()：IPv4 四段数字 或 IPv6 含 ':'
+  // IPv4 四段数字 或 IPv6 含 ':'
   if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) {
     return true
   }
   return host.indexOf(':') >= 0 && /^[0-9a-fA-F:.]+$/.test(host)
 }
 
-// 原版 h0/a.a(host)：全角句点归一为 '.'（。＝U+3002、．＝U+FF0E、｡＝U+FF61）
+// 全角句点归一为 '.'（。＝U+3002、．＝U+FF0E、｡＝U+FF61）
 export function normalizeHostDots(text: string): string {
   let result = ''
   for (let i = 0; i < text.length; i++) {
@@ -281,12 +281,12 @@ export function normalizeHostDots(text: string): string {
   return result
 }
 
-// 原版 i6/g0.a（i6/g0.java:13-27）定界符配对表：
+// URL 定界符配对表：
 // ''""{}()[]<>「」『』【】〔〕〖〗〘〙〚〛（）［］｛｝＜＞〈〉《》‘’“”
 const URL_DELIMITER_PAIRS: string =
   "''\"\"{}()[]<>「」『』【】〔〕〖〗〘〙〚〛（）［］｛｝＜＞〈〉《》‘’“”"
 
-// 原版 i6/g0.a：按起始定界符取配对闭合符（非起始符或未命中 → 空格）
+// 按起始定界符取配对闭合符（非起始符或未命中 → 空格）
 function urlCloserOf(openChar: string): string {
   const i = URL_DELIMITER_PAIRS.indexOf(openChar)
   if (i < 0 || i % 2 !== 0) {
@@ -295,14 +295,14 @@ function urlCloserOf(openChar: string): string {
   return URL_DELIMITER_PAIRS.charAt(i + 1)
 }
 
-// 原版 i6/f.e：空白判定
+// 空白判定
 function isUrlBlankChar(ch: string): boolean {
   return ch === ' ' || ch === '\n' || ch === '\t' || ch === '\u00a0' || /\s/.test(ch)
 }
 
-// 原版 i6/g0.e（i6/g0.java:75-120）1:1：
+// 文本内提取 URL：
 //   以 "://" 为锚点向前取 4/5 字符窗口比 http/https；段尾按配对闭合符或空白截断；
-//   候选再经 i0.t（h0.s）合法性校验后入表。只认完整 http(s)，不补全裸 "ttp://"。
+//   候选再经地址合法性校验后入表。只认完整 http(s)，不补全裸 "ttp://"。
 export function extractUrlsFromText(text: string): string[] {
   const urls: string[] = []
   if (text.length < 8) {
@@ -382,7 +382,7 @@ export function isUrlLike(input: string): boolean {
   return true
 }
 
-// RFC 3492 Punycode 编码（仅 encode，用于 i6/v.e 的 IDN 域名标签）
+// RFC 3492 Punycode 编码（仅 encode，用于 IDN 域名标签）
 const PUNYCODE_BASE: number = 36
 const PUNYCODE_TMIN: number = 1
 const PUNYCODE_TMAX: number = 26
@@ -472,7 +472,7 @@ function punycodeEncodeLabel(label: string): string {
   return 'xn--' + output.join('')
 }
 
-// 原版 i6/v.e(url)：http/https URL 的 host 逐 label 做 Punycode（"xn--" 前缀）
+// http/https URL 的 host 逐 label 做 Punycode（"xn--" 前缀）
 export function punycodeUrl(input: string): string {
   const schemeMatch = /^(https?:\/\/)([^\/?#]*)([\/?#].*)?$/.exec(input)
   if (schemeMatch === null) {
@@ -506,7 +506,7 @@ export function punycodeUrl(input: string): string {
   return scheme + authority + rest
 }
 
-// 原版 i0.v()：无 scheme 的合法地址一律补 http://（i0.java:600，q() 恒 true 无 TLD 白名单）
+// 无 scheme 的合法地址一律补 http://（无 TLD 白名单限制）
 export function normalizeUrl(input: string): string {
   let text = normalizeHostDots(input.trim())
   if (text.startsWith('http://') || text.startsWith('https://')) {
@@ -541,7 +541,7 @@ export function hostOf(url: string): string {
   return rest.toLowerCase()
 }
 
-// 原版 c6.a2.g(str)：取 URL 的 host（去 scheme、去路径、去端口），空串兜底
+// 取 URL 的 host（去 scheme、去路径、去端口），空串兜底
 export function hostOfUrl(url: string): string {
   if (url === '') {
     return ''
@@ -563,7 +563,7 @@ export function hostOfUrl(url: string): string {
   return host
 }
 
-// 原版 c6.a2.p(str)：IP 字面量判定（含 '[' 或 ':' → true；四段纯数字 → true）
+// IP 字面量判定（含 '[' 或 ':' → true；四段纯数字 → true）
 function isIpLiteral(host: string): boolean {
   if (host.indexOf('[') >= 0 || host.indexOf(':') >= 0) {
     return true
@@ -580,8 +580,8 @@ function isIpLiteral(host: string): boolean {
   return dots === 3
 }
 
-// 原版 c6.a2.c(str)：算「同源」比较键（注册域级别）。
-// 规则逐条照搬反编译实现：先取 host（g），IP 字面量或不足两段点则原样返回；
+// 算「同源」比较键（注册域级别）。
+// 规则：先取 host（g），IP 字面量或不足两段点则原样返回；
 // 特例 github.io 取三段；后缀属 com/net/org/gov/co/edu 取两段；其余再取三段。
 export function siteKeyOf(url: string): string {
   const host = hostOfUrl(url)
@@ -621,7 +621,7 @@ export function siteKeyOf(url: string): string {
   return host
 }
 
-// 原版 i6/u.a：URLDecoder.decode(UTF-8)；解码失败或结果含 U+FFFD 时回退原文
+// 对齐 Java URLDecoder.decode(UTF-8)：解码失败或结果含 U+FFFD 时回退原文
 export function urlDecode(text: string): string {
   if (text !== '') {
     try {
@@ -636,7 +636,7 @@ export function urlDecode(text: string): string {
   return text
 }
 
-// 原版 v7.m.z（Kotlin lastIndexOf(string, startIndex)）：从 from 位置向前搜索，
+// 对齐 Kotlin lastIndexOf(string, startIndex)：从 from 位置向前搜索，
 // 返回起始位置 ≤ from 的最后一次出现；无则 -1
 function lastIndexOfFrom(text: string, target: string, from: number): number {
   let pos = Math.min(from, text.length - target.length)
@@ -649,7 +649,7 @@ function lastIndexOfFrom(text: string, target: string, from: number): number {
   return -1
 }
 
-// 原版 v7.m.y（Kotlin lastIndexOf(char, startIndex)）：从 from 位置向前搜索字符
+// 对齐 Kotlin lastIndexOf(char, startIndex)：从 from 位置向前搜索字符
 function lastIndexOfCharFrom(text: string, ch: string, from: number): number {
   let pos = Math.min(from, text.length - 1)
   while (pos >= 0) {
@@ -661,7 +661,7 @@ function lastIndexOfCharFrom(text: string, ch: string, from: number): number {
   return -1
 }
 
-// 原版 i6/i0.h(url, key, from, false)：从 from 起找 key（要求前一字符为 '?' 或 '&'），
+// 从 from 起找 key（要求前一字符为 '?' 或 '&'），
 // 返回 key 之后到下一个 '&'/'#'/末尾的原始参数值；找不到返回 null
 export function rawParamValue(url: string, key: string, from: number): string | null {
   if (url === '' || key === '' || key.length + from >= url.length) {
@@ -694,14 +694,14 @@ export function rawParamValue(url: string, key: string, from: number): string | 
   return url.substring(valueStart, amp)
 }
 
-// 原版 i6/g0.g(url, template)：当前 URL 是否命中搜索引擎模板，命中则返回搜索词（已解码），否则 null。
-// 移植要点：
+// 当前 URL 是否命中搜索引擎模板，命中则返回搜索词（已解码），否则 null。
+// 实现要点：
 // - 模板含 '/'(≥8) 时要求 URL 同位也有 '/'；同位时校验前缀，前缀不符走 4 个域族回退
 //   （.baidu.com/.bing.com//www.google.com/.sogou.com），百度系且模板为 /s? 型时交叉校验 URL 也须含 /s?
 // - marker 查找顺序 %s→%S→%@；marker==0 且模板长 2 → 返回整个 URL
 // - 模板无 '/' 时校验 url.startsWith(模板[0, marker 或 '?' 位])
 // - query 之前型（模板无 '?' 或 marker 在 '?' 前）：前缀校验 + 后缀定位 / 截到 '?'/'#'/末尾
-// - 参数型：取 marker 前最近的 '&'/'?' 之后的参数名，i0.h 提取 URL 中对应原始值；
+// - 参数型：取 marker 前最近的 '&'/'?' 之后的参数名，提取 URL 中对应原始值；
 //   提取失败且模板为百度域时回退 'wd='；marker 在模板末尾（含倒数第 2 位）直接解码返回；
 //   否则取模板中该参数的值模式（含 %s 后缀），按后缀在 URL 值中定位截取
 export function matchSearchWord(url: string, template: string): string | null {

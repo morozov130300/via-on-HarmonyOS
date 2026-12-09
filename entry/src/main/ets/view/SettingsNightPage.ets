@@ -10,7 +10,7 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版夜间模式设置页（hb/p4）：
+// 夜间模式设置页：
 // 行1「网页蒙版滤镜」→ 弹窗（预览文案 + 0~154 滑杆，拖动预览、抬起时保存）
 // 行2「强制网页暗色」开关（开启且未启用 JavaScript 时 toast「这将仅在启用 JavaScript 时生效。」）
 @ComponentV2
@@ -18,14 +18,14 @@ export struct SettingsNightPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local filterDraft: number = 0
   private filterDialogId: number = -1
 
   private bindAppBar(): void {
     AppBar.show({
-      // 原版 p4.a3：标题 u.P = 夜间模式
+      // 标题 = 夜间模式
       title: $r('app.string.night_mode'),
       onBack: () => {
         this.navPathStack.pop()
@@ -33,7 +33,7 @@ export struct SettingsNightPage {
     }, this)
   }
 
-  // 原版 z8.f.c()/h()：CN 地区显示中文文案，否则 Less is more.
+  // CN 地区显示中文文案，否则 Less is more.
   private previewText(): string {
     if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
       return '莫忧世事兼身事，须著人间比梦间。'
@@ -41,7 +41,7 @@ export struct SettingsNightPage {
     return 'Less is more.'
   }
 
-  // 原版 p4.p3()：弹「网页蒙版滤镜」预览 + 滑杆
+  // 弹「网页蒙版滤镜」预览 + 滑杆
   private openFilterDialog(): void {
     this.filterDraft = this.settings.nightFilter
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -70,7 +70,7 @@ export struct SettingsNightPage {
     }
   }
 
-  // 原版 p4.n3：开启强制网页暗色且未启用 JavaScript 时 toast（u.rs）
+  // 开启强制网页暗色且未启用 JavaScript 时 toast
   private toggleForceDark(isOn: boolean): void {
     this.settings.setNightCss(isOn)
     if (isOn && !this.settings.jsEnabled) {
@@ -86,7 +86,7 @@ export struct SettingsNightPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -112,7 +112,7 @@ export struct SettingsNightPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -140,14 +140,13 @@ export struct SettingsNightPage {
         Scroll(this.scroller) {
           Column() {
             SettingNavRow({
-              // 原版 p4 行1：u.J8 = 网页蒙版滤镜
+              // 行1：网页蒙版滤镜
               rowLabel: $r('app.string.night_filter_opacity'), searchId: 'ssi_o4_1',
               onTapRow: () => {
                 this.openFilterDialog()
               }
             })
-            // 原版 p4 行2：a6/n（u.M5 标题 + u.N5 desc）→ a6/o 行视图：
-            // 标题 14sp、desc 12sp、右侧 16dp 圆勾选框，行 padding 16/20
+            // 行2：标题 14sp、desc 12sp、右侧 16dp 圆勾选框，行 padding 16/20
             SettingCheckRow({
               rowLabel: $r('app.string.night_force_dark'), searchId: 'ssi_o4_2',
               rowDesc: $r('app.string.night_force_dark_desc'),
@@ -186,7 +185,7 @@ export struct SettingsNightPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -201,8 +200,7 @@ export struct SettingsNightPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -225,16 +223,15 @@ export struct SettingsNightPage {
     })
   }
 
-  // 原版 p4.p3() = w5.k.l(I()).y(m3()).f0()：视图塞进 u.xml 卡片（12dp 上下 Space +
-  // t/u 底），无标题无正文无按钮 → 只剩自定义视图 + 上下 12dp 留白
+  // 弹窗 = 卡片（12dp 上下留白），无标题无正文无按钮 → 只剩自定义视图
   @Builder
   FilterDialog() {
     UiaDialogCard() {
-      // 原版 p4.m3()：预览 FrameLayout（margin 左右22/上下16，r(1,22,16,22,16) 展开）
-      // 内 TextView（padding 左右0/上下32、字号 dimen ae=18、居中、色 fg=ac）+ 圆角蒙版
-      // （g6.g().c(dimen ae=18dp).h(Color.argb(progress,0,0,0))：四角 18dp 圆角纯色层）；
-      // SeekBar margin 左右16/下16/上0、padding 左右16、max 154（k3）。
-      // 蒙版合成等价实现：原版 foreground 黑色层盖在预览上 = 每像素 RGB×(1−a)、alpha 不变。
+      // 预览（margin 左右22/上下16）
+      // 内 TextView（padding 左右0/上下32、字号 18、居中）+ 圆角蒙版
+      // （四角 18dp 圆角纯色层）；
+      // SeekBar margin 左右16/下16/上0、padding 左右16、max 154。
+      // 蒙版合成等价实现：黑色层盖在预览上 = 每像素 RGB×(1−a)、alpha 不变。
       // 直译两种都翻不了——Stack+height('100%') 被弹窗不定高约束撑满全屏（滑杆挤出屏外），
       // overlay 百分比在该约束下解析为 0（蒙版不渲染，真机已踩坑）。故改背景涂抹：
       // 容器背景 = 蒙版色 + 18dp 圆角，文字 RGB 乘 (1−a) 叠加其上 —— 逐像素等价、无独立图层。
@@ -283,8 +280,8 @@ export struct SettingsNightPage {
     return `rgba(0,0,0,${a.toFixed(3)})`
   }
 
-  // 原版蒙版（foreground 黑色层）盖在文字上：合成 = 文字 premultiplied RGB×(1−a)，
-  // 文字自身 alpha 通道不变（原版文字色 attr ac：亮 #DE000000 / 暗 #BEFFFFFF）。
+  // 蒙版（黑色层）盖在文字上：合成 = 文字 premultiplied RGB×(1−a)，
+  // 文字自身 alpha 通道不变（文字色：亮 #DE000000 / 暗 #BEFFFFFF）。
   // ArkUI 文字色需要显式 alpha：结果 = #AA·RRGGBB′，AA 不动、RGB 乘 (1−a)。
   private previewDimmedColor(): string {
     const isNight = this.settings.isNightActive()

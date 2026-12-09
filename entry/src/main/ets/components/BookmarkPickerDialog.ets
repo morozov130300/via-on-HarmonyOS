@@ -6,11 +6,9 @@ import { dialogTransition } from '../common/Transitions'
 import { ViaIcon } from './ViaIcon'
 import { UiaDialogButton } from './UiaDialogButton'
 
-// 原版 a8/k.T1()（a8/k.java:197-206）：
-//   int iMin  = min(g6.y.p(I())*4/5, g6.y.h(I(), 450.0f));   // 宽
-//   int iMin2 = min(g6.y.p(I())*4/5, g6.y.h(I(), 600.0f));   // 高
-//   Z2().getWindow().setLayout(iMin, iMin2);
-// g6.y.p = 屏宽 px、g6.y.h = dp→px；这里统一换算成 vp（与窗口 rect 一致，兼容分屏/悬浮窗）。
+// 对话框窗口尺寸：
+//   宽 = min(屏宽*4/5, 450vp)；高 = min(屏高*4/5, 600vp)
+// 这里统一换算成 vp（与窗口 rect 一致，兼容分屏/悬浮窗）。
 function a8kWindowSizeVp(): number[] {
   try {
     let wPx = 0
@@ -40,21 +38,19 @@ function a8kWindowSizeVp(): number[] {
   }
 }
 
-// 原版 a8/k.java（extends k8/a.java DialogFragment）：书签快捷选择对话框。
-// 入口：k6.W9()（k6.java:6224-6227，P9 case2 长按「书签」）
-//   与 k6.ra case30（k6.java:8357-8359，工具栏动作 30），
-//   动作文案 hb/v4.java:127-128 = x7.u.H9 = pn「打开书签对话框」。
+// 书签快捷选择对话框（DialogFragment）。
+// 入口：长按「书签」与工具栏动作 30，动作文案「打开书签对话框」。
 //
-// 原版结构（a8/k.java）：
-//   · X1()：F0 = 标题 TextView（x7.p.H1，Typeface.DEFAULT_BOLD）；E0 = 空态 TextView（r3.e 写入
-//     "¯\\_(ツ)_/¯"）；D0 = RecyclerView 名单；R = 右上角 ImageView，点击 q3() 进书签管理
-//   · k3(folderId)：非根目录先插「..」上级（标题字面量 ".."，跳 parentFolderId），
-//     再文件夹（o9.a）、再书签（o9.b）；无搜索框
-//   · j3()：标题 = 根目录 j「书签」，否则文件夹名，空标题回退 bh=a0i「无标题」
-//   · l3()：点文件夹 → n3(该 id) 下钻；点书签 → l8.a(url,0) 并 X2() 关闭，
-//     onDismiss 回传 result → k6.K3 → k6.Ra(url) → Ta/Ua 在当前标签打开
-//   · T1()：窗口 = min(屏宽*4/5, 450dp) × min(屏高*4/5, 600dp)
-//   · 排序 cb/b.c：先「..」再文件夹再书签
+// 结构：
+//   · 标题 TextView（加粗）；空态 TextView（"¯\\_(ツ)_/¯"）；RecyclerView 名单；
+//     右上角 ImageView，点击进书签管理
+//   · 组装列表（folderId）：非根目录先插「..」上级（标题字面量 ".."，跳 parentFolderId），
+//     再文件夹、再书签；无搜索框
+//   · 标题 = 根目录「书签」，否则文件夹名，空标题回退「无标题」
+//   · 点文件夹 → 下钻；点书签 → 回传 url 并关闭，
+//     onDismiss 回传 result → 在当前标签打开
+//   · 窗口 = min(屏宽*4/5, 450dp) × min(屏高*4/5, 600dp)
+//   · 排序：先「..」再文件夹再书签
 
 // 对话框条目：文件夹 / 「..」上级 / 书签
 export class PickerEntry {
@@ -68,9 +64,9 @@ export class PickerEntry {
 
 @ComponentV2
 export struct BookmarkPickerDialog {
-  // 初始文件夹（原版 p3(bundle.folder)；W9() 走 o3() 无参 → 根目录）
+  // 初始文件夹（无参 → 根目录）
   @Param initialFolderId: number = 0
-  // 选中书签后回调（原版 l3 → onDismiss result → k6.K3 → k6.Ra）
+  // 选中书签后回调
   @Event onPickUrl: (url: string) => void = (url: string): void => {
   }
   @Event onDismiss: () => void = (): void => {
@@ -81,7 +77,7 @@ export struct BookmarkPickerDialog {
   // 从根到当前文件夹的路径（用于「..」上级与标题）
   @Local folderChain: BookmarkFolderRec[] = []
   @Local entries: PickerEntry[] = []
-  // 原版 a8/k.T1()：窗口 = min(屏宽*4/5,450dp) × min(屏高*4/5,600dp)
+  // 窗口 = min(屏宽*4/5,450dp) × min(屏高*4/5,600dp)
   @Local dialogWidthVp: number = 288
   @Local dialogHeightVp: number = 480
 
@@ -93,7 +89,7 @@ export struct BookmarkPickerDialog {
     this.openFolder(this.initialFolderId)
   }
 
-  // 原版 n3(folderId)：切到指定文件夹并按 parentId 重建路径后重载条目
+  // 切到指定文件夹并按 parentId 重建路径后重载条目
   private openFolder(folderId: number): void {
     this.currentFolderId = folderId
     this.buildChain(folderId).then((chain: BookmarkFolderRec[]) => {
@@ -106,7 +102,7 @@ export struct BookmarkPickerDialog {
     })
   }
 
-  // 原版 o9.a.d()（parentFolderId）逐级上溯到根（根 id = 0）
+  // 按 parentFolderId 逐级上溯到根（根 id = 0）
   private async buildChain(folderId: number): Promise<BookmarkFolderRec[]> {
     const chain: BookmarkFolderRec[] = []
     let cursor: number = folderId
@@ -123,7 +119,7 @@ export struct BookmarkPickerDialog {
     return chain
   }
 
-  // 原版 k3：组装当前文件夹条目（「..」上级 + 文件夹 + 书签）
+  // 组装当前文件夹条目（「..」上级 + 文件夹 + 书签）
   private reloadEntries(): void {
     const folderId: number = this.currentFolderId
     this.db.listBookmarkFolders(folderId).then((folders: BookmarkFolderRec[]) => {
@@ -164,7 +160,7 @@ export struct BookmarkPickerDialog {
     })
   }
 
-  // 原版 j3：根目录标题 = j「书签」；文件夹标题为空回退 a0i「无标题」
+  // 根目录标题 = 「书签」；文件夹标题为空回退「无标题」
   private dialogTitle(): string {
     if (this.folderChain.length === 0) {
       return '书签'
@@ -173,7 +169,7 @@ export struct BookmarkPickerDialog {
     return cur.title.trim() === '' ? '无标题' : cur.title
   }
 
-  // 原版 l3：文件夹（含「..」）→ 下钻/回上级；书签 → 回调关闭
+  // 文件夹（含「..」）→ 下钻/回上级；书签 → 回调关闭
   private onEntryTap(entry: PickerEntry): void {
     if (entry.isFolder) {
       if (entry.isParent) {
@@ -194,7 +190,7 @@ export struct BookmarkPickerDialog {
 
   build() {
     Column() {
-      // 标题（原版 F0 / x7.p.H1：16sp 加粗单行）
+      // 标题（16sp 加粗单行）
       Text(this.dialogTitle())
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
@@ -205,7 +201,7 @@ export struct BookmarkPickerDialog {
         .padding({ left: 16, right: 16, top: 12, bottom: 8 })
 
       if (this.entries.length === 0) {
-        // 原版 r3.e：空态文案 "¯\\_(ツ)_/¯"
+        // 空态文案 "¯\\_(ツ)_/¯"
         Text('¯\\_(ツ)_/¯')
           .fontSize(14)
           .fontColor($r('app.color.fg_secondary'))
@@ -217,7 +213,7 @@ export struct BookmarkPickerDialog {
           ForEach(this.entries, (entry: PickerEntry) => {
             ListItem() {
               Row({ space: 12 }) {
-                // 原版 cb/a 行：文件夹用文件夹图标（x7.o.f13721e0），书签用站点 favicon
+                // 文件夹用文件夹图标，书签用站点 favicon
                 if (entry.isFolder) {
                   ViaIcon({ icon: $r('app.media.uia_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg') })
                 } else {
@@ -256,7 +252,7 @@ export struct BookmarkPickerDialog {
         .scrollBar(BarState.Auto)
       }
 
-      // 原版无按钮，靠外点/返回键取消；此处给出显式取消入口
+      // 无按钮时靠外点/返回键取消；此处给出显式取消入口
       Row() {
         Blank()
         UiaDialogButton({ label: '关闭', onAction: () => {
@@ -271,5 +267,8 @@ export struct BookmarkPickerDialog {
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
     .transition(dialogTransition())
+    // 卡片吞掉点击：防止点标题/空态文字等无手势区域透传到遮罩误关弹窗
+    .onClick(() => {
+    })
   }
 }

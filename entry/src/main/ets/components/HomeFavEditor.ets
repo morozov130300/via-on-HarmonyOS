@@ -7,13 +7,13 @@ import { AppSettings } from '../common/Settings'
 import { HOME_ADV_AREAS } from '../common/HomeStyle'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 
-// 原版 qa.e1 底部弹层：双页 ViewPager2「管理收藏 / 新建」，高度按屏高动态（qa/e1.java:178-198）
+// 底部弹层：双页「管理收藏 / 新建」，高度按屏高动态
 @ComponentV2
 export struct HomeFavEditor {
   @Event onClose: () => void = () => {}
   @Local page: number = 0
   @Local favs: HomeFavRec[] = []
-  // 删除撤销状态（原版 qa.v0.j3 删除 + Snackbar 撤销）
+  // 删除撤销状态（删除 + Snackbar 撤销）
   @Local deletedIndex: number = -1
   @Local deletedTitle: string = ''
   private deletedItem: HomeFavRec | null = null
@@ -23,8 +23,8 @@ export struct HomeFavEditor {
   @Local newIcon: string = ''
   @Local nameError: boolean = false
   @Local urlError: boolean = false
-  // 原版 g6.y.X(view) 抖动：translationX 0→24dp→0，280ms，repeatCount=2、repeatMode=REVERSE、
-  // 插值器 x8.h.b() = PathInterpolator(0.2,0.2,0.8,0.8)（g6/y.java 492-501 行）
+  // 输入错误抖动：translationX 0→24dp→0，280ms，repeatCount=2、repeatMode=REVERSE、
+  // 插值器 PathInterpolator(0.2,0.2,0.8,0.8)
   @Local nameShake: number = 0
   @Local urlShake: number = 0
   @Local editingId: number = -1
@@ -50,7 +50,7 @@ export struct HomeFavEditor {
 
   build() {
     Column() {
-      // 顶部页签切换（原版 ViewPager2 + 双 tab 文案）
+      // 顶部页签切换（双 tab 文案）
       Row() {
         Text($r('app.string.manage_home_favs'))
           .fontSize(15)
@@ -78,7 +78,7 @@ export struct HomeFavEditor {
         this.FormPage()
       }
 
-      // 原版 qa.v0.j3：删除后 Snackbar「“标题”已删除」+ 撤销
+      // 删除后 Snackbar「“标题”已删除」+ 撤销
       if (this.deletedIndex >= 0) {
         Row({ space: 12 }) {
           Text($r('app.string.home_fav_deleted', this.deletedTitle))
@@ -106,7 +106,7 @@ export struct HomeFavEditor {
     .borderRadius({ topLeft: 16, topRight: 16 })
   }
 
-  // 原版 qa.v0：GridLayoutManager 拖拽排序（ForEach.onMove，API 26）
+  // Grid 拖拽排序（ForEach.onMove，API 26）
   @Builder
   ManagePage() {
     Scroll() {
@@ -147,7 +147,7 @@ export struct HomeFavEditor {
               this.newUrl = item.url
               this.newIcon = item.icon
             })
-            // 原版 qa.v0.j3：长按删除 + 撤销
+            // 长按删除 + 撤销
             .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
               this.deleteFav(index)
             }))
@@ -163,7 +163,7 @@ export struct HomeFavEditor {
             this.db.reorderHomeFavs(ids)
           })
       }
-      // 原版 qa.v0.l3：列数按屏宽动态，上限 540/(item+18)
+      // 列数按屏宽动态，上限 540/(item+18)
       .columnsTemplate(this.gridColumnsTemplate())
       .columnsGap(8)
       .rowsGap(10)
@@ -173,7 +173,7 @@ export struct HomeFavEditor {
     .layoutWeight(1)
   }
 
-  // 原版 qa.o 新建表单：名称/网址/图标预览（单击选图、长按清图标）/完成
+  // 新建表单：名称/网址/图标预览（单击选图、长按清图标）/完成
   @Builder
   FormPage() {
     Column({ space: 12 }) {
@@ -200,7 +200,7 @@ export struct HomeFavEditor {
           this.pickIcon()
         })
         .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
-          // 原版 qa.o：长按图标预览清除图标
+          // 长按图标预览清除图标
           this.newIcon = ''
         }))
 
@@ -239,7 +239,7 @@ export struct HomeFavEditor {
         .width('100%')
         .height(40)
         .onClick(() => {
-          // 原版 qa.o.o3：300ms 防抖 + 空值抖动校验
+          // 300ms 防抖 + 空值抖动校验
           if (this.donePending) {
             return
           }
@@ -258,7 +258,7 @@ export struct HomeFavEditor {
 
   private donePending: boolean = false
 
-  // 原版 qa.v0.l3：列数 = 满足屏宽的最大 n（上限 540/(item+18)，搜索区展示时再让 1 列）
+  // 列数 = 满足屏宽的最大 n（上限 540/(item+18)，搜索区展示时再让 1 列）
   private gridColumns(): number {
     const unit = 44 + 18
     const cap = Math.floor(540 / unit)
@@ -281,7 +281,7 @@ export struct HomeFavEditor {
     return tpl.trim()
   }
 
-  // 原版 qa.v0.j3：长按删除列表项并弹出撤销提示
+  // 长按删除列表项并弹出撤销提示
   private deleteFav(index: number): void {
     const item = this.favs[index]
     if (item === undefined) {
@@ -297,7 +297,7 @@ export struct HomeFavEditor {
     }, 3000)
   }
 
-  // 原版 qa.v0.V2：撤销恢复到原位置
+  // 撤销恢复到原位置
   private undoDelete(): void {
     const item = this.deletedItem
     const index = this.deletedIndex
@@ -317,7 +317,7 @@ export struct HomeFavEditor {
     this.deletedTitle = ''
   }
 
-  // 空值校验失败置 error + 抖动（原版 qa.o：g6.y.X(输入框) + g6.n.i(输入框)）
+  // 空值校验失败置 error + 抖动
   private save(): void {
     const name = this.newName.trim()
     const url = this.newUrl.trim()
@@ -356,12 +356,12 @@ export struct HomeFavEditor {
     this.urlError = false
   }
 
-  // 原版 g6.y.X(view)：ObjectAnimator.ofFloat(view, "translationX", 0f, 24dp, 0f)
-  //   .setRepeatCount(2).setRepeatMode(1=REVERSE).setDuration(280L).setInterpolator(x8.h.b())
+  // 抖动动画 = translationX 0→24dp→0，repeatCount=2（REVERSE）、280ms、
+  // PathInterpolator(0.2,0.2,0.8,0.8)。
   // repeatCount=2 即共播放 3 次（初始 + 2 次重复），每次 280ms 内走 0→24→0 两个 140ms 关键帧；
   // 因 0→24→0 序列本身对称，REVERSE 反放后仍是 0→24→0，视觉上等价于「3 次完整的来回」，
   // 总时长 280×3 = 840ms。鸿蒙用 keyframeAnimateTo 的 iterations:3 直接承载，
-  // 比手工展开 6 段更贴近原版 repeatCount 语义（也少写 4 个重复闭包）。
+  // 比手工展开 6 段更贴近 repeatCount 语义（也少写 4 个重复闭包）。
   private shakeInput(isName: boolean): void {
     const dx = 24
     const kf: KeyframeState[] = [
@@ -391,7 +391,7 @@ export struct HomeFavEditor {
     this.getUIContext().keyframeAnimateTo({ delay: 0, iterations: 3 }, kf)
   }
 
-  // 原版 x5.e：相册选图，URI 直接作为图标（与 SettingsCustomPage 同款）
+  // 相册选图，URI 直接作为图标（与 SettingsCustomPage 同款）
   private pickIcon(): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {

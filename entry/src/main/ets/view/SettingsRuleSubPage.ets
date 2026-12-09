@@ -16,7 +16,7 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 const AUTO_UPDATE_DAYS: number[] = [0, 1, 3, 7, 15]
 const AUTO_UPDATE_LABELS: string[] = ['从不', '每天', '每 3 天', '每周', '每 15 天']
 
-// z8/u3.a：相对时间（<1 分钟「刚刚」，DateUtils.getRelativeTimeSpanString zh 语义）
+// 相对时间（<1 分钟「刚刚」，对齐 DateUtils.getRelativeTimeSpanString zh 语义）
 export function relativeUpdateTime(ts: number): string {
   const now = Date.now()
   if (ts <= 0 || ts > now) {
@@ -44,9 +44,9 @@ export function relativeUpdateTime(ts: number): string {
   return `${d.getMonth() + 1}月${d.getDate()}日`
 }
 
-// 原版 z7/q0.java：规则订阅页
-// 列表行：名称 + 「%d 条规则，从未更新/已更新」(ib/g.java) + 启用圆点；点击切换、长按菜单 [预览/更新/编辑/复制链接/删除]（G3/t3）
-// 工具栏：＋新建（预设单选 + 自定义，z3/u3/m3）、更新（ch→K3）
+// 规则订阅页
+// 列表行：名称 + 「%d 条规则，从未更新/已更新」+ 启用圆点；点击切换、长按菜单 [预览/更新/编辑/复制链接/删除]
+// 工具栏：＋新建（预设单选 + 自定义）、更新
 @ComponentV2
 export struct SettingsRuleSubPage {
   private settings: AppSettings = AppSettings.getInstance()
@@ -55,7 +55,7 @@ export struct SettingsRuleSubPage {
   // ForEach 数据源必须是本页可观测状态：settings 是普通成员（非 @Param/@Local），
   // 数组整体替换不会触发本页重建。故页面持有一份镜像，所有增删改后同步回写。
   @Local subs: RuleSubEntry[] = []
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local updating: boolean = false
   @Local newUrl: string = 'https://'
@@ -114,15 +114,15 @@ export struct SettingsRuleSubPage {
             ForEach(this.subs, (sub: RuleSubEntry) => {
               Row({ space: 12 }) {
                 Column() {
-                  // 原版 ib/g：名称 MIDDLE 省略；标题为空时回退 url 去 scheme
+                  // 名称居中省略；标题为空时回退 url 去 scheme
                   Text(this.displayName(sub))
                     .fontSize(15)
                     .fontColor($r('app.color.fg'))
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    // 原版 ib/g：名称 MIDDLE 省略（ellipsisMode 需配合 Ellipsis 生效）
+                    // 名称居中省略（ellipsisMode 需配合 Ellipsis 生效）
                     .ellipsisMode(EllipsisMode.CENTER)
-                  // 原版 ib/g.java:28：「%1$d，%2$s」（规则数 + 相对更新时间 a0t/k7）
+                  // 副标题：「%1$d，%2$s」（规则数 + 相对更新时间）
                   Text(`${sub.ruleCount}，${relativeUpdateTime(sub.lastUpdate)}`)
                     .fontSize(12)
                     .fontColor($r('app.color.fg_secondary'))
@@ -131,20 +131,20 @@ export struct SettingsRuleSubPage {
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
-                // 原版 a6.o.c：CheckBox setClickable(false)/setFocusable(false) —— 纯显示。
+                // CheckBox 为纯显示（不可点击/不可聚焦）。
                 // ArkUI Checkbox 无法禁用自身点击（设备 dump 中恒 clickable=true，点击仅切视觉不回写数据），
-                // 故同 SettingCheckRow 用纯绘制圆点，与原版 x8.h.d 的 16dp 圆形 drawable 一致；
-                // 交互唯一入口为整行 onClick（原版 z7/q0.F3）。
+                // 故同 SettingCheckRow 用纯绘制圆点（16dp 圆形）；
+                // 交互唯一入口为整行 onClick。
                 Circle({ width: 16, height: 16 })
                   .fill(sub.enabled ? $r('app.color.accent') : Color.Transparent)
                   .stroke(sub.enabled ? $r('app.color.accent') : $r('app.color.fg_secondary'))
                   .strokeWidth(2)
               }
               .width('100%')
-              // 原版 a6.o.a()：setPadding(16dp, 20dp, 16dp, 20dp)
+              // 行内边距 16dp/20dp
               .padding({ left: 16, right: 16, top: 20, bottom: 20 })
               .alignItems(VerticalAlign.Center)
-              // 原版 z7/q0.F3：整行单击 → cVar.h(!f()) 取反 + notifyItemChanged
+              // 整行单击 → 启用状态取反 + 单项刷新
               .onClick(() => {
                 this.toggleSub(sub)
               })
@@ -182,7 +182,7 @@ export struct SettingsRuleSubPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -195,8 +195,7 @@ export struct SettingsRuleSubPage {
         })
       }))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -232,7 +231,7 @@ export struct SettingsRuleSubPage {
     this.subs = next
   }
 
-  // 原版 ib/g.b()：标题为空时取 url 去掉 scheme 的前缀（仅用于展示，不改数据）
+  // 标题为空时取 url 去掉 scheme 的前缀（仅用于展示，不改数据）
   private displayName(sub: RuleSubEntry): string {
     if (sub.name !== '') {
       return sub.name
@@ -274,7 +273,7 @@ export struct SettingsRuleSubPage {
     })
   }
 
-  // 原版 G3/t3：长按菜单 [预览(W)/更新(ch)/编辑(D)/复制链接(s)/删除(x)]
+  // 长按菜单 [预览/更新/编辑/复制链接/删除]
   private showSubMenu(sub: RuleSubEntry): void {
     ActionSheet.show({
       title: sub.name,
@@ -314,12 +313,12 @@ export struct SettingsRuleSubPage {
     })
   }
 
-  // 原版 t3:0：预览 → 独立预览页（z7/v0，参数 path/title）
+  // 预览 → 独立预览页（参数 path/title）
   private previewSub(sub: RuleSubEntry): void {
     this.navPathStack.pushPathByName('rulePreview', { 'key': sub.key, 'title': sub.name } as Record<string, string>)
   }
 
-  // 原版 t3:1：更新单条（a0q 开始更新…）
+  // 更新单条（toast：开始更新…）
   private updateOne(sub: RuleSubEntry): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined || this.updating) {
@@ -340,7 +339,7 @@ export struct SettingsRuleSubPage {
     })
   }
 
-  // 原版 K3：更新全部已启用（h3 正在开始下载… → a0k 订阅规则更新完成。）
+  // 更新全部已启用（toast：正在开始下载… → 订阅规则更新完成。）
   private updateAll(): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined || this.updating) {
@@ -382,8 +381,8 @@ export struct SettingsRuleSubPage {
     }
   }
 
-  // 原版 z7/q0.F3：点击仅切换启用（无自动下载超集行为）
-  // 原版 cVar.h(!f()) + notifyItemChanged：按 key 回查当前值再取反，避免闭包持有过期套接字
+  // 点击仅切换启用（无自动下载超集行为）
+  // 按 key 回查当前值再取反 + 单项刷新，避免闭包持有过期套接字
   private toggleSub(sub: RuleSubEntry): void {
     const current = this.settings.ruleSubscriptions.find((s: RuleSubEntry): boolean => s.key === sub.key)
     const enabled = current !== undefined ? current.enabled : sub.enabled
@@ -392,7 +391,7 @@ export struct SettingsRuleSubPage {
     this.reloadBlocker()
   }
 
-  // 原版 l3：删除（fl 你确定删除 %s 吗？）
+  // 删除（你确定删除 %s 吗？）
   private confirmRemove(sub: RuleSubEntry): void {
     showViaConfirm(this.getUIContext(), {
       message: `你确定删除 ${sub.name} 吗？`,
@@ -430,7 +429,7 @@ export struct SettingsRuleSubPage {
     RuleSubManager.getInstance().loadEnabledInto(context, this.settings.ruleSubscriptions, AdBlocker.getInstance())
   }
 
-  // 原版 t3:3：复制链接（zd 已复制链接）
+  // 复制链接（toast：已复制链接）
   private copyLink(sub: RuleSubEntry): void {
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, sub.url)
     pasteboard.getSystemPasteboard().setData(data).then(() => {
@@ -438,7 +437,7 @@ export struct SettingsRuleSubPage {
     })
   }
 
-  // 原版 z3/u3/m3：＋新建 → 未添加预设单选 + 自定义(ey)
+  // ＋新建 → 未添加预设单选 + 自定义
   private pickToAdd(): void {
     const existing: string[] = []
     for (let i = 0; i < this.settings.ruleSubscriptions.length; i++) {
@@ -474,7 +473,7 @@ export struct SettingsRuleSubPage {
     })
   }
 
-  // 原版 B3(-1,null)：自定义添加对话框（b8 添加规则订阅，输入预填 https://，hint kh 地址）
+  // 自定义添加对话框（标题：添加规则订阅，输入预填 https://，hint：地址）
   private openAddDialog(): void {
     this.newUrl = 'https://'
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -502,14 +501,14 @@ export struct SettingsRuleSubPage {
     this.addDialogId = -1
   }
 
-  // 原版 y3：校验 URL（a0z 链接无效。）+ 去重（jd 此规则订阅已存在。），名称取 host
+  // 校验 URL（链接无效。）+ 去重（此规则订阅已存在。），名称取 host
   private applyUrl(newUrl: string): boolean {
     const url = newUrl.trim()
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.orig_a0z'), duration: TOAST_SHORT })
       return false
     }
-    // 原版 D3：equalsIgnoreCase 比较 url
+    // 忽略大小写比较 url
     for (let i = 0; i < this.settings.ruleSubscriptions.length; i++) {
       if (this.settings.ruleSubscriptions[i].url.toLowerCase() === url.toLowerCase()) {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.orig_jd'), duration: TOAST_SHORT })
@@ -525,7 +524,7 @@ export struct SettingsRuleSubPage {
     return cut > 0 ? rest.substring(0, cut) : rest
   }
 
-  // 原版 B3(i10, cVar)：编辑对话框（hd 编辑规则订阅，输入预填当前 URL，hint kh 地址）
+  // 编辑对话框（标题：编辑规则订阅，输入预填当前 URL，hint：地址）
   private openEditDialog(sub: RuleSubEntry): void {
     this.editKey = sub.key
     this.editUrl = sub.url
@@ -621,7 +620,7 @@ export struct SettingsRuleSubPage {
           const others: RuleSubEntry[] = this.settings.ruleSubscriptions.filter((s: RuleSubEntry): boolean => s.key !== this.editKey)
           let dup = false
           for (let i = 0; i < others.length; i++) {
-            // 原版 D3：equalsIgnoreCase
+            // 忽略大小写比较
             if (others[i].url.toLowerCase() === url.toLowerCase()) {
               dup = true
             }

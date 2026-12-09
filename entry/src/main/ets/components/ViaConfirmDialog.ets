@@ -1,7 +1,7 @@
 import { ComponentContent, UIContext } from '@kit.ArkUI'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { computeDialogWidthVp, dialogTransition } from './ViaDialogCard'
 import { UiaDialogButton } from './UiaDialogButton'
+import { ViaStandardDialog } from './ViaStandardDialog'
 
 // 原版 w5.k 确认弹窗（layout u.xml + drawable t/u + theme n）：
 // 标题 16sp 粗体、正文 14sp、动作 14sp 蓝字右对齐、18dp 圆角 + 1dp 描边、dim 0.4。
@@ -16,18 +16,8 @@ export struct ViaConfirmDialog {
   @Event onRight: () => void = (): void => {}
 
   build() {
-    Column() {
-      if (this.title !== '') {
-        Text(this.title)
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.dialog_text'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-      }
+    ViaStandardDialog({ title: this.title }) {
+      Column() {
       Scroll() {
         Text(this.message)
           .fontSize(14)
@@ -57,13 +47,8 @@ export struct ViaConfirmDialog {
       .width('100%')
       .height(48)
       .alignItems(VerticalAlign.Center)
+      }
     }
-    .width(computeDialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 }
 

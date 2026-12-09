@@ -16,6 +16,7 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { UiaDialogCard, computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
+import { ViaStandardDialog, ViaStandardDialogAction, ViaStandardDialogItem } from '../components/ViaStandardDialog'
 import { clearAllCache } from '../common/DiskCleaner'
 import { pruneScriptCaches } from '../common/GmRuntime'
 
@@ -425,30 +426,17 @@ export struct SettingsGeneralPage {
 
   @Builder
   ListDialog() {
-    Column() {
-      Text(this.listDialogTitle)
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-        .margin({ bottom: 6 })
-      ForEach(this.listDialogOptions, (label: string, index: number) => {
-        if (this.listDialogPlain) {
-          this.ListPlainItem(label, index)
-        } else {
-          this.ListRadioItem(label, index)
-        }
-      }, (label: string) => label)
+    ViaStandardDialog({ title: this.listDialogTitle }) {
+      Column() {
+        ForEach(this.listDialogOptions, (label: string, index: number) => {
+          if (this.listDialogPlain) {
+            this.ListPlainItem(label, index)
+          } else {
+            this.ListRadioItem(label, index)
+          }
+        }, (label: string) => label)
+      }
     }
-    .width(this.dialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   private closeListDialog(): void {
@@ -509,39 +497,46 @@ export struct SettingsGeneralPage {
 
   @Builder
   ClearOnExitDialog() {
-    // 标题「退出时清除数据」+ 已选位多选 + 确定/取消
-    // 布局 = layout u.xml 同款卡片（详见 ExportDataDialog 注释）
-    Column() {
-      Text($r('app.string.orig_dr'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      ForEach(CLEAR_ON_EXIT_ITEMS, (label: string, index: number) => {
-        this.ClearOnExitItem(label, index)
-      }, (label: string) => label)
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closeClearOnExitDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          this.saveClearOnExit()
-          this.closeClearOnExitDialog()
-        } })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
+    ViaStandardDialog({
+      title: $r('app.string.orig_dr'),
+      items: this.clearOnExitDialogItems(),
+      actions: this.clearOnExitDialogActions(),
+      selectable: true
+    }) {
+      Column() {}
     }
-    .width(this.dialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+  }
+
+  private clearOnExitDialogItems(): ViaStandardDialogItem[] {
+    const items: ViaStandardDialogItem[] = []
+    for (let i = 0; i < CLEAR_ON_EXIT_ITEMS.length; i++) {
+      const item = new ViaStandardDialogItem()
+      item.label = CLEAR_ON_EXIT_ITEMS[i]
+      item.selected = this.clearOnExitChecks[i]
+      item.action = (): void => {
+        this.clearOnExitChecks[i] = !this.clearOnExitChecks[i]
+      }
+      items.push(item)
+    }
+    return items
+  }
+
+  private clearOnExitDialogActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const cancel = new ViaStandardDialogAction()
+    cancel.label = $r('app.string.cancel')
+    cancel.action = (): void => {
+      this.closeClearOnExitDialog()
+    }
+    actions.push(cancel)
+    const confirm = new ViaStandardDialogAction()
+    confirm.label = $r('app.string.confirm')
+    confirm.action = (): void => {
+      this.saveClearOnExit()
+      this.closeClearOnExitDialog()
+    }
+    actions.push(confirm)
+    return actions
   }
 
   private saveClearOnExit(): void {

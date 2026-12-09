@@ -12,17 +12,15 @@ import { common } from '@kit.AbilityKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 
-// 原版 db/n.java 1:1 移植（历史页）：
-// - 日期分组头（v8.b + v8.a）：今天(zo)/昨天(a1z)/同年「MM月dd日 EEE」/跨年「yyyy年MM月dd日 EEE」
-// - 底栏 a0：普通态 [标签页(vt)|编辑(a3)、清空(y)]，多选态 [全选(ta)/取消全选(d_)、
-//   删除(x)/删除(N)(fj)|完成(gm)]（n.C1/w3）
-// - 清空 K0 → p3：无搜索词时弹分组清除菜单（Y2：过去一小时(m7)/今天(zo)/今天和昨天(zp)/
-//   过去 7 天(m8)/所有时间(c1)，标题 fk 清除浏览历史，跳过 0 计数并倒序）；有搜索词时
-//   确认删除全部所示（q3）
-// - 长按菜单 b3 = [后台打开(af)/新标签打开(ag)/删除(x)/复制链接(s)/分享(at)]
-// - 多选 + 拖选（n8.b 左缘拖选等价：选中态下纵向拖动扩展选择范围）+ 批量删除确认（fl/fm）
+// 历史页：
+// - 日期分组头：今天/昨天/同年「MM月dd日 EEE」/跨年「yyyy年MM月dd日 EEE」
+// - 底栏：普通态 [标签页|编辑、清空]，多选态 [全选/取消全选、删除/删除(N)|完成]
+// - 清空：无搜索词时弹分组清除菜单（过去一小时/今天/今天和昨天/过去 7 天/所有时间，
+//   标题清除浏览历史，跳过 0 计数并倒序）；有搜索词时确认删除全部所示
+// - 长按菜单 = [后台打开/新标签打开/删除/复制链接/分享]
+// - 多选 + 拖选（选中态下纵向拖动扩展选择范围）+ 批量删除确认
 
-// 行模型（v8.b 分组：头/条目二态）
+// 行模型（分组：头/条目二态）
 class HistoryRow {
   isHeader: boolean
   header: string
@@ -35,7 +33,7 @@ class HistoryRow {
   }
 }
 
-// 分组清除项（bb.v.t：w.d(boundary, count) + 名称）
+// 分组清除项（boundary + 计数 + 名称）
 class ClearGroup {
   name: string
   boundary: number
@@ -52,14 +50,14 @@ class ClearGroup {
 export struct HistoryPage {
   private db: BrowserDb = BrowserDb.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
-  // 容器页（RecordContainerPage）注入：返回拦截回调（原版 db.n.W()/l() 语义）
+  // 容器页（RecordContainerPage）注入：返回拦截回调
   //   true = 已消费返回（退出多选/清空搜索），容器不得 pop
   @Param backController: RecordBackController = new RecordBackController()
-  // 容器页注入：请求弹出整个容器页（原版容器 N0().e1() 的等价动作）
+  // 容器页注入：请求弹出整个容器页
   @Event onRequestPop: () => void = () => {}
   @Local items: HistoryRec[] = []
   @Local rows: HistoryRow[] = []
-  // 原版 db.v 每次初始/重置读取 120 条；搜索最多读取 1024 条。
+  // 每次初始/重置读取 120 条；搜索最多读取 1024 条。
   private static readonly PAGE_SIZE: number = 120
   private static readonly SEARCH_LIMIT: number = 1024
   private nextOffset: number = 0
@@ -68,9 +66,9 @@ export struct HistoryPage {
   private totalItemCount: number = 0
   private reloadGeneration: number = 0
   private searchTimer: number = -1
-  // 原版历史页搜索框（sz 搜索历史同款交互）
+  // 历史页搜索框（搜索历史同款交互）
   @Local query: string = ''
-  // 多选（原版 b6.a + N0「编辑」）
+  // 多选
   @Local selecting: boolean = false
   @Local selectedIds: number[] = []
   // 长按行锚定（n.b3）
@@ -83,7 +81,7 @@ export struct HistoryPage {
   private insets: UiInsets = UiInsets.getInstance()
 
   aboutToAppear(): void {
-    // 原版 db.n.W()（458-469）返回拦截顺序：多选退出 → 清空搜索 → 未消费
+    // 返回拦截顺序：多选退出 → 清空搜索 → 未消费
     this.backController.handlers.set(1, (): boolean => {
       if (this.selecting) {
         this.selecting = false
@@ -133,7 +131,7 @@ export struct HistoryPage {
       }
       if (this.visibleItems().length === 0) {
           Column() {
-            // 原版 z8/r3.e：空态文本描述 hg「空空如也…」（empty_page_placeholder 同值）
+            // 空态文本描述「空空如也…」（empty_page_placeholder 同值）
             Text($r('app.string.empty_history'))
               .accessibilityText($r('app.string.empty_page_placeholder'))
               .fontSize(14)
@@ -212,19 +210,19 @@ export struct HistoryPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      // 原版 n8.b 拖选热区（db/n.java:518 p(±48dp)：LTR 下为行右缘 48dp 无把手热区）。
+      // 拖选热区（行右缘 48dp 无把手热区）。
       // 仅多选态渲染、PanGesture 只挂热区——非多选态整行点击/长按不受任何手势仲裁影响。
       if (this.selecting) {
         Column()
           .width(48)
           .height('100%')
-          // distance 5 与 d0 的 8dp/0.18 触摸 slop 同量级；原版 l8.b 无速度门槛，仅按步长区间
+          // 无速度门槛，仅按步长区间
           .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
             .onActionStart(() => {
               if (!this.selecting) {
                 return
               }
-              // 原版 n8.b.n(true, row)：快照初始选中态 → 翻转锚点行 → 进入拖选态
+              // 快照初始选中态 → 翻转锚点行 → 进入拖选态
               const anchor = this.rowIndexOf(item.id)
               if (anchor < 0) {
                 return
@@ -309,7 +307,7 @@ export struct HistoryPage {
         this.onRequestPop()
       })
       this.MenuItem('删除', (): void => {
-        // 原版 u3：菜单单删无确认
+        // 菜单单删无确认
         this.db.deleteHistory(item.id).then(() => {
           this.reload()
         }).catch((error: BusinessError) => {
@@ -351,7 +349,7 @@ export struct HistoryPage {
       })
   }
 
-  // ===== 底栏（n.C1/w3 1:1）=====
+  // ===== 底栏 =====
 
   @Builder
   BottomBar() {
@@ -374,7 +372,7 @@ export struct HistoryPage {
           }, false)
         } else {
           this.BarButton('标签页', false, (): void => {
-            // 原版 T0 → bb.v.N → bb.i.b3 → ic 关闭的标签页页
+            // 关闭的标签页页
             this.openClosedTabs()
           }, false)
           Blank()
@@ -395,7 +393,7 @@ export struct HistoryPage {
       }
       .width('100%')
       .height(44)
-      // 分组清除菜单锚定「清空」按钮（原版 Y2 锚定 K0）
+      // 分组清除菜单锚定「清空」按钮
       .bindPopup(this.clearMenuOpen, {
         builder: (): void => {
           this.ClearGroupsMenu()
@@ -465,11 +463,11 @@ export struct HistoryPage {
     .border({ width: 1, color: $r('app.color.dialog_border') })
   }
 
-  // ===== 行为（n 1:1）=====
+  // ===== 行为 =====
 
   private openClosedTabs(): void {
     try {
-      // 路由名 'closedTabs'：经容器页的路由栈压入（原版 n.t3 → ViewPager 同栈）
+      // 路由名 'closedTabs'：经容器页的路由栈压入
       this.backController.pushPage('closedTabs', '')
     } catch (error) {
       console.error('open closed tabs page failed')
@@ -519,8 +517,8 @@ export struct HistoryPage {
     this.selectedIds = ids
   }
 
-  // 拖选（原版 n8.b mode0 r()）：热区拖动时锚点行 + 触点步数决定区间，区间内统一设为
-  // 锚点行翻转后的状态；拖出区间的行恢复拖选开始时的快照选中态（n8.b f10249w）。
+  // 拖选：热区拖动时锚点行 + 触点步数决定区间，区间内统一设为
+  // 锚点行翻转后的状态；拖出区间的行恢复拖选开始时的快照选中态。
   private dragAnchorIndex: number = -1
   private dragTargetSelected: boolean = false
   private dragSnapshot: boolean[] = []

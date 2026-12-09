@@ -14,13 +14,10 @@ import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UA_TABLE, uaByKey } from '../common/UaTable'
 import { hostOf } from '../common/SearchEngines'
 
-// 原版 jb 包站点级页面 1:1：
-// SiteConfDetailPage = jb/u4 单站点页；DesktopModePage = jb/r0 电脑模式；
-// UaExceptionPage = jb/v5 浏览器标识例外；ImageSettingPage = jb/n1 图像；
-// JavaScriptSettingPage = jb/y1 JavaScript。
-// 所有站点级例外统一写入 siteSettings（原版 ca/d SiteConf DB），空站点条目随删（ba/b.r）。
+// 站点级页面：单站点设定、电脑模式、浏览器标识例外、图像、JavaScript。
+// 所有站点级例外统一写入 siteSettings，空站点条目随删。
 
-// 原版 z8/f.c() zh：字体缩放预览诗
+// 字体缩放预览诗
 const FONT_ZOOM_PREVIEW: string = '莫忧世事兼身事，须著人间比梦间。'
 
 // 网站设定页各值行标识：@Builder 只收稳定标识，标签/值一律在 Builder 内经 this 读取，
@@ -40,7 +37,7 @@ const SITE_ROW_REDIRECT: string = 'redirect'
 const SITE_ROW_GEO: string = 'geo'
 const SITE_ROW_BACK_RELOAD: string = 'backReload'
 
-// 原版 w6.m3/v5.l3 输入归一化：含 "://" 截 host（i6/i0.e），再 ba/c.f（trim + 小写）
+// 输入归一化：含 "://" 截 host，再 trim + 小写
 function normalizeHostInput(input: string): string {
   let text = input.trim()
   if (text.indexOf('://') >= 0) {
@@ -49,12 +46,12 @@ function normalizeHostInput(input: string): string {
   return text.trim().toLowerCase()
 }
 
-// 原版 u4.f4/L3/N3：fc「%1$s（默认）」后缀
+// 「（默认）」后缀
 function withDefaultSuffix(label: string): string {
   return `${label}（默认）`
 }
 
-// 原版 k8.p：域名升序
+// 域名升序
 function sortHosts(hosts: string[]): void {
   hosts.sort((a: string, b: string): number => {
     if (a === b) {
@@ -64,17 +61,17 @@ function sortHosts(hosts: string[]): void {
   })
 }
 
-// jb/u4：单站点页。首页行开关 ho「启用 "%1$s" 的网站设定」+ 内容/基本/权限/高级四大区 +
-// 每项三态选择弹窗（首项 fc 全局值（默认）= 跟随全局）+ 工具栏 ao 重置 + 确认 nh
+// 单站点页。首页行开关「启用 "%1$s" 的网站设定」+ 内容/基本/权限/高级四大区 +
+// 每项三态选择弹窗（首项 全局值（默认）= 跟随全局）+ 工具栏重置 + 确认
 @ComponentV2
 export struct SiteConfDetailPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local host: string = ''
-  // 本地编辑副本（原版 ba.a w0），写穿到 siteSettings；空配置随删（u4.X3 → ba/b.r）
+  // 本地编辑副本，写穿到 siteSettings；空配置随删
   @Local confEnabled: boolean = false
   @Local fontZoom: number = 0
   @Local uaMode: string = ''
@@ -134,7 +131,7 @@ export struct SiteConfDetailPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -160,7 +157,7 @@ export struct SiteConfDetailPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -187,7 +184,6 @@ export struct SiteConfDetailPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // a6.n(1, ho 启用 "%1$s" 的网站设定, s())
             SettingCheckRow({
               rowLabel: `启用 "${this.host}" 的网站设定`,
               labelMaxLines: 2,
@@ -199,15 +195,12 @@ export struct SiteConfDetailPage {
             })
 
             this.SectionHeader('内容')
-            // q(14, ua 字体大小, i(F0)/i(0) + fc)
             this.ValueRow(SITE_ROW_FONT_SIZE, () => {
               this.openZoomDialog()
             })
-            // q(2, bh 浏览器标识, e4 选择)
             this.ValueRow(SITE_ROW_UA, () => {
               this.openUaDialog()
             })
-            // q(3, aj 电脑模式, K3 三态)
             this.ValueRow(SITE_ROW_DESKTOP, () => {
               this.openTriDialog('电脑模式', this.settings.desktopAllSites === 1 ? '打开' : '关闭',
                 ['打开', '关闭'], this.desktopMode, (mode: number): void => {
@@ -215,14 +208,12 @@ export struct SiteConfDetailPage {
                   this.persist()
                 })
             })
-            // q(4, kt 图像, P3 三态)
             this.ValueRow(SITE_ROW_IMAGE, () => {
               this.openTriDialog('图像', this.globalImageLabel(), ['允许', '禁止'], this.imageMode, (mode: number): void => {
                 this.imageMode = mode
                 this.persist()
               })
             })
-            // q(6, lx JavaScript, R3 三态)
             this.ValueRow(SITE_ROW_JS, () => {
               this.openTriDialog('JavaScript', this.settings.jsEnabled ? '允许' : '已禁止',
                 ['允许', '禁止'], this.jsMode, (mode: number): void => {
@@ -231,7 +222,6 @@ export struct SiteConfDetailPage {
                 })
             })
             this.SectionHeader('基本')
-            // q(5, ct 广告拦截, F3 三态)
             this.ValueRow(SITE_ROW_AD_BLOCK, () => {
               this.openTriDialog('广告拦截', this.settings.adBlockOn ? '打开' : '关闭',
                 ['打开', '关闭'], this.adBlockMode, (mode: number): void => {
@@ -239,16 +229,14 @@ export struct SiteConfDetailPage {
                   this.persist()
                 })
             })
-            // q(8, a8 隐身, Q3 三态)
             this.ValueRow(SITE_ROW_INCOGNITO, () => {
-              // 原版全局隐身位 s() 默认关（webflag bit64 未置位）
+              // 全局隐身位默认关
               this.openTriDialog('隐身', '关闭', ['打开', '关闭'], this.incognitoMode, (mode: number): void => {
                 this.incognitoMode = mode
                 this.persist()
               })
             })
             this.SectionHeader('权限')
-            // q(11, nn 麦克风, U3 四态)
             this.ValueRow(SITE_ROW_MIC, () => {
               this.openPermDialog('麦克风', this.settings.micAskFirst ? '优先询问' : '已禁止', this.micMode,
                 (mode: number): void => {
@@ -256,7 +244,6 @@ export struct SiteConfDetailPage {
                   this.persist()
                 })
             })
-            // q(12, d6 摄像头, H3 四态)
             this.ValueRow(SITE_ROW_CAMERA, () => {
               this.openPermDialog('摄像头', this.settings.cameraAskFirst ? '优先询问' : '已禁止', this.cameraMode,
                 (mode: number): void => {
@@ -264,21 +251,18 @@ export struct SiteConfDetailPage {
                   this.persist()
                 })
             })
-            // q(7, dx 剪贴板, I3 四态)
             this.ValueRow(SITE_ROW_CLIPBOARD, () => {
               this.openPermDialog('剪贴板', this.globalClipboardLabel(), this.clipboardMode, (mode: number): void => {
                 this.clipboardMode = mode
                 this.persist()
               })
             })
-            // q(9, oz 打开应用, a4 四态)
             this.ValueRow(SITE_ROW_OPEN_APP, () => {
               this.openPermDialog('打开应用', this.globalOpenAppLabel(), this.openAppMode, (mode: number): void => {
                 this.openAppMode = mode
                 this.persist()
               })
             })
-            // q(10, q5 页面重定向, b4 三态)
             this.ValueRow(SITE_ROW_REDIRECT, () => {
               this.openTriDialog('页面重定向', this.settings.redirectAskFirst ? '重定向到非同源页面前先询问' : '允许',
                 ['允许', '重定向到非同源页面前先询问'], this.redirectMode, (mode: number): void => {
@@ -286,7 +270,6 @@ export struct SiteConfDetailPage {
                   this.persist()
                 })
             })
-            // q(13, mh 位置信息, T3 四态)
             this.ValueRow(SITE_ROW_GEO, () => {
               this.openPermDialog('位置信息', this.settings.geoAskFirst ? '优先询问' : '已禁止', this.geoMode,
                 (mode: number): void => {
@@ -295,7 +278,6 @@ export struct SiteConfDetailPage {
                 })
             })
             this.SectionHeader('高级')
-            // q(15, r4 返回不重载, O3 三态)
             this.ValueRow(SITE_ROW_BACK_RELOAD, () => {
               this.openTriDialog('返回不重载', this.settings.backReloadEnabled ? '打开' : '关闭',
                 ['打开', '关闭'], this.backReloadMode, (mode: number): void => {
@@ -348,8 +330,7 @@ export struct SiteConfDetailPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -409,7 +390,7 @@ export struct SiteConfDetailPage {
     }
   }
 
-  // u4.X3：空配置（ba/b.r，启用位不计）不落盘/随删；否则写穿（同步旧布尔字段）
+  // 空配置（启用位不计）不落盘/随删；否则写穿（同步旧布尔字段）
   private persist(): void {
     const site = new SiteSetting(this.host)
     site.enabled = this.confEnabled
@@ -509,7 +490,7 @@ export struct SiteConfDetailPage {
     }
   }
 
-  // u4.N3/M3/L3/a4/I3/H3/T3/U3/O3/b4 的每行值文案
+  // 每行值文案
   private rowValue(row: string): string {
     switch (row) {
       case SITE_ROW_FONT_SIZE:
@@ -545,7 +526,7 @@ export struct SiteConfDetailPage {
     }
   }
 
-  // u4.N3/M3/L3 值文案：0 → f4(全局值)；1 → 阳性；2 → 阴性
+  // 三态值文案：0 → 全局值；1 → 阳性；2 → 阴性
   private triValueOf(mode: number, positive: string, negative: string, globalLabel: string): string {
     if (mode === SITE_MODE_ON) {
       return positive
@@ -556,7 +537,7 @@ export struct SiteConfDetailPage {
     return withDefaultSuffix(globalLabel)
   }
 
-  // u4.M3 权限值文案（G3：1 → c8 允许 / 2 → cx 已禁止 / 3 → ch 优先询问 / 0 → f4 全局）
+  // 权限值文案：1 → 允许 / 2 → 已禁止 / 3 → 优先询问 / 0 → 全局
   private permValueOf(mode: number, globalLabel: string): string {
     if (mode === SITE_MODE_ON) {
       return '允许'
@@ -591,7 +572,7 @@ export struct SiteConfDetailPage {
     return this.settings.openAppState === 2 ? '已禁止' : '允许'
   }
 
-  // e4 值文案：'' → f4(全局 UA 名)；custom(-999 行) → bm 自定义；其余 → 表内名
+  // UA 值文案：'' → 全局 UA 名（默认）；custom → 自定义；其余 → 表内名
   private uaValue(): string {
     if (this.uaMode === 'custom') {
       return '自定义'
@@ -613,7 +594,7 @@ export struct SiteConfDetailPage {
 
   // ---- 弹窗 ----
 
-  // u4.d4：字体缩放弹窗（预览诗 + w0 滑条 + 确定/取消 + 有覆盖时 R(ao 重置)）
+  // 字体缩放弹窗（预览诗 + 滑条 + 确定/取消 + 有覆盖时可重置）
   private openZoomDialog(): void {
     this.zoomValue = this.fontZoom > 0 ? this.fontZoom : this.settings.textZoom
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -658,7 +639,6 @@ export struct SiteConfDetailPage {
         .margin({ left: 16, right: 16, bottom: 16 })
       Row() {
         if (this.fontZoom > 0) {
-          // w5.k.R(ao 重置) → B3：d0(0)
           Text($r('app.string.reset'))
             .fontSize(14)
             .fontColor($r('app.color.dialog_action'))
@@ -681,7 +661,6 @@ export struct SiteConfDetailPage {
           .onClick(() => {
             this.closeZoomDialog()
           })
-        // w5.k.V(ok) → w3：d0(progress*5+50)
         Text($r('app.string.confirm'))
           .fontSize(14)
           .fontColor($r('app.color.dialog_action'))
@@ -731,7 +710,7 @@ export struct SiteConfDetailPage {
     })
   }
 
-  // u4.e4：浏览器标识弹窗 [-1000 f4(全局 UA 名), ...内置+自定义 UA, -999 bm 自定义]
+  // 浏览器标识弹窗 [全局 UA 名, ...内置+自定义 UA, 自定义]
   private openUaDialog(): void {
     const options: string[] = [withDefaultSuffix(this.globalUaLabel())]
     for (let i = 0; i < UA_TABLE.length; i++) {
@@ -791,7 +770,7 @@ export struct SiteConfDetailPage {
     })
   }
 
-  // u4.J3：w5.k.l().d0(bm 自定义).u(false).i(现值, bh 浏览器标识, 3).V(g3: Q(input)+e0(-999))
+  // 自定义 UA 输入弹窗
   private openCustomUaInput(): void {
     this.openInputDialog('自定义', this.customUa, (value: string): void => {
       const ua = value.trim()
@@ -804,7 +783,7 @@ export struct SiteConfDetailPage {
     })
   }
 
-  // u4.a3：工具栏 ao 重置 → w5.k.d0(fg 重置网站设定).J(nh 确认).V(E() 重置).N(cancel)
+  // 工具栏重置确认弹窗
   private openResetDialog(): void {
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
@@ -857,7 +836,7 @@ export struct SiteConfDetailPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // u4.j3：w0.E() 全部重置；X3 时空配置随删
+            // 全部重置；空配置随删
             this.confEnabled = false
             this.fontZoom = 0
             this.uaMode = ''
@@ -898,7 +877,7 @@ export struct SiteConfDetailPage {
     this.resetDialogId = -1
   }
 
-  // 通用单选弹窗（w5.k.b0；showOk = 带 V(ok)/R 负按钮）
+  // 通用单选弹窗（showOk = 带确认/负按钮）
   private openPickDialog(title: string, options: string[], checked: number, showOk: boolean, negative: string,
     onPick: (index: number) => void, onNegative: (host: string) => void): void {
     this.pickTitle = title
@@ -1018,7 +997,7 @@ export struct SiteConfDetailPage {
     this.pickDialogId = -1
   }
 
-  // w5.k.i 单行输入弹窗（type3 多行/单行通用样式）
+  // 单行输入弹窗（多行/单行通用样式）
   private openInputDialog(title: string, initial: string, onOk: (value: string) => void): void {
     this.inputTitle = title
     this.inputValue = initial
@@ -1109,13 +1088,13 @@ export struct SiteConfDetailPage {
   }
 }
 
-// jb/r0：电脑模式页（n 全局开关 + bc 添加例外 + [关闭]/[打开|例外] 分组 + 站点弹窗 [打开,关闭] + 删除）
+// 电脑模式页（全局开关 + 添加例外 + [关闭]/[打开|例外] 分组 + 站点弹窗 [打开,关闭] + 删除）
 @ComponentV2
 export struct DesktopModePage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
@@ -1140,7 +1119,7 @@ export struct DesktopModePage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -1166,7 +1145,7 @@ export struct DesktopModePage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -1262,8 +1241,7 @@ export struct DesktopModePage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -1317,7 +1295,7 @@ export struct DesktopModePage {
           })
       }, (host: string) => `off-${host}`)
     }
-    // 第二组：z10 ? os 打开 : i4 例外（desktopMode=1）
+    // 第二组：打开 / 例外（desktopMode=1）
     if (this.hostsOf(SITE_MODE_ON).length > 0) {
       Text(this.globalOn() ? $r('app.string.open_action') : $r('app.string.orig_i4'))
         .fontSize(12)
@@ -1352,7 +1330,7 @@ export struct DesktopModePage {
     return result
   }
 
-  // s0.l(str, z)：S(true) 置启用位（ba/b.S）→ R(z) → bit8；mode 0 跟随（空条目随删）
+  // 置启用位后写模式位；mode 0 跟随全局（空条目随删）
   private setSiteMode(host: string, mode: number): void {
     const site = this.settings.obtainSiteSetting(host)
     site.enabled = true
@@ -1463,7 +1441,7 @@ export struct DesktopModePage {
     this.addDialogId = -1
   }
 
-  // r0.q3：站点弹窗 e0(host).b0([打开, 关闭]).V(ok).R(删除)
+  // 站点弹窗 [打开, 关闭] + 删除
   private openSiteDialog(host: string): void {
     this.siteDialogHost = host
     this.pickChecked = this.siteMode(this.settings.getSiteSetting(host)) === SITE_MODE_ON ? 0 : 1
@@ -1535,7 +1513,7 @@ export struct DesktopModePage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // R(x 删除) → s0.s：G() 清覆盖
+            // 删除 → 清覆盖
             this.setSiteMode(this.siteDialogHost, SITE_MODE_DEFAULT)
             this.closeSiteDialog()
           })
@@ -1581,15 +1559,15 @@ export struct DesktopModePage {
   }
 }
 
-// jb/v5：站点级浏览器标识例外页
-// q(1, bh 浏览器标识, 全局 UA 名)（→ y7 浏览器标识页）+ bc 添加例外（message bi）+
-// [i4 例外] 列表（host + UA 副标签）+ 站点弹窗（内置+自定义+bm 自定义输入）+ 删除
+// 站点级浏览器标识例外页
+// 浏览器标识入口行（→ 浏览器标识页）+ 添加例外 +
+// 例外列表（host + UA 副标签）+ 站点弹窗（内置+自定义+自定义输入）+ 删除
 @ComponentV2
 export struct UaExceptionPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
@@ -1617,7 +1595,7 @@ export struct UaExceptionPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -1643,7 +1621,7 @@ export struct UaExceptionPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -1670,7 +1648,7 @@ export struct UaExceptionPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // q(1, bh 浏览器标识, 全局 UA 名) → jb/v5.u3：g6.i.g(y7)
+            // 浏览器标识入口行（→ 浏览器标识页）
             Column() {
               Text($r('app.string.browser_ua'))
                 .fontSize(15)
@@ -1705,7 +1683,7 @@ export struct UaExceptionPage {
             .onClick(() => {
               this.openAddDialog()
             })
-            // l(i4 例外) + 站点行（host + UA 副标签）
+            // 例外 + 站点行（host + UA 副标签）
             if (this.exceptionHosts().length > 0) {
               Text($r('app.string.orig_i4'))
                 .fontSize(12)
@@ -1781,8 +1759,7 @@ export struct UaExceptionPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -1826,7 +1803,7 @@ export struct UaExceptionPage {
     return result
   }
 
-  // kb.b.d()：内置 → UA 名；custom → 自定义 UA 串
+  // 内置 → UA 名；custom → 自定义 UA 串
   private siteUaLabel(host: string): string {
     const site = this.settings.getSiteSetting(host)
     if (site === null) {
@@ -1852,7 +1829,7 @@ export struct UaExceptionPage {
     }
   }
 
-  // v5.o3：d0(bc).I(D0 bi 为特定网站设置浏览器标识。).i(...).V(l3: r3(host)).N(cancel)
+  // 添加例外弹窗（提示「为特定网站设置浏览器标识。」）
   private openAddDialog(): void {
     this.addHostInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -1950,7 +1927,7 @@ export struct UaExceptionPage {
     this.addDialogId = -1
   }
 
-  // v5.r3：e0(host).b0([内置 UA..., 自定义 UA..., bm 自定义]).V(ok).R(删除)
+  // 站点 UA 弹窗（内置/自定义 UA 列表 + 删除）
   private openSiteUaDialog(host: string): void {
     const options: string[] = []
     for (let i = 0; i < UA_TABLE.length; i++) {
@@ -2040,7 +2017,7 @@ export struct UaExceptionPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // R(x 删除) → w5.u：e0(-1000) 清覆盖
+            // 删除 → 清覆盖
             this.setSiteUa(this.pickHost, '', '')
             this.closeSiteUaDialog()
           })
@@ -2099,7 +2076,7 @@ export struct UaExceptionPage {
     this.pickDialogId = -1
   }
 
-  // v5.q3：d0(bm 自定义).u(false).i(现值, bh, 3).V(g3: l(str, ja.c.l(-999, input)))
+  // 自定义 UA 输入弹窗
   private openCustomInput(): void {
     const site = this.settings.getSiteSetting(this.pickHost)
     this.inputValue = site !== null && site.uaMode === 'custom' ? site.customUa : ''
@@ -2164,7 +2141,7 @@ export struct UaExceptionPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // g3：l(str, ja.c.l(-999, str2, str2))——空输入不动作
+            // 空输入不动作
             const ua = this.inputValue.trim()
             if (ua !== '') {
               this.setSiteUa(this.pickHost, 'custom', ua)
@@ -2192,20 +2169,20 @@ export struct UaExceptionPage {
   }
 }
 
-// jb/n1：图像子页（三态行 kr/kq/kp + bc 添加例外 + [已禁止]/[允许|例外] 分组 + 站点弹窗 + 删除）
+// 图像子页（三态行 + 添加例外 + [已禁止]/[允许|例外] 分组 + 站点弹窗 + 删除）
 @ComponentV2
 export struct ImageSettingPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
   @Local siteDialogId: number = -1
   @Local siteDialogHost: string = ''
   @Local pickChecked: number = -1
-  // 全局三态弹窗（n1.t3：e0(kt).b0([kr,kq,kp]).f0()）
+  // 全局三态弹窗
   @Local globalDialogId: number = -1
   @Local globalChecked: number = 1
 
@@ -2226,7 +2203,7 @@ export struct ImageSettingPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -2252,7 +2229,7 @@ export struct ImageSettingPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -2279,7 +2256,6 @@ export struct ImageSettingPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // q(1, kt 图像, r3(q(), r()))
             Column() {
               Text($r('app.string.orig_kt'))
                 .fontSize(15)
@@ -2335,7 +2311,7 @@ export struct ImageSettingPage {
                   })
               }, (host: string) => `d-${host}`)
             }
-            // 第二组：z10 ? c8 允许 : i4 例外（imageMode=1）
+            // 第二组：允许 / 例外（imageMode=1）
             if (this.hostsOfMode(SITE_MODE_ON).length > 0) {
               Text(this.globalShown() ? $r('app.string.perm_allow') : $r('app.string.orig_i4'))
                 .fontSize(12)
@@ -2401,8 +2377,7 @@ export struct ImageSettingPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -2460,7 +2435,7 @@ export struct ImageSettingPage {
     }
   }
 
-  // n1.t3：三态弹窗 [kr 有图模式, kq 无图模式, kp 仅 Wi-Fi 有图]
+  // 三态弹窗 [有图模式, 无图模式, 仅 Wi-Fi 有图]
   private openGlobalDialog(): void {
     this.globalChecked = this.settings.wifiOnlyImages ? 2 : (this.settings.noImage ? 1 : 0)
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -2628,7 +2603,7 @@ export struct ImageSettingPage {
     this.addDialogId = -1
   }
 
-  // n1.q3：e0(host).b0([允许, 禁止]).V(ok).R(删除)
+  // 站点弹窗 [允许, 禁止] + 删除
   private openSiteDialog(host: string): void {
     this.siteDialogHost = host
     this.pickChecked = this.settings.getSiteSetting(host)?.imageMode === SITE_MODE_ON ? 0 : 1
@@ -2745,13 +2720,13 @@ export struct ImageSettingPage {
   }
 }
 
-// jb/y1：JavaScript 子页（n 开关行 + bc 添加例外 + [已禁止]/[允许|例外] 分组 + 站点弹窗 + 删除）
+// JavaScript 子页（开关行 + 添加例外 + [已禁止]/[允许|例外] 分组 + 站点弹窗 + 删除）
 @ComponentV2
 export struct JavaScriptSettingPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
@@ -2776,7 +2751,7 @@ export struct JavaScriptSettingPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -2802,7 +2777,7 @@ export struct JavaScriptSettingPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -2829,7 +2804,7 @@ export struct JavaScriptSettingPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // n(1, lx JavaScript, z10 ? m0 允许网页运行 JavaScript : cx, z10)
+            // JavaScript 总开关
             SettingCheckRow({
               rowLabel: 'JavaScript', searchId: 'ssi_y1_1',
               rowDesc: this.settings.jsEnabled ? $r('app.string.orig_m0') : $r('app.string.orig_cx'),
@@ -2874,7 +2849,7 @@ export struct JavaScriptSettingPage {
                   })
               }, (host: string) => `d-${host}`)
             }
-            // 第二组：z10 ? c8 允许 : i4 例外（javaScriptMode=1）
+            // 第二组：允许 / 例外（javaScriptMode=1）
             if (this.hostsOfMode(SITE_MODE_ON).length > 0) {
               Text(this.settings.jsEnabled ? $r('app.string.perm_allow') : $r('app.string.orig_i4'))
                 .fontSize(12)
@@ -2940,8 +2915,7 @@ export struct JavaScriptSettingPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -3086,7 +3060,7 @@ export struct JavaScriptSettingPage {
     this.addDialogId = -1
   }
 
-  // y1.q3：e0(host).b0([允许, 禁止]).V(ok).R(删除)
+  // 站点弹窗 [允许, 禁止] + 删除
   private openSiteDialog(host: string): void {
     this.siteDialogHost = host
     this.pickChecked = this.settings.getSiteSetting(host)?.javaScriptMode === SITE_MODE_ON ? 0 : 1

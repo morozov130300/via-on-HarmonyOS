@@ -17,17 +17,17 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版 x7/j 数组 j + strings o4/i2/i1/i3/i0（sa/d1.java:315）
+// 脚本自动更新间隔（天）
 const SCRIPT_UPDATE_DAYS: number[] = [0, 1, 3, 7, 15]
 const SCRIPT_INTERVAL_LABELS: string[] = ['从不', '每天', '每 3 天', '每周', '每 15 天']
 
-// sa/d1.U3：添加菜单 [添加脚本 ba / 下载脚本 l_ / 导入脚本 l9]
+// 添加菜单 [添加脚本 / 下载脚本 / 导入脚本]
 @ComponentV2
 export struct UserScriptsPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 滑动返回（每个页面统一包的滑动返回容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   @Local slideOffset: string = '0'
   @Local updating: boolean = false
@@ -85,7 +85,7 @@ export struct UserScriptsPage {
       title: $r('app.string.scripts'),
       rightText2: this.anyScriptWithUrl() ? $r('app.string.update_btn') : '',
       rightIcon: $r('sys.symbol.plus'),
-      // 原版 ua/t.java:103：添加键描述 f14190v0→ba「添加脚本」
+      // 添加键描述「添加脚本」
       rightIconDesc: $r('app.string.add_script'),
       onBack: () => {
         this.navPathStack.pop()
@@ -141,7 +141,7 @@ export struct UserScriptsPage {
     this.helpRequested++
   }
 
-  // U3：添加菜单 [添加脚本/下载脚本/导入脚本]（sa/d1.java:533-540）
+  // 添加菜单 [添加脚本/下载脚本/导入脚本]
   private showAddMenu(): void {
     ActionSheet.show({
       title: $r('app.string.scripts'),
@@ -219,10 +219,10 @@ export struct UserScriptsPage {
               .width('100%')
               .padding({ left: 16, top: 10, bottom: 6 })
             ForEach(this.settings.userScripts, (script: UserScriptRec) => {
-              // v7.5.0 对齐（原版 x8/j0）：负数 id 为内置脚本（翻译引擎等），不在脚本列表展示
+              // 负数 id 为内置脚本（翻译引擎等），不在脚本列表展示
               if (script.id >= 0) {
-                // a6.o + sa/h1.m：名称行 + 版本号行（f123j，空隐藏）+ 启用开关；
-                // sa/h1:54：全局脚本停用或脚本不完整（无内容）时整行 alpha 0.5
+                // 名称行 + 版本号行（空隐藏）+ 启用开关；
+                // 全局脚本停用或脚本不完整（无内容）时整行 alpha 0.5
               Column() {
                 Row() {
                   Text(script.name)
@@ -233,7 +233,7 @@ export struct UserScriptsPage {
                     .layoutWeight(1)
                   SettingCheckControl({
                     isChecked: script.enabled,
-                    // 原版全局关闭仅降低整行透明度，单脚本开关仍可独立操作；空脚本不可启用。
+                    // 全局关闭仅降低整行透明度，单脚本开关仍可独立操作；空脚本不可启用。
                     disabled: script.code === '',
                     onChange: (isOn: boolean): void => {
                       script.enabled = isOn
@@ -257,7 +257,7 @@ export struct UserScriptsPage {
               .width('100%')
               .opacity(!this.settings.scriptEnabled || script.code === '' ? 0.5 : 1)
               .onClick(() => {
-                // sa/d1.D3：条目点击（开关自身消费点击，不触发）
+                // 条目点击（开关自身消费点击，不触发）
                 this.onScriptClick(script)
               })
               .gesture(LongPressGesture().onActionEnd(() => {
@@ -281,7 +281,7 @@ export struct UserScriptsPage {
           },
           onConfirm: (url: string) => {
             this.downloadInputShow = false
-            // sa/d1.q3：地址校验 i6.i0.s（http:// 或 https:// 前缀，a0z 链接无效。）
+            // 地址校验（http:// 或 https:// 前缀，否则链接无效）
             if (!url.startsWith('http://') && !url.startsWith('https://')) {
               this.toast('链接无效。')
               return
@@ -349,6 +349,9 @@ export struct UserScriptsPage {
           .borderRadius(18)
           .border({ width: 1, color: $r('app.color.dialog_border') })
           .backgroundColor($r('app.color.dialog_bg'))
+          // 卡片吞掉点击：防止点标题/列表项文字等无手势区域透传到遮罩误关弹窗
+          .onClick(() => {
+          })
         }
         .width('100%')
         .height('100%')
@@ -375,7 +378,7 @@ export struct UserScriptsPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -389,8 +392,7 @@ export struct UserScriptsPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -419,7 +421,7 @@ export struct UserScriptsPage {
     })
   }
 
-  // r4/x3：自动更新间隔 {0,1,3,7,15} 天
+  // 自动更新间隔 {0,1,3,7,15} 天
   private pickAutoUpdate(): void {
     const sheets: SheetInfo[] = []
     for (let i = 0; i < SCRIPT_UPDATE_DAYS.length; i++) {
@@ -439,9 +441,9 @@ export struct UserScriptsPage {
     })
   }
 
-  // P3/T3：长按菜单 [编辑 a3 / 更新 a0j / 主页 km / 复制链接 s / 删除 x]
-  // （sa/d1.java:209-274——原版长按菜单无 GM registerMenuCommand 命令，
-  //   GM 命令展示在「网页脚本」页 ua.i，见 WebScriptsPage）
+  // 长按菜单 [编辑 / 更新 / 主页 / 复制链接 / 删除]
+  // （长按菜单无 GM registerMenuCommand 命令，
+  //   GM 命令展示在「网页脚本」页，见 WebScriptsPage）
   private showScriptMenu(script: UserScriptRec): void {
     const sheets: SheetInfo[] = []
     sheets.push({
@@ -456,7 +458,7 @@ export struct UserScriptsPage {
       sheets.push({
         title: $r('app.string.update_btn'),
         action: (): void => {
-          // sa/d1.u4 → l4：长按「更新」无预确认，直接下载（确认在解析后 t2.n 弹窗）
+          // 长按「更新」无预确认，直接下载（确认在解析后弹窗）
           this.downloadAndInstall(script.downloadUrl, script.id)
         }
       })
@@ -489,7 +491,7 @@ export struct UserScriptsPage {
     })
   }
 
-  // sa/d1.D3：点击条目——不完整脚本（无内容，p5/b.w）先询问下载完整脚本（ro），其余进入编辑
+  // 点击条目——不完整脚本（无内容）先询问下载完整脚本，其余进入编辑
   private onScriptClick(script: UserScriptRec): void {
     if (script.code === '') {
       showViaConfirm(this.getUIContext(), {
@@ -503,7 +505,7 @@ export struct UserScriptsPage {
         secondaryButton: {
           value: $r('app.string.confirm'),
           action: () => {
-            // sa/d1.r3 → l4(下载地址, id)：下载并走解析确认流程
+            // 下载并走解析确认流程
             this.downloadAndInstall(script.downloadUrl, script.id)
           }
         }
@@ -516,7 +518,7 @@ export struct UserScriptsPage {
   }
 
   private openHomepage(script: UserScriptRec): void {
-    // z8.b0.P：在浏览器内打开脚本主页
+    // 在浏览器内打开脚本主页
     TabStore.getInstance().newTabAt(script.homepageUrl, false)
   }
 
@@ -529,7 +531,7 @@ export struct UserScriptsPage {
     })
   }
 
-  // Y3：删除确认 fl「你确定删除 %s 吗？」（R.string.ok / R.string.cancel）
+  // 删除确认「你确定删除 %s 吗？」
   private confirmDelete(script: UserScriptRec): void {
     showViaConfirm(this.getUIContext(), {
       message: `你确定删除 ${script.name} 吗？`,
@@ -547,11 +549,11 @@ export struct UserScriptsPage {
     })
   }
 
-  // g4：导入脚本（文件选择 → h3 → j4：z3 读全文 → G3 解析）
+  // 导入脚本（文件选择 → 读全文 → 解析）
   private importScript(): void {
     try {
       const docPicker = new picker.DocumentViewPicker()
-      // sa/d1.g4：MIME 过滤 text/plain、application/javascript、text/javascript；
+      // MIME 过滤 text/plain、application/javascript、text/javascript；
       // 鸿蒙 DocumentSelectOptions 仅支持后缀过滤，取等价后缀集合
       docPicker.select({ fileSuffixFilters: ['.txt', '.js', '.user.js'] }).then((uris: Array<string>) => {
         if (uris.length === 0) {
@@ -559,9 +561,9 @@ export struct UserScriptsPage {
         }
         try {
           const content = fileIo.readTextSync(uris[0])
-          // j4：解析前提示 zg 解析脚本中…
+          // 解析前提示解析脚本中…
           this.toast('解析脚本中…')
-          // 原版传全文（r5.b.p 存完整内容），不做截断
+          // 传全文（存完整内容），不做截断
           this.installFromCode(content, '', 0)
         } catch (error) {
           this.toast('解析脚本失败！')
@@ -574,7 +576,7 @@ export struct UserScriptsPage {
     }
   }
 
-  // l4/k4：下载并安装脚本（zg 解析脚本中… → s4/t2.n 确认）；s5.b.d 下载含镜像回退
+  // 下载并安装脚本（解析脚本中… → 确认）；下载含镜像回退
   private downloadAndInstall(url: string, id: number): void {
     this.toast('解析脚本中…')
     fetchScriptText(url).then((code: string | null) => {
@@ -590,7 +592,7 @@ export struct UserScriptsPage {
     })
   }
 
-  // G3/H3（z8/t2.n）：解析后按「新脚本 / 已存在且版本相同 / 已存在且版本不同」三态确认：
+  // 解析后按「新脚本 / 已存在且版本相同 / 已存在且版本不同」三态确认：
   // yy+na 安装脚本 / z2+nf 重新安装脚本 / z9+nl 更新脚本（版本空回退旧版本，再回退 "0.1"，字符串等值比较）
   private installFromCode(code: string, sourceUrl: string, id: number): void {
     const parsed = parseUserScriptMeta(code, sourceUrl)
@@ -634,8 +636,8 @@ export struct UserScriptsPage {
     })
   }
 
-  // p5/b.i：已装脚本查找——id > 0 按 id；否则 download_url 与 script_id（MD5(host+name)，
-  // r5/a.f:289）双判据（script_id = ? OR download_url = ?）
+  // 已装脚本查找——id > 0 按 id；否则 download_url 与 script_id（MD5(host+name)）
+  // 双判据（script_id = ? OR download_url = ?）
   private findExistingScript(parsed: UserScriptRec, id: number): UserScriptRec | null {
     const scripts = this.settings.userScripts
     if (id > 0) {
@@ -663,8 +665,7 @@ export struct UserScriptsPage {
     return null
   }
 
-  // t2.f 确认分支：p5/b.p 持久化（更新/重装保留原启用位 t2.n:147 aVar.g(cVar.j())，
-  // 新脚本默认启用）→ toast zj 安装成功
+  // 持久化（更新/重装保留原启用位，新脚本默认启用）→ toast 安装成功
   private persistScript(parsed: UserScriptRec, existing: UserScriptRec | null, id: number): void {
     if (existing !== null) {
       parsed.id = existing.id
@@ -685,7 +686,7 @@ export struct UserScriptsPage {
   }
 
   // p5 scripts 表扩展列（icon_url/support_url/resources/script_id/last_updated_at）旁路持久化，
-  // metaStoreSaveScript 同步刷新 last_updated_at（r5/a.f:231-232，避免下个自动更新周期立即重拉）
+  // metaStoreSaveScript 同步刷新 last_updated_at（避免下个自动更新周期立即重拉）
   private persistScriptMeta(script: UserScriptRec): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -698,7 +699,7 @@ export struct UserScriptsPage {
     })
   }
 
-  // q4/w4：更新全部（ch 更新 → a0q 开始更新… → a0r 脚本更新完成。）
+  // 更新全部（toast 开始更新… → 脚本更新完成。）
   private updateAll(): void {
     if (this.updating) {
       return
@@ -706,7 +707,7 @@ export struct UserScriptsPage {
     const targets: UserScriptRec[] = []
     for (let i = 0; i < this.settings.userScripts.length; i++) {
       const script = this.settings.userScripts[i]
-      // sa/d1.q4：enabled && i6.i0.s(downloadUrl)（http:// 或 https:// 前缀）
+      // enabled && downloadUrl 为 http:// 或 https:// 前缀
       if (script.enabled && (script.downloadUrl.startsWith('http://') ||
         script.downloadUrl.startsWith('https://'))) {
         targets.push(script)
@@ -755,7 +756,7 @@ export struct UserScriptsPage {
     }
     for (let i = 0; i < targets.length; i++) {
       const script = targets[i]
-      // sa/d1.v4 → s5.b.d：更新下载同样走镜像回退
+      // 更新下载同样走镜像回退
       fetchScriptText(script.downloadUrl).then((code: string | null) => {
         if (code !== null && code.trim() !== '') {
           const parsed = parseUserScriptMeta(code, script.downloadUrl)
@@ -826,6 +827,9 @@ struct ScriptDownloadOverlay {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
+      // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -837,24 +841,24 @@ struct ScriptDownloadOverlay {
   }
 }
 
-// sa/o.java：脚本编辑器 1:1（标题 a3 编辑 / ba 添加脚本；工具动作 k9 帮助 + ap 保存；
-// 正文 = 等宽代码编辑器（提示 sl「代码 (JavaScript)」）；新建脚本使用默认模板（X1:304，
-// 作用网址替换 @match、namespace 追加 6 位随机后缀 g6.p.b(6)）；
-// 保存解析失败 → yh/mz 询问添加默认 Metadata 块（e3：在正文开头插入）；未保存关闭 → g6/nt
-// 确认（sa 保存并退出 / i9 退出）；帮助弹窗 u3 HTML + m_ 了解更多（Tampermonkey 文档）
+// 脚本编辑器（标题「编辑」/「添加脚本」；工具动作 = 帮助 + 保存；
+// 正文 = 等宽代码编辑器（提示「代码 (JavaScript)」）；新建脚本使用默认模板
+// （作用网址替换 @match、namespace 追加 6 位随机后缀）；
+// 保存解析失败 → 询问添加默认 Metadata 块（在正文开头插入）；未保存关闭 →
+// 确认（保存并退出 / 退出）；帮助弹窗 HTML + 了解更多（Tampermonkey 文档）
 const SCRIPT_TEMPLATE: string = '// ==UserScript==\n// @name         New Userscript\n' +
   '// @namespace    https://uiayoo.com/\n// @version      0.1\n' +
   '// @description  try to take over the world!\n// @author       You\n' +
   '// @run-at       document-end\n// @match        https://*/*\n// @grant        none\n' +
   '// ==/UserScript==\n\n(function() {\n    \'use strict\';\n\n    // Your code here...\n})();'
 
-// sa/o.e3：解析失败时插入正文开头的默认 Metadata 块（与原版逐字一致）
+// 解析失败时插入正文开头的默认 Metadata 块
 const META_BLOCK_TEMPLATE: string = '// ==UserScript==\n// @name         New Userscript\n' +
   '// @namespace    https://uiayoo.com/\n// @version      0.1\n' +
   '// @description  try to take over the world!\n// @author       You\n' +
   '// @run-at       document-end\n// @match        https://*/*\n// @grant        none\n// ==/UserScript==\n\n'
 
-// sa/o 帮助弹窗正文（x7.u.u3，Html.fromHtml 富文本）
+// 帮助弹窗正文（Html.fromHtml 富文本）
 const HELP_HTML: string = '<b>Metadata 块</b><br /> Metadata 必须使用如下格式:<br /> <tt> // ==UserScript==' +
   '<br /> // @key value<br /> // ==/UserScript== </tt> <br /><br /> <b><tt>@name</tt></b>：脚本名称。 ' +
   '<br /><br /> <b><tt>@namespace</tt></b>：<tt>@namespace</tt> 和 <tt>@name</tt> 是脚本的唯一 ID。 ' +
@@ -887,7 +891,7 @@ function randomToken(length: number): string {
   return result
 }
 
-// sa/o.X1:304：新建脚本默认模板——作用网址 i6.i0.s 有效时替换 @match；namespace 追加 6 位随机后缀
+// 新建脚本默认模板——作用网址有效时替换 @match；namespace 追加 6 位随机后缀
 function newScriptTemplate(url: string): string {
   const validUrl = url.startsWith('http://') || url.startsWith('https://')
   let template = validUrl ? SCRIPT_TEMPLATE.replace('https://*/*', url) : SCRIPT_TEMPLATE
@@ -954,7 +958,7 @@ export struct ScriptEditOverlay {
     .height('100%')
   }
 
-  // sa/o.a：帮助弹窗（标题 k9 帮助，正文 u3 富文本，OK 关闭，m_ 了解更多打开 Tampermonkey 文档）
+  // 帮助弹窗（标题「帮助」，正文富文本，OK 关闭，「了解更多」打开 Tampermonkey 文档）
   @Builder
   helpDialog() {
     Column() {
@@ -973,7 +977,7 @@ export struct ScriptEditOverlay {
         Row() {
           Blank().layoutWeight(1)
           UiaDialogButton({ label: $r('app.string.orig_m_'), onAction: () => {
-            // z8.b0.P：浏览器内打开 Tampermonkey 文档
+            // 浏览器内打开 Tampermonkey 文档
             TabStore.getInstance().newTabAt('https://www.tampermonkey.net/documentation.php', false)
           } })
           UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
@@ -987,6 +991,9 @@ export struct ScriptEditOverlay {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
+      // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -997,14 +1004,14 @@ export struct ScriptEditOverlay {
     })
   }
 
-  // sa/o.s3：未保存判定（空内容或与初始内容一致视为未改动）
+  // 未保存判定（空内容或与初始内容一致视为未改动）
   private unchanged(): boolean {
     return this.code === '' || this.code === this.initialCode
   }
 
-  // sa/o.u3：关闭路径——未改动直接关闭，否则 g6/nt 确认（sa 保存并退出 / i9 退出）
-  // sa/o.w3/v3：保存——未改动直接关闭；解析失败 → yh/mz 询问添加默认 Metadata 块；
-  // 成功 → d3/b3 持久化后关闭
+  // 关闭路径——未改动直接关闭，否则确认（保存并退出 / 退出）
+  // 保存——未改动直接关闭；解析失败 → 询问添加默认 Metadata 块；
+  // 成功 → 持久化后关闭
   private save(): void {
     if (this.unchanged()) {
       this.onClose()

@@ -1,23 +1,23 @@
-﻿// CopilotStore.ets —— 原版 p9 包数据层 1:1 移植
+﻿// CopilotStore.ets —— AI 助手数据层
 //
-// 对应原版类：
-// - p9/l.java  → AiBackend（服务商）
-// - p9/r.java  → AiThread（会话）
-// - p9/n.java  → AiMsg（消息，字段序 toString：id/threadId/content/reasoning/role/flags/createdAt/updatedAt）
-// - p9/q.java  → AiSuggestion（提示词）
-// - p9/w.java  → SQLiteOpenHelper（DB 名 copilot，版本 4，四表 SQL 逐字照抄）
-// - p9/v.java  → 门面（DB CRUD + 内存 url→threadId Map y/z）
-// - p9/s.java  → 预设服务商 c()、密钥链接 a()、系统提示词 b()/h()、占位符解析 i()/j()、flags g()
-// - p9/n.a/j/s/u → 消息工厂
+// 组成：
+// - AiBackend（服务商）
+// - AiThread（会话）
+// - AiMsg（消息，字段序 toString：id/threadId/content/reasoning/role/flags/createdAt/updatedAt）
+// - AiSuggestion（提示词）
+// - SQLiteOpenHelper（DB 名 copilot，版本 4，四表 SQL 逐字照抄）
+// - 门面（DB CRUD + 内存 url→threadId Map）
+// - 预设服务商、密钥链接、系统提示词、占位符解析、flags
+// - 消息工厂
 //
-// 引擎（p9/m SSE）在 AiEngine.ets；DB 门面与引擎由上层组合（对应 v 持有 m）。
+// 引擎（SSE）在 AiEngine.ets；DB 门面与引擎由上层组合。
 
 import { relationalStore, preferences } from '@kit.ArkData'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
 import { AppSettings } from './Settings'
 
-// ----- 角色（role 列为 TEXT，值与原版一致：system / user / assistant）-----
+// ----- 角色（role 列为 TEXT：system / user / assistant）-----
 
 export const ROLE_SYSTEM = 'system'
 export const ROLE_USER = 'user'
@@ -25,7 +25,7 @@ export const ROLE_ASSISTANT = 'assistant'
 
 // ----- 模型 -----
 
-// p9/l.java：AI 服务商
+// AI 服务商
 export class AiBackend {
   id: string = ''
   name: string = ''
@@ -37,7 +37,7 @@ export class AiBackend {
   createdAt: number = 0
 }
 
-// p9/r.java：会话
+// 会话
 export class AiThread {
   id: string = ''
   name: string = ''
@@ -47,7 +47,7 @@ export class AiThread {
   createdAt: number = 0
 }
 
-// p9/n.java：消息
+// 消息
 export class AiMsg {
   id: string = ''
   threadId: string = ''
@@ -59,7 +59,7 @@ export class AiMsg {
   updatedAt: number = 0
 }
 
-// p9/q.java：提示词（type：1=系统提示词、2=消息模板）
+// 提示词（type：1=系统提示词、2=消息模板）
 export class AiSuggestion {
   id: string = ''
   name: string = ''
@@ -71,16 +71,16 @@ export class AiSuggestion {
   createdAt: number = 0
 }
 
-// c9/z.java：网页附件（title/url/content）
+// 网页附件（title/url/content）
 export class AiAttachment {
   title: string = ''
   url: string = ''
   content: string = ''
 }
 
-// ----- 占位符（p9/s.i/j 1:1）-----
+// ----- 占位符 -----
 
-// p9/s.j()：合法占位符判定（含空格直接 false）
+// 合法占位符判定（含空格直接 false）
 function isValidVar(token: string, type: number): boolean {
   if (token.indexOf(' ') >= 0) {
     return false
@@ -91,7 +91,7 @@ function isValidVar(token: string, type: number): boolean {
   return token === '{{input}}'
 }
 
-// p9/s.i()：从 content 中解析占位符（处理嵌套 {{ ：取最后一个 {{ 到其后的 }}）
+// 从 content 中解析占位符（处理嵌套 {{ ：取最后一个 {{ 到其后的 }}）
 export function extractVars(content: string, type: number): string[] {
   const result: string[] = []
   if (content === '') {
@@ -124,7 +124,7 @@ export function extractVars(content: string, type: number): string[] {
   return result
 }
 
-// p9/s.g()：required 中含网页变量 → 1，否则 0（提示词 flags）
+// required 中含网页变量 → 1，否则 0（提示词 flags）
 export function webpageVarFlags(required: string[]): number {
   if (required === null || required.length === 0) {
     return 0
@@ -133,12 +133,12 @@ export function webpageVarFlags(required: string[]): number {
     required.includes('{{webpage_content}}')) ? 1 : 0
 }
 
-// ----- 预设服务商（p9/s.c，中文 locale 分支 z8.f.h()）-----
+// ----- 预设服务商（中文 locale 分支）-----
 
 export const AI_PRESET_ORDER_ZH: string[] =
   ['', 'BYTEDANCE', 'ALIYUN', 'DEEPSEEK', 'SILICONFLOW', 'OPENROUTER', 'CHATGPT', 'GEMINI', 'CLAUDE']
 
-// p9/s.c()：按 key 生成预设服务商；未知返回 null
+// 按 key 生成预设服务商；未知返回 null
 export function presetBackend(key: string): AiBackend | null {
   const b = new AiBackend()
   const now = Date.now()
@@ -460,7 +460,7 @@ export function newSuggestion(name: string, content: string, type: number): AiSu
   return s
 }
 
-// 旧版占位实现的 aiProvider → 服务商名/接口地址（迁移用，原版无此映射）
+// 旧版占位实现的 aiProvider → 服务商名/接口地址（迁移用）
 function legacyProviderName(provider: string): string {
   if (provider === 'deepseek') {
     return 'DeepSeek'
@@ -589,7 +589,7 @@ export class CopilotStore {
     await rdb.executeSql('PRAGMA user_version = 4')
   }
 
-  // 旧占位数据一次性迁移（原版无此逻辑）：
+  // 旧占位数据一次性迁移：
   // aiPrompts(JSON 数组)→suggestions 表；aiApiKey/aiProvider/aiModel→自定义服务商 + aibackend/aimodel
   // 库中已有数据则跳过对应部分，不删除任何旧偏好
   private async migrateLegacy(context: Context): Promise<void> {

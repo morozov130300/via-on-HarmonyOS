@@ -176,6 +176,11 @@ export struct AiPanel {
     }
   }
 
+  aboutToDisappear(): void {
+    this.gen++
+    this.engine.stop()
+  }
+
   // ----- e0.s0()：加载当前服务商 -----
   private async s0(): Promise<void> {
     this.backend = await this.store.backend(this.settings.aiBackend)
@@ -668,7 +673,11 @@ export struct AiPanel {
 
   // ----- e0.O()/w()：批量删除主题 -----
   private async deleteThreads(ids: string[]): Promise<void> {
+    const currentGeneration = this.gen
     await this.store.deleteThreads(ids)
+    if (currentGeneration !== this.gen) {
+      return
+    }
     const cur = this.thread
     let hitCurrent = false
     for (let i = 0; i < ids.length; i++) {

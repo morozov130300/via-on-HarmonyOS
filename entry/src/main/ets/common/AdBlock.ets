@@ -1,16 +1,16 @@
 import { AppSettings } from './Settings'
 import { hostOf } from './SearchEngines'
 
-// ===== 原版 Uia 7.4.0 广告拦截引擎完整端口 =====
-// w4/d.java 网络规则（类型位掩码/第三方/域名数组/异常位）→ Filter
-// v4/c.java 匹配引擎（hostSet + 5 字符子串 Map + 域名域 Map）→ FilterEngine
-// w4/a.java + v4/b.java 元素隐藏规则与存储 → CosmeticFilter / CosmeticStore
-// b5/c.java 工具（m host、p 折叠、s 第三方、u/w 通配、a/g/h 子串扫描）
-// x4/a.java 组合装载（custom + 内建 + 订阅）→ AdBlocker
+// ===== 广告拦截引擎 =====
+// 网络规则（类型位掩码/第三方/域名数组/异常位）→ Filter
+// 匹配引擎（hostSet + 5 字符子串 Map + 域名域 Map）→ FilterEngine
+// 元素隐藏规则与存储 → CosmeticFilter / CosmeticStore
+// 工具（host 折叠、第三方判定、通配匹配、子串扫描）
+// 组合装载（custom + 内建 + 订阅）→ AdBlocker
 
-// ---- b5/c.java 工具 ----
+// ---- 工具 ----
 
-// b5/c.m：取 URL host（去 scheme、路径、端口）
+// 取 URL host（去 scheme、路径、端口）
 function hostOfUrl(url: string): string {
   if (url === '') {
     return ''
@@ -28,7 +28,7 @@ function hostOfUrl(url: string): string {
   return colonIndex > 0 ? str.substring(0, colonIndex) : str
 }
 
-// b5/c.p：域名折叠到主域（处理 com/net/org/gov/co 双级后缀）
+// 域名折叠到主域（处理 com/net/org/gov/co 双级后缀）
 function foldHost(host: string): string {
   if (host === '') {
     return host
@@ -48,7 +48,7 @@ function foldHost(host: string): string {
   return host.substring(cut + 1)
 }
 
-// b5/c.s：第三方判定（host 与 pageHost 不同域）
+// 第三方判定（host 与 pageHost 不同域）
 function isThirdParty(host: string, pageHost: string): boolean {
   if (host === '' || pageHost === '' || host === pageHost || host.includes(foldHost(pageHost))) {
     return false
@@ -56,7 +56,7 @@ function isThirdParty(host: string, pageHost: string): boolean {
   return true
 }
 
-// b5/c.a：URL 主体是否含 ≥5 连续普通字符（复杂规则判定用）
+// URL 主体是否含 ≥5 连续普通字符（复杂规则判定用）
 function hasFivePlainChars(url: string): boolean {
   if (url.length < 5) {
     return false
@@ -81,7 +81,7 @@ function hasFivePlainChars(url: string): boolean {
   return false
 }
 
-// b5/c.g：从 URL 中找第一个不在集合里的 5 字符子串（规则索引键）
+// 从 URL 中找第一个不在集合里的 5 字符子串（规则索引键）
 function firstFreeSubstring(url: string, taken: Set<string>): string | null {
   if (url.length < 5) {
     return null
@@ -113,7 +113,7 @@ function firstFreeSubstring(url: string, taken: Set<string>): string | null {
   return null
 }
 
-// b5/c.h：URL 主体全部 5 字符子串（域名域规则索引键）
+// URL 主体全部 5 字符子串（域名域规则索引键）
 function allSubstrings(url: string): string[] | null {
   if (url.length < 5) {
     return null
@@ -146,7 +146,7 @@ function allSubstrings(url: string): string[] | null {
   return result.length === 0 ? null : result
 }
 
-// b5/c.f：按分隔符切分（跳过空段）
+// 按分隔符切分（跳过空段）
 function splitSkipEmpty(text: string, sep: string): string[] {
   if (text.length === 0) {
     return []
@@ -169,12 +169,12 @@ function splitSkipEmpty(text: string, sep: string): string[] {
   return result
 }
 
-// b5/c.r：^ 通配可匹配的非 URL 字符
+// ^ 通配可匹配的非 URL 字符
 function isSeparatorChar(c: string): boolean {
   return c === '/' || c === '.'
 }
 
-// b5/c.r（同名重载语义）：^ 可匹配字符判定
+// ^ 可匹配字符判定
 function isWildcardStopChar(c: string): boolean {
   if (c >= '0' && c <= '9') {
     return false
@@ -188,7 +188,7 @@ function isWildcardStopChar(c: string): boolean {
   return true
 }
 
-// b5/c.w：规则首尾补 *
+// 规则首尾补 *
 function padWithStars(pattern: string): string {
   let str = pattern
   if (str.charAt(0) !== '*') {
@@ -200,7 +200,7 @@ function padWithStars(pattern: string): string {
   return str
 }
 
-// b5/c.u：ABP 通配匹配（^ 分隔符、| 斜杠点、* 任意）
+// ABP 通配匹配（^ 分隔符、| 斜杠点、* 任意）
 function abpWildcardMatch(pattern: string, url: string): boolean {
   let p = 0
   let u = 0
@@ -231,9 +231,9 @@ function abpWildcardMatch(pattern: string, url: string): boolean {
   return p === pattern.length
 }
 
-// ---- w4/d.java 网络规则 ----
+// ---- 网络规则 ----
 
-// 类型位（w4/d.i 位映射）
+// 类型位映射
 const TYPE_SCRIPT = 32
 const TYPE_OTHER = 16
 const TYPE_IMAGE = 64
@@ -253,7 +253,7 @@ export class NetFilter {
   domains: string[] | null = null
   flags: number = 0
 
-  // w4/d.i：解析一行网络规则；不合法返回 null
+  // 解析一行网络规则；不合法返回 null
   static parse(line: string): NetFilter | null {
     const text = line.trim()
     if (text.length < 5 || text.charAt(0) === '!' || text.indexOf('\\') >= 0) {
@@ -320,7 +320,7 @@ export class NetFilter {
           case 'ping':
           case 'object-subrequest':
           case 'generichide':
-            // 原版不支持：置 z10（未知）不计类型位
+            // 不支持：置未知不计类型位
             known = false
             hasUnknown = true
             break
@@ -384,7 +384,7 @@ export class NetFilter {
         i = commaIndex + 1
       }
       if (hasUnknown && typeBits === 0) {
-        // 未知选项且无类型位 → 丢弃（w4/d:387-389）
+        // 未知选项且无类型位 → 丢弃
         return null
       }
       filter.flags = typeBits | extra
@@ -394,22 +394,22 @@ export class NetFilter {
     return filter
   }
 
-  // w4/d.e()：类型位
+  // 类型位
   typeBits(): number {
     return this.flags & TYPE_ALL_MASK
   }
 
-  // w4/d.f()：第三方位（2=第三方 4=第一方）
+  // 第三方位（2=第三方 4=第一方）
   partyBits(): number {
     return this.flags & 6
   }
 
-  // w4/d.g()：异常规则（@@）
+  // 异常规则（@@）
   isException(): boolean {
     return (this.flags & 1) !== 0
   }
 
-  // w4/d.h()：URL 匹配（含类型/第三方/域名限定）
+  // URL 匹配（含类型/第三方/域名限定）
   matches(url: string, pageHost: string, requestBits: number, thirdParty: boolean): boolean {
     if (this.typeBits() !== 0 && (requestBits & this.typeBits()) === 0) {
       return false
@@ -458,7 +458,7 @@ export class NetFilter {
     return url.includes(content)
   }
 
-  // w4/d.m()：还原规则文本（拦截页展示用）
+  // 还原规则文本（拦截页展示用）
   toRuleString(): string {
     let sb = ''
     if (this.isException()) {
@@ -527,14 +527,14 @@ export class NetFilter {
   }
 }
 
-// ---- w4/a.java + v4/b.java 元素隐藏 ----
+// ---- 元素隐藏 ----
 
 export class CosmeticFilter {
   content: string = ''
   domains: string[] | null = null
   flag: number = 0
 
-  // w4/a.e()：选择器合法性校验
+  // 选择器合法性校验
   static validateSelector(selector: string): string | null {
     if (selector === '') {
       return null
@@ -601,7 +601,7 @@ export class CosmeticFilter {
     return null
   }
 
-  // w4/a.d()：解析一行元素隐藏规则
+  // 解析一行元素隐藏规则
   static parse(line: string): CosmeticFilter | null {
     const text = line.trim()
     if (text === '') {
@@ -661,7 +661,7 @@ export class CosmeticFilter {
   }
 }
 
-// v4/b.java：domain → 选择器集合
+// domain → 选择器集合
 class CosmeticStore {
   // key '' = 通用；'~domain' = 异常；domain = 域名限定
   private map: Map<string, string[]> = new Map()
@@ -670,7 +670,6 @@ class CosmeticStore {
     this.map.clear()
   }
 
-  // v4/b.c()
   add(filter: CosmeticFilter): void {
     if (filter.domains === null || filter.domains.length === 0) {
       this.addInternal(filter.content, '')
@@ -684,7 +683,6 @@ class CosmeticStore {
     }
   }
 
-  // v4/b.d()
   remove(filter: CosmeticFilter): void {
     if (filter.domains === null || filter.domains.length === 0) {
       this.removeInternal(filter.content, '')
@@ -735,7 +733,7 @@ class CosmeticStore {
     return list
   }
 
-  // v4/b.e()：按 host 生成元素隐藏 CSS（每 100 条一组 {display:none!important}）
+  // 按 host 生成元素隐藏 CSS（每 100 条一组 {display:none!important}）
   cssForHost(host: string): string {
     const selectors = this.selectorsFor(host)
     if (selectors === null) {
@@ -753,7 +751,7 @@ class CosmeticStore {
     return css
   }
 
-  // v4/b.h()：域名限定 ∪ 通用 - 异常
+  // 域名限定 ∪ 通用 - 异常
   private selectorsFor(host: string): string[] | null {
     const hostSelectors = this.getOf(host)
     const folded = foldHost(host)
@@ -795,7 +793,7 @@ class CosmeticStore {
   }
 }
 
-// ---- v4/c.java 匹配引擎 ----
+// ---- 匹配引擎 ----
 
 class FilterEngine {
   // 5 字符子串 → 规则（例外/拦截）
@@ -806,7 +804,7 @@ class FilterEngine {
   private domainBlock: Map<string, NetFilter> = new Map()
   // ||host^ 简单域名规则
   private hostSet: Set<string> = new Set()
-  // 批量装载暂存（v4/c.f13033f）
+  // 批量装载暂存
   private pending: Set<NetFilter> | null = null
 
   clear(): void {
@@ -818,7 +816,7 @@ class FilterEngine {
     this.pending = null
   }
 
-  // v4/c.a()：开始批量装载
+  // 开始批量装载
   beginBatch(): void {
     if (this.pending !== null) {
       return
@@ -842,7 +840,7 @@ class FilterEngine {
     this.domainBlock.clear()
   }
 
-  // v4/c.b()：结束批量装载
+  // 结束批量装载
   endBatch(): void {
     if (this.pending === null) {
       return
@@ -853,7 +851,6 @@ class FilterEngine {
     this.pending = null
   }
 
-  // v4/c.d()/e()
   add(filter: NetFilter): void {
     const host = this.simpleHostOf(filter)
     if (host !== null) {
@@ -888,7 +885,7 @@ class FilterEngine {
     }
   }
 
-  // v4/c.f()/h()：domain= 限定规则按域名建索引
+  // domain= 限定规则按域名建索引
   private addToDomainIndex(filter: NetFilter): void {
     if (filter.domains === null || filter.domains.length === 0 || hasFivePlainChars(filter.content ?? '')) {
       return
@@ -923,7 +920,7 @@ class FilterEngine {
     }
   }
 
-  // v4/c.g()：||host^ 简单域名规则 → host；否则 null
+  // ||host^ 简单域名规则 → host；否则 null
   private simpleHostOf(filter: NetFilter): string | null {
     if (filter.flags !== 0 || filter.content === null || filter.content.length < 3) {
       return null
@@ -954,7 +951,7 @@ class FilterEngine {
     return content.substring(1, end)
   }
 
-  // v4/c.c()：URL 匹配（返回命中的规则）
+  // URL 匹配（返回命中的规则）
   match(url: string, requestBits: number, pageUrl: string): NetFilter | null {
     const host = hostOfUrl(url)
     let hostHit: NetFilter | null = null
@@ -1003,7 +1000,7 @@ class FilterEngine {
       }
       windowEnd = start
     }
-    // 域名域规则：page host 的 5 字符窗口扫描（v4/c 截断部分）
+    // 域名域规则：page host 的 5 字符窗口扫描
     let result: NetFilter | null = hostHit
     if (pageHost !== '') {
       let i = -1
@@ -1039,7 +1036,7 @@ class FilterEngine {
   }
 }
 
-// ---- b5/c.v() 行分类 ----
+// ---- 行分类 ----
 
 type ParsedLine = NetFilter | CosmeticFilter | null
 
@@ -1053,7 +1050,7 @@ function parseRuleLine(line: string): ParsedLine {
   return NetFilter.parse(line)
 }
 
-// b5.c.v()：规则行可解析判定（规则编辑器 z7.v.q3 非法行校验用；空行/! 注释视为有效跳过）
+// 规则行可解析判定（规则编辑器非法行校验用；空行/! 注释视为有效跳过）
 export function isValidRuleLine(line: string): boolean {
   try {
     return parseRuleLine(line) !== null
@@ -1062,7 +1059,7 @@ export function isValidRuleLine(line: string): boolean {
   }
 }
 
-// ---- 拦截页 HTML（u9/a.a + uz/v0/ef 文案）----
+// ---- 拦截页 HTML ----
 
 export function buildBlockedPageHtml(pageUrl: string, rule: string, blockedText: string, reasonText: string,
   continueText: string): string {
@@ -1092,14 +1089,14 @@ export function buildBlockedPageHtml(pageUrl: string, rule: string, blockedText:
     `<div class="op"><a class="btn" href="${jump}">${continueText}</a></div></body></html>`
 }
 
-// ---- x4/a.java 组合门面 ----
+// ---- 组合门面 ----
 
 export class AdBlocker {
   private static instance: AdBlocker | null = null
   private settings: AppSettings | null = null
   private engine: FilterEngine = new FilterEngine()
   private cosmetic: CosmeticStore = new CosmeticStore()
-  // 会话级放行 host（原版 na.f2716q，点「继续加载」后加入）
+  // 会话级放行 host（点「继续加载」后加入）
   private bypassHosts: Set<string> = new Set()
   // 规则来源缓存
   private builtinLines: string[] = []
@@ -1123,7 +1120,7 @@ export class AdBlocker {
     })
   }
 
-  // 内建规则（a5/a.java：rawfile simple.txt 逐行）
+  // 内建规则（rawfile simple.txt 逐行）
   setBuiltinRules(lines: string[]): void {
     this.builtinLines = lines
     this.rebuild()
@@ -1144,7 +1141,7 @@ export class AdBlocker {
     this.rebuild()
   }
 
-  // x4/a.o()：全量重装载（custom + 内建 + 订阅）
+  // 全量重装载（custom + 内建 + 订阅）
   private rebuild(): void {
     this.engine.clear()
     this.cosmetic.clear()
@@ -1162,7 +1159,7 @@ export class AdBlocker {
         }
       }
     }
-    // 自定义规则（u4/a.java:41-46）
+    // 自定义规则
     const text = this.settings.customRulesText
     if (text !== '') {
       addLines(text.split('\n'))
@@ -1213,7 +1210,7 @@ export class AdBlocker {
     return filter
   }
 
-  // x4/a.h()：元素隐藏 CSS（na.E0 的 uia_inject_blocker.css 等价）
+  // 元素隐藏 CSS（uia_inject_blocker.css 等价）
   cssForPage(pageUrl: string): string {
     if (this.settings === null || !this.settings.siteAdBlockEnabled(hostOf(pageUrl))) {
       return ''

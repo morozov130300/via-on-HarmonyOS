@@ -9,8 +9,8 @@ import { AppLaunchKind, AppLaunchTarget } from '../common/DeepLink'
 import { showViaConfirm } from './ViaConfirmDialog'
 import Logger from '../common/Logger'
 
-// 原版 na.P0（c8/na.java:1181-1184）：分站点 ba/b.h()（bit256/512 显式覆盖，站点未启用 s()==false
-// 或覆盖为 0 时走全局）→ 全局 w9/p.f()。档位语义 1 允许（直接拉起）/ 2 已禁止（静默吞掉）/ 3 优先询问。
+// 打开应用档位解析：分站点显式覆盖（站点未启用或覆盖为 0 时走全局）→ 全局档位。
+// 档位语义 1 允许（直接拉起）/ 2 已禁止（静默吞掉）/ 3 优先询问。
 function resolveOpenAppMode(settings: AppSettings, pageUrl: string): number {
   const pageHost: string = hostOf(pageUrl)
   if (pageHost !== '') {
@@ -22,21 +22,20 @@ function resolveOpenAppMode(settings: AppSettings, pageUrl: string): number {
   return settings.openAppState
 }
 
-// 解析结果：canOpen=false → 原版 f1.a==null 分支（静默吞掉）；label='' → 通用文案（o0）；
-// label=应用名 → 完全对齐原版「允许网站打开 %s 吗？」（c_）。
+// 解析结果：canOpen=false → 无应用分支（静默吞掉）；label='' → 通用文案；
+// label=应用名 → 「允许网站打开 %s 吗？」。
 class ResolveResult {
   canOpen: boolean = false
   label: string = ''
 }
 
-// 原版 z8.f1.a（7.5.0 x8/e1.java:23-30）+ t8 6986：intent.resolveActivityInfo(pm, 128) 按
-// AndroidManifest intent-filter 隐式匹配 → pm.getApplicationLabel(applicationInfo) 取**应用名**
+// 目标解析：按 intent-filter 隐式匹配 → 取**应用名**
 // （不是 Ability 名！应用市场处理 store:// 的 Ability 叫「我的应用」，应用名才是「应用市场」）；
-// 解析不到 → t8 return 2 静默吞掉；解析到系统选择器（包名 android）→ 空名 → 通用文案。
+// 解析不到 → 静默吞掉；解析到系统选择器 → 空名 → 通用文案。
 // 鸿蒙等价链（API 20+）：bundleManager.getAbilityInfo(uri, flags) 按 uri 隐式匹配
 // （权限 GET_ABILITY_INFO，system_grant），applicationInfo.label 自 API 20 起官方注释
-// 「the application name visible to users」——与原版 getApplicationLabel 同源。
-// 多个匹配时 openLink 会拉起系统选择框，等价原版解析到 android resolver → 通用文案。
+// 「the application name visible to users」。
+// 多个匹配时 openLink 会拉起系统选择框 → 通用文案。
 // 201（GET_ABILITY_INFO 异常）→ null → canOpenLink 兜底。
 async function resolveTarget(launch: AppLaunchTarget): Promise<ResolveResult | null> {
   if (launch.kind === AppLaunchKind.BUNDLE) {
@@ -48,7 +47,7 @@ async function resolveTarget(launch: AppLaunchTarget): Promise<ResolveResult | n
       return result
     } catch (error) {
       const code: number = (error as BusinessError).code
-      // 17700001 未安装 → 原版 f1.a==null → 吞；201 无权限 → 判定不了，放行照常尝试
+      // 17700001 未安装 → 吞；201 无权限 → 判定不了，放行照常尝试
       const result: ResolveResult = new ResolveResult()
       result.canOpen = code !== 17700001
       return result
@@ -63,7 +62,7 @@ async function resolveTarget(launch: AppLaunchTarget): Promise<ResolveResult | n
     }
     result.canOpen = true
     if (abilities.length === 1) {
-      // 应用名必须取**应用级** label（原版 getApplicationLabel(applicationInfo) 语义）。
+      // 应用名必须取**应用级** label。
       // getAbilityInfo 回带的 applicationInfo.label 真机上可能落到 Ability 级名（实测
       // store:// 弹「我的应用」= 应用市场内部承接页 Ability 名），故再用 GET_BUNDLE_INFO
       // 权限（module.json5 已声明）按包名拉应用信息，取应用级 label；查不到才用兜底。
@@ -86,7 +85,7 @@ async function resolveTarget(launch: AppLaunchTarget): Promise<ResolveResult | n
     return result
   } catch (error) {
     const code: number = (error as BusinessError).code
-    // 17700003 无匹配 → 原版 f1.a==null → 吞；其余（201 无权限）→ 判定不了
+    // 17700003 无匹配 → 吞；其余（201 无权限）→ 判定不了
     if (code === 17700003) {
       return new ResolveResult()
     }
@@ -95,7 +94,7 @@ async function resolveTarget(launch: AppLaunchTarget): Promise<ResolveResult | n
 }
 
 // GET_ABILITY_INFO 拿不到时的兜底：canOpenLink 只对 module.json5 querySchemes 已声明的
-// scheme 给出布尔值；false（已声明但设备上无应用可打开）→ 与原版一致静默吞掉；
+// scheme 给出布尔值；false（已声明但设备上无应用可打开）→ 静默吞掉；
 // 未声明的 scheme 抛 17700056 → 判定不了，放行照常尝试（保持未收录 scheme 可拉起）。
 function canResolveLaunch(launch: AppLaunchTarget): boolean {
   if (launch.kind !== AppLaunchKind.GENERIC) {
@@ -108,12 +107,12 @@ function canResolveLaunch(launch: AppLaunchTarget): boolean {
   }
 }
 
-// 原版 g6.n.q(I(), x7.u.xg)：拉起失败 toast「操作失败」（x7.u.xg → 资源 zl）
+// 拉起失败 toast「操作失败」
 function launchFailToast(uiContext: UIContext): void {
   uiContext.getPromptAction().showToast({ message: $r('app.string.orig_zl'), duration: 1500 })
 }
 
-// 原版 k6.P2(intentC)（startActivity）→ 鸿蒙各拉起 API。
+// 拉起动作。
 // tel/sms/mailto 按 ArkWeb 官方 FAQ（faqs-arkweb-144）的拉起方式；
 // 自定义 scheme 先 openLink（官方 Deep Linking 文档 Web 组件示例），失败再用隐式 Want 兜底
 // ——目标应用只声明 uris 未声明 entity.system.browsable 时 openLink 匹配不到。
@@ -121,7 +120,7 @@ function doLaunch(uiContext: UIContext, launch: AppLaunchTarget): void {
   const context = uiContext.getHostContext() as common.UIAbilityContext
   try {
     if (launch.kind === AppLaunchKind.DIAL) {
-      // call.makeCall：跳转拨号界面并显示待拨号码（原版 ACTION_VIEW tel:）
+      // call.makeCall：跳转拨号界面并显示待拨号码
       call.makeCall(launch.phone, (err: BusinessError): void => {
         if (err) {
           launchFailToast(uiContext)
@@ -147,7 +146,7 @@ function doLaunch(uiContext: UIContext, launch: AppLaunchTarget): void {
       return
     }
     if (launch.kind === AppLaunchKind.BUNDLE) {
-      // 原版按 package 约束 resolveActivity：解析不到（未安装）静默吞掉（f1.a == null 分支）。
+      // 按包名约束解析：解析不到（未安装）静默吞掉。
       // getBundleInfoSync 抛 17700001 = 未安装 → 吞；201（GET_BUNDLE_INFO 拿不到）→ 判定不了，
       // 照常尝试 startAbility（由系统匹配结果决定成败）。
       try {
@@ -173,8 +172,8 @@ function doLaunch(uiContext: UIContext, launch: AppLaunchTarget): void {
   }
 }
 
-// 原版 k6.V9 尾段（6132-6158）：档位 2 → 静默拦截；3 → 弹确认框（标题按是否解析到
-// 目标应用名取 x7.u.Y0「允许网站打开 %s 吗？」/ x7.u.B8「该网站请求打开你的应用，
+// 档位 2 → 静默拦截；3 → 弹确认框（标题按是否解析到
+// 目标应用名取「允许网站打开 %s 吗？」/「该网站请求打开你的应用，
 // 是否继续？」，单确定钮）后拉起；1 → 直接拉起，失败 toast「操作失败」。
 export function dispatchAppLaunch(uiContext: UIContext, settings: AppSettings,
   launch: AppLaunchTarget, pageUrl: string): void {
@@ -190,7 +189,7 @@ export function dispatchAppLaunch(uiContext: UIContext, settings: AppSettings,
         return
       }
     } else if (!result.canOpen) {
-      // 无应用可打开 → 原版 f1.a==null 分支：静默吞掉
+      // 无应用可打开 → 静默吞掉
       return
     } else {
       label = result.label

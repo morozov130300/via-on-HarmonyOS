@@ -1,5 +1,5 @@
 import { TOAST_SHORT } from '../common/ToastDuration'
-// 定制页：与原版录屏逐帧对齐——
+// 定制页：
 // 上方实时预览（HomePage），底部「分类标签行」与「参数条目行」；
 // 点数值型条目在条目上方展开主题色导轨滑杆实时调节预览；
 // 点选项型条目弹单选弹窗（Logo）或循环切换（样式/风格）；
@@ -40,23 +40,22 @@ import {
 
 const KIND_SLIDER: string = 'slider'
 const KIND_ACTION: string = 'action'
-// 分类索引（原版 q.xml RadioGroup 子项顺序：Logo / 搜索框 / 背景 / 收藏 / 高级）
+// 分类索引（分类标签行顺序：Logo / 搜索框 / 背景 / 收藏 / 高级）
 const TAB_BG: number = 2
-// 背景色板单元格类型（原版 g9.b / g9.c 两态）
+// 背景色板单元格类型（默认项 / 图片项 / 色块项三态）
 const PALETTE_DEFAULT: number = 0
 const PALETTE_IMAGE: number = 1
 const PALETTE_COLOR: number = 2
 
-// 原版 d9/q.java z3(-1)/z3(id) 收起/展开参数面板：x.r.c(...).d(200).e(x8.h.b())，
-// b() = z.b.a(0.2f,0.2f,0.8f,0.8f)；收起位移 = 面板自身高度（滑到 TabBar 背后），
-// 展开从下方滑回。对应鸿蒙 cubicBezier(0.2,0.2,0.8,0.8) + translate。
+// 收起/展开参数面板：200ms、cubicBezier(0.2,0.2,0.8,0.8)；
+// 收起位移 = 面板自身高度（滑到 TabBar 背后），展开从下方滑回。对应鸿蒙 translate 动画。
 const PANEL_ANIM_MS: number = 200
 const PANEL_CURVE: ICurve = curves.cubicBezierCurve(0.2, 0.2, 0.8, 0.8)
-// 原版 q.xml 参数面板容器 bj 固定高 136dp（SeekBar 40 + RecyclerView 96）
+// 参数面板容器固定高 136vp（SeekBar 40 + 条目行 96）
 const PANEL_BOX_HEIGHT: number = 136
 
-// 原版选项文案资源（x7.u.* → values-zh-rCN/strings.xml），HomeStyle 的同名 string 数组
-// 供 HomePage 做语义判断用，这里单独持有 Resource 版供定制页显示，避免破坏主页逻辑。
+// 选项文案资源（HomeStyle 的同名 string 数组供 HomePage 做语义判断用），
+// 这里单独持有 Resource 版供定制页显示，避免破坏主页逻辑。
 const LOGO_STYLES_R: ResourceStr[] = [
   '', $r('app.string.orig_d0'), $r('app.string.orig_lu'), $r('app.string.orig_bold_italic')
 ]
@@ -79,10 +78,10 @@ class CustomParam {
   max: number = 100
   unit: string = ''
   zeroLabel: Resource = $r('app.string.orig_b3')
-  // 原版 h9/b 的 zeroValue（e(min, 文案)）：滑杆停在该值即代表「自适应」，存 0。
+  // zeroValue：滑杆停在该值即代表「自适应」，存 0。
   // -1 = 无该语义（如圆角值、描边粗细）。
   zeroValue: number = -1
-  // 原版部分图标是 <rotate 90°> XML 包裹同一 PNG（a4/a1/a2），移植用旋转角度等价
+  // 部分图标是同一 PNG 旋转 90° 复用（宽高条目共用本体），用旋转角度等价
   rotateDeg: number = 0
 
   constructor(id: string, icon: Resource, label: Resource, kind: string) {
@@ -98,19 +97,19 @@ export struct SettingsCustomPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   private insets: UiInsets = UiInsets.getInstance()
   @Local activeTab: number = 0
-  // 原版 d9/q.java RadioGroup checked 态：分类 accent 高亮在点击瞬间切换/清除
+  // 分类 accent 高亮在点击瞬间切换/清除
   // （clearCheck/check 同步），与面板内容态（activeTab，动画结束才落 -1）分离
   @Local tabHighlight: number = 0
   @Local activeSlider: string = ''
   @Local sliderPos: number = 0
-  // 面板实际宽度（vp）：原版色板每格宽 = ceil(容器宽 / 56dp) 再摊平
+  // 面板实际宽度（vp）：色板每格宽 = ceil(容器宽 / 56vp) 再摊平
   @Local panelWidth: number = 0
-  // 原版 e9.i：背景分类不是「参数条目」，而是把整块 RecyclerView 换成色板适配器
-  // （无背景图 → k3() 直接上色板；有背景图 → 先上参数条目，点「背景」条目 k3() 再换色板）。
+  // 背景分类不是「参数条目」，而是整块换成色板视图
+  // （无背景图 → 直接上色板；有背景图 → 先上参数条目，点「背景」条目再换色板）。
   // 两个视图互斥，不是叠加。
   @Local bgPalette: boolean = false
   @Local logoDialogShow: boolean = false
@@ -124,8 +123,8 @@ export struct SettingsCustomPage {
   @Local panelTab: number = 0
   @Local panelShift: number = 0
   @Local panelVisible: boolean = true
-  // 拖动中的滑杆值镜像：原版 onProgressChanged 只更新 h9.b 条目对象并
-  // notifyItemRangeChanged(position) 重绑那一条（数值文本逐帧刷新）；SeekBar 本体
+  // 拖动中的滑杆值镜像：拖动回调只更新条目对象并
+  // 重绑那一条（数值文本逐帧刷新）；滑杆本体
   // 纯手势驱动不被代码回写。移植等价：value 用 sliderPos（滑杆自己的镜像，onChange
   // 不回写它以外的状态），条目数值文本用 dragValue。两者分离才能保证 Slider 组件
   // 不被逐帧重建、accent 进度条/滑块严格跟手（重建会打断手势）。
@@ -191,15 +190,15 @@ export struct SettingsCustomPage {
             .width('100%')
             .height('100%')
           }
-          // 原版预览卡片：缩放裁切，图像与主页内容共用圆角区域。
+          // 预览卡片：缩放裁切，图像与主页内容共用圆角区域。
           .width('95%')
           .layoutWeight(1)
           .borderRadius(18)
           .backgroundColor($r('app.color.page_bg'))
           .clip(true)
 
-          // 参数面板容器：对应原版 q.xml 的固定 136dp 容器 bj（SeekBar + 条目 RecyclerView
-          // 同属一块），z3() 只做 translationY 平移——收起滑到 136 处被带背景色的 TabBar
+          // 参数面板容器：固定 136vp 容器（SeekBar + 条目行
+          // 同属一块），收起动画只做 translationY 平移——收起滑到 136 处被带背景色的 TabBar
           // 盖住（无淡出），展开从 160 滑回 0。收起态保持挂载，动画才不跳变。
           Column() {
             this.SliderRail()
@@ -265,8 +264,7 @@ export struct SettingsCustomPage {
         })
       }))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 页面转场：220ms、先加速后减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -276,7 +274,7 @@ export struct SettingsCustomPage {
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
       this.bindAppBar()
-      // 搜索定位：section 选定分区（原版 settings_search_section）
+      // 搜索定位：section 选定分区
       const param = typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : ''
       if (param !== '') {
         try {
@@ -306,8 +304,8 @@ export struct SettingsCustomPage {
     const params: CustomParam[] = []
     const logoType = new CustomParam('logo_type', $r('app.media.uia_ic_c_logo_text'), $r('app.string.orig_ud'), KIND_ACTION)
     params.push(logoType)
-    // 原版 e9/u.java V2：宽度图标 x7.o.M1=e_（双向箭头，横向 PNG 本体）、
-    // 高度 x7.o.f13745m0=a4（同一 e_ 经 <rotate 90°> 包裹 → 竖向）
+    // 宽度图标（双向箭头，横向本体）、
+    // 高度图标（同一图经 90° 旋转 → 竖向）
     params.push(this.dimParam('logo_width', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_a1v'), HOME_DIM_MIN, HOME_DIM_MAX, 0))
     params.push(this.dimParam('logo_height', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_k8'), HOME_DIM_MIN, HOME_DIM_MAX, 90))
     params.push(this.pctParam('logo_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
@@ -322,11 +320,11 @@ export struct SettingsCustomPage {
     return params
   }
 
-  // 原版 h9/b：d(min,max) + e(zeroValue,零值文案)。
-  // 滑杆最左 = min，而 min 就是「自适应」哨兵值——原版 W2 里 `j() != k() ? j() : 0`
-  // 表示滑杆停在 zeroValue 时存 0（自适应），否则存实际值。
-  // Logo 宽高 min=10（e9/u.java:145-146），收藏宽高 min=24（e9/l.java:17-18）。
-  // rotateDeg：原版高度条目 = 宽度图标的 <rotate 90°> 包裹（a4.xml），PNG 本体同字节
+  // 数值条目：min/max + zeroValue（零值文案）。
+  // 滑杆最左 = min，而 min 就是「自适应」哨兵值——滑杆停在 zeroValue 时存 0（自适应），
+  // 否则存实际值。
+  // Logo 宽高 min=10，收藏宽高 min=24。
+  // rotateDeg：高度条目 = 宽度图标本体旋转 90° 复用
   private dimParam(id: string, icon: Resource, label: Resource, min: number, max: number, rotateDeg: number = 0): CustomParam {
     const param = new CustomParam(id, icon, label, KIND_SLIDER)
     param.min = min
@@ -339,8 +337,8 @@ export struct SettingsCustomPage {
   }
 
   // 参数条目是纯描述对象（id/图标/标签/区间）：构造时不读 @Trace 设置值。
-  // 原版 V2() 同样只构造 h9.a 描述（数值在 h9.b 上，拖动时由 onProgressChanged 逐帧
-  // 更新条目对象而非重建列表）。条目数值一律经 displayValue/paramValue 按需读取，
+  // 条目数值在拖动时逐帧
+  // 更新条目对象而非重建列表。条目数值一律经 displayValue/paramValue 按需读取，
   // 避免拖动某条滑杆时 currentParams() 因读取其它 @Trace 字段而整列重建 → Slider
   // 被销毁重建、accent 脱离手指。
   private pctParam(id: string, icon: Resource, label: Resource): CustomParam {
@@ -354,7 +352,7 @@ export struct SettingsCustomPage {
   private searchParams(): CustomParam[] {
     const params: CustomParam[] = []
     params.push(this.pctParam('pill_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
-    // 原版 e9/v.java：不透明度图标 x7.o.f13768u=b3（实心圆角矩形，横向 PNG 本体）
+    // 不透明度图标（实心圆角矩形，横向本体）
     params.push(this.pctParam('pill_opacity', $r('app.media.uia_ic_c_rect_solid'), $r('app.string.orig_ow')))
     // 描边宽度 x7.o.f13779x1=du（三条渐粗横线）
     const stroke = new CustomParam('pill_stroke_w', $r('app.media.uia_ic_c_stroke_width'), $r('app.string.orig_v3'), KIND_SLIDER)
@@ -371,16 +369,15 @@ export struct SettingsCustomPage {
 
   private bgParams(): CustomParam[] {
     const params: CustomParam[] = []
-    // 原版 e9/i.java:144：条目名「背景」，点击展开色板（k3()）；图标 x7.o.f13762s=a1
-    // （=b4 空心圆角矩形经 <rotate 90°> → 竖向）
+    // 条目名「背景」，点击展开色板；图标为空心圆角矩形旋转 90°（竖向）
     const bgColor = new CustomParam('bg_color', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_ub'), KIND_ACTION)
     bgColor.rotateDeg = 90
     params.push(bgColor)
-    // 原版 e9/i.java:145-147：仅图片背景时追加「主题色」（暗/亮二态）与「不透明度」(0-80)
-    // 主题色图标 x7.o.A1=dy（铅笔）
+    // 仅图片背景时追加「主题色」（暗/亮二态）与「不透明度」(0-80)
+    // 主题色图标（铅笔）
     if (this.settings.homeBgImage !== '') {
       params.push(new CustomParam('theme_color', $r('app.media.uia_ic_c_theme_color'), $r('app.string.orig_yc'), KIND_ACTION))
-      // 不透明度图标 x7.o.f13765t=a2（=b3 实心圆角矩形旋转 90° → 竖向）
+      // 不透明度图标（实心圆角矩形旋转 90°，竖向）
       const bgOpacity = this.pctParam('bg_opacity', $r('app.media.uia_ic_c_rect_solid'), $r('app.string.orig_ow'))
       bgOpacity.max = 80
       bgOpacity.rotateDeg = 90
@@ -390,7 +387,7 @@ export struct SettingsCustomPage {
   }
   private favParams(): CustomParam[] {
     const params: CustomParam[] = []
-    // 原版 e9/l.java：宽度 x7.o.M1=e_、高度 x7.o.f13745m0=a4（e_ 旋转 90°）
+    // 宽高图标同一本体（高度旋转 90°）
     params.push(this.dimParam('fav_width', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_a1v'), HOME_FAV_DIM_MIN, HOME_FAV_DIM_MAX, 0))
     params.push(this.dimParam('fav_height', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_k8'), HOME_FAV_DIM_MIN, HOME_FAV_DIM_MAX, 90))
     params.push(this.pctParam('fav_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
@@ -401,8 +398,8 @@ export struct SettingsCustomPage {
 
   private advParams(): CustomParam[] {
     const params: CustomParam[] = []
-    // 原版 e9/y.java 图标：效果=b4（空心圆角矩形）、区域=br、CSS=ay(加号)、
-    // 清除图标=bb（垃圾桶）、重置=d4（循环箭头）
+    // 图标：效果=空心圆角矩形、区域、CSS（加号）、
+    // 清除图标（垃圾桶）、重置（循环箭头）
     params.push(new CustomParam('adv_effect', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_sq'), KIND_ACTION))
     params.push(new CustomParam('adv_area', $r('app.media.uia_ic_c_adv_area'), $r('app.string.orig_t1'), KIND_ACTION))
     params.push(new CustomParam('adv_css', $r('app.media.uia_ic_c_adv_css'), $r('app.string.orig_et'), KIND_ACTION))
@@ -411,10 +408,10 @@ export struct SettingsCustomPage {
     return params
   }
 
-  // 原版 e9/i.java:207-216：进「背景」分类时按有无背景图二选一，
-  //   有背景图（g9.c）→ 先显示参数条目 [背景=图片 / 主题色 / 不透明度]，点「背景」条目再切色板；
-  //   无背景图        → 直接上色板（k3()）。
-  // 原版是切换 RecyclerView 的 adapter，同一时刻只显示一个视图。
+  // 进「背景」分类时按有无背景图二选一：
+  //   有背景图 → 先显示参数条目 [背景=图片 / 主题色 / 不透明度]，点「背景」条目再切色板；
+  //   无背景图 → 直接上色板。
+  // 色板与条目列表同一时刻只显示一个视图。
   private syncBgPalette(): void {
     if (this.activeTab === TAB_BG) {
       this.bgPalette = this.settings.homeBgImage === ''
@@ -423,13 +420,13 @@ export struct SettingsCustomPage {
     }
   }
 
-  // 原版 d9/q.java:448-480 z3()：200ms、插值器 z.b.a(0.2,0.2,0.8,0.8)（x8.h.b()）。
-  // 收起 = translationY → 面板高度（136dp 固定容器，滑进 TabBar 底下）；
-  // 展开 = 从 160dp 处滑回 0（q.xml 初始 translationY=160dp）。
-  // 切换分类时内容直接换、面板不重演入场（原版 z3(id) 同样只补位）。
+  // 收起/展开动画：200ms、cubicBezier(0.2,0.2,0.8,0.8)。
+  // 收起 = translationY → 面板高度（136vp 固定容器，滑进 TabBar 底下）；
+  // 展开 = 从 160vp 处滑回 0。
+  // 切换分类时内容直接换、面板不重演入场。
   private animatePanel(target: number): void {
     const ctx = this.getUIContext()
-    // 高亮即时切换：原版点击监听里 check()/clearCheck() 同步执行，不等待 200ms 动画
+    // 高亮即时切换：check()/clearCheck() 同步执行，不等待 200ms 动画
     this.tabHighlight = target
     if (target < 0) {
       // 收起：滑到面板高度处（TabBar 背景覆盖），结束后隐藏并落 activeTab=-1
@@ -446,10 +443,10 @@ export struct SettingsCustomPage {
     }
     this.activeTab = target
     this.panelTab = target
-    // 原版 X1 里进分类即决定 adapter（e9/i.java:207-216），切换分类同步决定
+    // 进分类即决定显示色板还是条目列表，切换分类同步决定
     this.syncBgPalette()
     if (!this.panelVisible) {
-      // 展开：置于下方 160dp（q.xml 初始值）滑回 0
+      // 展开：置于下方 160vp 滑回 0
       this.panelVisible = true
       this.panelShift = 160
       ctx.animateTo({ duration: PANEL_ANIM_MS, curve: PANEL_CURVE }, () => {
@@ -462,7 +459,7 @@ export struct SettingsCustomPage {
   }
 
   private currentParams(): CustomParam[] {
-    // 面板收起动画期间/收起态：参数区不渲染内容（对应原版 e9.k.V2 不被调用）
+    // 面板收起动画期间/收起态：参数区不渲染内容
     if (this.activeTab < 0 || this.panelShift !== 0) {
       return []
     }
@@ -473,7 +470,7 @@ export struct SettingsCustomPage {
       return this.searchParams()
     }
     if (this.activeTab === 2) {
-      // 原版背景分类切到色板时 adapter 已被换成色板，参数条目列表不存在
+      // 背景分类切到色板时显示色板，参数条目列表不存在
       return this.bgPalette ? [] : this.bgParams()
     }
     if (this.activeTab === 3) {
@@ -482,7 +479,7 @@ export struct SettingsCustomPage {
     return this.advParams()
   }
 
-  // 数值文本：拖动中的条目读 dragValue（等价原版 h9.b.l() + notifyItemChanged 单条重绑），
+  // 数值文本：拖动中的条目读 dragValue（单条重绑效果），
   // 其余条目读设置值。拖动中 dragValue 只驱动这一条 Text 刷新，Slider 组件不受影响。
   private displayValue(param: CustomParam): ResourceStr {
     if (param.id === this.activeSlider && this.dragValue >= 0) {
@@ -557,7 +554,7 @@ export struct SettingsCustomPage {
 
   private sliderValueOf(param: CustomParam): number {
     switch (param.id) {
-      // 原版 e9/u.java:145-146：`c(e() == 0 ? 10 : e())`——存 0 时滑杆停在 min（10），不是 72
+      // 存 0 时滑杆停在 min（10），不是 72
       case 'logo_width':
         return this.settings.homeLogoWidth === 0 ? HOME_DIM_MIN : this.settings.homeLogoWidth
       case 'logo_height':
@@ -593,8 +590,8 @@ export struct SettingsCustomPage {
   // Slider 组件不会因此重建、accent 轨道严格跟手；End/Click 时 commitSlider 持久化。
   private applySlider(param: CustomParam, value: number): void {
     const raw = Math.round(value)
-    // 原版 onProgressChanged 的 bVar.l(progress + i())：条目数值对象随拖动逐帧更新，
-    // f9/b 重绑时据此刷新数值文本。dragValue 即该逐帧镜像（@Local，只被 ParamStrip
+    // 条目数值对象随拖动逐帧更新，
+    // 重绑时据此刷新数值文本。dragValue 即该逐帧镜像（@Local，只被 ParamStrip
     // 的 displayValue 读取），与 sliderPos（Slider 自己的值）分离。
     this.dragValue = raw
   }
@@ -646,7 +643,7 @@ export struct SettingsCustomPage {
     }
   }
 
-  // 原版 W2（onStopTrackingTouch）：滑杆停到 zeroValue（=min）时写 0（「自适应」），
+  // 松手提交：滑杆停到 zeroValue（=min）时写 0（「自适应」），
   // 其余写实际值；此处才持久化设置（拖动中内存值已由 applyLive 实时写入）。
   private commitSlider(param: CustomParam): void {
     if (this.dragValue < 0) {
@@ -723,8 +720,8 @@ export struct SettingsCustomPage {
         this.settings.setHomePillStyle((this.settings.homePillStyle + 1) % HOME_PILL_STYLES.length)
         break
       case 'bg_color':
-        // 原版 e9/i.java:158-160 W2()：iB==1 → k3() 切到色板适配器（单向，无 toggle）。
-        // 色板切回参数条目只有一条路径：选图成功（e3() 末尾 l3()）。
+        // 已在参数条目态时点「背景」切到色板（单向，无 toggle）。
+        // 色板切回参数条目只有一条路径：选图成功。
         this.bgPalette = true
         break
       case 'theme_color':
@@ -805,10 +802,10 @@ export struct SettingsCustomPage {
     Row({ space: 4 }) {
       ForEach(this.currentParams(), (param: CustomParam) => {
         Column({ space: 5 }) {
-          // 原版 f9/b.java:45：imageView.setColorFilter(选中 ? accent : 常规文字色)。
+          // 选中态：图标着色 accent，未选中用常规文字色。
           // 图标是带自身 RGB 的 PNG，Image.fillColor 只对 SVG 生效，PNG 会原样渲染成灰色，
-          // 必须用 colorFilter（UiaIcon 的等价 SRC_IN 着色）才是原版的深色。
-          // rotateDeg 等价原版 <rotate 90°> drawable 包裹（a1/a2/a4）
+          // 必须用 colorFilter（UiaIcon 的等价 SRC_IN 着色）才是深色。
+          // rotateDeg：宽高条目图标本体旋转 90° 复用
           UiaIcon({
             icon: param.icon,
             iconSize: 22,
@@ -819,8 +816,8 @@ export struct SettingsCustomPage {
             .fontSize(11)
             .fontColor(this.activeSlider === param.id ? $r('app.color.accent') : $r('app.color.fg'))
             .maxLines(1)
-          // 原版 f9/b.java:49-55：名称行与数值行同用一套 colorStateList（常规=文字色、选中=accent），
-          // 数值行不是次要灰；选中条目图标同染 accent（f9/b.java:45）
+          // 名称行与数值行同用一套配色（常规=文字色、选中=accent），
+          // 数值行不是次要灰；选中条目图标同染 accent
           Text(this.displayValue(param))
             .fontSize(10)
             .fontColor(this.activeSlider === param.id ? $r('app.color.accent') : $r('app.color.fg'))
@@ -840,12 +837,12 @@ export struct SettingsCustomPage {
     .padding({ left: 6, right: 6 })
   }
 
-  // 原版背景色板（e9/i.java:219-246 i3() 的 24 项 + f9/a.java 绘制）
-  //   项 0 = 默认（g9.b(0, R.string.Y2) → 点选写 -1 清空自设背景色）
-  //   项 1 = 图片（g9.c → 跳相册选图）
-  //   项 2..23 = 22 个色块（HOME_BG_COLORS，与原版 int 字面量逐一对应）
-  // 布局：r.xml RecyclerView 固定 96dp、paddingBottom 12dp；每格宽 = round(容器宽/列数)，
-  // 列数 = max(1, ceil(容器宽/56dp))（e9/i.java:284 + LinearLayoutPagerManager）。
+  // 背景色板（24 项）
+  //   项 0 = 默认（点选写 -1 清空自设背景色）
+  //   项 1 = 图片（跳相册选图）
+  //   项 2..23 = 22 个色块（HOME_BG_COLORS）
+  // 布局：色板行固定 96vp、paddingBottom 12vp；每格宽 = round(容器宽/列数)，
+  // 列数 = max(1, ceil(容器宽/56vp))。
   @Builder
   PaletteRow() {
     Scroll() {
@@ -866,13 +863,12 @@ export struct SettingsCustomPage {
     .align(Alignment.Center)
   }
 
-  // 原版 f9/a.java:83-98 r()（b6/f.java:176-184 的 e(context) 条目）：
-  //   条目 = 48dp 见方的 ImageView，padding 6dp → 内容区 36dp；
-  //   GradientDrawable 圆角恒 32dp（m() 的 y.h(32)），36dp 见方自然成圆。
-  //   选中态不是描边：y.O 把 ImageView 背景换成 l(context, @color/a8=#40808080)
-  //   → 48dp 实心圆，色块 36dp 压在上面露出一圈半透明灰环；未选中为 drawable/o 按压反馈。
-  //   默认项 src = m(context, 0, attr/a9, 1)：透明填充 + attr/a9 1dp 描边。
-  //   图片项 src = n(context)：透明底 attr/a9 2dp 描边 + 内缩的相册图标（attr/a9 着色）。
+  // 色板单元格：
+  //   条目 = 48vp 见方，padding 6vp → 内容区 36vp；
+  //   圆角恒 32vp，36vp 见方自然成圆。
+  //   选中态不是描边：48vp 实心半透明灰圆，色块 36vp 压在上面露出一圈半透明灰环；未选中为按压反馈。
+  //   默认项 = 透明填充 + 1vp 描边。
+  //   图片项 = 透明底 2vp 描边 + 内缩的相册图标。
   // 选中态必须经 this 计算：@Builder 按值传参不刷新（官方 arkts-builder「按值传递参数」）
   @Builder
   PaletteCell(colorHex: string, kind: number) {
@@ -884,7 +880,7 @@ export struct SettingsCustomPage {
         .borderRadius(24)
         .backgroundColor(this.paletteCellSelected(colorHex, kind) ? $r('app.color.palette_selected') : Color.Transparent)
       if (kind === PALETTE_IMAGE) {
-        // 原版 n()：LayerDrawable = 透明圆(attr/a9 描边 2dp) + 相册图标(attr/a9 着色)
+        // 图片项：透明圆描边 2vp + 相册图标
         Column()
           .width(36)
           .height(36)
@@ -893,7 +889,7 @@ export struct SettingsCustomPage {
           .border({ width: 2, color: $r('app.color.palette_stroke') })
         UiaIcon({ icon: $r('app.media.uia_ic_c_image_pick'), iconSize: 16, iconColor: $r('app.color.palette_stroke') })
       } else {
-        // 色块本体（36dp）/ 默认项（透明底 + attr/a9 1dp 描边）
+        // 色块本体（36vp）/ 默认项（透明底 + 1vp 描边）
         Column()
           .width(36)
           .height(36)
@@ -913,9 +909,9 @@ export struct SettingsCustomPage {
         this.pickImage(false)
         return
       }
-      // 原版 j3()：g9.b 点选 → F1("") 清图片路径、b0(color)（默认项写 -1 即「未设」），
-      // 末尾 m3() 只刷新参数适配器的数据，RecyclerView 仍是色板适配器 → 留在色板。
-      // 只有选图片成功后 e3() 的 l3() 才把 adapter 换回参数条目（见 pickImage）。
+      // 色块点选 → 清图片路径、写背景色（默认项写 -1 即「未设」），
+      // 之后只刷新参数数据、仍留在色板。
+      // 只有选图片成功后才切回参数条目（见 pickImage）。
       this.settings.setHomeBgImage('')
       this.settings.setHomeBgColor(colorHex)
       this.bgPalette = true
@@ -932,8 +928,8 @@ export struct SettingsCustomPage {
     return this.paletteSelectedColor(colorHex)
   }
 
-  // 原版 LinearLayoutPagerManager.N2()：round(容器宽 / 列数)；
-  // 列数由 e9/i.java:284 的 ceil(容器宽 / y.h(56dp)) 给出，下限 1。
+  // 每格宽 = round(容器宽 / 列数)；
+  // 列数 = ceil(容器宽 / 56vp)，下限 1。
   private paletteCellWidth(): number {
     const w = this.panelWidth > 0 ? this.panelWidth : 360
     const cells = Math.max(1, Math.ceil(w / 56))
@@ -955,15 +951,15 @@ export struct SettingsCustomPage {
         ForEach(this.tabs, (tab: Resource, index: number) => {
           Text(tab)
             .fontSize(13)
-            // 原版分类高亮 = RadioButton checked（drawable j/k selector：checked→accent，
+            // 分类高亮 = 单选选中态（选中→accent，
             // 其余 fg），点击瞬时切换，不参与 200ms 面板动画
             .fontColor(this.tabHighlight === index ? $r('app.color.accent') : $r('app.color.fg'))
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
             .height(40)
             .onClick(() => {
-              // 原版 d9/q.java class a：点已选中的分类 = z3(-1) 面板下滑收起并 clearCheck；
-              // 点其它分类 z3(id) 面板从下方滑回并切换内容。activeTab=-1 表示收起态。
+              // 点已选中的分类 = 面板下滑收起并清除高亮；
+              // 点其它分类 = 面板从下方滑回并切换内容。activeTab=-1 表示收起态。
               this.activeSlider = ''
               this.dragValue = -1
               if (this.activeTab === index) {
@@ -1032,6 +1028,9 @@ export struct SettingsCustomPage {
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
       .padding({ top: 12, bottom: 12 })
+      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -1092,6 +1091,9 @@ export struct SettingsCustomPage {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
+      // 卡片吞掉点击：防止点标题/正文/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -1134,8 +1136,8 @@ export struct SettingsCustomPage {
             this.confirmKind = ''
             this.activeSlider = ''
             this.bgPalette = false
-            // 重置后回到默认分类并确保面板展开（原版 d9.t.q() 末尾触发整页刷新，
-            // 面板保持展开态、内容回到默认值）
+            // 重置后回到默认分类并确保面板展开
+            // （面板保持展开态、内容回到默认值）
             this.panelVisible = true
             this.panelShift = 0
             this.panelTab = 0
@@ -1152,6 +1154,9 @@ export struct SettingsCustomPage {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
+      // 卡片吞掉点击：防止点标题/正文/空白等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -1204,14 +1209,14 @@ export struct SettingsCustomPage {
           return
         }
         if (isLogo) {
-          // 原版 e9/u.java:48-50 选图片后宽80/高80/圆角100
+          // 选图片后宽80/高80/圆角100
           this.settings.setHomeLogoImage(dest)
           this.settings.setHomeLogoWidth(80)
           this.settings.setHomeLogoHeight(80)
           this.settings.setHomeLogoCorner(100)
         } else {
-          // 原版 e9/i.java:74-82：取图片左上角像素写入 b0()（界面主色取样），
-          // 清空自设背景色、写图片路径，随后 m3() 把列表换回参数条目。
+          // 取图片左上角像素做界面主色取样，
+          // 清空自设背景色、写图片路径，随后把列表换回参数条目。
           this.settings.setHomeBgColor('')
           this.settings.setHomeBgImage(dest)
           this.bgPalette = false

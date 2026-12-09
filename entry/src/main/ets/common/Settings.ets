@@ -567,8 +567,10 @@ export class AppSettings {
         this.menuOrderInitialized = true
         await this.setMenuLayout(this.menuOrder, this.menuHidden)
       }
-      // hiddenctxmenus 默认 {6}（保存图片隐藏），未写入过时用默认值
-      this.longPressHidden = this.parseStringArray(await this.readString('longPressHidden', '["save_image"]'), 'longPressHidden')
+      // hiddenctxmenus 默认 {6,29,39}（保存图片/复制链接文本/复制图片）
+      this.longPressHidden = this.parseStringArray(
+        await this.readString('longPressHidden', '["save_image","copy_link_text","copy_image"]'),
+        'longPressHidden')
       this.toolbarHidden = await this.readStringArray('toolbarHidden')
       this.scriptAutoUpdate = await this.readNumber('scriptautoupdate', 0)
       this.lastScriptUpdate = await this.readNumber('lastScriptUpdate', 0)

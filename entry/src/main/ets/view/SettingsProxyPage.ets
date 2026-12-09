@@ -10,15 +10,15 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 
-// 原版 hb/h5.java：Proxy 设置页（原版该页文案无中文翻译，英文 1:1 保留）
+// Proxy 设置页（该页文案无中文翻译，英文原文保留）
 // Enable proxy 开关 / Proxy url 行（点击弹输入） / Reverse bypass rules 开关（d() 为 false 时禁用）
 // Add proxy(bypass) rule 行 / 规则分组列表排序 / 点击规则编辑（带删除中立按钮）
-// 离开页面（原版 F1）：config 有变化则保存；enabled 则 stop+start 重设，否则 stop
+// 离开页面：config 有变化则保存；enabled 则 stop+start 重设，否则 stop
 @ComponentV2
 export struct SettingsProxyPage {
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   private manager: ProxyManager = ProxyManager.getInstance()
   @Local proxyEnabled: boolean = false
@@ -42,7 +42,7 @@ export struct SettingsProxyPage {
     }, this)
   }
 
-  // 原版 h5.s3()：从 config 刷新界面
+  // 从 config 刷新界面
   private syncFromConfig(): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -61,7 +61,7 @@ export struct SettingsProxyPage {
         AppBarSpacer()
         Scroll() {
           Column() {
-            // 原版 h5.p3：特性不支持时整页仅一行 Enable Proxy / Proxy is not supported.
+            // 特性不支持时整页仅一行 Enable Proxy / Proxy is not supported.
             if (!this.manager.isSupported()) {
               Column() {
                 Text('Enable Proxy')
@@ -92,7 +92,7 @@ export struct SettingsProxyPage {
                   this.openUrlDialog()
                 }
               })
-              // 原版 h5.p3：Reverse bypass rules 开关，!d() 时禁用
+              // Reverse bypass rules 开关，!d() 时禁用
               Row() {
                 Text('Reverse bypass rules')
                   .fontSize(15)
@@ -164,7 +164,7 @@ export struct SettingsProxyPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -177,8 +177,7 @@ export struct SettingsProxyPage {
         })
       }))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -203,7 +202,7 @@ export struct SettingsProxyPage {
     })
   }
 
-  // 原版 h5.t3()：Enable proxy 开关
+  // Enable proxy 开关
   private toggleEnabled(isOn: boolean): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -213,7 +212,7 @@ export struct SettingsProxyPage {
     this.proxyEnabled = isOn
   }
 
-  // 原版 h5.u3()：Reverse bypass rules 开关
+  // Reverse bypass rules 开关
   private toggleReverse(isOn: boolean): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -223,7 +222,7 @@ export struct SettingsProxyPage {
     this.reverse = isOn
   }
 
-  // 原版 h5.r3()：Proxy url 输入对话框（placeholder socks://127.0.0.1:1080）
+  // Proxy url 输入对话框（placeholder socks://127.0.0.1:1080）
   private openUrlDialog(): void {
     this.urlInput = this.proxyUrl
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -251,7 +250,7 @@ export struct SettingsProxyPage {
     this.urlDialogId = -1
   }
 
-  // 原版 h5.o3()：添加规则对话框（placeholder *example.com）
+  // 添加规则对话框（placeholder *example.com）
   private openAddDialog(): void {
     this.addInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -279,7 +278,7 @@ export struct SettingsProxyPage {
     this.addDialogId = -1
   }
 
-  // 原版 h5.q3()：编辑规则对话框（OK 保存 / Cancel / 中立按钮删除）
+  // 编辑规则对话框（OK 保存 / Cancel / 中立按钮删除）
   private openEditDialog(rule: string): void {
     this.editRuleKey = rule
     this.editInput = rule
@@ -308,7 +307,7 @@ export struct SettingsProxyPage {
     this.editDialogId = -1
   }
 
-  // 原版 h5.F1()：离开页面，config 有变化则保存并即时重设代理
+  // 离开页面，config 有变化则保存并即时重设代理
   private applyOnLeave(): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -423,7 +422,7 @@ export struct SettingsProxyPage {
           this.editInput = value
         })
       Row() {
-        // 原版 h5.q3 中立按钮 x7.u.f14215x = Delete/删除（w5.k 三键：中立在最左、Space 推右两键）
+        // 中立按钮 = Delete/删除（三键：中立在最左、Space 推右两键）
         UiaDialogButton({ label: $r('app.string.delete'), onAction: () => {
           const context = this.getUIContext().getHostContext()
           if (context !== undefined) {

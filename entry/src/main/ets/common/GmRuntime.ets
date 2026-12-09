@@ -1,5 +1,4 @@
-// GM_* 用户脚本运行时 1:1 移植（原版 i6/j0.js 生成器、o5/a.java 分派桥、o5/b+c.java
-// GM_xmlhttpRequest、n5/a.java 注入入口、p5 变量存储语义）
+// GM_* 用户脚本运行时（JS 生成器、分派桥、GM_xmlhttpRequest、注入入口、变量存储语义）
 import { util } from '@kit.ArkTS'
 import Logger from './Logger'
 import { http } from '@kit.NetworkKit'
@@ -15,16 +14,16 @@ import { initScriptResources, loadScriptMeta, readScriptResourceText, readScript
 
 const TAG = 'GmRuntime'
 
-// 原版 n5/a.f10198c：进程级 secret（UUID），桥校验用
+// 进程级 secret（UUID），桥校验用
 const GM_SECRET: string = util.generateRandomUUID(false)
 
 export function gmSecret(): string {
   return GM_SECRET
 }
 
-// ===================== i6/j0.java JS 生成器（1:1） =====================
+// ===================== JS 生成器 =====================
 
-// j0.k()：标识符清洗（仅字母数字下划线）
+// 标识符清洗（仅字母数字下划线）
 export function gmSanitizeIdent(str: string): string {
   let result = ''
   for (let i = 0; i < str.length; i++) {
@@ -36,32 +35,32 @@ export function gmSanitizeIdent(str: string): string {
   return result
 }
 
-// j0.a()：5 参调用 JS（含 identifier）
+// 5 参调用 JS（含 identifier）
 function gmCall5(secret: string, fn: string, identifier: string, name: string, argsJson: string | null): string {
   const args = argsJson === null ? '{}' : argsJson
   return `window.${fn}(JSON.stringify({secret:'${secret}', identifier:'${identifier}', name:'${name}', ` +
     `'arguments':${args}}), '${secret}')`
 }
 
-// j0.b()：4 参调用 JS（无 identifier，假 Tampermonkey 专用）
+// 4 参调用 JS（无 identifier，假 Tampermonkey 专用）
 function gmCall4(secret: string, fn: string, name: string, argsJson: string | null): string {
   const args = argsJson === null ? '{}' : argsJson
   return `window.${fn}(JSON.stringify({secret:'${secret}', name:'${name}', 'arguments':${args}}), '${secret}')`
 }
 
-// j0.h()：window.<fn> 绑定到 uia_gm.call（缺失时回退 window.prompt）
+// window.<fn> 绑定到 uia_gm.call（缺失时回退 window.prompt）
 function gmBindNativeJs(fn: string): string {
   return `if(!window.${fn}) {const nativePrompt = window.uia_gm && window.uia_gm.call ? ` +
     `window.uia_gm.call.bind(window.uia_gm) : window.prompt;` +
     `Object.defineProperty(window, '${fn}', {value: nativePrompt,writable: false,configurable: false,enumerable: true});}`
 }
 
-// j0.e()：GM_<api> 别名
+// GM_<api> 别名
 function gmAliasJs(fn: string, api: string): string {
   return `var GM_${api} = ${fn};\n`
 }
 
-// j0.f()：GM.<api> 绑定（promiseWrap 时包 Promise）
+// GM.<api> 绑定（promiseWrap 时包 Promise）
 function gmDotJs(fn: string, api: string, params: string, promiseWrap: boolean): string {
   if (!promiseWrap) {
     return `GM.${api} = ${fn};\n`
@@ -70,7 +69,7 @@ function gmDotJs(fn: string, api: string, params: string, promiseWrap: boolean):
     `resolve(${fn}(${params}));});};\n`
 }
 
-// j0.g()：函数生成
+// 函数生成
 function gmFnJs(name: string, params: string | null, body: string | null): string {
   if (name === null || name.length === 0) {
     return ''
@@ -80,7 +79,7 @@ function gmFnJs(name: string, params: string | null, body: string | null): strin
   return `var ${name} = function(${p}) { ${b} };\n`
 }
 
-// j0.d()：假 Tampermonkey（greasyfork 等脚本站注入）
+// 假 Tampermonkey（greasyfork 等脚本站注入）
 export function gmFakeTampermonkeyJs(secret: string): string {
   const fn = gmSanitizeIdent('NP_' + secret)
   return `(function () {let key = 'uia-fake-tampermonkey';if (window[key]) {return;};` +
@@ -92,7 +91,7 @@ export function gmFakeTampermonkeyJs(secret: string): string {
     `if(v === 'undefined') { return; };try {v = JSON.parse(v);} catch(e) {};n(v);}}} catch (err) {}})();`
 }
 
-// j0.i()：回调包装 JS（responseType 解码后调 unsafeWindow.<callback>(obj)）
+// 回调包装 JS（responseType 解码后调 unsafeWindow.<callback>(obj)）
 export function gmCallbackJs(callbacks: string[] | null, quotedJson: string | null): string | null {
   if (callbacks === null || callbacks.length === 0) {
     return null
@@ -122,20 +121,20 @@ export function gmCallbackJs(callbacks: string[] | null, quotedJson: string | nu
     `else { obj.response = bytes.buffer; }}}else { obj.response = obj.responseText; }}${calls}})();`
 }
 
-// j0.j()：枚举 window[secret]['gm_menus']（返回 {scriptId: [names]} JSON）
+// 枚举 window[secret]['gm_menus']（返回 {scriptId: [names]} JSON）
 export function gmMenusJs(secret: string): string {
   return `javascript:var es = window['${secret}']['gm_menus'];result = {};` +
     `for (var k in es) {var items = es[k];var list = [];for (var i in items) {list.push(i);}result[k] = list;}` +
     `JSON.stringify(result);`
 }
 
-// 原版 n5/c.b（sa/i1.b）：菜单命令调用 JS
+// 菜单命令调用 JS
 export function gmMenuInvokeJs(secret: string, scriptId: string, name: string): string {
   return `javascript:window[${JSON.stringify(secret)}]['gm_menus'][${JSON.stringify(scriptId)}][` +
     `${JSON.stringify(name)}]();`
 }
 
-// j0.c()：GM 沙盒 JS（按 grant 位生成 API 集）
+// GM 沙盒 JS（按 grant 位生成 API 集）
 export function gmSandboxJs(scriptId: string, secret: string, grant: number): string {
   const p = gmSanitizeIdent('GM_' + secret + '_')
   const np = gmSanitizeIdent('NP_' + secret)
@@ -507,7 +506,7 @@ export class GmValueStore {
 
 // ===================== @require 依赖缓存（filesDir/gm_requires） =====================
 
-// 稳定散列文件名（内部命名，等价原版 md5(s5/c.a) 的文件键作用）
+// 稳定散列文件名（内部命名，作为 URL → 文件键）
 function requireFileName(url: string): string {
   let h1 = 0x811c9dc5
   let h2 = 0x01000193
@@ -548,7 +547,7 @@ export class GmRequireStore {
     return this.dir + '/' + requireFileName(url)
   }
 
-  // p5/a.H()：读取 require 内容（未缓存返回空串，不追加 "null"）
+  // 读取 require 内容（未缓存返回空串，不追加 "null"）
   readCached(url: string): string {
     if (this.dir === '' || url === '') {
       return ''
@@ -571,7 +570,7 @@ export class GmRequireStore {
     }
   }
 
-  // p5/a.t()：安装/保存时预取全部 @require（fire-and-forget）
+  // 安装/保存时预取全部 @require（fire-and-forget）
   fetchAll(urls: string[]): void {
     for (let i = 0; i < urls.length; i++) {
       this.fetchOne(urls[i])
@@ -607,7 +606,7 @@ export class GmRequireStore {
     })
   }
 
-  // 原版 p5/b.u(Set) 等价：按 URL 白名单（requireFileName）清理 gm_requires 目录。
+  // 按 URL 白名单（requireFileName）清理 gm_requires 目录。
   prune(keepNames: Set<string>): void {
     if (this.dir === '' || !fileIo.accessSync(this.dir)) {
       return
@@ -640,8 +639,8 @@ export function fetchScriptRequires(rec: UserScriptRec): void {
   }
 }
 
-// 原版 p5/a.t()：汇总所有已安装脚本的 @require + @resource URL → 文件名白名单，
-// 交给 p5/b.u(Set) 删除两个资源缓存目录中的过期项。bit1 清理组调用。
+// 汇总所有已安装脚本的 @require + @resource URL → 文件名白名单，
+// 删除两个资源缓存目录中的过期项。bit1 清理组调用。
 export function pruneScriptCaches(context: common.Context): void {
   try {
     const scripts = AppSettings.getInstance().userScripts
@@ -689,26 +688,26 @@ export function initGmRuntime(context: common.Context): void {
     Logger.error(TAG, 'init gm store failed:', error.message)
   })
   GmRequireStore.getInstance().init(context)
-  // @resource 缓存目录 + 脚本元数据旁路存储（p5/b 资源目录构造）
+  // @resource 缓存目录 + 脚本元数据旁路存储
   initScriptResources(context)
-  // 原版启动链 k6.i9() → c8/na.q0() → sb/q：脚本自动更新（fire-and-forget）
+  // 脚本自动更新（fire-and-forget）
   startScriptsAutoUpdate(context)
 }
 
-// ===================== o5/c.java 响应状态 =====================
+// ===================== 响应状态 =====================
 
 class GmResponseState {
   contextJson: string = ''
   readyState: number = 0
-  // o5/c.n：原版 null 字段被 JSONObject.put 移除，responseHeaders/finalUrl 仅在赋值后输出
-  // （responseHeaders 在 readyState=2 触发后、readyState=3 触发前赋值，o5/b.e:376/399；
-  //   finalUrl 在收到响应码时赋值，o5/b.e:351）
+  // null 字段不输出（JSONObject.put 语义），responseHeaders/finalUrl 仅在赋值后输出
+  // （responseHeaders 在 readyState=2 触发后、readyState=3 触发前赋值；
+  //   finalUrl 在收到响应码时赋值）
   hasResponseHeaders: boolean = false
   responseHeaders: string = ''
   hasFinalUrl: boolean = false
   finalUrl: string = ''
-  // o5/c.n：responseType/responseDataUrl/responseText 仅在赋值后输出
-  // （原版 null 字段被 JSONObject.put 移除；onloadstart/进度事件阶段均未赋值）
+  // responseType/responseDataUrl/responseText 仅在赋值后输出
+  // （onloadstart/进度事件阶段均未赋值）
   hasResponseType: boolean = false
   responseType: string = ''
   hasResponseDataUrl: boolean = false
@@ -716,7 +715,7 @@ class GmResponseState {
   hasResponseText: boolean = false
   responseText: string = ''
   status: number = 0
-  // o5/b.e:350：响应消息（仅在收到响应码后输出，且原版 getResponseMessage 为 null 时移除该键）
+  // 响应消息（仅在收到响应码后输出，null 时移除该键）
   statusText: string = ''
   isProgress: boolean = false
   loaded: number = 0
@@ -724,8 +723,8 @@ class GmResponseState {
   total: number = 0
   isUpload: boolean = false
 
-  // o5/c.n + o：生成 JSON 文本并整体加引号（供 j0.i JSON.parse）。
-  // 字段顺序与原版一致：finalUrl, readyState, status, statusText, responseHeaders；
+  // 生成 JSON 文本并整体加引号（供回调包装 JS JSON.parse）。
+  // 字段顺序固定：finalUrl, readyState, status, statusText, responseHeaders；
   // finalUrl/statusText/responseHeaders 未赋值（null）时整体省略
   quotedJson(): string {
     let json = ''
@@ -765,7 +764,7 @@ class GmResponseState {
   }
 }
 
-// o5/b.e:350 getResponseMessage 的规范短语（ArkWS 不透传服务器 reason phrase）
+// 响应消息规范短语（ArkWS 不透传服务器 reason phrase）
 function httpReasonPhrase(code: number): string {
   switch (code) {
     case 100:
@@ -835,7 +834,7 @@ function httpReasonPhrase(code: number): string {
   }
 }
 
-// ===================== o5/b.java GM_xmlhttpRequest =====================
+// ===================== GM_xmlhttpRequest =====================
 
 interface GmRequestCallbacks {
   onerror: string
@@ -857,7 +856,7 @@ export class GmHttpRequest {
   private headers: Record<string, string> = {} as Record<string, string>
   private responseType: string = ''
   private overrideMimeType: string = ''
-  // o5/b.b:164：synchronous=true 时原版在桥接线程同步执行（鸿蒙桥不可阻塞，见 start 注释）
+  // synchronous=true 时语义为同步执行（鸿蒙桥不可阻塞，见 start 注释）
   private synchronous: boolean = false
   private timeout: number = 0
   private user: string = ''
@@ -973,7 +972,7 @@ export class GmHttpRequest {
     }
   }
 
-  // o5/b.c()：触发回调（withReadyStateChange 时前置 onreadystatechange）
+  // 触发回调（withReadyStateChange 时前置 onreadystatechange）
   private fire(callbackName: string, state: GmResponseState | null, withReadyStateChange: boolean): void {
     const callbacks: string[] = withReadyStateChange ?
       (callbackName === this.cb.onreadystatechange ? [this.cb.onreadystatechange] :
@@ -1020,10 +1019,10 @@ export class GmHttpRequest {
     this.fire(this.cb.uploadOnprogress, state, false)
   }
 
-  // o5/b.e()：执行请求（ArkWS requestInStream 实现）。
-  // synchronous=true 时原版在桥接线程阻塞执行、回调仍经 webView.post 投递；ArkTS 桥接方法
+  // 执行请求（ArkWS requestInStream 实现）。
+  // synchronous=true 时语义为阻塞执行、回调投递；ArkTS 桥接方法
   // 不可阻塞（阻塞主线程会冻结 UI），故统一 async 执行——回调同样仅在请求完成后触发，
-  // 观感语义与原版一致。
+  // 观感语义一致。
   async start(): Promise<void> {
     if (this.url === '') {
       const state = new GmResponseState()
@@ -1031,7 +1030,7 @@ export class GmHttpRequest {
       return
     }
     const state = new GmResponseState()
-    // o5/b.e:351：finalUrl 在收到响应码时赋值（getURL()，重定向后地址）；
+    // finalUrl 在收到响应码时赋值（重定向后地址）；
     // ArkWS requestInStream 不透传重定向链，以请求地址近似，onloadstart 阶段不输出该字段
     state.contextJson = this.contextJson
     state.readyState = 1
@@ -1043,7 +1042,7 @@ export class GmHttpRequest {
     const chunks: ArrayBuffer[] = []
     let loaded = 0
     const header: Record<string, string> = {} as Record<string, string>
-    // 请求头组装（o5/b.e：headers + basic auth + cookie + UA）
+    // 请求头组装（headers + basic auth + cookie + UA）
     let headerCookie = ''
     let headerUserAgent = ''
     if (this.hasHeaders) {
@@ -1095,10 +1094,10 @@ export class GmHttpRequest {
         Logger.error(TAG, 'basic auth encode failed')
       }
     }
-    // o5/b.e:325-326：optInt("timeout") 原样透传，缺省 0 = 无限。
+    // optInt("timeout") 原样透传，缺省 0 = 无限。
     // 鸿蒙 http.HttpRequestOptions 的 connectTimeout/readTimeout 只能取正整数（0 会被当作
     // 「未设置」走默认 60s），平台上限 600000ms。故：
-    //   · timeout <= 0（原版无限）→ 取平台上限 600000ms（可观测语义最接近「不主动超时」）
+    //   · timeout <= 0（无限）→ 取平台上限 600000ms（可观测语义最接近「不主动超时」）
     //   · timeout > 平台上限 → 收敛到上限（平台限制）
     //   · 其余原样透传
     // 这是平台能力限制导致的近似，非遗漏：ArkTS 侧无「永不超时」选项。
@@ -1114,7 +1113,7 @@ export class GmHttpRequest {
     if (this.data !== '') {
       options.extraData = this.data
     }
-    // 上传进度（o5/b.l：body 写完后触发 upload.onprogress）
+    // 上传进度（body 写完后触发 upload.onprogress）
     const fireUploadAfterStart = (): void => {
       if (this.data !== '' && this.cb.uploadOnprogress !== '') {
         state.lengthComputable = true
@@ -1135,8 +1134,8 @@ export class GmHttpRequest {
       for (let i = 0; i < keys.length; i++) {
         responseHeaders += keys[i].toLowerCase() + ': ' + headerMap[keys[i]] + '\r\n'
       }
-      // o5/b.e:362-399：readyState=2 先触发（此时 responseHeaders 尚未赋值，原版
-      // h() 在 f(2) 之后调用），随后赋值响应头与 contentLength，再以 readyState=3 触发
+      // readyState=2 先触发（此时 responseHeaders 尚未赋值），随后赋值响应头与
+      // contentLength，再以 readyState=3 触发
       state.readyState = 2
       this.fireReadyStateChange(state)
       state.responseHeaders = responseHeaders
@@ -1174,7 +1173,7 @@ export class GmHttpRequest {
       chunks.push(chunk)
       loaded += chunk.byteLength
       state.loaded = loaded
-      // o5/b.e:432-439：二进制分支进度仅在 contentLength > 0 时触发，文本分支无此门槛
+      // 二进制分支进度仅在 contentLength > 0 时触发，文本分支无此门槛
       if (!isBinary || state.total > 0) {
         if (loaded - lastProgress > GmHttpRequest.PROGRESS_STEP) {
           this.fireProgress(state)
@@ -1187,7 +1186,7 @@ export class GmHttpRequest {
         return
       }
     })
-    // o5/b.e:244-247：readyState=1 时先触发 onloadstart（前置 onreadystatechange），随后才连接
+    // readyState=1 时先触发 onloadstart（前置 onreadystatechange），随后才连接
     this.fire(this.cb.onloadstart, state, true)
     session.requestInStream(this.url, options).then((responseCode: number) => {
       if (aborted) {
@@ -1195,7 +1194,7 @@ export class GmHttpRequest {
       }
       aborted = true
       state.status = responseCode
-      // o5/b.e:349-351：status = 响应码、statusText = 响应消息、finalUrl = 最终地址
+      // status = 响应码、statusText = 响应消息、finalUrl = 最终地址
       // （ArkWS 不透传 reason phrase 与重定向链，按规范短语补齐、以请求地址近似）
       state.statusText = httpReasonPhrase(responseCode)
       state.finalUrl = this.url
@@ -1205,11 +1204,11 @@ export class GmHttpRequest {
         this.fireError(state)
         return
       }
-      // o5/b.e:504：完成前最后一次进度触发（i(cVar5)，仅成功路径，二进制分支需 contentLength > 0）
+      // 完成前最后一次进度触发（仅成功路径，二进制分支需 contentLength > 0）
       if (!isBinary || state.total > 0) {
         this.fireProgress(state)
       }
-      // o5/b.e:507：responseType 在读取完成后赋值（此前各回调不含该字段）
+      // responseType 在读取完成后赋值（此前各回调不含该字段）
       state.hasResponseType = true
       state.responseType = this.responseType
       if (this.method !== 'HEAD') {
@@ -1265,7 +1264,7 @@ export class GmHttpRequest {
     return http.RequestMethod.GET
   }
 
-  // 二进制响应 → data:<mime>;base64,<...>（o5/b.e blob 分支）
+  // 二进制响应 → data:<mime>;base64,<...>
   private buildDataUrl(chunks: ArrayBuffer[], state: GmResponseState): string {
     const contentType = this.headerValueOf(state.responseHeaders, 'content-type')
     let mime = contentType === '' ? 'text/plain' : contentType
@@ -1290,7 +1289,7 @@ export class GmHttpRequest {
     }
   }
 
-  // 文本响应 → 按 Content-Type charset 解码（o5/b.e 文本分支）
+  // 文本响应 → 按 Content-Type charset 解码
   private decodeText(chunks: ArrayBuffer[], state: GmResponseState): string {
     const contentType = this.headerValueOf(state.responseHeaders, 'content-type')
     let charset = 'utf-8'
@@ -1337,13 +1336,13 @@ export class GmHttpRequest {
   }
 }
 
-// ===================== o5/a.java 分派桥（window.uia_gm.call） =====================
+// ===================== 分派桥（window.uia_gm.call） =====================
 
 export class GmBridge {
   private store: GmValueStore = GmValueStore.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
   private secret: string = gmSecret()
-  // k6.s（InterfaceC0102a）宿主回调
+  // 宿主回调
   onSetClipboard: (data: string, type: string) => void = (data: string, type: string): void => {
   }
   onDownload: (url: string, name: string) => void = (url: string, name: string): void => {
@@ -1355,18 +1354,18 @@ export class GmBridge {
   }
   userAgent: () => string = (): string => ''
 
-  // @JavascriptInterface call(str, secret)（o5/a.call）
+  // @JavascriptInterface call(str, secret)
   call(str: string, secret: string): string {
     const result = this.dispatch(str, secret)
     return result === null ? '' : result
   }
 
-  // o5/a.j()：secret 校验
+  // secret 校验
   private secretInvalid(s: string): boolean {
     return s === '' || s !== this.secret
   }
 
-  // o5/a.i()：grant 掩码校验（!A）
+  // grant 掩码校验
   private grantDenied(identifier: string, mask: number): boolean {
     const rec = this.findScript(identifier)
     return rec === null || (rec.grantBits & mask) === 0
@@ -1386,7 +1385,7 @@ export class GmBridge {
     return null
   }
 
-  // o5/a.f()：按 name 分派
+  // 按 name 分派
   private dispatch(str: string, secret: string): string | null {
     if (str === null || str === '') {
       return null
@@ -1508,7 +1507,7 @@ export class GmBridge {
           return null
         }
         case 'getResourceText': {
-          // o5/a.c → p5/a.E：资源文本，缺失返回 undefined
+          // 资源文本，缺失返回 undefined
           if (this.grantDenied(identifier, 32)) {
             return null
           }
@@ -1517,7 +1516,7 @@ export class GmBridge {
             typeof resourceText === 'string' ? resourceText : '')
         }
         case 'getResourceURL': {
-          // o5/a.d → p5/a.D：data:<mime>;base64 资源地址，缺失返回 undefined
+          // data:<mime>;base64 资源地址，缺失返回 undefined
           if (this.grantDenied(identifier, 67108880)) {
             return null
           }
@@ -1526,7 +1525,7 @@ export class GmBridge {
             typeof resourceUrl === 'string' ? resourceUrl : '')
         }
         case 'openOptions': {
-          // o5/a.n：原版仅记录日志（假 Tampermonkey openOptions 无实际动作），无 grant 校验
+          // 仅记录日志（假 Tampermonkey openOptions 无实际动作），无 grant 校验
           const optName = argsMap['name']
           const optNamespace = argsMap['namespace']
           Logger.info(TAG, 'open options, name: , namespace:',
@@ -1535,7 +1534,7 @@ export class GmBridge {
           return null
         }
         case 'isInstalled': {
-          // o5/a.h：无 grant 校验；script_id = MD5(namespace + name)
+          // 无 grant 校验；script_id = MD5(namespace + name)
           const instName = argsMap['name']
           const instNamespace = argsMap['namespace']
           if (typeof instName !== 'string' || typeof instNamespace !== 'string') {
@@ -1569,7 +1568,7 @@ export class GmBridge {
     }
   }
 
-  // o5/a.g()：GM_info JSON
+  // GM_info JSON
   private buildInfo(identifier: string): string | null {
     if (this.secretInvalid(this.secret) || identifier === '') {
       return null
@@ -1578,8 +1577,8 @@ export class GmBridge {
     let scriptJson = '{}'
     if (rec !== null) {
       const meta = loadScriptMeta(rec.id)
-      // r5/c.f/h → o5/a.g:209/211：lastModified = last_updated_at，supportURL = @supportURL
-      //（supportURL 为空时原版 JSONObject.put(null) 移除该键，此处同样省略）
+      // lastModified = last_updated_at，supportURL = @supportURL
+      //（supportURL 为空时省略该键）
       const supportUrl = rec.supportUrl !== '' ? rec.supportUrl : (meta !== null ? meta.supportUrl : '')
       const lastModified = meta !== null ? meta.lastUpdatedAt : 0
       scriptJson = `{"version":${JSON.stringify(rec.version)},"downloadURL":${JSON.stringify(rec.downloadUrl)},` +
@@ -1594,9 +1593,9 @@ export class GmBridge {
   }
 }
 
-// ===================== o5/a.c/d → p5/a.E/D @resource 读取 =====================
+// ===================== @resource 读取 =====================
 
-// p5/a.P：脚本 @resource 表中查资源地址（rec 无表时回退元数据旁路存储）
+// 脚本 @resource 表中查资源地址（rec 无表时回退元数据旁路存储）
 function resourceUrlOfScript(rec: UserScriptRec | null, name: string): string | null {
   if (rec === null || name === '') {
     return null
@@ -1609,7 +1608,7 @@ function resourceUrlOfScript(rec: UserScriptRec | null, name: string): string | 
   return resourceUrlOf(resourcesJson, name)
 }
 
-// o5/a.c → p5/a.E：GM_getResourceText（未缓存时后台补拉并返回 undefined，与原版一致）
+// GM_getResourceText（未缓存时后台补拉并返回 undefined）
 function gmResourceTextOf(rec: UserScriptRec | null, name: string): string {
   const url = resourceUrlOfScript(rec, name)
   if (url === null) {
@@ -1623,7 +1622,7 @@ function gmResourceTextOf(rec: UserScriptRec | null, name: string): string {
   return text
 }
 
-// o5/a.d → p5/a.D：GM_getResourceURL（data:<mime>;base64；未缓存时后台补拉）
+// GM_getResourceURL（data:<mime>;base64；未缓存时后台补拉）
 function gmResourceUrlOf(rec: UserScriptRec | null, name: string): string {
   const url = resourceUrlOfScript(rec, name)
   if (url === null) {

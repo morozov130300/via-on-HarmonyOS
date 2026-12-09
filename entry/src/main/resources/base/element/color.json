@@ -287,6 +287,10 @@
     {
       "name": "folder_row_selected",
       "value": "#30808080"
+    },
+    {
+      "name": "ctx_menu_bg",
+      "value": "#FFFFFF"
     }
   ]
 }

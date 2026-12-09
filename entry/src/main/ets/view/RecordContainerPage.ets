@@ -8,35 +8,34 @@ import { HistoryPage } from './HistoryPage'
 import { OfflinePage } from './OfflinePage'
 import { SWIPE_BACK_DIM, SwipeBackGesture, VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版 bb\i.java（RecordContainerFragment）1:1 移植——记录容器页：
-// 所有「打开记录」入口（主页 logo cmd257→ja(true)→aa(null)、工具栏7/8、菜单书签/历史/
-// 离线 case13、v://bookmarks、v://history）都进这一页，仅默认标签不同
-// （n3(draggable,page)：1=书签 2=历史 3=离线页面，bb/i.java:157-161）。
+// 记录容器页（RecordContainerFragment）：
+// 所有「打开记录」入口（主页 logo、工具栏7/8、菜单书签/历史/离线、
+// v://bookmarks、v://history）都进这一页，仅默认标签不同
+// （1=书签 2=历史 3=离线页面）。
 //
-// 结构（o8\h.java C1 + bb\i.java，竖直 LinearLayout，从状态栏下直接起）：
-//   d0 滑动返回容器（x.a0(fragment, 内容, true, true)，x.java:509-515）
+// 结构（竖直 LinearLayout，从状态栏下直接起）：
+//   滑动返回容器
 //   └ LinearLayout(vertical)
-//     ├ z 顶栏（54dp：返回键 + 三个标签；底部 2px 分割线）
-//     └ ViewPager2（三 Fragment：cb.e0 书签 / db.n 历史 / eb.s 离线页面）
+//     ├ 顶栏（54dp：返回键 + 三个标签；底部 2px 分割线）
+//     └ ViewPager2（三 Fragment：书签 / 历史 / 离线页面）
 //
-// 顶栏 z（com.tuyafeng.support.widget.z）：
-//   · 返回键 = drawable r（x7.o.f13759r=0x7f080022=b2）+ contentDescription「向上导航」
-//     （x7.u.C8=0x7f100225=o1，values-zh-rCN:545），点击 = activity.onBackPressed（z.java:47-58）
-//   · 底部 2px 分割线（z.java:262-267 onDraw）
-// 标签名称 m3()（bb/i.java:310-321）：1→u.f14026j=书签 / 2→u.H=历史 / 3→u.f13929c0=离线页面
-// 返回拦截（o8\h.V2 + bb\i.k3）：当前子页 W()=true（多选退出/清搜索/回上级文件夹）则不弹，
+// 顶栏：
+//   · 返回键 contentDescription「向上导航」，点击 = 容器返回
+//   · 底部 2px 分割线
+// 标签名称：1→书签 / 2→历史 / 3→离线页面
+// 返回拦截：当前子页拦截（多选退出/清搜索/回上级文件夹）则不弹，
 // 否则弹出容器。子页按标签位经 RecordBackController 注入。
 // 本端路由：'bookmarks'/'history'/'offlinePage' 三个路由名都落到本页（router_map），
-// 默认标签由路由名决定 —— 等价原版三个 n3(true,page) 调用点。
+// 默认标签由路由名决定。
 //
-// 滑动返回（bb/i.f1848s0 即 d0，手势本体见 common/SwipeBackGesture.ets）：
-//   · 手势闸门 bb/i.c3 + b：setGestureEnabled(可滑 && currentItem == 0)
+// 滑动返回（手势本体见 common/SwipeBackGesture.ets）：
+//   · 手势闸门：setGestureEnabled(可滑 && currentItem == 0)
 //     —— 只有停在第一页（书签）时整屏右滑才起返回，其余页右滑归 ViewPager 翻页。
-//   · 拖动中内容页 translateX = progress × 宽，露出区蒙层 α = 64/255 × (1 - progress)（d0.s()）
-//   · 抬手提交 = 内容归零 + 容器 pop（d0.b.e() → popBackStackImmediate，转场走 anim/i 右移 100%）
+//   · 拖动中内容页 translateX = progress × 宽，露出区蒙层 α = 64/255 × (1 - progress)
+//   · 抬手提交 = 内容归零 + 容器 pop（转场右移 100%）
 
 class RecordTabSpec {
-  // 原版 f2116t0 的 page 值（1=书签 2=历史 3=离线页面）
+  // page 值（1=书签 2=历史 3=离线页面）
   page: number
   label: ResourceStr
 
@@ -46,14 +45,14 @@ class RecordTabSpec {
   }
 }
 
-// bb.i.m3() 的三个标签名（x7.u.f14026j/H/f13929c0 → values-zh-rCN j/a7/as）
+// 三个标签名（书签 / 历史 / 离线页面）
 const RECORD_TABS: RecordTabSpec[] = [
   new RecordTabSpec(1, $r('app.string.bookmarks')),
   new RecordTabSpec(2, $r('app.string.history')),
   new RecordTabSpec(3, $r('app.string.offline_page'))
 ]
 
-// 路由名 → 原版 page 值（k6.java 各入口 n3(true,page) 的落点）
+// 路由名 → page 值（决定默认标签）
 function defaultPageOfRoute(route: string): number {
   if (route === 'history') {
     return 2
@@ -70,24 +69,24 @@ export struct RecordContainerPage {
   private backController: RecordBackController = new RecordBackController()
   private tabsController: TabsController = new TabsController()
   private insets: UiInsets = UiInsets.getInstance()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // 路由名（onReady 读出），决定默认标签 = 原版 n3(true,page) 的 page
+  // 路由名（onReady 读出），决定默认标签
   @Local routeName: string = 'bookmarks'
-  // 原版 v://bookmarks 深链的文件夹定位参数（cb.e0.T3 预置，经 @Param 透传 BookmarkPage）
+  // v://bookmarks 深链的文件夹定位参数（经 @Param 透传 BookmarkPage）
   @Local folderParamId: number = 0
   @Local folderParamName: string = ''
-  // TabLayout 当前选中索引（原版 TabLayout.f4281o）
+  // TabLayout 当前选中索引
   @Local currentIndex: number = 0
   // Tabs 初始索引（onReady 在 build 前不可用，用 @Local 承接）
   @Local initialIndex: number = 0
-  // 滑动返回：内容页拖动位移（vp）与露出区蒙层不透明度（原版 d0.f3714o / f3715p）
+  // 滑动返回：内容页拖动位移（vp）与露出区蒙层不透明度
   @Local dragOffset: number = 0
   @Local dimAlpha: number = 0
   private swipeBack: SwipeBackGesture = new SwipeBackGesture()
   private contentWidth: number = 0
 
-  // 原版 z.java 返回键：contentDescription「向上导航」，点击 = 容器返回
+  // 顶栏返回键：contentDescription「向上导航」，点击 = 容器返回
   private handleBack(): void {
     if (this.backController.handle()) {
       return
@@ -95,9 +94,9 @@ export struct RecordContainerPage {
     this.navPathStack.pop()
   }
 
-  // 原版 d0 的 c.l 拖动回调：d0.k(view,...) → f3714o = |x| / 宽 → v(progress)
+  // 滑动返回拖动回调：progress = |x| / 宽
   private onSwipeMove(offsetX: number, offsetY: number): void {
-    // bb/i.c3：只有停在第一页时父容器才接手势（否则右滑是 ViewPager 回翻）
+    // 只有停在第一页时父容器才接手势（否则右滑是 ViewPager 回翻）
     if (this.currentIndex !== 0) {
       return
     }
@@ -117,7 +116,7 @@ export struct RecordContainerPage {
     const commit: boolean = this.swipeBack.onUp(velocityX, velocityY)
     const duration: number = this.swipeBack.settleDuration(commit, velocityX)
     if (commit) {
-      // d0.e()：先把视差位移归零，随后 popBackStackImmediate 由 anim/i 把整页右移 100%
+      // 先把视差位移归零，随后 pop 由转场把整页右移 100%
       this.dragOffset = 0
       this.dimAlpha = 0
       this.navPathStack.pop()
@@ -131,7 +130,7 @@ export struct RecordContainerPage {
     }
   }
 
-  // d0.c.j(0) → 取消：同样回弹
+  // 取消：同样回弹
   private onSwipeCancel(): void {
     const duration: number = this.swipeBack.settleDuration(false, 0)
     this.swipeBack.onCancel()
@@ -144,7 +143,7 @@ export struct RecordContainerPage {
   build() {
     NavDestination() {
       Stack({ alignContent: Alignment.TopStart }) {
-        // 原版 d0.s()：露出区蒙层（dim 上限 64/255，随 progress 反比淡出）
+        // 露出区蒙层（dim 上限 64/255，随 progress 反比淡出）
         Column()
           .width('100%')
           .height('100%')
@@ -156,7 +155,7 @@ export struct RecordContainerPage {
           Blank()
             .width('100%')
             .height(this.insets.top)
-          // 原版 bb.i：返回键与三个标签共用同一行，标签紧接返回键排列。
+          // 返回键与三个标签共用同一行，标签紧接返回键排列。
           Row() {
             Stack({ alignContent: Alignment.Center }) {
               ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
@@ -189,7 +188,7 @@ export struct RecordContainerPage {
             .strokeWidth(2)
             .color($r('app.color.appbar_divider'))
 
-          // ===== ViewPager2（bb/i.d FragmentStateAdapter，可横滑）=====
+          // ===== ViewPager2（可横滑）=====
           Tabs({ index: this.initialIndex, controller: this.tabsController }) {
             TabContent() {
               BookmarkPage({
@@ -222,7 +221,7 @@ export struct RecordContainerPage {
           .animationDuration(0)
           .barHeight(0)
           .onChange((index: number) => {
-            // 原版 TabLayout.d.c()：ViewPager 落定页 → 文字选中态
+            // ViewPager 落定页 → 文字选中态
             this.currentIndex = index
             this.backController.activeIndex = index
           })
@@ -240,7 +239,7 @@ export struct RecordContainerPage {
       }
       .width('100%')
       .height('100%')
-      // 原版 d0 挂在内容页外层：整屏（setEdgeSize(-2)）可起手，只接右滑
+      // 滑动返回容器挂在内容页外层：整屏可起手，只接右滑
       // parallelGesture 与 ViewPager2 横滑并存，方向闸门由 currentIndex 承担
       .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
         .onActionStart(() => {
@@ -270,11 +269,11 @@ export struct RecordContainerPage {
       // 子页 pushPage（closedTabs / pdfViewer）复用容器的路由栈
       this.backController.navPathStack = ctx.pathStack
       this.routeName = ctx.pathInfo.name
-      // 原版 bb/i X1：y0().getInt("page",0) → l3(page) → viewPager.j(index,false)
+      // 默认标签 → 初始页索引（无动画）
       this.initialIndex = this.pageToIndex(defaultPageOfRoute(this.routeName))
       this.currentIndex = this.initialIndex
       this.backController.activeIndex = this.initialIndex
-      // v://bookmarks 深链的文件夹参数（原版 k6.u 8665 aa(str) → cb.e0.T3）
+      // v://bookmarks 深链的文件夹参数
       const rawParam: string | object | undefined = ctx.pathStack.getParamByName(this.routeName)
       if (typeof rawParam === 'string' && rawParam !== '') {
         try {
@@ -293,7 +292,7 @@ export struct RecordContainerPage {
       AppBar.maybeHide(this)
     })
     .onBackPressed(() => {
-      // o8\h.V2 + bb\i.k3：当前子页已消费返回（多选/搜索/文件夹层级）→ true 吞掉本次返回
+      // 当前子页已消费返回（多选/搜索/文件夹层级）→ true 吞掉本次返回
       // 不弹容器；未消费 → false 交回系统默认 pop 弹出容器
       return this.backController.handle()
     })

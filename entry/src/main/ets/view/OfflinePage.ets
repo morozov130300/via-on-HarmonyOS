@@ -13,10 +13,10 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 
-// 原版 eb.s 搜索防抖 200ms（B3：u8.c.a(editText).f(200L)）
+// 搜索防抖 200ms
 const SEARCH_DEBOUNCE_MS: number = 200
 
-// 原版 n9.d：离线条目（d()名称 / e()大小 / b()时间 / g()isPdf / f()路径）
+// 离线条目（名称/大小/时间/isPdf/路径）
 class OfflineEntry {
   name: string = ''
   path: string = ''
@@ -25,7 +25,7 @@ class OfflineEntry {
   isPdf: boolean = false
 }
 
-// 原版 z8.b0.w（b0.java:753）：≥819.2→KB、≥838860.8→MB、≥858993459.2→GB，%.1f 单位
+// ≥819.2→KB、≥838860.8→MB、≥858993459.2→GB，%.1f 单位
 function formatSize(size: number): string {
   let v = size
   let unit = 'B'
@@ -42,7 +42,7 @@ function formatSize(size: number): string {
   return `${v.toFixed(1)} ${unit}`
 }
 
-// 原版 z8.t1.d（t1.java:63）：yyyyMMdd
+// 日期戳 yyyyMMdd
 function formatDateStamp(date: Date): string {
   const y = date.getFullYear().toString()
   const m = date.getMonth() + 1
@@ -56,20 +56,20 @@ function formatDateStamp(date: Date): string {
 export struct OfflinePage {
   private tabStore: TabStore = TabStore.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
-  // 容器页（RecordContainerPage）注入：返回拦截回调（原版 eb.s.W()/l() 语义）
+  // 容器页（RecordContainerPage）注入：返回拦截回调
   //   true = 已消费返回（退出多选/清空搜索），容器不得 pop
   @Param backController: RecordBackController = new RecordBackController()
-  // 容器页注入：请求弹出整个容器页（原版容器 N0().e1() 的等价动作）
+  // 容器页注入：请求弹出整个容器页
   @Event onRequestPop: () => void = () => {}
   @Local items: OfflineEntry[] = []
   @Local searchText: string = ''
   @Local editMode: boolean = false
   @Local selected: string[] = []
-  // 删除确认弹窗（原版 eb.s s3/t3：fl/fm）
+  // 删除确认弹窗
   @Local showDelete: boolean = false
   @Local deleteCount: number = 0
   @Local deleteName: string = ''
-  // 原版 eb.Y2/e3：导出成功弹「导出数据到：%s」对话框（提示 g6），路径为空才 toast「导出成功」(il)
+  // 导出成功弹「导出数据到：%s」对话框，路径为空才 toast「导出成功」
   @Local showExportDialog: boolean = false
   @Local exportPath: string = ''
   private pendingDelete: OfflineEntry[] = []
@@ -82,7 +82,7 @@ export struct OfflinePage {
   }
 
   aboutToAppear(): void {
-    // 原版 eb.s.W()（622-633）返回拦截顺序：多选退出 → 清空搜索 → 未消费
+    // 返回拦截顺序：多选退出 → 清空搜索 → 未消费
     this.backController.handlers.set(2, (): boolean => {
       if (this.editMode) {
         this.editMode = false
@@ -105,7 +105,7 @@ export struct OfflinePage {
     }
   }
 
-  // 原版 ha.e：扫描 offline 目录（仅 mht/pdf，鸿蒙端另含 html），按 lastModified 降序
+  // 扫描 offline 目录（仅 mht/pdf，鸿蒙端另含 html），按 lastModified 降序
   private reload(): void {
     const dir = this.offlineDir()
     if (!fileIo.accessSync(dir)) {
@@ -160,7 +160,7 @@ export struct OfflinePage {
     }
   }
 
-  // 原版 eb.b3：搜索 200ms 防抖
+  // 搜索 200ms 防抖
   private onSearchInput(text: string): void {
     this.searchPending = text
     if (this.searchTimer >= 0) {
@@ -195,7 +195,7 @@ export struct OfflinePage {
     return this.selected.indexOf(path) >= 0
   }
 
-  // 原版 eb.Z2 S0 分支：全选 ↔ 取消全选
+  // 全选 ↔ 取消全选
   private toggleSelectAll(): void {
     const visible = this.visibleItems()
     const allSelected = this.selected.length > 0 && this.selected.length === visible.length
@@ -210,7 +210,7 @@ export struct OfflinePage {
     }
   }
 
-  // ===== 拖选（原版 eb.t + l8.b）=====
+  // ===== 拖选 =====
   private dragAnchorIndex: number = -1
   private dragTargetSelected: boolean = false
   private dragSnapshot: boolean[] = []
@@ -234,7 +234,7 @@ export struct OfflinePage {
     return snapshot
   }
 
-  // 原版 l8.b.r()：区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
+  // 区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
   private applyDragRange(target: number): void {
     const visible = this.visibleItems()
     if (visible.length === 0) {
@@ -257,10 +257,10 @@ export struct OfflinePage {
     this.selected = next
   }
 
-  // ===== 打开（原版 eb.C3：0=当前标签 1=新标签 2=后台）=====
+  // ===== 打开（0=当前标签 1=新标签 2=后台）=====
 
   private openEntry(entry: OfflineEntry, mode: number): void {
-    // 原版 eb.C3：pdf 一律走内置查看器（za.g 等价 = pdfViewer 路由），不分标签模式
+    // pdf 一律走内置查看器（pdfViewer 路由），不分标签模式
     if (entry.isPdf) {
       this.backController.pushPage('pdfViewer', entry.path)
       return
@@ -277,7 +277,7 @@ export struct OfflinePage {
     }
   }
 
-  // ===== 长按菜单（原版 eb.H3/d3）=====
+  // ===== 长按菜单 =====
 
   private showItemMenu(entry: OfflineEntry): void {
     if (this.editMode) {
@@ -337,7 +337,7 @@ export struct OfflinePage {
     })
   }
 
-  // 原版 eb.d3 case 2（pdf）：系统选择器打开
+  // pdf：系统选择器打开
   private openExternal(entry: OfflineEntry): void {
     if (!fileIo.accessSync(entry.path)) {
       this.getUIContext().getPromptAction().showToast({
@@ -359,7 +359,7 @@ export struct OfflinePage {
     })
   }
 
-  // 原版 eb.d3 case 7：分享文件
+  // 分享文件
   private shareEntry(entry: OfflineEntry): void {
     if (!fileIo.accessSync(entry.path)) {
       this.getUIContext().getPromptAction().showToast({
@@ -382,7 +382,7 @@ export struct OfflinePage {
     })
   }
 
-  // ===== 删除（原版 eb.s3/t3/g3/j3）=====
+  // ===== 删除 =====
 
   private confirmDelete(entries: OfflineEntry[]): void {
     if (entries.length === 0) {
@@ -404,7 +404,7 @@ export struct OfflinePage {
       }
     }
     this.pendingDelete = []
-    // 原版 eb.j3：批量删除后退出选择模式
+    // 批量删除后退出选择模式
     if (this.deleteCount > 1) {
       this.editMode = false
       this.selected = []
@@ -413,7 +413,7 @@ export struct OfflinePage {
     this.reload()
   }
 
-  // ===== 导出（原版 eb.x3/w3/v3/i3/Y2/e3）=====
+  // ===== 导出 =====
 
   private readAllBytes(path: string): Uint8Array | null {
     try {
@@ -443,7 +443,7 @@ export struct OfflinePage {
     return 'html'
   }
 
-  // 原版 eb.x3：单个 → 原文件导出；多个 → 离线页面_yyyyMMdd.zip
+  // 单个 → 原文件导出；多个 → 离线页面_yyyyMMdd.zip
   private async exportEntries(entries: OfflineEntry[]): Promise<void> {
     if (entries.length === 0) {
       return
@@ -490,7 +490,7 @@ export struct OfflinePage {
       } finally {
         fileIo.closeSync(target)
       }
-      // 原版 eb.e3/Y2：导出成功弹「导出数据到：%s」对话框（标题 g6 提示）；路径为空才 toast il 导出成功
+      // 导出成功弹「导出数据到：%s」对话框；路径为空才 toast「导出成功」
       if (uris[0] !== '') {
         this.exportPath = uris[0]
         this.showExportDialog = true
@@ -516,7 +516,7 @@ export struct OfflinePage {
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
         .margin({ bottom: 6 })
-      // 原版 eb.t3：1 条 → fl；多条 → fm
+      // 1 条 → 按名称确认；多条 → 按数量确认
       Text(this.deleteCount === 1 ?
         $r('app.string.offline_delete_name_confirm', this.deleteName) :
         $r('app.string.delete_items_confirm', this.deleteCount))
@@ -539,9 +539,12 @@ export struct OfflinePage {
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
+    // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+    .onClick(() => {
+    })
   }
 
-  // 原版 eb.Y2/e3：导出成功对话框（g6 提示 + ii 导出数据到：%s + 确定单键）
+  // 导出成功对话框（提示 + 导出数据到：%s + 确定单键）
   @Builder
   ExportDialog() {
     Column({ space: 14 }) {
@@ -571,9 +574,12 @@ export struct OfflinePage {
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
+    // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+    .onClick(() => {
+    })
   }
 
-  // 原版 eb.l：条目图标 = ae/ag（48dp 圆形 accent 底 + 32dp c_/de 字形）
+  // 条目图标：48dp 圆形 accent 底 + 32dp 字形
   @Builder
   EntryIcon(entry: OfflineEntry) {
     Stack() {
@@ -616,7 +622,7 @@ export struct OfflinePage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      // 原版 eb.t + l8.b：选择模式行尾 48dp 拖选热区（l8.b.p(LTR ? -48dp : +48dp)）
+      // 选择模式行尾 48dp 拖选热区
       if (this.editMode) {
         Column()
           .width(48)
@@ -627,7 +633,7 @@ export struct OfflinePage {
               if (index < 0) {
                 return
               }
-              // 原版 l8.b.n(true, row)：快照 → 翻转锚点行 → 进入拖选态
+              // 快照 → 翻转锚点行 → 进入拖选态
               this.dragSnapshot = this.snapshotSelection()
               this.dragAnchorIndex = index
               this.toggleSelect(entry.path)
@@ -650,7 +656,7 @@ export struct OfflinePage {
     .padding({ left: 16, right: 16, top: 10, bottom: 10 })
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
-      // 原版 eb.c3：选择模式切换勾选，否则打开（0=当前标签）
+      // 选择模式切换勾选，否则打开（当前标签）
       if (this.editMode) {
         this.toggleSelect(entry.path)
       } else {
@@ -663,7 +669,7 @@ export struct OfflinePage {
       }))
   }
 
-  // 原版 eb.C1/Z2：普通模式仅「编辑」；选择模式「全选/取消全选」「删除(N)」「导出」「完成」
+  // 普通模式仅「编辑」；选择模式「全选/取消全选」「删除(N)」「导出」「完成」
   @Builder
   BottomBar() {
     Row() {
@@ -740,7 +746,7 @@ export struct OfflinePage {
   build() {
     Stack() {
       Column() {
-        // 原版 eb.b3：搜索词非空或离线列表非空时显示搜索栏。
+        // 搜索词非空或离线列表非空时显示搜索栏。
         if (this.searchText.length > 0 || this.items.length > 0) {
           Row({ space: 8 }) {
             AppIcon({ icon: $r('sys.symbol.magnifyingglass'), iconSize: 16,
@@ -759,7 +765,7 @@ export struct OfflinePage {
           .padding({ left: 16, right: 16, top: 6, bottom: 6 })
         }
         if (this.items.length === 0) {
-            // 原版 eb.V2：空视图（hg + or）
+            // 空视图
             Column({ space: 8 }) {
               Text($r('app.string.empty_page_placeholder'))
                 .fontSize(14)

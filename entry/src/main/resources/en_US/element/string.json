@@ -2659,6 +2659,30 @@
     {
       "name": "orig_e",
       "value": "Add to homepage"
+    },
+    {
+      "name": "more_options",
+      "value": "More options"
+    },
+    {
+      "name": "home_fav_sort",
+      "value": "Sort"
+    },
+    {
+      "name": "edit_home_fav",
+      "value": "Edit favorite"
+    },
+    {
+      "name": "required_field_hint",
+      "value": "%s is required"
+    },
+    {
+      "name": "home_fav_title_hint",
+      "value": "Title"
+    },
+    {
+      "name": "home_fav_addr_hint",
+      "value": "URL"
     }
   ]
 }

@@ -279,6 +279,10 @@
     {
       "name": "net_log_border",
       "value": "#1AFFFFFF"
+    },
+    {
+      "name": "ctx_menu_bg",
+      "value": "#1C1B1D"
     }
   ]
 }

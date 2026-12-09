@@ -1,10 +1,16 @@
 import { curves, display } from '@kit.ArkUI'
+import { pasteboard } from '@kit.BasicServicesKit'
+import { common } from '@kit.AbilityKit'
+import { systemShare } from '@kit.ShareKit'
+import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { picker } from '@kit.CoreFileKit'
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
 import { HomeFavRec } from '../common/Types'
 import { AppSettings } from '../common/Settings'
 import { UiInsets } from '../common/Immersive'
-import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
+import { ACCELERATE_DECELERATE_CURVE, dialogTransition, BEZIER_0202_CURVE } from '../common/Transitions'
+import { isUrlLike, normalizeUrl } from '../common/SearchEngines'
 import {
   HOME_ADV_AREAS,
   HOME_FAV_ICON_STYLES,
@@ -17,6 +23,8 @@ import {
 } from '../common/HomeStyle'
 import { probeFaviconCache } from '../common/FavIcons'
 import { HomeFavEditor } from './HomeFavEditor'
+import { ContextMenuPopup, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
+import { computeDialogWidthVp } from './ViaDialogCard'
 // GestureTouchEvent 横滑前进/后退：主页与网页共用同一套横滑状态机，
 // 故主页覆盖层与 TabWeb 共用同一套横滑实现
 import { SwipeNavGesture } from '../common/SwipeNavGesture'
@@ -48,8 +56,10 @@ export struct HomePage {
   private db: BrowserDb = BrowserDb.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
   @Event onSearchTap: () => void = () => {}
-  @Event onScanResult: (text: string) => void = (text: string) => {}
+  @Event onScanResult: (text: string) => void = (text: string): void => {}
   @Event onLogoTap: () => void = () => {}
+  // 长按菜单「定制菜单」等条目跳转设置页
+  @Param onOpenPage: (page: string) => void = (_page: string): void => {}
   // 原生搜索面板打开时下拉手势禁用（window.via.cmd(515)==0）
   @Param searchOpen: boolean = false
   // 主页触摸事件同样喂竖滑隐藏状态机
@@ -79,6 +89,22 @@ export struct HomePage {
   @Local atTop: boolean = true
   @Local scrollY: number = 0
   @Local showEditor: boolean = false
+  // 长按收藏触点菜单（原版 q4.Z7 iC==1 分支）
+  @Local ctxMenuVisible: boolean = false
+  @Local ctxEntries: CtxMenuEntry[] = []
+  @Local ctxAnchorX: number = 0
+  @Local ctxAnchorY: number = 0
+  private ctxCandidates: CtxMenuEntry[] = []
+  // 「排序」(32)：主页内联拖拽排序模式
+  @Local sortMode: boolean = false
+  // 「编辑」(14)：ma.h0 编辑对话框
+  private editDialogId: number = -1
+  private editingFavId: number = -1
+  @Local editName: string = ''
+  @Local editUrl: string = ''
+  @Local editIcon: string = ''
+  @Local editNameShake: number = 0
+  @Local editUrlShake: number = 0
   private insets: UiInsets = UiInsets.getInstance()
   // 屏幕宽高（vp），用于按屏宽/屏高的媒体查询分档
   private screenW: number = 360
@@ -256,6 +282,339 @@ export struct HomePage {
     return [0, 0]
   }
 
+  // 长按触点 → 相对主页根容器坐标（vp）：全局坐标减根容器全局偏移
+  private anchorPoint(event?: GestureEvent): number[] {
+    if (event === undefined) {
+      return [this.vpW / 2, this.vpH / 2]
+    }
+    const p = this.gestureGlobalPoint(event)
+    try {
+      const rect = this.getUIContext().getComponentUtils().getRectangleById('homeRoot')
+      const off = rect.windowOffset
+      return [px2vp(p[0] - Number(off.x)), px2vp(p[1] - Number(off.y))]
+    } catch (error) {
+      return [px2vp(p[0]), px2vp(p[1])]
+    }
+  }
+
+  // 长按收藏 → q4.Z7 iC==1（首页收藏）分支：
+  // 后台打开/新标签打开（网络地址）、排序(32)、编辑(14)、删除(15)、
+  // 复制链接(3)、分享(31)，hiddenctxmenus 过滤 + 尾项同 Z7（size2=3）
+  private openFavContextMenu(item: HomeFavRec, event?: GestureEvent): void {
+    const anchor = this.anchorPoint(event)
+    const networkLink = item.url.startsWith('http://') || item.url.startsWith('https://')
+    const candidates: CtxMenuEntry[] = []
+    if (networkLink) {
+      candidates.push(new CtxMenuEntry(0, $r('app.string.open_in_background'), (): void => {
+        this.tabStore.newTabAt(item.url, true)
+      }))
+      candidates.push(new CtxMenuEntry(1, $r('app.string.open_new_tab_short'), (): void => {
+        this.tabStore.newTabAt(item.url, false)
+      }))
+    }
+    candidates.push(new CtxMenuEntry(32, $r('app.string.home_fav_sort'), (): void => {
+      this.sortMode = true
+    }))
+    candidates.push(new CtxMenuEntry(14, $r('app.string.edit'), (): void => {
+      this.openEditDialog(item)
+    }))
+    candidates.push(new CtxMenuEntry(15, $r('app.string.delete'), (): void => {
+      this.db.deleteHomeFav(item.id).then(() => {
+        this.reload()
+      }).catch(() => {
+        console.error('delete home fav failed')
+      })
+    }))
+    candidates.push(new CtxMenuEntry(3, $r('app.string.copy_link'), (): void => {
+      this.copyText(item.url)
+    }))
+    candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
+      this.shareLink(item.url)
+    }))
+    this.ctxCandidates = candidates
+    this.ctxAnchorX = anchor[0]
+    this.ctxAnchorY = anchor[1]
+    this.applyFavFilter(false)
+    if (this.ctxEntries.length > 0) {
+      this.ctxMenuVisible = true
+    }
+  }
+
+  // Z7 尾段过滤（iC==1 分支 size2=3，见 ContextMenuPopup.filterCtxEntries）
+  private applyFavFilter(expand: boolean): void {
+    this.ctxEntries = filterCtxEntries(this.ctxCandidates, this.settings.longPressHidden, expand, 3,
+      $r('app.string.more_options'), $r('app.string.customize_menu'),
+      (): void => {
+        this.applyFavFilter(true)
+        this.ctxMenuVisible = true
+      }, (): void => {
+        this.onOpenPage('longPressCustom')
+      })
+  }
+
+  private closeCtxMenu(): void {
+    this.ctxMenuVisible = false
+  }
+
+  private copyText(text: string): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text)
+    pasteboard.getSystemPasteboard().setData(data).then(() => {
+      this.getUIContext().getPromptAction().showToast({
+        message: $r('app.string.link_copied'), duration: 1500
+      })
+    }).catch(() => {
+      console.error('copy link failed')
+    })
+  }
+
+  private shareLink(link: string): void {
+    const shareData: systemShare.SharedData = new systemShare.SharedData({
+      utd: utd.UniformDataType.HYPERLINK,
+      content: link,
+      title: link,
+      description: link
+    })
+    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    controller.show(context, {
+      selectionMode: systemShare.SelectionMode.SINGLE,
+      previewMode: systemShare.SharePreviewMode.DETAIL
+    }).catch(() => {
+      console.error('share link failed')
+    })
+  }
+
+  // 「编辑」(14)：ma.h0 编辑对话框（layout/g.xml 复刻）
+  private openEditDialog(item: HomeFavRec): void {
+    this.editingFavId = item.id
+    this.editName = item.title
+    this.editUrl = item.url
+    this.editIcon = item.icon
+    this.editNameShake = 0
+    this.editUrlShake = 0
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.EditFavDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      onWillDismiss: (action: DismissDialogAction) => {
+        action.dismiss()
+        this.editingFavId = -1
+      },
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.editDialogId = dialogId
+    }).catch((_error: BusinessError) => {
+      this.editingFavId = -1
+      console.error('open edit fav dialog failed')
+    })
+  }
+
+  private closeEditDialog(): void {
+    if (this.editDialogId >= 0) {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.editDialogId)
+      this.editDialogId = -1
+    }
+    this.editingFavId = -1
+  }
+
+  // ma.h0 确定：空值抖动 + toast「%s 为必填项」，通过则落库刷新
+  private saveEditFav(): void {
+    const name = this.editName.trim()
+    const url = this.editUrl.trim()
+    if (name === '') {
+      this.shakeEditInput(true)
+      this.showRequiredHint('home_fav_title_hint')
+      return
+    }
+    if (url === '' || !isUrlLike(url)) {
+      this.shakeEditInput(false)
+      this.showRequiredHint('home_fav_addr_hint')
+      return
+    }
+    this.db.updateHomeFav(this.editingFavId, name, normalizeUrl(url), this.editIcon).then(() => {
+      this.closeEditDialog()
+      this.reload()
+    }).catch(() => {
+      console.error('update home fav failed')
+    })
+  }
+
+  private showRequiredHint(field: string): void {
+    try {
+      const rm = (this.getUIContext().getHostContext() as common.UIAbilityContext).resourceManager
+      this.getUIContext().getPromptAction().showToast({
+        message: rm.getStringByNameSync('required_field_hint', rm.getStringByNameSync(field)),
+        duration: 1500
+      })
+    } catch (error) {
+      console.error('show required hint failed')
+    }
+  }
+
+  // 抖动：translationX 0→24dp→0，iterations 3（与 HomeFavEditor 同源，原版 PathInterpolator(0.2,0.2,0.8,0.8)）
+  private shakeEditInput(isName: boolean): void {
+    const kf: KeyframeState[] = [
+      {
+        duration: 140,
+        curve: BEZIER_0202_CURVE,
+        event: (): void => {
+          if (isName) {
+            this.editNameShake = 24
+          } else {
+            this.editUrlShake = 24
+          }
+        }
+      },
+      {
+        duration: 140,
+        curve: BEZIER_0202_CURVE,
+        event: (): void => {
+          if (isName) {
+            this.editNameShake = 0
+          } else {
+            this.editUrlShake = 0
+          }
+        }
+      }
+    ]
+    this.getUIContext().keyframeAnimateTo({ delay: 0, iterations: 3 }, kf)
+  }
+
+  // 相册选图（HomeFavEditor.pickIcon 同款）
+  private pickEditIcon(): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return
+    }
+    try {
+      const photoPicker = new picker.PhotoViewPicker(context)
+      photoPicker.select({
+        MIMEType: picker.PhotoViewMIMETypes.IMAGE_TYPE,
+        maxSelectNumber: 1
+      }).then((result: picker.PhotoSelectResult) => {
+        if (result.photoUris.length > 0) {
+          this.editIcon = result.photoUris[0]
+        }
+      }).catch((error: BusinessError) => {
+        console.error(`pick icon failed: ${error.message}`)
+      })
+    } catch (error) {
+      console.error('open photo picker failed')
+    }
+  }
+
+  // ma.h0 布局（layout/g.xml）：
+  // 标题(z4) + 36dp 图标预览(c6)/清除按钮(c0) + 名称/地址输入 + 取消/确定
+  @Builder
+  EditFavDialog() {
+    Column() {
+      Text($r('app.string.edit_home_fav'))
+        .fontSize(16)
+        .fontColor($r('app.color.fg'))
+        .width('100%')
+        .textAlign(TextAlign.Start)
+        .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+      Row() {
+        Stack() {
+          if (this.editIcon !== '') {
+            Image(this.editIcon)
+              .width(36)
+              .height(36)
+              .objectFit(ImageFit.Cover)
+          } else {
+            Text(this.editName !== '' ? this.editName.substring(0, 1) : '')
+              .fontSize(18)
+              .fontColor(Color.White)
+              .textAlign(TextAlign.Center)
+              .width(36)
+              .height(36)
+              .backgroundColor('#99666666')
+          }
+          if (this.editIcon !== '') {
+            // c0：28dp 清除按钮，叠图标右上角
+            Text('×')
+              .fontSize(14)
+              .fontColor('#55ffffff')
+              .textAlign(TextAlign.Center)
+              .width(20)
+              .height(20)
+              .backgroundColor('#88000000')
+              .borderRadius(10)
+              .position({ x: 24, y: -6 })
+              .onClick(() => {
+                this.editIcon = ''
+              })
+          }
+        }
+        .width(36)
+        .height(36)
+        .margin({ left: 16, top: 8 })
+        .onClick(() => {
+          this.pickEditIcon()
+        })
+        Column({ space: 12 }) {
+          TextInput({ text: this.editName, placeholder: $r('app.string.home_fav_title_hint') })
+            .height(40)
+            .fontSize(14)
+            .backgroundColor(Color.Transparent)
+            .padding({ left: 0, right: 0 })
+            .translate({ x: this.editNameShake })
+            .onChange((value: string) => {
+              this.editName = value
+            })
+          TextInput({ text: this.editUrl, placeholder: $r('app.string.home_fav_addr_hint') })
+            .height(40)
+            .fontSize(14)
+            .backgroundColor(Color.Transparent)
+            .padding({ left: 0, right: 0 })
+            .translate({ x: this.editUrlShake })
+            .onChange((value: string) => {
+              this.editUrl = value
+            })
+        }
+        .layoutWeight(1)
+        .margin({ left: 16, right: 16, top: 8, bottom: 8 })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Top)
+      // 按钮：取消在左、确定在右（style y：14sp 主题色）
+      Row() {
+        Blank()
+        Text($r('app.string.cancel'))
+          .fontSize(14)
+          .fontColor($r('app.color.dialog_action'))
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minWidth: 56 })
+          .padding(16)
+          .onClick(() => {
+            this.closeEditDialog()
+          })
+        Text($r('app.string.confirm'))
+          .fontSize(14)
+          .fontColor($r('app.color.dialog_action'))
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minWidth: 56 })
+          .padding(16)
+          .onClick(() => {
+            this.saveEditFav()
+          })
+      }
+      .width('100%')
+      .margin({ left: 16, right: 16, top: 12 })
+    }
+    .width(computeDialogWidthVp())
+    .padding({ top: 12, bottom: 12 })
+    .backgroundColor($r('app.color.dialog_bg'))
+    .borderRadius(18)
+    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .transition(dialogTransition())
+  }
+
   private reload(): void {
     this.db.listHomeFavs().then((items: HomeFavRec[]) => {
       this.favs = items
@@ -423,8 +782,9 @@ export struct HomePage {
                       Image(item.icon)
                         .width('100%')
                         .height('100%')
-                        .borderRadius(this.favRadius())
+                        .borderRadius(Math.max(this.favRadius(), Math.min(this.favSize(), this.favHeight()) / 2))
                         .objectFit(ImageFit.Cover)
+                        .clip(true)
                         // 同一条规则作用于 .overlay
                         .brightness(this.logoDim())
                     }
@@ -433,6 +793,7 @@ export struct HomePage {
                   .height(this.favHeight())
                   .borderRadius(this.favRadius())
                   .backgroundColor(this.favColor(item) === '' ? Color.Transparent : this.favColor(item))
+                  .clip(true)
                   // 用户 CSS .overlay/.box { border-radius/... }
                   .attributeModifier(this.favStackCssModifier)
                   // .url：宽=图标宽、margin-top 2px、height/line-height 20px、
@@ -453,13 +814,32 @@ export struct HomePage {
                 .padding({ top: 4, bottom: 4 })
               }
               .onClick(() => {
+                if (this.sortMode) {
+                  return
+                }
                 this.tabStore.navigate(item.url)
               })
-              // 长按收藏 → 打开「主页收藏」管理弹层
-              .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
-                this.showEditor = true
+              // 长按收藏 → Z7 iC==1 触点菜单
+              .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction((event?: GestureEvent) => {
+                if (this.sortMode) {
+                  return
+                }
+                this.openFavContextMenu(item, event)
               }))
           }, (item: HomeFavRec) => `${item.id}_${item.title}`)
+            // 排序模式：拖拽换位落库（ma.e1）
+            .onMove((from: number, to: number) => {
+              if (!this.sortMode) {
+                return
+              }
+              const moved = this.favs.splice(from, 1)[0]
+              this.favs.splice(to, 0, moved)
+              const ids: number[] = []
+              for (const fav of this.favs) {
+                ids.push(fav.id)
+              }
+              this.db.reorderHomeFavs(ids)
+            })
         }
         // 列数按屏宽动态，上限 540/(item+18)
         .columnsTemplate(this.favColumnsTemplate())
@@ -518,9 +898,37 @@ export struct HomePage {
         alpha: this.swipeIndicatorAlpha,
         centerY: this.swipeNavHeight / 2 - 30
       })
+      // 排序模式：底部「完成」退出（ma.e1 完成交互）
+      if (this.sortMode) {
+        Column() {
+          Blank()
+          Button($r('app.string.done'))
+            .height(40)
+            .padding({ left: 28, right: 28 })
+            .fontSize(14)
+            .backgroundColor($r('app.color.accent'))
+            .margin({ bottom: 24 })
+            .onClick(() => {
+              this.sortMode = false
+            })
+        }
+        .width('100%')
+        .height('100%')
+      }
+      // 长按收藏触点菜单（q5.k.i0 形态，Z7 iC==1 条目）
+      ContextMenuPopup({
+        visible: this.ctxMenuVisible,
+        entries: this.ctxEntries,
+        anchorX: this.ctxAnchorX,
+        anchorY: this.ctxAnchorY,
+        onClose: (): void => {
+          this.closeCtxMenu()
+        }
+      })
     }
     .width('100%')
     .height('100%')
+    .id('homeRoot')
     // 媒体查询按 WebView 视口（= 本组件实际宽高）分档，不用物理屏幕尺寸
     .onAreaChange((_old: Area, area: Area) => {
       this.vpW = Number(area.width)

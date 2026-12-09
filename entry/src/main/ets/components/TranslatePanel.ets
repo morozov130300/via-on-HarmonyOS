@@ -6,34 +6,33 @@ import { computeDialogWidthVp } from './ViaDialogCard'
 import { UiInsets } from '../common/Immersive'
 import { TabStore } from '../common/TabStore'
 import { DECELERATE_CURVE } from '../common/Transitions'
+import { ViaStandardDialog } from './ViaStandardDialog'
 
-// 原版 com.tuyafeng.support.widget.w 构造（w.java:113-121）：
-//   ProgressBar 初始 max=100（y7/g.java:119 setMax(100)）→ w 内部 max = 100*10 = 1000，
-//   并 setMax(1000)；80% 阈值 f4375c = (1000/10)*8 = 800
+// 进度动画内部域 0..1000；80% 阈值 = 800
 const PROG_MAX: number = 1000
 const PROG_THRESHOLD: number = 800
 
-// 原版 f8/c.A1（f8.w0 继承 f8.c）进出场：AnimatorSet 160ms + AccelerateInterpolator，
-// alpha 0→1 与 translationY ±120 同步
+// 面板进出场：160ms 加速曲线，alpha 0→1 与 translationY ±120 同步
 const PROG_ACCELERATE_CURVE: ICurve = curves.customCurve((t: number): number => t * t)
 
-// 原版 w.e() 四条分支对应的 UpdateListener 内部类
-const PROG_KIND_RUSH: number = 0   // w$a（冲 80% 阈值 + 走到目标）
-const PROG_KIND_QUAD: number = 1   // w$b（二次方冲到阈值）
-const PROG_KIND_LINEAR: number = 2 // w$c（线性走到目标）
-const PROG_KIND_FADE: number = 3   // w$d（到 max 且 alpha 渐隐，结束隐藏归零）
+// 进度动画四条分支
+const PROG_KIND_RUSH: number = 0   // 冲 80% 阈值 + 走到目标
+const PROG_KIND_QUAD: number = 1   // 二次方冲到阈值
+const PROG_KIND_LINEAR: number = 2 // 线性走到目标
+const PROG_KIND_FADE: number = 3   // 到 max 且 alpha 渐隐，结束隐藏归零
 
-// 原版 f8.w0 划词翻译面板（1:1 移植，行号均指 f8/w0.java）：
-// - 布局 res/layout/t.xml：EditText(az) 7/5/1 行 + 48dp 图标(cf) + 2dp 分割线 + 2dp ProgressBar(d5)
-//   + 结果 TextView(fl) 1/5 行 + 48dp 复制图标(c0) + 48dp 语言行(fe | cn 48dp/padding14 | fj | cp 40dp)
-// - 尺寸：文字 14sp（dimen a_）、语言 12sp（aa）、内边距 12dp、触发按钮 40dp + margin 4dp + padding 9dp
-// - 主题（styles.xml a7/a9/a3/ac/i）：面板底 #EBFFFFFF/#CC000000、文字 #DE000000/#BEFFFFFF、
-//   图标 #232323/#9F9F9F、分割线 #30EEEEEE/#30111111、触发按钮圆形底 #6F8DE1/#617AC1（按下 #5B73B5/#48598B）
-// - 圆角 18dp（dimen ae）：f8/c.C1 → 贴顶时圆下侧、贴底时圆上侧，主页时四角全圆
-// - k6.Eb：布局 1 → TOP|RIGHT，其余 → BOTTOM|RIGHT；宽 = N8()
-// - 进度条 com.tuyafeng.support.widget.w：请求随机 10-44%（nextInt(35)+10，强制），完成 f(100) 渐隐归零
-// - 翻译 oa.a.j：GET translate_a/single?dj=1…，UA Chrome/83.0.4103.116
-// - 缓存 v5.b TRANSLATE_CACHE：关闭时存 QUERY/SOURCE/TARGET，180s 有效（w0.t3/u3）
+// 划词翻译面板：
+// - 布局：输入框 + 48dp 图标 + 2dp 分割线 + 2dp 进度条 + 结果文本 + 48dp 复制图标
+//   + 48dp 语言行（源 | 交换 | 目标 | 触发按钮）
+// - 尺寸：文字 14sp、语言 12sp、内边距 12dp、触发按钮 40dp + margin 4dp
+// - 主题：面板底 #EBFFFFFF/#CC000000、文字 #DE000000/#BEFFFFFF、
+//   图标 #232323/#9F9F9F、分割线 #30EEEEEE/#30111111、
+//   触发按钮圆形底 #6F8DE1/#617AC1（按下 #5B73B5/#48598B）
+// - 圆角 18dp：贴顶时圆下侧、贴底时圆上侧，主页时四角全圆
+// - 位置：布局 1 → 顶右，其余 → 底右；宽 = panelWidthVp()
+// - 进度条：请求随机 10-44%，完成后渐隐归零
+// - 翻译：GET translate_a/single?dj=1…，UA Chrome/83.0.4103.116
+// - 会话缓存 + 180s 面板级缓存（关闭时存 源/目标/输入）
 
 interface TrLangEntry {
   code: string
@@ -41,7 +40,7 @@ interface TrLangEntry {
   zh: string
 }
 
-// oa.a.h()：自动 + 32 语言，顺序 1:1
+// 自动 + 32 语言
 const TR_LANGS: TrLangEntry[] = [
   { code: 'auto', en: 'Auto', zh: '检测语言' },
   { code: 'ar', en: 'Arabic', zh: '阿拉伯语' },
@@ -78,7 +77,7 @@ const TR_LANGS: TrLangEntry[] = [
   { code: 'zh-TW', en: 'Chinese (Traditional)', zh: '繁体中文' }
 ]
 
-// 应用语言是否为中文（oa.a.i() 里 zh-TW 走「繁體中文」的那一支）
+// 应用语言是否为中文
 function trIsZh(): boolean {
   try {
     return i18n.System.getAppPreferredLanguage().startsWith('zh')
@@ -87,11 +86,10 @@ function trIsZh(): boolean {
   }
 }
 
-// oa.a.i()：名称 = new Locale(code).getDisplayLanguage(设备 Locale)，与 code 相同则不覆盖。
-// 这里直接用系统 i18n 取显示名，保证与系统语言一致（而非硬编码中英两套）。
+// 用系统 i18n 取语言显示名，保证与系统语言一致（而非硬编码中英两套）。
 function trLangName(entry: TrLangEntry): string {
   if (entry.code === 'auto') {
-    // w0.X1：C0.c(Z0(x7.u.f14167t3))，g3 = Detect language
+    // auto → 系统「检测语言」显示名
     try {
       return i18n.System.getDisplayLanguage('auto', i18n.System.getAppPreferredLanguage(), true)
     } catch (error) {
@@ -99,19 +97,19 @@ function trLangName(entry: TrLangEntry): string {
     }
   }
   if (entry.code === 'zh-TW') {
-    // oa.a.i()：zh-TW 特例——设备是中文显示「繁體中文」，否则英文全称
+    // zh-TW 特例：设备是中文显示「繁體中文」，否则英文全称
     return trIsZh() ? '繁體中文' : 'Chinese (Traditional)'
   }
   try {
     const name = i18n.System.getDisplayLanguage(entry.code, i18n.System.getAppPreferredLanguage(), true)
-    // getDisplayLanguage 未收录时原样返回 code，与原版「不覆盖默认名」等价
+    // getDisplayLanguage 未收录时原样返回 code，回退内置中英名
     return name === '' || name === entry.code ? (trIsZh() ? entry.zh : entry.en) : name
   } catch (error) {
     return trIsZh() ? entry.zh : entry.en
   }
 }
 
-// oa.a.e()：按 code 查源语言表（含 auto），未命中回表首
+// 按 code 查源语言表（含 auto），未命中回表首
 function trSourceLang(code: string): TrLangEntry {
   for (let i = 0; i < TR_LANGS.length; i++) {
     if (TR_LANGS[i].code === code) {
@@ -121,7 +119,7 @@ function trSourceLang(code: string): TrLangEntry {
   return TR_LANGS[0]
 }
 
-// oa.a.a()：按 code 查目标语言表（不含 auto），未命中回表首
+// 按 code 查目标语言表（不含 auto），未命中回表首
 function trTargetLang(code: string): TrLangEntry {
   for (let i = 1; i < TR_LANGS.length; i++) {
     if (TR_LANGS[i].code === code) {
@@ -131,8 +129,7 @@ function trTargetLang(code: string): TrLangEntry {
   return TR_LANGS[1]
 }
 
-// w0.X1:213-216：默认目标 = B0.a(t1.m(t1.n(locale)))；
-// 其中 t1.m 取 '-' 前主语言码，zh 且地区 TW 时改写成 zh_HANT（表里没有 → 回表首 ar = TR_LANGS[1]）
+// 默认目标语言：按系统语言主码查表；zh 且地区 TW 时回退表首 ar
 function trDefaultTargetCode(): string {
   let tag = ''
   try {
@@ -154,7 +151,7 @@ function trDefaultTargetCode(): string {
   return trTargetLang(primary).code
 }
 
-// com.tuyafeng.support.widget.w 动画回调：value 为 0-100 域进度，finished 表示「已完成」
+// 进度动画回调：value 为 0-100 域进度，finished 表示「已完成」
 export type TrProgressAnim = (value: number, finished: boolean) => void
 
 @ObservedV2
@@ -168,53 +165,53 @@ export class TranslateState {
     return TranslateState.instance
   }
 
-  // ---- 渲染状态（w0 字段映射）----
-  // k6.Eb：面板是否已展示
+  // ---- 渲染状态 ----
+  // 面板是否已展示
   @Trace visible: boolean = false
-  // f6037s0 输入框文本
+  // 输入框文本
   @Trace inputText: string = ''
-  // f6038t0 结果文本（E0.d()）
+  // 结果文本
   @Trace resultText: string = ''
-  // E0 != null
+  // 有结果
   @Trace hasResult: boolean = false
-  // A0：1 输入态 / 2 结果态（s3）
+  // 1 输入态 / 2 结果态
   @Trace mode: number = 1
-  // f6044z0 进度（0-100 显示域，内部 0-1000）
+  // 进度（0-100 显示域，内部 0-1000）
   @Trace progressValue: number = 0
   @Trace progressVisible: boolean = false
   @Trace progressAlpha: number = 1.0
-  // C0 / D0
+  // 源/目标语言码
   @Trace sourceCode: string = 'auto'
   @Trace targetCode: string = 'ar'
 
-  // F0 请求序号（dispose 语义：y3 重入作废旧响应）
+  // 请求序号（重入作废旧响应）
   private requestSeq: number = 0
-  // oa/c.java 会话内翻译结果缓存：g() 按 query+target 命中，未命中走网络成功后 f() 入缓存
+  // 会话内翻译结果缓存：按 query+target 命中，未命中走网络成功后入缓存
   private sessionCacheQuery: string[] = []
   private sessionCacheTarget: string[] = []
   private sessionCacheResult: string[] = []
-  // E0.b()：上次请求的 sl 参数（g3 交换时解析 auto 源）
+  // 上次请求的 sl 参数（交换时解析 auto 源）
   private lastSl: string = 'auto'
-  // w 动画回调（组件注册）
+  // 进度动画回调（组件注册）
   progressAnimator: TrProgressAnim | null = null
-  // 进入结果态回调（组件注册：s3(2) 隐藏输入法 + 结果获焦）
+  // 进入结果态回调（组件注册：隐藏输入法）
   enterResultListener: (() => void) | null = null
   // 关闭时取消进度动画（组件注册）
   cancelProgressListener: (() => void) | null = null
-  // v5.b TRANSLATE_CACHE（180s TTL，u3 存 / t3 取）
+  // 面板级缓存（180s TTL）
   private cachedAt: number = -1
   private cachedQuery: string = ''
   private cachedSource: string = 'auto'
   private cachedTarget: string = ''
 
-  // k6.Eb：面板已开 → setText + 点触发按钮；未开 → t3() 恢复缓存 + s3(1) + 文本自动翻译
+  // 面板已开 → setText + 点触发按钮；未开 → 恢复缓存 + 文本自动翻译
   open(text: string): void {
     if (this.visible) {
       this.inputText = text
       this.translate()
       return
     }
-    // w0.t3()：缓存 180s 内恢复 源/目标/输入
+    // 缓存 180s 内恢复 源/目标/输入
     if (this.cachedAt >= 0 && Date.now() - this.cachedAt < 180000 && this.cachedTarget !== '') {
       this.sourceCode = this.cachedSource
       this.targetCode = this.cachedTarget
@@ -234,7 +231,7 @@ export class TranslateState {
     }
   }
 
-  // w0.u3（F1 销毁时落缓存）+ 进度归零：原版 Fragment 连同进度动画一并销毁
+  // 落缓存 + 进度归零
   close(): void {
     this.cachedQuery = this.inputText
     this.cachedSource = this.sourceCode
@@ -250,7 +247,7 @@ export class TranslateState {
     this.progressAlpha = 1.0
   }
 
-  // w0.s3：1=输入态（无结果 7 行 / 有结果 5 行 + 结果 1 行），2=结果态（输入 1 行、结果 5 行）
+  // 1=输入态（无结果 7 行 / 有结果 5 行 + 结果 1 行），2=结果态（输入 1 行、结果 5 行）
   setMode(mode: number): void {
     if (this.mode === mode) {
       return
@@ -261,7 +258,7 @@ export class TranslateState {
     }
   }
 
-  // w0.y3：空 → f(100) + E0=null + s3(1)；非空 → 随机进度 + 请求
+  // 空 → 完成进度 + 清结果 + 输入态；非空 → 随机进度 + 请求
   translate(): void {
     this.requestSeq++
     const query = this.inputText.trim()
@@ -271,12 +268,12 @@ export class TranslateState {
       this.setMode(1)
       return
     }
-    // w0.y3：this.f6044z0.g(this.G0.nextInt(35) + 10, true)
+    // 随机 10-44% 初始进度
     this.onProgress(Math.floor(Math.random() * 35) + 10, false)
     const sl = this.sourceCode === '' ? 'auto' : this.sourceCode
     this.lastSl = sl
     const seq = this.requestSeq
-    // oa/c.g()：会话内缓存命中（query+target）直接返回，不走网络
+    // 会话内缓存命中（query+target）直接返回，不走网络
     for (let i = 0; i < this.sessionCacheQuery.length; i++) {
       if (this.sessionCacheQuery[i] === query && this.sessionCacheTarget[i] === this.targetCode) {
         this.onProgress(100, true)
@@ -290,14 +287,14 @@ export class TranslateState {
       if (seq !== this.requestSeq) {
         return
       }
-      // w0.i3：f(100)，失败 E0=null + s3(1)，成功 setE0 + 隐藏键盘 + s3(2)
+      // 完成进度；失败清结果回输入态，成功隐藏键盘进结果态
       this.onProgress(100, true)
       if (trans === null) {
         this.hasResult = false
         this.setMode(1)
         return
       }
-      // oa/c.f()：网络成功结果入会话缓存
+      // 网络成功结果入会话缓存
       this.sessionCacheQuery.push(query)
       this.sessionCacheTarget.push(this.targetCode)
       this.sessionCacheResult.push(trans)
@@ -307,7 +304,7 @@ export class TranslateState {
     })
   }
 
-  // w0.g3：auto 源先解析为上次请求 sl（E0.b()），仍 auto 或与目标相同则 no-op，否则交换语言与文本
+  // auto 源先解析为上次请求 sl，仍 auto 或与目标相同则 no-op，否则交换语言与文本
   swap(): void {
     let source = this.sourceCode
     if (source === 'auto' && this.hasResult) {
@@ -323,7 +320,7 @@ export class TranslateState {
     this.resultText = input
   }
 
-  // w0.b（清除/退出图标）：有文本清除 + s3(1)，无文本退出面板（l0().onBackPressed()）
+  // 清除/退出图标：有文本清除 + 回输入态，无文本退出面板
   clearOrExit(): void {
     if (this.inputText.length > 0) {
       this.inputText = ''
@@ -333,14 +330,14 @@ export class TranslateState {
     }
   }
 
-  // com.tuyafeng.support.widget.w：g(v) 显示并走动画，f(100) 到 100 渐隐归零
+  // 显示并走动画；到 100 渐隐归零
   private onProgress(value: number, finished: boolean): void {
     if (this.progressAnimator !== null) {
       this.progressAnimator(value, finished)
     }
   }
 
-  // oa.a.j：GET translate_a/single，sentences[0].trans
+  // GET translate_a/single，sentences[0].trans
   private static async fetch(query: string, sl: string, tl: string): Promise<string | null> {
     const request = http.createHttp()
     try {
@@ -380,7 +377,7 @@ export class TranslateState {
   }
 }
 
-// k6.N8() 兜底：容器（窗口）短边；大屏且布局≠0 时 min(短边-96, 384)。
+// 宽度兜底：容器（窗口）短边；大屏且布局≠0 时 min(短边-96, 384)。
 // 主路径由 Index.publishMenuMetrics() 发布 'uia_menu_size_vp'，此处仅首帧未发布时兜底。
 function trPanelWidthFallback(): number {
   try {
@@ -418,7 +415,7 @@ export struct TranslatePanel {
   private state: TranslateState = TranslateState.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
   private inputController: TextAreaController = new TextAreaController()
-  // 语言选择弹窗（w5.k.l().e0(标题).b0(列表,已选,监听).f0()，行布局 res/layout/v.xml）
+  // 语言选择弹窗
   @Local pickerTitle: ResourceStr = ''
   @Local pickerOptions: string[] = []
   @Local pickerCodes: string[] = []
@@ -428,11 +425,11 @@ export struct TranslatePanel {
   private pickerDialogId: number = -1
 
   aboutToAppear(): void {
-    // w0.X1：f6044z0 = new com.tuyafeng.support.widget.w(progressBar)
+    // 注册进度动画回调
     this.state.progressAnimator = (value: number, finished: boolean): void => {
       this.animateProgress(value, finished)
     }
-    // s3(2)：请求结果获焦 + 收起输入法（z8.f.e(f6037s0)）
+    // 进结果态：收起输入法
     this.state.enterResultListener = (): void => {
       try {
         this.inputController.stopEditing()
@@ -460,7 +457,7 @@ export struct TranslatePanel {
     }
   }
 
-  // k6.Eb 的 gravity：布局 1 → TOP|RIGHT，其余（0/2/3）→ BOTTOM|RIGHT
+  // 布局 1 → 顶右，其余 → 底右
   private isTopAnchored(): boolean {
     const layout = AppStorage.get<number>('uia_menu_layout')
     return layout === 1
@@ -474,25 +471,18 @@ export struct TranslatePanel {
     return trPanelWidthFallback()
   }
 
-  // ── 原版 com.tuyafeng.support.widget.w 的 g()/f()/e() 逐行复刻（w.java）────────────
-  // 调用点（f8/w0.java）：
-  //   w0:389 请求开始 → g(G0.nextInt(35) + 10, true)
-  //   w0:410 空输入   → f(100) = g(100, false)
-  //   w0:175 请求完成 → f(100) = g(100, false)
-  // g(i10, z10)：i11 = i10*10（ProgressBar max 已被 w 构造改成 1000）
-  //   if (f4377e == 0 && i11 < f4374b) { setAlpha(1); setVisibility(0); f4377e = 1; }
-  //   if (f4377e != 0) e(i11, progressBar.getProgress(), z10)
+  // ── 进度动画状态机（输入域 0-100 → 内部域 0-1000）────────────
   private animateProgress(value: number, finished: boolean): void {
     this.wG(value * 10, !finished)
   }
 
-  // 当前进度（原版 progressBar.getProgress()，0..1000 域）
+  // 当前进度（0..1000 域）
   private progValue: number = 0
-  // 原版 w.f4377e：0 = 未显示，1 = 显示中
+  // 0 = 未显示，1 = 显示中
   private progShown: number = 0
   private progAnimator: AnimatorResult | null = null
 
-  // 原版 w.g(int i10, boolean z10)
+  // 目标进度入栈：未显示且未到 max 时先显示
   private wG(progress: number, force: boolean): void {
     if (this.progShown === 0 && progress < PROG_MAX) {
       this.state.progressAlpha = 1.0
@@ -504,7 +494,6 @@ export struct TranslatePanel {
     }
   }
 
-  // 原版 w.e(int i10=目标, int i11=当前, boolean z10=强制)
   // 守卫：目标未到 max 且当前非 0 且间距 < max/8 → 不启动新动画
   private wE(target: number, current: number, force: boolean): void {
     if (target < PROG_MAX && current !== 0 && Math.abs(target - current) < PROG_MAX / 8) {
@@ -540,7 +529,7 @@ export struct TranslatePanel {
     this.startProgAnimator(target, current, duration / 2, PROG_KIND_FADE, threshold, 0)
   }
 
-  // 原版 ValueAnimator.ofFloat(0,1) + DecelerateInterpolator + setDuration
+  // 0..1 数值动画 + 减速插值
   private startProgAnimator(target: number, current: number, duration: number, kind: number,
     threshold: number, ratio: number): void {
     if (duration <= 0) {
@@ -552,8 +541,7 @@ export struct TranslatePanel {
       duration: duration,
       // ArkUI 原生 animator 的 easing 是字符串曲线，无法直接传 ICurve。
       // 显式 'linear' 让 onFrame 的 progress 为 [begin,end] 线性原值，
-      // 再在回调里手动叠加 DECELERATE_CURVE（1-(1-t)²），
-      // 等价复刻 w.java:167 的 setInterpolator(new DecelerateInterpolator())。
+      // 再在回调里手动叠加 DECELERATE_CURVE（1-(1-t)²）实现减速插值。
       easing: 'linear',
       delay: 0,
       fill: 'forwards',
@@ -575,8 +563,7 @@ export struct TranslatePanel {
     animator.play()
   }
 
-  // 各分支的 setProgress 公式（w.java 内部类 a/b/c/d 的 onAnimationUpdate 逐行复刻）
-  // 注意原版构造实参顺序：a(i11=当前, ratio, i10=目标)、b(i11=当前)、c(i11=当前, i10=目标)、d(i11=当前)
+  // 各分支的进度公式
   private applyProgFrame(target: number, current: number, f: number, kind: number,
     threshold: number, ratio: number): void {
     let next = 0
@@ -600,7 +587,7 @@ export struct TranslatePanel {
     this.state.progressValue = clamped / 10
   }
 
-  // e（AnimatorListenerAdapter）：onAnimationEnd → setVisibility(8) + setProgress(0) + f4377e = 0
+  // 渐隐分支结束：隐藏 + 归零 + 复位
   private finishProgFrame(kind: number): void {
     if (kind !== PROG_KIND_FADE) {
       return
@@ -611,7 +598,7 @@ export struct TranslatePanel {
     this.progShown = 0
   }
 
-  // w0.v3/w3/x3：语言单选列表（标题 16sp 加粗；行 = 复选框 + 文字，padding 左右 16 / 上下 8）
+  // 语言单选列表
   private openLangPicker(title: ResourceStr, includeAuto: boolean, current: string,
     onSelect: (code: string) => void): void {
     const options: string[] = []
@@ -657,7 +644,7 @@ export struct TranslatePanel {
     this.pickerDialogId = -1
   }
 
-  // w0.b3：结果非空才复制，toast zc「Text copied successfully」（本端 copied＝已复制文本）
+  // 结果非空才复制，toast「已复制文本」
   private copyResult(): void {
     if (this.state.resultText.length === 0) {
       return
@@ -688,8 +675,7 @@ export struct TranslatePanel {
     .backgroundColor($r('app.color.translate_btn_pressed'))
   }
 
-  // res/layout/v.xml：FrameLayout 左右 padding 16dp + CheckBox（左 padding 12dp、上下 8dp、
-  // drawablePadding 24dp、单行、中间省略），文字 14sp（?attr/ac）
+  // 语言选择行：复选框 + 单行文字（中间省略）
   @Builder
   LangPickerItem(label: string, index: number) {
     Row({ space: 24 }) {
@@ -731,44 +717,25 @@ export struct TranslatePanel {
 
   @Builder
   LangPickerDialog() {
-    Column() {
-      Text(this.pickerTitle)
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-        .margin({ bottom: 6 })
-      Scroll() {
-        Column() {
-          ForEach(this.pickerOptions, (label: string, index: number) => {
-            this.LangPickerItem(label, index)
-          }, (label: string) => label)
-        }
+    ViaStandardDialog({ title: this.pickerTitle, maxListHeight: 384 }) {
+      Column() {
+        ForEach(this.pickerOptions, (label: string, index: number) => {
+          this.LangPickerItem(label, index)
+        }, (label: string) => label)
       }
-      .constraintSize({ maxHeight: '60%' })
-      .scrollBar(BarState.Off)
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
   }
 
   build() {
     if (this.state.visible) {
-      // f8.c.A1：进出 alpha + translateY ±120，160ms Accelerate；贴底(+80) 从 +120 起、贴顶从 -120 起
+      // 进出 alpha + translateY ±120，160ms 加速；贴底从 +120 起、贴顶从 -120 起
       Stack({
         alignContent: this.isTopAnchored() ? Alignment.TopEnd : Alignment.BottomEnd
       }) {
         Column() {
-          // 输入行：EditText(az) + 48dp 图标(cf)
+          // 输入行
           Row() {
-            // 原版 EditText：14sp、?attr/ac、padding 12dp、hint y9「文字」、
-            // inputType textNoSuggestions（单行语义：换行不进文本）
+            // 14sp、padding 12dp；单行语义：换行不进文本
             TextArea({ text: this.state.inputText, placeholder: $r('app.string.translate_hint') })
               .fontSize(14)
               .fontColor($r('app.color.translate_text'))
@@ -786,16 +753,16 @@ export struct TranslatePanel {
                 this.state.inputText = value.replace(/\n/g, '')
               })
               .onFocus(() => {
-                // w0.a3：获焦 s3(1)
+                // 获焦 → 输入态
                 this.state.setMode(1)
               })
               .onBlur(() => {
-                // w0.a3：失焦且 E0 != null → s3(2)
+                // 失焦且有结果 → 结果态
                 if (this.state.hasResult) {
                   this.state.setMode(2)
                 }
               })
-            // cf：TextWatcher（w0$a）切换图标——有文本 b8(ic_close) / 无文本 bk(ic_exit)
+            // 有文本 → 清除图标 / 无文本 → 退出图标
             Image(this.state.inputText.length > 0 ? $r('app.media.uia_ic_stop') : $r('app.media.uia_tr_exit'))
               .width(48)
               .height(48)
@@ -805,12 +772,12 @@ export struct TranslatePanel {
               .accessibilityText(this.state.inputText.length > 0
                 ? $r('app.string.translate_clear_text') : $r('app.string.translate_exit'))
               .onClick(() => {
-                // w0$b：有文本 → setText("") + s3(1)；无文本 → onBackPressed
+                // 有文本 → 清空回输入态；无文本 → 退出
                 this.state.clearOrExit()
               })
           }
           .width('100%')
-          // 2dp 分割线(?attr/i) + 2dp 进度条(d5)，二者同层叠放
+          // 2dp 分割线 + 2dp 进度条，同层叠放
           Stack() {
             Row()
               .width('100%')
@@ -828,7 +795,7 @@ export struct TranslatePanel {
               .opacity(this.state.progressAlpha)
           }
           .width('100%')
-          // 结果行：fl（14sp、?attr/ac、padding 12、textIsSelectable、点击 s3(2)）+ c0 复制图标
+          // 结果行 + 复制图标
           if (this.resultVisible()) {
             Row() {
               Text(this.state.resultText)
@@ -856,7 +823,7 @@ export struct TranslatePanel {
             }
             .width('100%')
           }
-          // 语言行：fe 源 | cn 交换(48dp/padding 14) | fj 目标 | cp 触发(40dp + margin 4dp + padding 9dp)
+          // 语言行：源 | 交换 | 目标 | 触发
           Row() {
             Text(trLangName(trSourceLang(this.state.sourceCode)))
               .fontSize(12)
@@ -865,7 +832,7 @@ export struct TranslatePanel {
               .maxLines(1)
               .layoutWeight(1)
               .onClick(() => {
-                // w0.w3：源语言列表（含「检测语言」）
+                // 源语言列表（含「检测语言」）
                 this.openLangPicker($r('app.string.translate_source_language'), true,
                   this.state.sourceCode, (code: string): void => {
                     if (code === this.state.sourceCode) {
@@ -891,7 +858,7 @@ export struct TranslatePanel {
               .maxLines(1)
               .layoutWeight(1)
               .onClick(() => {
-                // w0.x3：目标语言列表（不含 auto）
+                // 目标语言列表（不含 auto）
                 this.openLangPicker($r('app.string.translate_target_language'), false,
                   this.state.targetCode, (code: string): void => {
                     if (code === this.state.targetCode) {
@@ -900,7 +867,7 @@ export struct TranslatePanel {
                     this.state.targetCode = code
                   })
               })
-            // cp 触发：圆形底 ?attr/a7（日 #6F8DE1 / 夜 #617AC1）+ 按下 ?attr/a8，白色 e3 图标
+            // 触发按钮：圆形底，白色图标
             Stack() {
               Image($r('app.media.uia_tr_translate'))
                 .width(22)
@@ -927,12 +894,10 @@ export struct TranslatePanel {
         .width(this.panelWidthVp())
         .padding({ left: 0, right: 0, top: 0, bottom: 0 })
         .backgroundColor($r('app.color.translate_panel_bg'))
-        // f8/c.C1：z11=主页 → 四角全圆；否则贴底圆上侧、贴顶圆下侧
+        // 主页 → 四角全圆；否则贴底圆上侧、贴顶圆下侧
         .borderRadius(this.panelRadius())
         .clip(true)
-        // 原版 f8/c.A1（f8.w0 继承）：AnimatorSet.play(alpha).with(translationY)
-        //   .setDuration(160).setInterpolator(new AccelerateInterpolator())
-        // 插值器设在 AnimatorSet 上，对 alpha 与 translationY 两个子动画同时生效。
+        // 进出场：alpha 与 translationY 同步 160ms 加速动画。
         .transition(TransitionEffect.asymmetric(
           TransitionEffect.OPACITY.animation({ duration: 160, curve: PROG_ACCELERATE_CURVE })
             .combine(TransitionEffect.translate({ y: this.isTopAnchored() ? -120 : 120 })
@@ -943,7 +908,7 @@ export struct TranslatePanel {
       }
       .width('100%')
       .height('100%')
-      // k6.Eb：gravity 只做贴边，原版不加任何栏高偏移；这里仅让开状态栏/导航条避免压住系统内容
+      // 只做贴边定位；这里仅让开状态栏/导航条避免压住系统内容
       .padding({
         top: this.isTopAnchored() ? this.insets.top : 0,
         bottom: this.isTopAnchored() ? 0 : this.insets.bottom
@@ -952,7 +917,7 @@ export struct TranslatePanel {
     }
   }
 
-  // f8/c.C1：d((homepage || 贴底) ? ae : 0, (homepage || 贴顶) ? ae : 0)
+  // 主页或贴底圆上侧、主页或贴顶圆下侧
   private panelRadius(): BorderRadiuses {
     const r = 18
     if (this.isHomePage()) {
@@ -964,13 +929,12 @@ export struct TranslatePanel {
     return { topLeft: r, topRight: r, bottomLeft: 0, bottomRight: 0 }
   }
 
-  // 原版 k6.Eb 的 homepage 参数 = this.V0 && b9()；b9() 即「当前是主页」。
-  // V0 在 7.4.0 里恒为真（主页背景生效标志），故等价于当前标签是主页。
+  // 圆角语义中的「主页」= 当前标签是主页。
   private isHomePage(): boolean {
     return TabStore.getInstance().current().isHomePage()
   }
 
-  // w0.s3(1)：无结果 7 行、有结果 5 行；s3(2)：输入 1 行
+  // 输入态：无结果 7 行、有结果 5 行；结果态：输入 1 行
   private inputLineCount(): number {
     if (this.state.mode === 2) {
       return 1
@@ -978,7 +942,7 @@ export struct TranslatePanel {
     return this.state.hasResult ? 5 : 7
   }
 
-  // w0.s3：结果态(mode2) 或 输入态有结果 时显示；行数 mode1=1 / mode2=5
+  // 结果态或输入态有结果时显示；行数 输入态=1 / 结果态=5
   private resultVisible(): boolean {
     return this.state.mode === 2 || this.state.hasResult
   }

@@ -1,5 +1,4 @@
-import { computeDialogWidthVp } from './ViaDialogCard'
-import { dialogTransition } from '../common/Transitions'
+import { ViaStandardDialog } from './ViaStandardDialog'
 import { UiaDialogButton } from './UiaDialogButton'
 
 // 原版 q5.k（7.4.0 混淆名 w5.k）列表弹窗的共享实现，供全局长按菜单/选择列表复用：
@@ -60,18 +59,8 @@ export struct ViaListDialog {
   }
 
   build() {
-    Column() {
-      if (this.title !== ('' as ResourceStr)) {
-        Text(this.title)
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ top: 8, bottom: 8 })
-          .margin({ left: 16, right: 16, bottom: 6 })
-      }
+    ViaStandardDialog({ title: this.title }) {
+      Column() {
       if (this.message !== ('' as ResourceStr)) {
         Text(this.message)
           .fontSize(14)
@@ -89,7 +78,7 @@ export struct ViaListDialog {
             } else {
               this.PlainItem(label, index)
             }
-          }, (label: ResourceStr, index: number) => `${index}`)
+          }, (_label: ResourceStr, index: number) => `${index}`)
         }
         .width('100%')
       }
@@ -108,12 +97,7 @@ export struct ViaListDialog {
         .width('100%')
         .margin({ left: 16, right: 16, top: 12 })
       }
+      }
     }
-    .width(computeDialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 }

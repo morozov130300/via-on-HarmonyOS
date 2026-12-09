@@ -6,7 +6,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { hostOf } from './SearchEngines'
 
 const BLANK_URL: string = 'about:blank'
-// 主页模式=书签：新标签打开书签页（原版 uia://bookmark）
+// 主页模式=书签：新标签打开书签页
 // 10004 已被 UIA_CMD_EVENT_ID 占用，取 10008（原 10004 冲突会顺带打开书签页）
 export const OPEN_BOOKMARKS_EVENT_ID: number = 10008
 
@@ -15,14 +15,14 @@ export class TabStore {
   private static instance: TabStore | null = null
   @Trace tabs: TabItem[] = []
   @Trace currentIndex: number = 0
-  // 原版隐身为全局会话模型（k6.cb()/n0.m2().s()）：true 时菜单显示「退出隐身浏览」
+  // 隐身为全局会话模型：true 时菜单显示「退出隐身浏览」
   @Trace sessionIncognito: boolean = false
   private nextTabId: number = 1
-  // 原版 na.f2721v：最近一次关闭标签的 URL。
-  //   W0() = 「刚关过标签且 URL 非空」→ 前进到底时可重开（k6.W7 → na.W0）
-  //   U0() = 重开该标签（k6.V8 → na.U0，取 URL 建新标签）
-  //   s0() = 作废（成功前进 / 新页面落定后清空，防误重开）
-  // 原版的代次字段 f2720u 只用于异步回调防乱序（na.java:382）；本端关闭流程是同步的，
+  // 最近一次关闭标签的 URL。
+  //   「刚关过标签且 URL 非空」→ 前进到底时可重开
+  //   重开 = 取 URL 建新标签
+  //   作废 = （成功前进 / 新页面落定后清空，防误重开）
+  // 原实现代次字段只用于异步回调防乱序；本端关闭流程是同步的，
   // 直接覆盖即为「最后一次关闭生效」，故不引入代次。
   private lastClosedUrl: string = ''
 
@@ -40,7 +40,7 @@ export class TabStore {
   }
 
   async init(settings: AppSettings): Promise<void> {
-    // 原版 na.k（c8/na.java:420）：崩溃快照存在（na.e.d RESTORED_TABS）时强制恢复，
+    // 崩溃快照存在时强制恢复，
     // 不受 restoreTabsMode 设置约束。鸿蒙侧以 ClosedTabsStore 的 lastQuitClean 标记
     // 等价判定：EntryAbility 正常退出写 true，本方法读取后置回 false。
     await ClosedTabsStore.getInstance().ensureInit()
@@ -52,7 +52,7 @@ export class TabStore {
       }
       return
     }
-    // 原版三态：0 禁用 / 1 总是恢复 / 2 优先询问（restoreclosedtabs，默认 0）
+    // 三态：0 禁用 / 1 总是恢复 / 2 优先询问（默认 0）
     if (settings.restoreTabsMode === 2) {
       const saved = await settings.readTabsSnapshot()
       if (this.hasRestorableTabs(saved)) {
@@ -80,7 +80,7 @@ export class TabStore {
     return false
   }
 
-  // 原版 k6.ia()：restore_tabs 数组重建标签列表并选中 selected 项（快照已含 title）
+  // restore_tabs 数组重建标签列表并选中 selected 项（快照已含 title）
   restoreSaved(saved: SavedTab[], savedIndex: number): void {
     const tabs: TabItem[] = []
     let restoredActiveIndex = 0
@@ -117,7 +117,7 @@ export class TabStore {
     this.restoreSaved(saved, await settings.readTabsSnapshotIndex())
   }
 
-  // 备份导入（m9/l tabs.txt）：追加导入标签，按 url 与现有标签去重，不切换当前页
+  // 备份导入（tabs.txt）：追加导入标签，按 url 与现有标签去重，不切换当前页
   restoreBackupTabs(saved: SavedTab[]): void {
     for (let i = 0; i < saved.length; i++) {
       const entry = saved[i]
@@ -144,7 +144,7 @@ export class TabStore {
     this.snapshot(AppSettings.getInstance())
   }
 
-  // 原版 c8/na.F1（k6.u 8682：v://tabs/restore?ids=&selected=）：按 id 恢复标签并选中
+  // 按 id 恢复标签并选中
   // selected 指定项；仅恢复存在的 id，找不到的忽略。
   // 本工程标签数字 id 仅存在于内存存活标签（快照 SavedTab 无 id 字段），
   // 故语义为：命中现有标签则选中，全部缺失时不动作
@@ -161,7 +161,7 @@ export class TabStore {
     if (matched.length === 0) {
       return
     }
-    // 原版 F1：selected 匹配不到时选末位
+    // selected 匹配不到时选末位
     let selectIdx = matched.length - 1
     if (selected !== '') {
       for (let i = 0; i < matched.length; i++) {
@@ -185,7 +185,7 @@ export class TabStore {
     return this.tabs[this.currentIndex]
   }
 
-  // 原版 r4/d.j()/n()：可后退/可前进**每次实时查询 WebView**，不读缓存标志位。
+  // 可后退/可前进**每次实时查询 WebView**，不读缓存标志位。
   // 缓存值只在 onPageBegin/onPageEnd 更新，同文档导航（pushState/锚点/replaceState）不触发这两个回调，
   // 用缓存值会导致单页应用里按钮与横滑「该亮不亮、点了没反应」。
   canGoBack(tab: TabItem): boolean {
@@ -204,22 +204,22 @@ export class TabStore {
     }
   }
 
-  // 原版 k6.V7()：右滑后退可用 = 可后退 || 当前不是主页（退到底会关标签，仍算有动作）
+  // 右滑后退可用 = 可后退 || 当前不是主页（退到底会关标签，仍算有动作）
   canNavigateBack(tab: TabItem): boolean {
     return this.canGoBack(tab) || !tab.isHomePage()
   }
 
-  // 原版 k6.W7()：左滑前进可用 = 可前进 || 有最近关闭的标签可重开（na.W0）
+  // 左滑前进可用 = 可前进 || 有最近关闭的标签可重开
   canNavigateForward(tab: TabItem): boolean {
     return this.canGoForward(tab) || this.hasLastClosed()
   }
 
-  // 原版 na.W0()：最近关闭标签记录存在
+  // 最近关闭标签记录存在
   hasLastClosed(): boolean {
     return this.lastClosedUrl !== ''
   }
 
-  // 原版 na.U0()：前进到底时重开最近关闭的标签（F1 按 URL 恢复并选中），随后清记录
+  // 前进到底时重开最近关闭的标签（按 URL 恢复并选中），随后清记录
   reopenLastClosed(): boolean {
     const url: string = this.lastClosedUrl
     if (url === '') {
@@ -239,21 +239,21 @@ export class TabStore {
     return true
   }
 
-  // 原版 na.s0()：作废最近关闭记录（新页面打开 / 已成功前进，避免误重开）
+  // 作废最近关闭记录（新页面打开 / 已成功前进，避免误重开）
   invalidateLastClosed(): void {
     this.lastClosedUrl = ''
   }
 
-  // 原版 na.K1 → na.f0：记录最近一次关闭的标签
+  // 记录最近一次关闭的标签
   private noteLastClosedUrl(url: string): void {
     if (url !== '') {
       this.lastClosedUrl = url
     }
   }
 
-  // 原版 k6.U8()（k6.java:5970-5986）：
+  // 后退：
   //   可后退 → 加载中先 stopLoading 再 goBack；
-  //   不可后退 → 主页/内部页则什么都不做，否则关闭当前标签（na.B0）。
+  //   不可后退 → 主页/内部页则什么都不做，否则关闭当前标签。
   goBack(tab: TabItem): boolean {
     if (this.canGoBack(tab)) {
       // q() = progress < 100 → s() = stopLoading
@@ -286,9 +286,9 @@ export class TabStore {
     return true
   }
 
-  // 原版 k6.V8()（k6.java:6088-6101）：
-  //   不可前进 → 重开最近关闭的标签（na.U0）；可前进 → 加载中先 stopLoading 再 goForward，
-  //   前进成功后作废「最近关闭」记录（na.s0，避免后续误重开）。
+  // 前进：
+  //   不可前进 → 重开最近关闭的标签；可前进 → 加载中先 stopLoading 再 goForward，
+  //   前进成功后作废「最近关闭」记录（避免后续误重开）。
   goForward(tab: TabItem): boolean {
     if (!this.canGoForward(tab)) {
       return this.reopenLastClosed()
@@ -315,7 +315,7 @@ export class TabStore {
     this.nextTabId = this.nextTabId + 1
     const settings = AppSettings.getInstance()
     if (!incognito) {
-      // 原版 hb/c4 主页四选：0=主页 1=自定义 2=空白页 3=书签
+      // 主页四选：0=主页 1=自定义 2=空白页 3=书签
       if (settings.homepageMode === 1 && settings.homeUrl !== '') {
         tab.initialUrl = settings.homeUrl
         tab.url = settings.homeUrl
@@ -331,9 +331,9 @@ export class TabStore {
     return true
   }
 
-  // 原版 na.y（c8/na.java:595-619）：外部入口打开链接前先查同 URL 是否已在某个标签中，
-  // 命中则直接切换到该标签（X1(index)），不重复开新标签。
-  // 仅在 URL 为严格 http(s) 时做此判定（原版 i0.s()），其他 scheme 一律新开。
+  // 外部入口打开链接前先查同 URL 是否已在某个标签中，
+  // 命中则直接切换到该标签，不重复开新标签。
+  // 仅在 URL 为严格 http(s) 时做此判定，其他 scheme 一律新开。
   indexOfUrl(url: string): number {
     if (url === '') {
       return -1
@@ -348,7 +348,7 @@ export class TabStore {
 
   newTabAt(url: string, background: boolean): boolean {
     const settings = AppSettings.getInstance()
-    // 原版 na.g1(url, …) 建标签前按 p8.X1(url) 判定该站点是否隐身；
+    // 建标签前按站点设置判定该站点是否隐身；
     // 站点隐身 = 整 WebView 实例级隔离（incognitoMode），不能只在历史/恢复库层面过滤。
     const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
     const tab = new TabItem(this.nextTabId, siteIncognito)
@@ -362,9 +362,9 @@ export class TabStore {
     return true
   }
 
-  // 原版 na.i2() → g1(url, true, L0() + 1)：查看源码的新标签插在**当前标签之后**并选中。
-  // 原版加载的是 "view-source:"+原URL；ArkWeb 未提供 view-source 协议渲染（WebView 族同
-  // 限制），故正文由调用方以纯文本 HTML 生成后传入 file:// 地址，插入位置与原版一致。
+  // 查看源码的新标签插在**当前标签之后**并选中。
+  // 目标本加载 "view-source:"+原URL；ArkWeb 未提供 view-source 协议渲染（WebView 族同
+  // 限制），故正文由调用方以纯文本 HTML 生成后传入 file:// 地址。
   newTabAtAfterCurrent(url: string): boolean {
     const settings = AppSettings.getInstance()
     const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
@@ -372,14 +372,14 @@ export class TabStore {
     this.nextTabId = this.nextTabId + 1
     tab.initialUrl = url
     tab.url = url
-    // 原版 g1(str, true, L0() + 1)：插入到当前标签之后并选中
+    // 插入到当前标签之后并选中
     const insertAt = Math.min(this.currentIndex + 1, this.tabs.length)
     this.tabs.splice(insertAt, 0, tab)
     this.currentIndex = insertAt
     return true
   }
 
-  // 关闭标签入恢复库（原版 na.M：非隐身非主页标签关闭时写入 na.h 恢复库）
+  // 关闭标签入恢复库（非隐身非主页标签关闭时写入恢复库）
   private isPrivateForRecords(tab: TabItem): boolean {
     return tab.incognito || AppSettings.getInstance().siteIncognitoEnabled(hostOf(tab.url), false)
   }
@@ -388,7 +388,7 @@ export class TabStore {
     if (this.isPrivateForRecords(tab) || tab.isHomePage() || tab.url === '') {
       return null
     }
-    // 原版 na.K1 → na.f0：关闭成功才记「最近关闭」，供前进到底重开（na.U0/W0）
+    // 关闭成功才记「最近关闭」，供前进到底重开
     this.noteLastClosedUrl(tab.url)
     const entry = ClosedTabsStore.getInstance().add(tab.url, tab.title)
     if (entry === null) {
@@ -397,8 +397,8 @@ export class TabStore {
     return new ClosedSingleResult(tab.url, tab.title, entry.id)
   }
 
-  // 原版 o4/c.b(i10)：关闭当前标签时先选前一个（i11>0 ? i11-1 : 有后继则后继），再删除。
-  // 返回关闭信息供撤销 snackbar（原版 na.f0：已关闭 %1$s），无信息（主页/隐身）返回 null
+  // 关闭当前标签时先选前一个（有前者选前者，否则有后继选后继），再删除。
+  // 返回关闭信息供撤销 snackbar（已关闭 %1$s），无信息（主页/隐身）返回 null
   closeTab(index: number): ClosedSingleResult | null {
     if (index < 0 || index >= this.tabs.length) {
       return null
@@ -417,7 +417,7 @@ export class TabStore {
       return info
     }
     if (wasCurrent) {
-      // 原版 j(i11>0 ? i11-1 : (i11<size-1 ? i11+1 : -1))：选中前一个，首个则选中后继
+      // 选中前一个，首个则选中后继
       this.currentIndex = index > 0 ? index - 1 : 0
     } else if (index < this.currentIndex) {
       this.currentIndex = this.currentIndex - 1
@@ -426,7 +426,7 @@ export class TabStore {
     return info
   }
 
-  // 批量关闭收集（原版 k6.j8：4=所有 2=下方 1=其它 3=上方，被关标签入恢复库）
+  // 批量关闭收集（4=所有 2=下方 1=其它 3=上方，被关标签入恢复库）
   private batchInfoOf(removed: TabItem[]): ClosedBatchResult {
     const urls: string[] = []
     const titles: string[] = []
@@ -436,7 +436,7 @@ export class TabStore {
       }
       const entry = ClosedTabsStore.getInstance().add(removed[i].url, removed[i].title)
       if (entry !== null) {
-        // 原版 j8 逐项走 K1 → f0，同样刷新「最近关闭」记录
+        // 逐项刷新「最近关闭」记录
         this.noteLastClosedUrl(entry.url)
         urls.push(entry.url)
         titles.push(entry.title)
@@ -466,7 +466,7 @@ export class TabStore {
     return info
   }
 
-  // 原版 k6.j8：关闭所有标签页删除全部，随后留空白新页
+  // 关闭所有标签页删除全部，随后留空白新页
   closeAll(): ClosedBatchResult | null {
     const info = this.batchInfoOf(this.tabs)
     for (let i = 0; i < this.tabs.length; i++) {
@@ -481,7 +481,7 @@ export class TabStore {
     return info
   }
 
-  // 原版 k6.j8 i11==3：关闭上方（0..index-1）
+  // 关闭上方（0..index-1）
   closeAbove(index: number): ClosedBatchResult | null {
     if (index <= 0 || index >= this.tabs.length) {
       return null
@@ -493,7 +493,7 @@ export class TabStore {
     return info
   }
 
-  // 原版 k6.j8 i11==2：关闭下方（index+1..末尾）
+  // 关闭下方（index+1..末尾）
   closeBelow(index: number): ClosedBatchResult | null {
     if (index < 0 || index >= this.tabs.length - 1) {
       return null
@@ -507,7 +507,7 @@ export class TabStore {
     return info
   }
 
-  // 原版 na.F1：撤销批量关闭——按恢复库条目重建标签（第一个转前台，其余后台）
+  // 撤销批量关闭——按恢复库条目重建标签（第一个转前台，其余后台）
   restoreClosedBatch(result: ClosedBatchResult | null): void {
     if (result === null) {
       return
@@ -515,7 +515,7 @@ export class TabStore {
     for (let i = 0; i < result.urls.length; i++) {
       this.newTabAt(result.urls[i], i > 0)
     }
-    // 撤销后从恢复库移除已重建条目（原版 K1：恢复的标签加载后移除对应条目）
+    // 撤销后从恢复库移除已重建条目（恢复的标签加载后移除对应条目）
     const store = ClosedTabsStore.getInstance()
     const entryIds: string[] = []
     for (let i = 0; i < result.urls.length; i++) {
@@ -553,9 +553,8 @@ export class TabStore {
     this.snapshot(AppSettings.getInstance())
   }
 
-  // 原版 k6.ra case10/11（k6.java:8286-8297）：iL0 = 当前+delta；
-  //   iL0 < 0 → 取末页，iL0 < total → 取 iL0，越上界保持原值（即回绕）。
-  // 原版此分支不发 d9()（d9 只用于标签增删回调），故此处仅切索引。
+  // 切换到当前标签 ±delta 的位置；
+  //   越下界取末页，越上界取 0（即回绕）。此分支不触发标签增删回调，仅切索引。
   stepTab(delta: number): void {
     const total = this.tabs.length
     if (total <= 1) {
@@ -570,14 +569,14 @@ export class TabStore {
     this.currentIndex = target
   }
 
-  // 原版 k6.d9()+ia()：新建后台标签，不切换当前页
+  // 新建后台标签，不切换当前页
   newTabBackground(incognito: boolean): void {
     const tab = new TabItem(this.nextTabId, incognito)
     this.nextTabId = this.nextTabId + 1
     this.tabs.push(tab)
   }
 
-  // 原版 o4/c.p(from,to)：拖拽重排；仅被拖的是当前标签时 current 才跟随到 to
+  // 拖拽重排；仅被拖的是当前标签时 current 才跟随到 to
   moveTab(from: number, to: number): void {
     if (from < 0 || from >= this.tabs.length || to < 0 || to >= this.tabs.length || from === to) {
       return
@@ -622,7 +621,7 @@ export class TabStore {
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
-    // 原版 na 加载新址时 url 即刻落定（u9.d.m 主页判断随之失效），主页覆盖层当场切走，
+    // 加载新址时 url 需即刻落定（主页判断随之失效），主页覆盖层当场切走，
     // 视口先呈空白/背景色，不等 onPageBegin —— 否则导航发起至加载开始之间会闪主页。
     tab.url = url
     // PC 冷启动窗口：Web 初始 about:blank 文档尚未真实提交（提交晚于 attach 数秒），
@@ -646,7 +645,7 @@ export class TabStore {
     }
   }
 
-  // 原版快照含 url/title/selected（ic.java D1()），隐身标签不入快照
+  // 快照含 url/title/selected，隐身标签不入快照
   snapshot(settings: AppSettings): void {
     try {
       this.saveSnapshot(settings)
@@ -676,8 +675,8 @@ export class TabStore {
     settings.saveTabsSnapshotSync(saved, activeIndex)
   }
 
-  // 原版 p4/c.java:55 onCreateWindow：新窗口即新标签，返回待绑定的 TabItem。
-  // 原版 k6.b5 会给这类标签打标 e8.i.f4821d，目标页落定前不按主页呈现，此处对齐打 pendingWindow
+  // 新窗口即新标签，返回待绑定的 TabItem。
+  // 这类标签要打 pendingWindow 标，目标页落定前不按主页呈现。
   openWindowTab(): TabItem {
     const current = this.tabs[this.currentIndex]
     const tab = new TabItem(this.nextTabId, current !== undefined ? current.incognito : false)
@@ -698,7 +697,7 @@ export class TabStore {
     return count
   }
 
-  // 原版 k6.l8(false)：关闭全部隐身标签，无普通标签时补空白页，退出隐身会话
+  // 关闭全部隐身标签，无普通标签时补空白页，退出隐身会话
   exitIncognitoSession(closeAll: boolean): void {
     if (closeAll) {
       const kept: TabItem[] = []

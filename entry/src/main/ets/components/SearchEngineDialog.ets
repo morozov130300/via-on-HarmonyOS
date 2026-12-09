@@ -1,5 +1,5 @@
 import { SearchEngineDef } from '../common/SearchEngines'
-import { computeDialogWidthVp, dialogTransition } from './ViaDialogCard'
+import { ViaStandardDialog } from './ViaStandardDialog'
 
 @ComponentV2
 export struct SearchEngineDialog {
@@ -9,17 +9,7 @@ export struct SearchEngineDialog {
   @Event onSelect: (key: string) => void = (_key: string): void => {}
 
   build() {
-    Column() {
-      Text(this.title)
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-
+    ViaStandardDialog({ title: this.title }) {
       Scroll() {
         Column() {
           ForEach(this.items, (item: SearchEngineDef) => {
@@ -46,11 +36,5 @@ export struct SearchEngineDialog {
       }
       .constraintSize({ maxHeight: 384 })
     }
-    .width(computeDialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 }

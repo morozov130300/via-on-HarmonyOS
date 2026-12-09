@@ -3,7 +3,7 @@ import { BookmarkRec, BookmarkFolderRec, HistoryRec, DownloadRec, DownloadStatus
 
 const SQL_CREATE_BOOKMARKS: string = 'CREATE TABLE IF NOT EXISTS bookmarks ' +
   '(id INTEGER PRIMARY KEY, title TEXT, url TEXT, folder TEXT, created INTEGER)'
-// 原版 bookmark_folders 表（o9/g.java:29-30）
+// 书签文件夹表
 const SQL_CREATE_BOOKMARK_FOLDERS: string = 'CREATE TABLE IF NOT EXISTS bookmark_folders ' +
   '(id INTEGER PRIMARY KEY, title TEXT, parent_id INTEGER DEFAULT 0, ordering INTEGER DEFAULT 0, created INTEGER, updated_at INTEGER DEFAULT 0)'
 const SQL_CREATE_HISTORY: string = 'CREATE TABLE IF NOT EXISTS history ' +
@@ -14,11 +14,11 @@ const SQL_CREATE_DOWNLOADS: string = 'CREATE TABLE IF NOT EXISTS downloads ' +
   'status INTEGER DEFAULT 0, created INTEGER)'
 const SQL_CREATE_SETTINGS: string = 'CREATE TABLE IF NOT EXISTS settings ' +
   '(id INTEGER PRIMARY KEY, data TEXT)'
-// 原版 downloader chunks 表 1:1（f5/d.java:256）
+// 下载器分块表
 const SQL_CREATE_DOWNLOAD_CHUNKS: string = 'CREATE TABLE IF NOT EXISTS download_chunks ' +
   '(id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, start INTEGER, ' +
   'length INTEGER, downloaded INTEGER, flags INTEGER)'
-// 原版主页收藏为独立存储（与书签分开），icon 存本地图标文件路径
+// 主页收藏为独立存储（与书签分开），icon 存本地图标文件路径
 const SQL_CREATE_HOME_FAVS: string = 'CREATE TABLE IF NOT EXISTS home_favs ' +
   '(id INTEGER PRIMARY KEY, title TEXT, url TEXT, icon TEXT DEFAULT \'\', position INTEGER)'
 
@@ -95,23 +95,23 @@ export class BrowserDb {
     }
     await this.migrateLegacyTable('bookmarks', 'title, url, folder, created')
     await this.migrateLegacyTable('history', 'title, url, visited')
-    // 原版 bookmarks 含 click_times（点击热度，ea/b.java:26）
+    // bookmarks 含 click_times（点击热度）
     await this.addColumnIfMissing('bookmarks', 'click_times', 'INTEGER DEFAULT 0')
-    // 原版 bookmark_items.folder_id（o9/g.java:28）：0=根目录
+    // bookmark_items.folder_id：0=根目录
     await this.addColumnIfMissing('bookmarks', 'folder_id', 'INTEGER DEFAULT 0')
-    // 原版 bookmark_items.last_updated_at（o9/g.java:28）
+    // bookmark_items.last_updated_at
     await this.addColumnIfMissing('bookmarks', 'updated_at', 'INTEGER DEFAULT 0')
 await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT 0')
-    // 原版 bookmark_items.ordering（o9/g.java:28）：文件夹内排序；老数据按 created 排名回填
+    // bookmark_items.ordering：文件夹内排序；老数据按 created 排名回填
     const addedOrdering = await this.addColumnIfMissing('bookmarks', 'ordering', 'INTEGER DEFAULT 0')
     if (addedOrdering) {
       await this.rdb.executeSql('UPDATE bookmarks SET ordering = (SELECT COUNT(*) FROM bookmarks b2 ' +
         'WHERE b2.folder_id = bookmarks.folder_id AND (b2.created < bookmarks.created ' +
         'OR (b2.created = bookmarks.created AND b2.id < bookmarks.id)))')
     }
-    // 原版 downloads 错误信息（gu 下载失败：%1$s）
+    // downloads 错误信息（「下载失败：%1$s」）
     await this.addColumnIfMissing('downloads', 'error_message', "TEXT DEFAULT ''")
-    // 原版 downloader tasks 表引擎列（f5/d.java:255）
+    // downloader tasks 表引擎列
     await this.addColumnIfMissing('downloads', 'state', 'INTEGER DEFAULT 0')
     await this.addColumnIfMissing('downloads', 'speed', 'REAL DEFAULT 0')
     await this.addColumnIfMissing('downloads', 'chunks', 'INTEGER DEFAULT 1')
@@ -256,7 +256,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return data
   }
 
-  // 原版 ga/b.java:169：查询书签（ordering 排序，o9/g.java:28）
+  // 查询书签（ordering 排序）
   async listBookmarks(folderId: number = 0): Promise<BookmarkRec[]> {
     const result: BookmarkRec[] = []
     if (this.rdb === null) {
@@ -301,7 +301,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return counts
   }
 
-  // 备份导出用：全量书签（o9/g.java k() + u() 全表查询）
+  // 备份导出用：全量书签
   async listAllBookmarks(): Promise<BookmarkRec[]> {
     const result: BookmarkRec[] = []
     if (this.rdb === null) {
@@ -327,7 +327,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return result
   }
 
-  // 备份导出用：全量文件夹（o9/g.java:439 k() 查询 bookmark_folders 全表）
+  // 备份导出用：全量文件夹（查询 bookmark_folders 全表）
   async listAllBookmarkFolders(): Promise<BookmarkFolderRec[]> {
     const result: BookmarkFolderRec[] = []
     if (this.rdb === null) {
@@ -396,7 +396,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.update(bucket, predicates)
   }
 
-  // 按 URL 查找书签（原版 m9/c.java a()：添加弹窗先查是否已存在→编辑模式）
+  // 按 URL 查找书签（添加弹窗先查是否已存在→编辑模式）
   async findBookmarkByUrl(url: string): Promise<BookmarkRec | null> {
     if (this.rdb === null) {
       return null
@@ -420,7 +420,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return rec
   }
 
-  // 更新书签（含文件夹移动；原版 a8/h.java q8()→VM a0.T()）
+  // 更新书签（含文件夹移动）
   async updateBookmarkWithFolder(id: number, title: string, url: string, folderId: number): Promise<void> {
     if (this.rdb === null) {
       return
@@ -436,7 +436,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.update(bucket, predicates)
   }
 
-  // ===== 原版 bookmark_folders（o9/g.java:29-30）=====
+  // ===== 书签文件夹 =====
 
   async listBookmarkFolders(parentId: number): Promise<BookmarkFolderRec[]> {
     const result: BookmarkFolderRec[] = []
@@ -509,7 +509,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return rec
   }
 
-  // 原版删除文件夹递归删除子文件夹及内含书签（fi：同时删除文件夹内的书签）
+  // 删除文件夹递归删除子文件夹及内含书签（同时删除文件夹内的书签）
   async deleteBookmarkFolder(id: number): Promise<void> {
     if (this.rdb === null) {
       return
@@ -549,7 +549,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     }
   }
 
-  // o9/g.java x() 文件夹替换：按 _id delete + insert（保留原 id/ordering/created）
+  // 文件夹替换：按 _id delete + insert（保留原 id/ordering/created）
   async replaceBookmarkFolderById(rec: BookmarkFolderRec): Promise<void> {
     if (this.rdb === null) {
       return
@@ -567,7 +567,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.insert('bookmark_folders', bucket)
   }
 
-  // o9/g.java x() 书签替换：按 url delete + insert 全字段（保留 ordering/created/updated_at）
+  // 书签替换：按 url delete + insert 全字段（保留 ordering/created/updated_at）
   async replaceBookmarkByUrl(rec: BookmarkRec): Promise<void> {
     if (this.rdb === null) {
       return
@@ -602,7 +602,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return ` WHERE title LIKE '${contains}' ESCAPE '\\' OR url LIKE '${contains}' ESCAPE '\\' OR url LIKE '${escaped}%' ESCAPE '\\'`
   }
 
-  // 原版 db.v 每页 120 条，搜索结果最多 1024 条。
+  // 每页 120 条，搜索结果最多 1024 条。
   async listHistory(offset: number = 0, limit: number = 120, query: string = ''): Promise<HistoryRec[]> {
     const result: HistoryRec[] = []
     if (this.rdb === null) {
@@ -625,12 +625,12 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return result
   }
 
-  // 原版 ga/b.java:141,196：历史时间戳为秒级
+  // 历史时间戳为秒级
   async addHistory(title: string, url: string): Promise<void> {
     await this.addHistoryWithTime(title, url, Math.floor(Date.now() / 1000))
   }
 
-  // ga/b.java:212 x(List)：按 url delete + insert，保留记录内 updated_at（秒）
+  // 按 url delete + insert，保留记录内 updated_at（秒）
   async addHistoryWithTime(title: string, url: string, visited: number): Promise<void> {
     if (this.rdb === null) {
       return
@@ -817,9 +817,9 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return result
   }
 
-  // ===== 下载引擎持久化（原版 f5/d.java tasks/chunks CRUD 1:1） =====
+  // ===== 下载引擎持久化（tasks/chunks CRUD） =====
 
-  // f5/d.t()：任务字段全量更新
+  // 任务字段全量更新
   async updateEngineTask(rec: DownloadRec): Promise<void> {
     if (this.rdb === null) {
       return
@@ -844,7 +844,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.update(bucket, predicates)
   }
 
-  // f5/d.f()：按状态查任务（state IN (...)，created ASC）
+  // 按状态查任务（state IN (...)，created ASC）
   async listDownloadsByState(states: number[]): Promise<DownloadRec[]> {
     const result: DownloadRec[] = []
     if (this.rdb === null || states.length === 0) {
@@ -877,7 +877,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return result
   }
 
-  // f5/d.k()/s()：批量插入分块
+  // 批量插入分块
   async insertChunks(taskId: number, chunks: number[][]): Promise<void> {
     if (this.rdb === null) {
       return
@@ -894,7 +894,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     }
   }
 
-  // f5/d.i()/r()：读取任务分块
+  // 读取任务分块
   async listChunks(taskId: number): Promise<number[][]> {
     const result: number[][] = []
     if (this.rdb === null) {
@@ -912,7 +912,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return result
   }
 
-  // 引擎运行期高频分块进度更新（原版经内存+周期落盘，此处直写）
+  // 引擎运行期高频分块进度更新（内存+周期落盘优化空间，此处直写）
   async updateChunkDownloaded(chunkId: number, downloaded: number): Promise<void> {
     if (this.rdb === null) {
       return
@@ -925,7 +925,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.update(bucket, predicates)
   }
 
-  // f5/d.o()：清零任务全部分块进度
+  // 清零任务全部分块进度
   async resetChunks(taskId: number): Promise<void> {
     if (this.rdb === null) {
       return
@@ -938,7 +938,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.update(bucket, predicates)
   }
 
-  // f5/d.m()：删除任务分块
+  // 删除任务分块
   async deleteChunks(taskId: number): Promise<void> {
     if (this.rdb === null) {
       return
@@ -948,7 +948,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.delete(predicates)
   }
 
-  // f5/d.j()：是否存在指定状态任务
+  // 是否存在指定状态任务
   async hasDownloadInState(states: number[]): Promise<boolean> {
     if (this.rdb === null || states.length === 0) {
       return false
@@ -986,7 +986,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.delete(new relationalStore.RdbPredicates('bookmark_folders'))
   }
 
-  // ===== 主页收藏（原版独立于书签的主页宫格数据） =====
+  // ===== 主页收藏（独立于书签的主页宫格数据） =====
   async listHomeFavs(): Promise<HomeFavRec[]> {
     const result: HomeFavRec[] = []
     if (this.rdb === null) {
@@ -1070,7 +1070,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   }
 
   // icons.zip 导入后：仅当派生路径图标文件存在时回写 icon 列
-  // （对齐原版渲染期按文件存在性探测图标的语义）
+  // （对齐渲染期按文件存在性探测图标的语义）
   async setHomeFavIconByUrl(url: string, icon: string): Promise<void> {
     if (this.rdb === null) {
       return
@@ -1083,7 +1083,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.update(bucket, predicates)
   }
 
-  // fa/b.java j(List) favorites 导入 mode 0：按 url delete + insert 合并（保留已有 icon）
+  // favorites 导入 mode 0：按 url delete + insert 合并（保留已有 icon）
   async replaceHomeFavByUrl(title: string, url: string, position: number): Promise<void> {
     if (this.rdb === null) {
       return

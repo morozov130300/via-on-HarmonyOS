@@ -5,35 +5,31 @@ import { common } from '@kit.AbilityKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { i18n } from '@kit.LocalizationKit'
 
-// 原版 r9 包（远程配置）1:1 移植：
-//   a=ConfigSource 接口、b=空实现、c=FeatureToggle、d=解析、i=List 查询实现、
-//   j=抓取器、k=单例（17 键）、f=URL 常量、g=入口、h=fl1 位开关
-// 抓取编排在原版 mark/uia/Shell.java:54-57（R()）、应用在 Shell.java:156（k.q().t(new i(list))）
+// 远程配置（feature toggles）：抓取、解析、缓存与应用。
 
-// 原版按系统国家码区分中国区与海外端点
+// 按系统国家码区分中国区与海外端点
 const FEATURE_API_URL_CN: string = 'https://c.viayoo.com/api/frontend'
 const FEATURE_API_URL_GLOBAL: string = 'https://us-c.viayoo.com/api/frontend'
-// Shell.java:56 Authorization token 原样
+// 抓取接口 Authorization token
 const FEATURE_API_TOKEN: string = 'default:production.5ae8018a613c7b4ef6297b23aaf7d5d18d16cac9a6636ae20d378aa2'
-// r9/j.java:114 User-Agent 原样
+// 抓取接口 User-Agent
 const FEATURE_API_UA: string = 'Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36 Via/7.5.0'
-// r9/j.java:56 距上次抓取超 60000ms 才重新 POST
+// 距上次抓取超 60000ms 才重新 POST
 const FETCH_INTERVAL_MS: number = 60000
-// r9/j.java:53 缓存文件 <filesDir>/features；w9/e.java SharedPreferences "features"（uid/last_fetched）
+// 缓存文件 <filesDir>/features；持久化 "features"（uid/last_fetched）
 const CACHE_FILE_NAME: string = 'features'
 const CACHE_FILE_NAME_CN: string = 'features_cn'
 const FEATURE_PREF_NAME: string = 'features'
 const LAST_FETCHED_KEY_CN: string = 'last_fetched_cn'
-// r9/k.java u() 内置 base64 白名单默认值（原样保留 base64，运行时解码）
+// 内置 base64 白名单默认值（原样保留 base64，运行时解码）
 const WLB_B64: string = 'eW91a3UuY29tLGlxaXlpLmNvbSxtZ3R2LmNvbSxxcS5jb20='
 const WLR_B64: string = 'di5xcS5jb20seW91a3UuY29tLGlxaXlpLmNvbSxtZ3R2LmNvbSxiaWxpYmlsaS5jb20seGltYWxheWEuY29tLGZpbG0ucXEuY29t'
 const WLS_B64: string = 'di5xcS5jb20sZmlsbS5xcS5jb20='
-// z8/c0.b()：渠道名校验和（sum(charCode*(i+1)) % 256 的 16 进制大写）；
-// 渠道名 = BrowserApp.f() = c0.d(context)（渠道 meta-data，缺失 → "unknown"）；
-// 鸿蒙端无渠道 meta-data，按 c0.d 回退语义取 "unknown"
+// 渠道名校验和（sum(charCode*(i+1)) % 256 的 16 进制大写）；
+// 渠道名取渠道 meta-data（缺失 → "unknown"）；鸿蒙端无渠道 meta-data，取 "unknown"
 const APP_CHANNEL: string = 'unknown'
 
-// r9/c.java：FeatureToggle { name, enabled, variant, payload }
+// FeatureToggle { name, enabled, variant, payload }
 export class FeatureToggle {
   name: string
   enabled: boolean
@@ -46,13 +42,13 @@ export class FeatureToggle {
   }
 }
 
-// r9/a.java：配置源接口
+// 配置源接口
 export interface ConfigSource {
   getInt(key: string, defaultValue: number): number
   getString(key: string, defaultValue: string | null): string | null
 }
 
-// r9/b.java：空实现（全返回 def）
+// 空实现（全返回 def）
 export class EmptyConfigSource implements ConfigSource {
   getInt(key: string, defaultValue: number): number {
     return defaultValue
@@ -63,7 +59,7 @@ export class EmptyConfigSource implements ConfigSource {
   }
 }
 
-// r9/d.java：JSONObject → FeatureToggle 解析
+// JSONObject → FeatureToggle 解析
 function parseToggle(root: Record<string, Object>): FeatureToggle | null {
   const nameRaw: Object | undefined = root['name']
   if (typeof nameRaw !== 'string' || nameRaw === '') {
@@ -94,7 +90,7 @@ function parseToggle(root: Record<string, Object>): FeatureToggle | null {
   return toggle
 }
 
-// r9/d.java b(String)：解析 {"toggles":[...]} → List<FeatureToggle>；任何失败返回空列表
+// 解析 {"toggles":[...]} → List<FeatureToggle>；任何失败返回空列表
 export function parseToggles(text: string): FeatureToggle[] {
   const empty: FeatureToggle[] = []
   if (text === '') {
@@ -128,7 +124,7 @@ export function parseToggles(text: string): FeatureToggle[] {
   return toggles
 }
 
-// r9/i.java：List 型配置查询实现
+// List 型配置查询实现
 export class ToggleConfigSource implements ConfigSource {
   private readonly toggles: FeatureToggle[]
 
@@ -202,7 +198,7 @@ export class ToggleConfigSource implements ConfigSource {
   }
 }
 
-// z8/c1.O / c1.Q：缓存文件文本读写（失败静默）
+// 缓存文件文本读写（失败静默）
 function readCacheFile(path: string): string | null {
   try {
     return fileIo.readTextSync(path)
@@ -220,7 +216,7 @@ function writeCacheFile(path: string, text: string): void {
   }
 }
 
-// z8/c0.c(String)：渠道名校验和 = Integer.toHexString(sum(charCode*(i+1) % 256)).toUpperCase()
+// 渠道名校验和 = (sum(charCode*(i+1)) % 256) 的 16 进制大写
 function channelChecksum(): string {
   let sum: number = 0
   for (let i = 0; i < APP_CHANNEL.length; i++) {
@@ -229,23 +225,23 @@ function channelChecksum(): string {
   return (sum % 256).toString(16).toUpperCase()
 }
 
-// r9/k.java：单例实现（17 个配置字段，t(a) 注入配置源）；
-// 引擎渠道计费参数（bd/sg/tt/sm/hs/bn/gg/yh/mt）已移除，仅保留白名单与功能开关
+// 远程配置单例：引擎渠道计费参数（bd/sg/tt/sm/hs/bn/gg/yh/mt）已移除，
+// 仅保留白名单与功能开关
 @ObservedV2
 export class RemoteConfig {
   private static instance: RemoteConfig | null = null
-  // 白名单（k.u：远程值 + 内置 base64 默认，逗号分割去重小写）
+  // 白名单（远程值 + 内置 base64 默认，逗号分割去重小写）
   private wlbHosts: string[] | null = null
   private wlrHosts: string[] | null = null
   private wlsHosts: string[] | null = null
   private wldHosts: string[] | null = null
-  // r9/h + w9/b：fl1 位开关，e() = !(第 1 位)（默认 0 → 开启）
+  // fl1 位开关：可用 = 第 1 位取反（默认 0 → 开启）
   private fl1Bits: number = 0
-  // z7/d.java:49-50：「自动展开网页全文」开关行可见性 = (c0.f()||z8.f.h()) && h.e() → 本包即 h.e()
+  // 「自动展开网页全文」开关行可见性由 fl1 第 1 位决定
   @Trace autoExpandSwitchVisible: boolean = true
 
   private constructor() {
-    // 原版 k() 构造：t(null) → 默认值
+    // 构造：空配置源 → 默认值
     this.apply(new EmptyConfigSource())
   }
 
@@ -256,14 +252,14 @@ export class RemoteConfig {
     return RemoteConfig.instance
   }
 
-  // r9/k.java t(a)：按配置源刷新配置键（引擎计费键已移除）
+  // 按配置源刷新配置键（引擎计费键已移除）
   apply(source: ConfigSource): void {
     this.buildWhitelists(source)
     this.fl1Bits = source.getInt('fl1', 0)
     this.autoExpandSwitchVisible = (this.fl1Bits & 1) === 0
   }
 
-  // r9/k.java u()：白名单 = 远程值(可空) + "," + 内置 base64 默认；wld 无内置默认
+  // 白名单 = 远程值(可空) + "," + 内置 base64 默认；wld 无内置默认
   private buildWhitelists(source: ConfigSource): void {
     this.wlbHosts = splitWhitelist((source.getString('wlb', '') ?? '') + ',' + decodeBase64(WLB_B64))
     this.wlrHosts = splitWhitelist((source.getString('wlr', '') ?? '') + ',' + decodeBase64(WLR_B64))
@@ -271,7 +267,7 @@ export class RemoteConfig {
     this.wldHosts = splitWhitelist(source.getString('wld', '') ?? '')
   }
 
-  // r9/k.java r(String)：取 host（无 '/' 原样返回；有 scheme 截到首 '/'；小写）
+  // 取 host（无 '/' 原样返回；有 scheme 截到首 '/'；小写）
   private hostKeyOf(url: string): string | null {
     if (url === '') {
       return null
@@ -295,7 +291,7 @@ export class RemoteConfig {
     return host
   }
 
-  // r9/k.java s(String[], String)：host 是否命中白名单项（前后须为 '.' 或边界）
+  // host 是否命中白名单项（前后须为 '.' 或边界）
   private matchesWhitelist(hosts: string[] | null, url: string): boolean {
     const host: string | null = this.hostKeyOf(url)
     if (hosts === null || hosts.length === 0 || host === null || host === '') {
@@ -313,40 +309,40 @@ export class RemoteConfig {
     return false
   }
 
-  // k.n(url)：wlb（youku/iqiyi/mgtv/qq）
+  // wlb（youku/iqiyi/mgtv/qq）
   isInWlb(url: string): boolean {
     return this.matchesWhitelist(this.wlbHosts, url)
   }
 
-  // k.a(url)：wlr（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
+  // wlr（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
   isInWlr(url: string): boolean {
     return this.matchesWhitelist(this.wlrHosts, url)
   }
 
-  // k.e(url)：wls（v.qq/film.qq）——自动展开网页全文等功能的豁免名单
+  // wls（v.qq/film.qq）——自动展开网页全文等功能的豁免名单
   isInWls(url: string): boolean {
     return this.matchesWhitelist(this.wlsHosts, url)
   }
 
-  // k.c(url)：wld（默认空）
+  // wld（默认空）
   isInWld(url: string): boolean {
     return this.matchesWhitelist(this.wldHosts, url)
   }
 
-  // r9/h.java e()：!(fl1 第 1 位)，即「自动展开网页全文」可用
+  // fl1 第 1 位取反，即「自动展开网页全文」可用
   isFl1AutoExpandEnabled(): boolean {
     return (this.fl1Bits & 1) === 0
   }
 
-  // 原版 Shell.h0()→d0()：启动时抓取（r9/j.java a() 语义）并应用（Shell.java:156）
-  // 网络失败静默降级默认值；缓存文件 + 60s 节流 + uid 持久化 1:1
+  // 启动时抓取并应用；网络失败静默降级默认值；
+  // 缓存文件 + 60s 节流 + uid 持久化
   async load(context: common.Context): Promise<void> {
     const toggles: FeatureToggle[] = await fetchFeatureToggles(context)
     this.apply(new ToggleConfigSource(toggles))
   }
 }
 
-// r9/k.java v(String, char)：逗号分割，逐项 trim + 小写 + 去重（HashSet）；空输入返回 null
+// 逗号分割，逐项 trim + 小写 + 去重；空输入返回 null
 function splitWhitelist(text: string): string[] | null {
   if (text === '') {
     return null
@@ -377,15 +373,14 @@ function decodeBase64(text: string): string {
   return out
 }
 
-// 原版 i6/i0.s（m||n）：http:// 或 https:// 前缀
+// http:// 或 https:// 前缀
 function isHttpUrl(text: string): boolean {
   return text.startsWith('http://') || text.startsWith('https://')
 }
 
-// r9/j.java：抓取器
-// a()：读缓存文件解析；空缓存或距 last_fetched 超 60000ms → POST（含 token/UA，
+// 抓取器：读缓存文件解析；空缓存或距 last_fetched 超 60000ms → POST（含 token/UA，
 // body {"userId":...}）；200 → 解析 + 写缓存 + 记录时间；非 200 → 用缓存列表；
-// 网络异常向上抛（原版 Rx 错误分支不应用配置，保持默认值）
+// 网络异常向上抛（错误分支不应用配置，保持默认值）
 async function fetchFeatureToggles(context: common.Context): Promise<FeatureToggle[]> {
   const store: preferences.Preferences = await preferences.getPreferences(context, FEATURE_PREF_NAME)
   const isChina: boolean = i18n.System.getSystemRegion().toUpperCase() === 'CN'
@@ -413,7 +408,7 @@ async function fetchFeatureToggles(context: common.Context): Promise<FeatureTogg
   return list
 }
 
-// w/d：{code, body} 结果对
+// {code, body} 结果对
 class FetchResponse {
   code: number = 0
   text: string = ''
@@ -424,7 +419,7 @@ class FetchResponse {
   }
 }
 
-// r9/j.java e(JSONObject)：POST，头部 Content-Type/Authorization/User-Agent 1:1
+// POST，头部 Content-Type/Authorization/User-Agent
 async function postFeatures(body: string, endpoint: string): Promise<FetchResponse | null> {
   const request: http.HttpRequest = http.createHttp()
   try {
@@ -447,7 +442,7 @@ async function postFeatures(body: string, endpoint: string): Promise<FetchRespon
   }
 }
 
-// r9/j.java c()：uid = UUID 去横线大写 + c0.b()（渠道校验和），持久化于 "features" prefs
+// uid = UUID 去横线大写 + 渠道校验和，持久化于 "features" prefs
 async function ensureUserId(store: preferences.Preferences): Promise<string> {
   const cached: string = (await store.get('uid', '')) as string
   if (cached !== '') {

@@ -180,6 +180,7 @@ struct Index {
   }
   @Local snackbarText: string = ''
   @Local snackbarActionText: string = ''
+  @Local snackbarActionPressed: boolean = false
   private snackbarCallback: (() => void) | null = null
   private snackbarTimer: number = -1
   // 全屏视频播放器
@@ -1335,7 +1336,7 @@ struct Index {
     }
   }
 
-  // 主场景 keyCode → 动作 1:1（Ctrl/Alt/F 系全量分支）
+  // 主场景 keyCode → 动作一一对应（Ctrl/Alt/F 系全量分支）
   private dispatchPcKey(keyCode: number, ctrl: boolean, alt: boolean, shift: boolean): boolean {
     if (keyCode === KeyCode.KEYCODE_ESCAPE) {
       this.pcEscape()
@@ -2846,6 +2847,10 @@ struct Index {
                     onPageSettle: (): void => this.maybeShowFab(),
                     // 网页 theme-color 落定 → 系统栏/工具栏配色刷新
                     onPageThemeColor: (): void => this.onTabThemeColorSettled(),
+                    // 长按菜单「定制菜单」等条目跳转设置页
+                    onOpenPage: (page: string): void => {
+                      this.openPage(page)
+                    },
                     // 触摸事件全量喂竖滑状态机（action 0=down 1=up 2=move 3=cancel）
                     onAutoHideTouch: (action: number, x: number, y: number): void => {
                       this.autoHideGesture.onTouch(action, x, y)
@@ -2877,7 +2882,11 @@ struct Index {
                         this.autoHideGesture.onTouch(action, x, y)
                       },
                       // 工具栏隐藏时禁用主页下拉搜索
-                      gestureEnabledQuery: (): boolean => this.toolbarShown || this.fabVisible || this.fabBallActive()
+                      gestureEnabledQuery: (): boolean => this.toolbarShown || this.fabVisible || this.fabBallActive(),
+                      // 长按收藏菜单「定制菜单」跳转设置页
+                      onOpenPage: (page: string): void => {
+                        this.openPage(page)
+                      }
                     })
                   }
                 }
@@ -3222,6 +3231,19 @@ struct Index {
       if (this.downloadConfirm !== null) {
         DownloadConfirmOverlay({
           info: this.downloadConfirm,
+          onStarted: () => {
+            // 「查看」打开下载页
+            const ctx = this.getUIContext().getHostContext()
+            if (ctx !== undefined) {
+              this.showSnackbar(
+                ctx.resourceManager.getStringSync($r('app.string.download_started').id),
+                ctx.resourceManager.getStringSync($r('app.string.view_action').id),
+                (): void => {
+                  this.openPage('downloads')
+                }
+              )
+            }
+          },
           onDone: () => {
             const info = this.downloadConfirm
             if (info !== null && info.kind === 'url') {
@@ -3267,9 +3289,8 @@ struct Index {
           Row() {
             Text(this.snackbarText)
               .fontSize(14)
-              .fontColor('#DEFFFFFF')
+              .fontColor('#FFFFFF')
               .constraintSize({ maxWidth: 360 })
-              .maxLines(2)
               .layoutWeight(1)
             if (this.snackbarActionText !== '') {
               Text(this.snackbarActionText)
@@ -3279,6 +3300,16 @@ struct Index {
                 .constraintSize({ minWidth: 56, maxWidth: 200 })
                 .padding({ left: 8, right: 0 })
                 .textAlign(TextAlign.Center)
+                .backgroundColor(this.snackbarActionPressed ? '#30808080' : Color.Transparent)
+                .borderRadius(18)
+                .onTouch((event: TouchEvent) => {
+                  if (event.type === TouchType.Down) {
+                    this.snackbarActionPressed = true
+                  } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                    this.snackbarActionPressed = false
+                  }
+                  return false
+                })
                 .onClick(() => {
                   const cb = this.snackbarCallback
                   this.snackbarText = ''
@@ -3957,6 +3988,7 @@ class PendingDownloadUi {
 struct DownloadConfirmOverlay {
   @Param info: PendingDownloadUi = new PendingDownloadUi('web', '', '', '', 0)
   @Event onDone: () => void = () => {}
+  @Event onStarted: () => void = () => {}
   @Local fileName: string = ''
   private coordinator: DownloadCoordinator = DownloadCoordinator.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
@@ -4034,6 +4066,9 @@ struct DownloadConfirmOverlay {
       .backgroundColor($r('app.color.dialog_bg'))
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
+      // 卡片吞掉点击：防止点标题/文件信息文字等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')
@@ -4100,7 +4135,8 @@ struct DownloadConfirmOverlay {
     } else {
       this.coordinator.confirmUrlDownload(this.info.guid, this.fileName)
     }
-    this.getUIContext().getPromptAction().showToast({ message: $r('app.string.download_started'), duration: 1500 })
+    // 任务创建后弹「正在开始下载…」锚定条（操作「查看」），3500ms
+    this.onStarted()
     this.onDone()
   }
 

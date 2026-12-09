@@ -6,7 +6,7 @@ import { AppSettings, applyOrientationSetting } from '../common/Settings'
 import { TabItem } from '../common/Types'
 import { applyStatusBarVisible } from '../common/Immersive'
 
-// 原版 c8/nc.java：findVideoElement 探测函数（排除 /game/i 元素，fullscreenElement → document → iframe）
+// findVideoElement 探测函数（排除 /game/i 元素，fullscreenElement → document → iframe）
 const FIND_VIDEO_FN: string =
   'function findVideoElement(){var a=null,b=document.fullscreenElement||document.mozFullScreenElement||document.webkitFullscreenElement||document.msFullscreenElement;' +
   'b&&(a="VIDEO"===b.tagName?b:firstVideoElement(b));a||(a=firstVideoElement(document));' +
@@ -32,7 +32,7 @@ function speedJs(rate: number): string {
     'var a=findVideoElement();if(a)try{a.playbackRate=' + rate + '}catch(b){}})();'
 }
 
-// 原版 v.V 速度档位
+// 速度档位
 const VIDEO_SPEEDS: number[] = [5.0, 3.0, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5]
 
 // Java String.valueOf(float) 格式：5.0 → "5.0"、1.25 → "1.25"
@@ -47,7 +47,7 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`
 }
 
-// 原版 z8/b0.R/S：youku/youtube/v.qq/film.qq/mgtv/iqiyi/douyin 禁速度/进度手势
+// youku/youtube/v.qq/film.qq/mgtv/iqiyi/douyin 禁速度/进度手势
 function blacklistRS(url: string): boolean {
   if (url === '') {
     return false
@@ -57,7 +57,7 @@ function blacklistRS(url: string): boolean {
     url.includes('douyin.com')
 }
 
-// 原版 z8/b0.Y：youku/youtube/douyin/gaze.run 禁亮度/音量手势
+// youku/youtube/douyin/gaze.run 禁亮度/音量手势
 function blacklistY(url: string): boolean {
   if (url === '') {
     return false
@@ -66,25 +66,25 @@ function blacklistY(url: string): boolean {
     url.includes('douyin.com') || url.includes('gaze.run')
 }
 
-// 原版 z8/b0.X：仅 youtube.com 隐藏工具栏
+// 仅 youtube.com 隐藏工具栏
 function blacklistX(url: string): boolean {
   return url !== '' && url.includes('youtube.com')
 }
 
-// 手势状态（v.f4362q）：0=未定 1=边缘透传 2=亮度 3=音量 4=进度
+// 手势状态：0=未定 1=边缘透传 2=亮度 3=音量 4=进度
 const TOUCH_NONE: number = 0
 const TOUCH_PASS: number = 1
 const TOUCH_BRIGHTNESS: number = 2
 const TOUCH_VOLUME: number = 3
 const TOUCH_SEEK: number = 4
 
-// 中央指示图标（v.G）
+// 中央指示图标
 const CENTER_ICON_NONE: number = 0
 const CENTER_ICON_BRIGHTNESS: number = 1
 const CENTER_ICON_VOLUME: number = 2
 
 /**
- * 全屏视频播放器覆盖层状态（原版 com.tuyafeng.support.widget.v + c8/ib + c8/k6.z/A5/V）。
+ * 全屏视频播放器覆盖层状态。
  * 视频仍渲染在 Web 内，本层只承载控件、手势与方向/亮度/音量控制。
  */
 @ObservedV2
@@ -98,50 +98,50 @@ export class VideoOverlayState {
     return VideoOverlayState.instance
   }
 
-  // ---- 渲染状态（a4.xml 控件显隐）----
+  // ---- 渲染状态 ----
   @Trace active: boolean = false
-  // fk 标题（v.setTitle：空标题隐藏）
+  // 标题（空标题隐藏）
   @Trace showTitle: boolean = false
   @Trace title: string = ''
-  // f5 中央手势指示
+  // 中央手势指示
   @Trace centerVisible: boolean = false
   @Trace centerText: string = ''
   @Trace centerIcon: number = CENTER_ICON_NONE
-  // bk 速度 chip（ff 文本）
+  // 速度 chip
   @Trace showChip: boolean = false
   @Trace chipText: string = '1.0X'
-  // c_ 锁定按钮
+  // 锁定按钮
   @Trace showLock: boolean = false
   @Trace locked: boolean = false
-  // ch 旋转按钮
+  // 旋转按钮
   @Trace showRotate: boolean = false
 
-  // ---- 配置（ib.a 解析结果）----
-  speedAdjustable: boolean = false // v.F
-  progressEnabled: boolean = false // v.G
-  brightnessEnabled: boolean = false // v.I
-  volumeEnabled: boolean = false // v.H
-  // v7.5.0 对齐（原版 VideoGesture.HOLD）：长按倍速
+  // ---- 配置（页面脚本解析结果）----
+  speedAdjustable: boolean = false
+  progressEnabled: boolean = false
+  brightnessEnabled: boolean = false
+  volumeEnabled: boolean = false
+  // 长按倍速
   holdEnabled: boolean = false
   private holdSavedRate: number = 1.0
   private holding: boolean = false
   private holdTimerId: number = -1
-  toolbarEnabled: boolean = false // v.P
-  orientationSupported: boolean = false // v.C（n3.a：仅手机形态）
-  videoLandscape: boolean = false // v.K（E：videoWidth > videoHeight）
-  duration: number = 0 // v.f4369x
-  rate: number = 1.0 // v.f4371z
+  toolbarEnabled: boolean = false
+  orientationSupported: boolean = false // 仅手机形态支持
+  videoLandscape: boolean = false // videoWidth > videoHeight
+  duration: number = 0
+  rate: number = 1.0
 
-  // ---- 手势（v.dispatchTouchEvent）----
+  // ---- 手势 ----
   touchState: number = TOUCH_NONE
-  downX: number = 0 // v.Q
-  downY: number = 0 // v.R
-  lastX: number = 0 // v.S
-  lastY: number = 0 // v.T
-  seekSeconds: number = 0 // v.f4370y
-  volumeBase: number = 0 // v.f4365t（应用音量 0..100）
+  downX: number = 0
+  downY: number = 0
+  lastX: number = 0
+  lastY: number = 0
+  seekSeconds: number = 0
+  volumeBase: number = 0 // 应用音量 0..100
   volumeBaseReady: boolean = false
-  brightnessBase: number = -1.0 // v.f4366u
+  brightnessBase: number = -1.0
   widthVp: number = 0
   heightVp: number = 0
   density: number = 1.0
@@ -157,7 +157,7 @@ export class VideoOverlayState {
     return win === undefined ? null : win
   }
 
-  // ---- 进入全屏（k6.z + A5）----
+  // ---- 进入全屏 ----
   begin(tab: TabItem, handler: FullScreenExitHandler, context: Context | undefined): void {
     if (this.active) {
       return
@@ -179,14 +179,14 @@ export class VideoOverlayState {
     this.volumeEnabled = false
     this.centerVisible = false
     this.centerIcon = CENTER_ICON_NONE
-    // 原版 setTitle(Q8())：空标题隐藏
+    // 空标题隐藏
     this.title = tab.title
     this.showTitle = false
     this.showChip = false
     this.showLock = false
     this.showRotate = false
     this.measureDisplay()
-    // 原版 n3.a：smallestScreenWidthDp < 600 才支持方向切换
+    // smallestScreenWidthDp < 600 才支持方向切换
     this.orientationSupported = Math.min(this.widthVp, this.heightVp) < 600
     const win = this.mainWindow()
     if (win !== null) {
@@ -197,10 +197,10 @@ export class VideoOverlayState {
       } catch (error) {
         console.error('setWindowKeepScreenOn failed')
       }
-      // ab(true) 沉浸：全屏期间隐藏状态栏
+      // 全屏期间沉浸：隐藏状态栏
       applyStatusBarVisible(win, false)
     }
-    // 原版 k6.z postDelayed(150ms) → A5：ib.d 探测配置
+    // 延时 150ms 探测配置
     setTimeout(() => {
       this.configure(tab)
     }, 150)
@@ -217,7 +217,7 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- A5 + ib.d：探测视频并应用配置 ----
+  // ---- 探测视频并应用配置 ----
   private configure(tab: TabItem): void {
     if (!this.active || this.controller === null) {
       return
@@ -235,7 +235,7 @@ export class VideoOverlayState {
     })
   }
 
-  // ---- ib.a：解析 "duration,playbackRate,videoWidth,videoHeight" 并配置 ----
+  // ---- 解析 "duration,playbackRate,videoWidth,videoHeight" 并配置 ----
   private applyProbe(result: string, url: string, gestureOn: boolean, gameMode: boolean): void {
     let raw = result
     if (raw.length > 1 && raw.charAt(0) === raw.charAt(raw.length - 1) && raw.charAt(0) === '"') {
@@ -271,7 +271,7 @@ export class VideoOverlayState {
       this.rate = parsedRate
       this.chipText = `${formatSpeed(parsedRate)}X`
       this.speedAdjustable = !blacklistRS(url)
-      // v7.5.0 对齐（原版 VideoGesture 位掩码）：bit1 快进快退 bit2 长按倍速 bit4 音量 bit8 亮度
+      // 手势位掩码：bit1 快进快退 bit2 长按倍速 bit4 音量 bit8 亮度
       const flags = this.settings.videoGestureFlags
       this.progressEnabled = gestureOn && !blacklistRS(url) && (flags & 1) !== 0
       this.holdEnabled = gestureOn && !blacklistRS(url) && (flags & 2) !== 0 && this.speedAdjustable
@@ -283,13 +283,13 @@ export class VideoOverlayState {
     this.setVideoSize(w, h)
   }
 
-  // ---- v.E：记录视频横竖 + H() 应用方向 ----
+  // ---- 记录视频横竖 + 应用方向 ----
   setVideoSize(videoWidth: number, videoHeight: number): void {
     this.videoLandscape = videoWidth > videoHeight
     this.applyOrientation()
   }
 
-  // ---- v.H：按 videoorientation 设置与锁定态应用方向 ----
+  // ---- 按 videoorientation 设置与锁定态应用方向 ----
   applyOrientation(): void {
     if (!this.orientationSupported || !this.active) {
       return
@@ -301,7 +301,7 @@ export class VideoOverlayState {
     const o0 = this.settings.videoOrientation
     try {
       if (o0 === 3) {
-        // N（跟随系统）：n3.i(D) 恢复进入前方向 = 应用方向设置接管
+        // 跟随系统：恢复进入前方向 = 应用方向设置接管
         if (this.appContext !== null) {
           applyOrientationSetting(this.appContext)
         }
@@ -326,7 +326,7 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- v.A：锁定按钮（锁定方向 + 仅显示锁定按钮 + 禁手势）----
+  // ---- 锁定按钮（锁定方向 + 仅显示锁定按钮 + 禁手势）----
   toggleLock(): void {
     this.cancelHideTimer()
     this.locked = !this.locked
@@ -334,7 +334,7 @@ export class VideoOverlayState {
     this.applyOrientation()
   }
 
-  // ---- v.F：显示控件并 3s 自动隐藏 ----
+  // ---- 显示控件并 3s 自动隐藏 ----
   showControlsAutoHide(): void {
     if (!this.active) {
       return
@@ -348,7 +348,7 @@ export class VideoOverlayState {
     this.showControls()
   }
 
-  // ---- v.v：按锁定态与各开关显示控件 ----
+  // ---- 按锁定态与各开关显示控件 ----
   showControls(): void {
     this.showLock = true
     if (this.locked) {
@@ -368,7 +368,7 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- v.x：隐藏全部控件 ----
+  // ---- 隐藏全部控件 ----
   hideAllControls(): void {
     this.showTitle = false
     this.showChip = false
@@ -383,7 +383,7 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- 手势（v.dispatchTouchEvent 1:1）----
+  // ---- 手势 ----
   handleTouch(event: TouchEvent): void {
     const touch = event.touches[0]
     const width = this.widthVp
@@ -394,14 +394,14 @@ export class VideoOverlayState {
     if (event.type === TouchType.Down) {
       this.downX = touch.x
       this.downY = touch.y
-      // 边缘忽略：y<48dp、y>H-72dp、x<24dp、x>W-48dp（g6.y.h 换算）
+      // 边缘忽略：y<48dp、y>H-72dp、x<24dp、x>W-48dp
       if (this.downY < 48 || this.downY > height - 72 || this.downX < 24 || this.downX > width - 48) {
         this.touchState = TOUCH_PASS
       } else {
         this.lastX = this.downX
         this.lastY = this.downY
         this.touchState = TOUCH_NONE
-        // v7.5.0 对齐（原版 VideoGesture.HOLD）：按住 500ms 未动 → 长按倍速
+        // 按住 500ms 未动 → 长按倍速
         if (this.holdEnabled && !this.locked) {
           if (this.holdTimerId >= 0) {
             clearTimeout(this.holdTimerId)
@@ -422,7 +422,7 @@ export class VideoOverlayState {
       const dy = touch.y - this.lastY
       this.lastX = touch.x
       this.lastY = touch.y
-      // 原版阈值 f4367v = 12 原始像素
+      // 触发阈值 12 原始像素
       const threshold = 12 / this.density
       // 位移即取消长按倍速待触发
       if (this.holdTimerId >= 0 && (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
@@ -472,7 +472,7 @@ export class VideoOverlayState {
         }
       }
     } else if (event.type === TouchType.Up) {
-      // 长按倍速松手恢复原倍速（原版 sd release → restore）
+      // 长按倍速松手恢复原倍速
       if (this.holdTimerId >= 0) {
         clearTimeout(this.holdTimerId)
         this.holdTimerId = -1
@@ -498,14 +498,14 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- v.G：设置中央指示图标并显示 ----
+  // ---- 设置中央指示图标并显示 ----
   private showCenter(icon: number): void {
     this.centerIcon = icon
     this.centerText = ''
     this.centerVisible = true
   }
 
-  // ---- v.B：亮度 = base + delta，clamp 0.01..1，窗口亮度 ----
+  // ---- 亮度 = base + delta，clamp 0.01..1，窗口亮度 ----
   private applyBrightness(delta: number): void {
     let value = this.brightnessBase + delta
     if (value > 1.0) {
@@ -526,7 +526,7 @@ export class VideoOverlayState {
     this.centerText = `${Math.floor(value * 100)}%`
   }
 
-  // n3.d：系统亮度归一化（settings.display.SCREEN_BRIGHTNESS_STATUS 0..255）
+  // 系统亮度归一化（SCREEN_BRIGHTNESS_STATUS 0..255）
   private systemBrightness(): number {
     try {
       if (this.appContext === null) {
@@ -544,8 +544,8 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- v.D：音量 = base/100 + delta，clamp 0..1，应用音量 0..100 ----
-  // 平台差异（v7.5.0 对齐备注）：Android 原版手势调节系统媒体音量；HarmonyOS 三方应用
+  // ---- 音量 = base/100 + delta，clamp 0..1，应用音量 0..100 ----
+  // 平台差异备注：Android 手势调节系统媒体音量；HarmonyOS 三方应用
   // 无 setVolume 系统音量权限（仅系统应用/音量面板可调），应用音量作用于本应用全部媒体流
   // （含 WebView 视频流），为平台等价实现。
   private readVolumeBase(): void {
@@ -585,7 +585,7 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- v.C：seek 预览 ±MM:SS（秒 = fraction * min(duration, 300)）----
+  // ---- seek 预览 ±MM:SS（秒 = fraction * min(duration, 300)）----
   private updateSeek(fraction: number): void {
     const seconds = Math.trunc(fraction * Math.min(this.duration, 300))
     this.seekSeconds = seconds
@@ -594,7 +594,7 @@ export class VideoOverlayState {
     this.centerText = `${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
   }
 
-  // ---- v.s：UP 提交 seek ----
+  // ---- UP 提交 seek ----
   private commitSeek(): void {
     if (this.controller !== null) {
       try {
@@ -607,7 +607,7 @@ export class VideoOverlayState {
     this.seekSeconds = 0
   }
 
-  // ---- 速度菜单选择（v.l 回调）----
+  // ---- 速度菜单选择 ----
   setSpeed(speed: number): void {
     this.rate = speed
     this.chipText = `${formatSpeed(speed)}X`
@@ -622,7 +622,7 @@ export class VideoOverlayState {
     this.showControlsAutoHide()
   }
 
-  // v7.5.0 对齐（原版 VideoGesture.HOLD → sd hold 命令）：长按进入倍速播放
+  // 长按进入倍速播放
   private startHold(): void {
     if (this.holding || !this.speedAdjustable) {
       return
@@ -668,7 +668,7 @@ export class VideoOverlayState {
     return name
   }
 
-  // ---- 返回键退出（k6.V() 入口）----
+  // ---- 返回键退出入口 ----
   requestExit(): void {
     try {
       this.exitHandler?.exitFullScreen()
@@ -677,12 +677,12 @@ export class VideoOverlayState {
     }
   }
 
-  // ---- 退出全屏（k6.V）----
+  // ---- 退出全屏 ----
   end(): void {
     if (!this.active) {
       return
     }
-    // v7.5.0：退出时若长按倍速未释放，恢复原倍速并清计时器
+    // 退出时若长按倍速未释放，恢复原倍速并清计时器
     if (this.holdTimerId >= 0) {
       clearTimeout(this.holdTimerId)
       this.holdTimerId = -1
@@ -690,7 +690,7 @@ export class VideoOverlayState {
     if (this.holding) {
       this.stopHold()
     }
-    // n3.i(L1)：恢复进入前方向 = 应用方向设置接管
+    // 恢复进入前方向 = 应用方向设置接管
     if (this.appContext !== null) {
       applyOrientationSetting(this.appContext)
     }
@@ -703,9 +703,9 @@ export class VideoOverlayState {
       } catch (error) {
         console.error('setWindowKeepScreenOn(false) failed')
       }
-      // ab(gameMode || O1())：恢复状态栏显隐
+      // 恢复状态栏显隐
       applyStatusBarVisible(win, this.settings.showStatusBar && !this.settings.fullScreen)
-      // onDetachedFromWindow：n3.j(-1) 恢复系统亮度
+      // 恢复系统亮度
       try {
         win.setWindowBrightness(-1).catch(() => {
         })
@@ -731,7 +731,7 @@ export class VideoOverlayState {
 }
 
 /**
- * 全屏视频覆盖层（原版 r/f/a4.xml + com.tuyafeng.support.widget.v）。
+ * 全屏视频覆盖层。
  * 视频渲染在下方 Web 内，本层透明覆盖窗口：透明根节点接收手势并透传给 Web。
  */
 @ComponentV2
@@ -741,7 +741,7 @@ export struct VideoPlayerOverlay {
   build() {
     if (this.state.active) {
       Stack() {
-        // 顶部渐变 spacer（fo，32dp，#90000000 → 透明）+ 标题（fk，14sp 白）
+        // 顶部渐变 spacer（32dp，#90000000 → 透明）+ 标题（14sp 白）
         Column() {
           if (this.state.showTitle) {
             Column()
@@ -766,7 +766,7 @@ export struct VideoPlayerOverlay {
         .position({ x: 0, y: 0 })
         .hitTestBehavior(HitTestMode.None)
 
-        // 中央手势指示（f5，18dp bold 白 + 24dp 图标）
+        // 中央手势指示（18dp bold 白 + 24dp 图标）
         if (this.state.centerVisible) {
           Row({ space: 8 }) {
             if (this.state.centerIcon === CENTER_ICON_BRIGHTNESS) {
@@ -791,11 +791,11 @@ export struct VideoPlayerOverlay {
           .hitTestBehavior(HitTestMode.None)
         }
 
-        // 右侧按钮列（df：bk 速度 chip、c_ 锁定、ch 旋转；40dp 圆形 #33000000 底，图标 20dp）
+        // 右侧按钮列：速度 chip、锁定、旋转；40dp 圆形 #33000000 底，图标 20dp
         Row() {
           Column({ space: 8 }) {
             if (this.state.showChip) {
-              // 原版 v.java:475：倍速 chip 描述 qu「播放速度，当前 %1$s 倍」
+              // 倍速 chip 描述「播放速度，当前 %1$s 倍」
               Row() {
                 Text(this.state.chipText)
                   .fontSize(11)
@@ -828,7 +828,7 @@ export struct VideoPlayerOverlay {
               .backgroundColor('#33000000')
               .justifyContent(FlexAlign.Center)
               .alignItems(VerticalAlign.Center)
-              // 原版 v.java:365：锁定态播报 Wg(a0b)「解锁」/K7(ml)「锁定」
+              // 锁定态播报「解锁」/「锁定」
               .accessibilityText(this.state.locked
                 ? $r('app.string.orig_a0b') : $r('app.string.orig_ml'))
               .onClick(() => {
@@ -848,7 +848,7 @@ export struct VideoPlayerOverlay {
               .backgroundColor('#33000000')
               .justifyContent(FlexAlign.Center)
               .alignItems(VerticalAlign.Center)
-              // 工程自有控件（原版 v.java 无对应描述），复用 screen_orientation 资源消灭硬编码
+              // 工程自有控件，复用 screen_orientation 资源消灭硬编码
               .accessibilityText($r('app.string.screen_orientation'))
               .onClick(() => {
                 this.showOrientationMenu()
@@ -875,7 +875,7 @@ export struct VideoPlayerOverlay {
     }
   }
 
-  // 原版 v.l：速度菜单（78dp 宽列表，档位 5.0..0.5）
+  // 速度菜单（78dp 宽列表，档位 5.0..0.5）
   private showSpeedMenu(): void {
     this.state.cancelHideTimer()
     const sheets: Array<SheetInfo> = VIDEO_SPEEDS.map((speed: number): SheetInfo => {
@@ -893,7 +893,7 @@ export struct VideoPlayerOverlay {
     })
   }
 
-  // 原版 v.g：方向菜单（110dp 宽列表：自动/横屏/竖屏/跟随系统）
+  // 方向菜单（110dp 宽列表：自动/横屏/竖屏/跟随系统）
   private showOrientationMenu(): void {
     this.state.cancelHideTimer()
     const items: string[] = ['自动', '横屏', '竖屏', '跟随系统']

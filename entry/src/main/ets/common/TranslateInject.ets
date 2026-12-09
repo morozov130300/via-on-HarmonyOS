@@ -1,16 +1,16 @@
 import { i18n } from '@kit.LocalizationKit'
 import { engineIdFromKey } from './SearchEngines'
 
-// 原版翻译注入链路 1:1 复刻（i6/f0.java + i6/e0.java + na.a2/b2）：
-//   · 页内翻译（谷歌）  na.a2 → f0.f(webView, url, t1.g()) → e0.a(langs, fallback)
-//   · 页内翻译（微软）  na.b2 → f0.g(webView, url, t1.g()) → e0.b(lang, fallback)
-//   · 百度翻译网页      f0.a(url, lang)
-//   · 谷歌翻译网页      f0.c(url, lang)
+// 翻译注入链路完整复刻：
+//   · 页内翻译（谷歌）  → 谷歌 element.js + showBanner
+//   · 页内翻译（微软）  → client.edge
+//   · 百度翻译网页      f0.a(url, lang) 等价
+//   · 谷歌翻译网页      f0.c(url, lang) 等价
 // 两段注入脚本末尾都挂 securitypolicyviolation 监听：一旦页面 CSP 拦掉翻译脚本，
 // 立刻执行 fallback（向宿主 postMessage action=108），由宿主回落到「翻译」菜单
-// （原版 k6.java postMessage case 108 → break → Db(false)，即不含微软/谷歌页内两项的菜单）。
+// （不含微软/谷歌页内两项的菜单）。
 
-// 原版 z8/t1.i()：语言的方言/历史代码归一（仅这五项有映射，其余原样返回）
+// 语言的方言/历史代码归一（仅这五项有映射，其余原样返回）
 function legacyLanguageCode(language: string): string {
   switch (language) {
     case 'in':
@@ -28,8 +28,8 @@ function legacyLanguageCode(language: string): string {
   }
 }
 
-// 原版 z8/t1.n(Locale)：language[-COUNTRY]。系统语言可能是 zh-Hans-CN 三段，
-// 原版 Locale.getCountry() 只取地区，故这里丢弃 4 字符脚本子标签，仅保留 2 字母地区。
+// language[-COUNTRY]。系统语言可能是 zh-Hans-CN 三段，
+// 只取地区：丢弃 4 字符脚本子标签，仅保留 2 字母地区。
 function translateLangTag(lang: string): string {
   if (lang === '') {
     return ''
@@ -45,7 +45,7 @@ function translateLangTag(lang: string): string {
   return region === '' ? language : `${language}-${region}`
 }
 
-// 原版 z8/t1.g()
+// 系统目标语言
 export function translateTargetLang(): string {
   let raw = 'zh-CN'
   try {
@@ -57,14 +57,14 @@ export function translateTargetLang(): string {
   return tag === '' ? 'zh-CN' : tag
 }
 
-// 原版 i6/f0.e()：'-' 前的短语言码
+// '-' 前的短语言码
 export function translateShortLang(lang: string): string {
   const dash = lang.indexOf('-')
   return dash > 0 ? lang.substring(0, dash) : lang
 }
 
-// 原版 i6/f0.f() 的 includedLanguages 表：中文环境仅列 12 种，其余列全表。
-// 注意原表逐字保留（含 id/in、js 两个历史项），不可擅自去重。
+// includedLanguages 表：中文环境仅列 12 种，其余列全表。
+// 原表逐字保留（含 id/in、js 两个历史项），不可擅自去重。
 const TR_GOOGLE_LANGS_ZH: string[] = [
   'en', 'ar', 'ja', 'ko', 'ru', 'fr', 'de', 'es', 'it', 'pt', 'zh-CN', 'zh-TW'
 ]
@@ -74,7 +74,7 @@ const TR_GOOGLE_LANGS_ALL: string[] = [
   'uk', 'uz', 'vi', 'zh-CN', 'zh-TW'
 ]
 
-// 原版 i6/f0.f()：目标语言从表里移除后插到首位，再以 ',' 连接
+// 目标语言从表里移除后插到首位，再以 ',' 连接
 function googleIncludedLanguages(lang: string): string {
   const list: string[] = []
   const source = lang.startsWith('zh-') ? TR_GOOGLE_LANGS_ZH : TR_GOOGLE_LANGS_ALL
@@ -87,13 +87,13 @@ function googleIncludedLanguages(lang: string): string {
   return list.join(',')
 }
 
-// 原版 i6/f0.b()：CSP 回落脚本（经 window.via 桥回传宿主，action=108）。
+// CSP 回落脚本（经 window.uia 桥回传宿主，action=108）。
 // 本端桥名统一为 uia，且宿主桥不校验 secret，故只需回传 JSON。
 function cspFallbackJs(): string {
   return `window.uia.postMessage(JSON.stringify({action:108}))`
 }
 
-// 原版 i6/e0.a()：谷歌页内翻译（Google element.js + showBanner）
+// 谷歌页内翻译（Google element.js + showBanner）
 export function buildGooglePageTranslateJs(): string {
   const lang = translateTargetLang()
   const langs = googleIncludedLanguages(lang)
@@ -113,7 +113,7 @@ export function buildGooglePageTranslateJs(): string {
     + '})();'
 }
 
-// 原版 i6/e0.b()：微软页内翻译（xnx3/translate.js，client.edge）
+// 微软页内翻译（xnx3/translate.js，client.edge）
 export function buildEdgePageTranslateJs(): string {
   const lang = translateTargetLang()
   const fallback = cspFallbackJs()
@@ -133,21 +133,21 @@ export function buildEdgePageTranslateJs(): string {
     + '})();'
 }
 
-// 原版 i6/f0.a()：百度翻译网页（to 用短语言码，query 用 percent-encoding）
+// 百度翻译网页（to 用短语言码，query 用 percent-encoding）
 export function buildBaiduPageTranslateUrl(url: string): string {
   const encoded = encodeURIComponent(url)
   const short = translateShortLang(translateTargetLang())
   return `https://fanyi.baidu.com/transpage?query=${encoded}&source=url&ie=utf8&from=auto&to=${short}&render=1`
 }
 
-// 原版 i6/f0.c()：谷歌翻译网页（tl 用完整语言码）
+// 谷歌翻译网页（tl 用完整语言码）
 export function buildGooglePageTranslateUrl(url: string): string {
   const encoded = encodeURIComponent(url)
   return `https://translate.google.com/translate?sl=auto&tl=${translateTargetLang()}&u=${encoded}`
 }
 
-// 原版 na.Z1()（k6.ra case15 → f2580m0.Z1()）：
-//   引擎 search2 != -1（非谷歌）→ b2() 微软 client.edge；== -1（谷歌）→ a2() 谷歌 element.js。
+// 自动选择页内翻译引擎：
+//   引擎 search2 != -1（非谷歌）→ 微软 client.edge；== -1（谷歌）→ 谷歌 element.js。
 export function buildAutoPageTranslateJs(engineKey: string): string {
   const id = engineIdFromKey(engineKey)
   return id === -1 ? buildGooglePageTranslateJs() : buildEdgePageTranslateJs()

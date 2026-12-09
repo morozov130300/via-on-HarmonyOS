@@ -353,6 +353,9 @@ export struct ClosedTabsPage {
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
+      // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+      .onClick(() => {
+      })
     }
     .width('100%')
     .height('100%')

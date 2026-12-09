@@ -12,7 +12,7 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { UiaIcon } from '../components/UiaIcon'
 
-// 原版 a9/r0：AI 服务商编辑页
+// AI 服务商编辑页
 // 字段：名称(hint 标题)/地址/API 密钥 + 「打开 API 密钥生成和管理页面」链接 +
 // 「模型 ID」标题行 + 模型输入(回车/加号添加) + 模型列表(点 × 删除)
 // AppBar 菜单：[验证][保存]；返回 = 未保存确认（提示/修改的内容未保存…）
@@ -22,7 +22,7 @@ export struct SettingsAiProviderEditPage {
   private tabStore: TabStore = TabStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local editing: AiBackend | null = null
   @Local nameDraft: string = ''
@@ -38,7 +38,7 @@ export struct SettingsAiProviderEditPage {
 
   private bindAppBar(): void {
     AppBar.show({
-      // 原版 a3/o3：默认标题「新建」，加载到已存服务商（有 id）时改「编辑」
+      // 默认标题「新建」，加载到已存服务商（有 id）时改「编辑」
        title: this.editing !== null && this.editing.id !== '' && !this.editingPreset
          ? $r('app.string.ai_edit') : $r('app.string.ai_new_label'),
       rightText: $r('app.string.ai_save'),
@@ -55,7 +55,7 @@ export struct SettingsAiProviderEditPage {
     }, this)
   }
 
-  // 原版 E3()：与进入时一致视为未修改（含模型列表变动标记 B0）
+  // 与进入时一致视为未修改（含模型列表变动标记）
   private fingerprint(): string {
     return [this.nameDraft.trim(), this.addrDraft.trim(), this.keyDraft.trim(), this.modelDraft.trim()].join('\n')
   }
@@ -65,7 +65,7 @@ export struct SettingsAiProviderEditPage {
     return ((this.baseline === '' && current === '\n\n\n') || current === this.baseline) && !this.modelsChanged
   }
 
-  // 原版 m3()/o3()：按参数加载（preset → 预设；否则按 id 查库）
+  // 按参数加载（preset → 预设；否则按 id 查库）
   private async load(param: string): Promise<void> {
     if (param !== '') {
       try {
@@ -102,12 +102,12 @@ export struct SettingsAiProviderEditPage {
     this.addrDraft = b.url
     this.keyDraft = b.token
     this.models = b.models.slice()
-    // 原版 o3：A0 = v0.d(name, url, key, "")（模型输入恒为空）
+    // 基线 = name/url/key（模型输入恒为空）
     this.baseline = [b.name.trim(), b.url.trim(), b.token.trim(), ''].join('\n')
     this.modelsChanged = false
   }
 
-  // 原版 H3()：打开 API 密钥生成和管理页面
+  // 打开 API 密钥生成和管理页面
   private openKeyPage(): void {
     const link = getKeyLink(this.addrDraft)
     if (link === null || link === '') {
@@ -134,7 +134,7 @@ export struct SettingsAiProviderEditPage {
     })
   }
 
-  // 原版 C3()：添加模型（去重；置 B0 标记）
+  // 添加模型（去重）
   private addModel(): void {
     const name = this.modelDraft.trim()
     if (name === '') {
@@ -153,12 +153,12 @@ export struct SettingsAiProviderEditPage {
     this.models = this.models.filter((m: string): boolean => m !== name)
   }
 
-  // 原版 V2()/I3(true)：返回 = 未保存确认（保存并退出 / 退出）
+  // 返回 = 未保存确认（保存并退出 / 退出）
   private handleBack(): void {
     this.save(true)
   }
 
-  // 原版 I3(z)：保存；true = 返回触发（未修改直接退出，有修改弹确认），false = 菜单/确认触发
+  // 保存；fromBack=true = 返回触发（未修改直接退出，有修改弹确认），false = 菜单/确认触发
   private save(fromBack: boolean): void {
     if (this.isBusy) {
       return
@@ -186,7 +186,7 @@ export struct SettingsAiProviderEditPage {
       })
       return
     }
-    // 原版空值校验：名称/地址/密钥逐个检查，空则抖动聚焦；模型输入与列表全空则聚焦模型输入
+    // 空值校验：名称/地址/密钥逐个检查，空则聚焦；模型输入与列表全空则聚焦模型输入
     const name = this.nameDraft.trim()
     const addr = this.addrDraft.trim()
     const key = this.keyDraft.trim()
@@ -199,7 +199,7 @@ export struct SettingsAiProviderEditPage {
       return
     }
     this.isBusy = true
-    // 原版 I3：新建 → UUID + created；编辑 → 保留 id/created；url 去掉结尾 /chat/completions
+    // 新建 → UUID + created；编辑 → 保留 id/created；url 去掉结尾 /chat/completions
     let url = addr
     if (url.endsWith('/chat/completions')) {
       url = url.substring(0, url.length - 17)
@@ -237,7 +237,7 @@ export struct SettingsAiProviderEditPage {
     }
   }
 
-  // 原版 K3()：验证使用流式请求，并在首个结果时结束验证
+  // 验证使用流式请求，并在首个结果时结束验证
   private verify(): void {
     if (this.isBusy) {
       return
@@ -278,7 +278,7 @@ export struct SettingsAiProviderEditPage {
       if (requestSerial !== this.verifySerial) {
         return
       }
-      // 原版 J3：失败 → 标题「验证失败」+ p9.s.e；成功 → 标题「验证」+「验证成功」
+      // 失败 → 标题「验证失败」+ 错误文案；成功 → 标题「验证」+「验证成功」
       if (result.status === 100) {
         showViaConfirm(this.getUIContext(), {
           title: $r('app.string.ai_verify_fail'),
@@ -317,7 +317,7 @@ export struct SettingsAiProviderEditPage {
     })
   }
 
-  // 原版 p9/s.e()：验证失败文案（HTTP 错误带码与响应体；其余未知错误）
+  // 验证失败文案（HTTP 错误带码与响应体；其余未知错误）
   private verifyErrorText(result: AiChatResult): string {
     if (result.httpCode !== 0) {
       return this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.ai_http_error').id,
@@ -333,7 +333,7 @@ export struct SettingsAiProviderEditPage {
         AppBarSpacer()
         Scroll() {
           Column() {
-            // 名称（原版 hint =「标题」）
+            // 名称
             TextInput({ text: this.nameDraft, placeholder: $r('app.string.ai_title_label') })
               .id('ai_provider_name')
               .fontSize(15)
@@ -373,7 +373,7 @@ export struct SettingsAiProviderEditPage {
               .onChange((value: string) => {
                 this.keyDraft = value
               })
-            // 原版 l3()：密钥管理页链接（地址无已知 host 时隐藏）
+            // 密钥管理页链接（地址无已知 host 时隐藏）
             if (getKeyLink(this.addrDraft) !== null) {
               Text($r('app.string.ai_open_key_page'))
                 .fontSize(13)
@@ -386,7 +386,7 @@ export struct SettingsAiProviderEditPage {
                   this.openKeyPage()
                 })
             }
-            // 原版「模型 ID」标题行
+            // 「模型 ID」标题行
             Text($r('app.string.ai_model_id'))
               .fontSize(14)
               .fontWeight(FontWeight.Bold)
@@ -408,7 +408,7 @@ export struct SettingsAiProviderEditPage {
                 .onSubmit(() => {
                   this.addModel()
                 })
-              // 原版 i3：加号按钮（48×40，icon 22）
+              // 加号按钮（48×40，icon 22）
               Stack({ alignContent: Alignment.Center }) {
                 UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg') })
               }
@@ -421,7 +421,7 @@ export struct SettingsAiProviderEditPage {
             }
             .width('100%')
             .margin({ bottom: 6 })
-            // 模型列表（原版 c9.n 行：名称 + × 删除）
+            // 模型列表（行：名称 + × 删除）
             ForEach(this.models, (model: string) => {
               Row() {
                 Text(model)
@@ -475,7 +475,7 @@ export struct SettingsAiProviderEditPage {
           this.handleBack()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -488,8 +488,7 @@ export struct SettingsAiProviderEditPage {
         })
       }))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

@@ -34,15 +34,15 @@ const SEARCH_DEBOUNCE_MS: number = 100
 const QR_MAX_BYTES: number = 204800
 const ICON_CLICK_THROTTLE_MS: number = 500
 const VIDEO_THUMB_LRU: number = 64
-// 原版空态（x8/r3.f）：可见文本为 ¯\_(ツ)_/¯，无障碍描述 空空如也…（u.C4）
+// 空态：可见文本为 ¯\_(ツ)_/¯，无障碍描述 空空如也…
 const EMPTY_SHRUG: string = '¯\\_(ツ)_/¯'
-// 原版 x3：放大镜 b6.png tint attr a_（#232323）；PNG 不吃 fillColor，用 colorFilter 矩阵置 RGB
+// 搜索放大镜图标 tint #232323；PNG 不吃 fillColor，用 colorFilter 矩阵置 RGB
 const SEARCH_ICON_TINT: number[] = [0, 0, 0, 0, 35 / 255,
   0, 0, 0, 0, 35 / 255, 0, 0, 0, 0, 35 / 255, 0, 0, 0, 1, 0]
 
-// 原版 m1.r3 tab 顺序：全部/文档/压缩包/安装包/图片/视频/音频/其它 → 分类 0/6/5/3/7/2/1/8
+// tab 顺序：全部/文档/压缩包/安装包/图片/视频/音频/其它 → 分类 0/6/5/3/7/2/1/8
 const TAB_CATS: number[] = [0, 6, 5, 3, 7, 2, 1, 8]
-// 原版 m1.j4 扩展名表
+// 扩展名表
 const DOC_EXTS: string = ',mht,docx,doc,xml,xul,xls,xlsx,json,jsonld,epub,js,pdf,ppt,pptx,ts,azw,rtf,odp,ods,odt,sh,php,py,'
 const ZIP_EXTS: string = ',zip,rar,gz,7z,tar,gtar,bz,bz2,xz,lzma,z,arj,cab,lzh,iso,jar,ace,tgz,'
 
@@ -54,7 +54,7 @@ function stateIsActive(state: number): boolean {
   return state > 0 && state < 100 && state !== DL_STATE_PAUSED
 }
 
-// 原版 m1.j4：按扩展名 + MIME 判定分类（1 音频 2 视频 3 安装包 5 压缩包 6 文档 7 图片 8 其它）
+// 按扩展名 + MIME 判定分类（1 音频 2 视频 3 安装包 5 压缩包 6 文档 7 图片 8 其它）
 function categoryOf(item: DownloadRec): number {
   const name = baseNameOf(item.path).toLowerCase()
   const dot = name.lastIndexOf('.')
@@ -87,7 +87,7 @@ function categoryOf(item: DownloadRec): number {
   return 8
 }
 
-// 原版 DownloadTaskViewDelegate.v：分类 → 图标（按 MIME 判定）
+// 分类 → 图标（按 MIME 判定）
 function categoryIconOf(item: DownloadRec): Resource {
   const mime = item.mime
   if (mime.startsWith('audio/')) {
@@ -123,7 +123,7 @@ function fileNameFromUrl(url: string): string {
   return name
 }
 
-// 列表行模型（含日期分组头，对齐原版 t8.b/x5.b 的 今天/昨天/日期 分组）
+// 列表行模型（含日期分组头，按 今天/昨天/日期 分组）
 class DlRow {
   isHeader: boolean = false
   header: string = ''
@@ -143,8 +143,7 @@ export struct DownloadPage {
   private tabStore: TabStore = TabStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private insets: UiInsets = UiInsets.getInstance()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 本页横向偏移由转场 delegate 驱动（含滑动返回）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   private listScroller: Scroller = new Scroller()
   @Local slideOffset: string = '0'
@@ -156,29 +155,29 @@ export struct DownloadPage {
   private searchText: string = ''
   @Local editMode: boolean = false
   @Local selected: number[] = []
-  // 新建下载弹窗（原版 m1.v4）
+  // 新建下载弹窗
   @Local showNew: boolean = false
   @Local newUrl: string = 'https://'
   @Local newName: string = ''
-  // 重命名弹窗（原版 m1.r4）
+  // 重命名弹窗
   @Local showRename: boolean = false
   @Local renameText: string = ''
   private renameRec: DownloadRec | null = null
-  // 删除确认弹窗（原版 m1.t4/s4）
+  // 删除确认弹窗
   @Local showDelete: boolean = false
   @Local deleteBatch: boolean = false
   @Local deleteWithFile: boolean = false
   private deleteRec: DownloadRec | null = null
-  // 二维码结果弹窗（原版 m1.B4）
+  // 二维码结果弹窗
   @Local showQr: boolean = false
   @Local qrText: string = ''
   private qrRec: DownloadRec | null = null
-  // 二维码解码缓存（原版 m1.O0/w4：懒解码，菜单打开时触发）
+  // 二维码解码缓存（懒解码，菜单打开时触发）
   private qrCache: Map<number, string> = new Map<number, string>()
   @Local qrGen: number = 0
-  // 长按行锚定弹窗（原版 m1.C4 q5.k.j0 锚定行）
+  // 长按行锚定弹窗（锚定对应行）
   @Local menuRowId: number = -1
-  // 缩略图状态（原版 delegate LRU 64：完成态 image/video/apk 异步缩略图）
+  // 缩略图状态（LRU 64：完成态 image/video/apk 异步缩略图）
   @Local imageThumbFail: Record<number, boolean> = {}
   @Local videoThumbReady: Record<number, boolean> = {}
   private videoThumbs: Map<number, image.PixelMap> = new Map<number, image.PixelMap>()
@@ -216,7 +215,7 @@ export struct DownloadPage {
     this.refreshRows()
   }
 
-  // 原版 m1.X1：搜索 100ms 防抖（u8.c.B(1).f(100ms)）
+  // 搜索 100ms 防抖
   private onSearchInput(text: string): void {
     this.searchInput = text
     this.searchPending = text
@@ -246,7 +245,7 @@ export struct DownloadPage {
     }, this)
   }
 
-  // 原版 m1.D3/i4：tab + 搜索过滤（contains 区分大小写，对齐 cVar.l().contains(str)）
+  // tab + 搜索过滤（contains 区分大小写）
   private visibleItems(): DownloadRec[] {
     const result: DownloadRec[] = []
     for (let i = 0; i < this.items.length; i++) {
@@ -262,7 +261,7 @@ export struct DownloadPage {
     return result
   }
 
-  // 原版 m1.M3：过滤结果落地——过滤后为空退出选择态；tab/搜索变更（z10）时清空选择
+  // 过滤结果落地——过滤后为空退出选择态；tab/搜索变更时清空选择
   private applyFilter(filterChanged: boolean): void {
     const visible = this.visibleItems()
     if (this.editMode && visible.length === 0) {
@@ -274,7 +273,7 @@ export struct DownloadPage {
     this.refreshRows()
   }
 
-  // 原版 t8.b/t8.a：按 created 分组——今天/昨天/同年「MM月dd日 EEE」/跨年「yyyy年MM月dd日 EEE」
+  // 按 created 分组——今天/昨天/同年「MM月dd日 EEE」/跨年「yyyy年MM月dd日 EEE」
   private headerTextOf(timeMs: number): string {
     const d = new Date(timeMs)
     const now = new Date()
@@ -331,7 +330,7 @@ export struct DownloadPage {
     })
   }
 
-  // ===== 二维码懒解码（原版 m1.w4：菜单打开时触发，≤204800B 完成 image/*）=====
+  // ===== 二维码懒解码（菜单打开时触发，≤204800B 完成 image/*）=====
 
   private ensureQrDecoded(item: DownloadRec): void {
     if (this.qrCache.has(item.id)) {
@@ -347,7 +346,7 @@ export struct DownloadPage {
         return
       }
       this.qrCache.set(item.id, text)
-      // 原版 m1.s3：解码完成且菜单仍开着 → 原位刷新菜单项
+      // 解码完成且菜单仍开着 → 原位刷新菜单项
       this.qrGen++
     }).catch(() => {
       this.qrCache.delete(item.id)
@@ -356,7 +355,7 @@ export struct DownloadPage {
 
   // ===== 条目交互 =====
 
-  // 原版 m1.u3：点击条目（选择模式切换 / 完成后打开）
+  // 点击条目（选择模式切换 / 完成后打开）
   private onItemTap(item: DownloadRec): void {
     if (this.editMode) {
       this.toggleSelect(item.id)
@@ -367,7 +366,7 @@ export struct DownloadPage {
     }
   }
 
-  // 原版 m1.p3：暂停/恢复图标（活跃→暂停，其余→恢复；500ms 节流）
+  // 暂停/恢复图标（活跃→暂停，其余→恢复；500ms 节流）
   private onIconTap(item: DownloadRec): void {
     const now = Date.now()
     if (now - this.lastIconTap < ICON_CLICK_THROTTLE_MS) {
@@ -396,7 +395,7 @@ export struct DownloadPage {
     return this.selected.indexOf(id) >= 0
   }
 
-  // ===== 拖选（原版 m1 + l8.b：编辑态行右缘 48dp 热区 + 行长按启动）=====
+  // ===== 拖选（编辑态行右缘 48vp 热区 + 行长按启动）=====
   private dragAnchorIndex: number = -1
   private dragTargetSelected: boolean = false
   private dragSnapshot: boolean[] = []
@@ -431,7 +430,7 @@ export struct DownloadPage {
     this.dragTargetSelected = this.isSelected(item.id)
   }
 
-  // 原版 l8.b.r()：区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
+  // 区间内统一设为锚点行翻转后的状态，区间外恢复拖选开始时的快照
   private applyDragRange(target: number): void {
     const visible = this.visibleItems()
     if (visible.length === 0) {
@@ -467,9 +466,9 @@ export struct DownloadPage {
     }
   }
 
-  // ===== 底部操作栏（原版 m1.e3/h3/z4 + f0）=====
+  // ===== 底部操作栏 =====
 
-  // 原版 m1.v4/A3：新建下载
+  // 新建下载
   private showNewDialog(): void {
     this.newUrl = 'https://'
     this.newName = ''
@@ -492,9 +491,9 @@ export struct DownloadPage {
     if (name === '') {
       name = `download_${Date.now()}`
     }
-    // 原版 A3：state 90、8 线程入队
+    // state 90、8 线程入队
     this.engine.createTask(url, name, '', '', 8).then(() => {
-      // 原版 A3：当前 tab 非「全部」→ check(全部)；B0.p1(0) 滚回顶部
+      // 当前 tab 非「全部」→ 切回「全部」；滚回顶部
       this.tab = 0
       this.searchText = this.searchInput.trim()
       this.reload()
@@ -507,9 +506,9 @@ export struct DownloadPage {
     })
   }
 
-  // ===== 删除（原版 m1.t4/s4/o3/B3/d3/q3）=====
+  // ===== 删除 =====
 
-  // 原版 m1.t4：删除确认（完成→nd+勾选 nc；未完成→ne 直接连文件删）
+  // 单条删除确认（完成→弹窗可选连文件删；未完成→直接连文件删）
   private confirmDelete(item: DownloadRec): void {
     this.deleteRec = item
     this.deleteBatch = false
@@ -537,7 +536,7 @@ export struct DownloadPage {
     }
   }
 
-  // 原版 m1.s4：批量删除确认（ng + 勾选 nc）
+  // 批量删除确认
   private confirmBatchDelete(): void {
     if (this.selected.length === 0) {
       return
@@ -547,7 +546,7 @@ export struct DownloadPage {
     this.showDelete = true
   }
 
-  // 原版 m1.g4：删库 + 按条件删文件
+  // 删库 + 按条件删文件
   private async deleteItem(item: DownloadRec, deleteFile: boolean): Promise<void> {
     if (item.state > 0 && (stateIsActive(item.state) || item.state === DL_STATE_WAIT_NET)) {
       await this.engine.pauseById(item.id)
@@ -580,7 +579,7 @@ export struct DownloadPage {
           await this.deleteItem(rec, deleteFile)
         }
       }
-      // 原版 m1.q3：批量删除后退出选择态（F0.k(false)）
+      // 批量删除后退出选择态
       this.selected = []
       this.editMode = false
     } else {
@@ -602,7 +601,7 @@ export struct DownloadPage {
     return null
   }
 
-  // ===== 重新下载（原版 m1.x4/f3）=====
+  // ===== 重新下载 =====
 
   private confirmRedownload(item: DownloadRec): void {
     showViaConfirm(this.getUIContext(), {
@@ -616,7 +615,7 @@ export struct DownloadPage {
       secondaryButton: {
         value: $r('app.string.confirm'),
         action: () => {
-          // 原版 m1.f3：先删除已下载文件，再重新入队（t1.i + k.b）
+          // 先删除已下载文件，再重新入队
           if (item.path !== '') {
             try {
               fileIo.unlinkSync(item.path)
@@ -650,7 +649,7 @@ export struct DownloadPage {
     })
   }
 
-  // 原版 m1.q4：打开文件（完成态；不存在→toast 文件不存在；PreviewKit 等效打开）
+  // 打开文件（完成态；不存在→toast 文件不存在；PreviewKit 等效打开）
   private openFile(item: DownloadRec): void {
     if (!stateIsCompleted(item.state)) {
       return
@@ -693,7 +692,7 @@ export struct DownloadPage {
     })
   }
 
-  // 原版 m1.A4 + x8.e1.k：分享 = URL 文本（SEND text/plain）
+  // 分享（完成态→文件；未完成→URL 文本）
   private shareItem(item: DownloadRec): void {
     if (stateIsCompleted(item.state) && (item.path === '' || !fileIo.accessSync(item.path))) {
       return
@@ -737,7 +736,7 @@ export struct DownloadPage {
     })
   }
 
-  // 原版 m1.y3/L3：重命名（改名 + 扩展名变化时更新 MIME）
+  // 重命名（改名 + 扩展名变化时更新 MIME）
   private applyRename(): void {
     this.showRename = false
     const rec = this.renameRec
@@ -746,7 +745,7 @@ export struct DownloadPage {
     }
     const newName = this.renameText.trim()
     const oldName = baseNameOf(rec.path)
-    // 原版 y3：忽略大小写相同则跳过
+    // 忽略大小写相同则跳过
     if (newName === '' || newName.toLowerCase() === oldName.toLowerCase()) {
       return
     }
@@ -773,12 +772,12 @@ export struct DownloadPage {
     })
   }
 
-  // 原版 m1.B4：二维码结果（URL→打开，否则→复制文本；正按钮为 确定）
+  // 二维码结果（URL→打开，否则→复制文本；正按钮为 确定）
   private applyQrAction(): void {
     const text = this.qrText
     this.showQr = false
     if (text.startsWith('http://') || text.startsWith('https://')) {
-      // 原版 x8.z.O：在自家浏览器打开
+      // 在自家浏览器打开
       this.tabStore.navigate(text)
       this.navPathStack.pop()
     } else {
@@ -786,7 +785,7 @@ export struct DownloadPage {
     }
   }
 
-  // ===== 视频首帧缩略图（原版 t3.d video 分支的鸿蒙等效：AVImageGenerator + LRU 64）=====
+  // ===== 视频首帧缩略图（AVImageGenerator + LRU 64）=====
 
   private loadVideoThumbs(visible: DownloadRec[]): void {
     for (let i = 0; i < visible.length; i++) {
@@ -884,6 +883,9 @@ export struct DownloadPage {
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
+    // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+    .onClick(() => {
+    })
   }
 
   @Builder
@@ -920,6 +922,9 @@ export struct DownloadPage {
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
+    // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+    .onClick(() => {
+    })
   }
 
   @Builder
@@ -967,9 +972,12 @@ export struct DownloadPage {
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
+    // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+    .onClick(() => {
+    })
   }
 
-  // 原版 m1.B4：标题=文件名、消息=二维码文本、[打开|复制文本] + [确定]
+  // 标题=文件名、消息=二维码文本、[打开|复制文本] + [确定]
   @Builder
   QrDialog() {
     Column({ space: 14 }) {
@@ -1008,12 +1016,15 @@ export struct DownloadPage {
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
     .border({ width: 1, color: $r('app.color.dialog_border') })
+    // 卡片吞掉点击：防止点标题/正文文字等无手势区域透传到遮罩误关弹窗
+    .onClick(() => {
+    })
   }
 
-  // ===== 长按锚定菜单（原版 m1.C4：q5.k.j0(view) 锚定行）=====
+  // ===== 长按锚定菜单（锚定对应行）=====
 
   private menuItemsOf(item: DownloadRec): MenuItemInfo[] {
-    // 原版 s3：解码完成且菜单仍开着时原位刷新菜单项
+    // 解码完成且菜单仍开着时原位刷新菜单项
     const qr = this.qrCache.get(item.id)
     const menus: MenuItemInfo[] = []
     if (stateIsCompleted(item.state)) {
@@ -1075,7 +1086,7 @@ export struct DownloadPage {
           })
       }, (menu: MenuItemInfo) => `${menu.id}_${this.qrGen}`)
     }
-    // 原版 k0：弹窗宽 min(240dp, 屏宽 4/7)
+    // 弹窗宽 min(240vp, 屏宽 4/7)
     .width(240)
     .padding({ top: 8, bottom: 8 })
     .backgroundColor($r('app.color.menu_bg'))
@@ -1083,7 +1094,7 @@ export struct DownloadPage {
     .border({ width: 1, color: $r('app.color.dialog_border') })
   }
 
-  // ===== Tab（原版 com.tuyafeng.support.widget.b：11sp 胶囊，选中 accent 描边）=====
+  // ===== Tab（11sp 胶囊，选中 accent 描边）=====
 
   @Builder
   TabLabel(cat: number, label: ResourceStr) {
@@ -1108,14 +1119,14 @@ export struct DownloadPage {
       })
   }
 
-  // ===== 行（原版 layout/y.xml + DownloadTaskViewDelegate.b）=====
+  // ===== 行 =====
 
   @Builder
   ItemRow(item: DownloadRec) {
     Row() {
-      // 原版 c2：24dp 图标，marginStart 4 / marginEnd 8
+      // 24vp 图标，marginStart 4 / marginEnd 8
       if (stateIsCompleted(item.state) && categoryOf(item) === 7 && this.imageThumbFail[item.id] !== true) {
-        // 原版 delegate y/x：完成态 image 异步缩略图（24dp 圆角 2dp）
+        // 完成态 image 异步缩略图（24vp 圆角 2vp）
         Image(item.path)
           .width(24)
           .height(24)
@@ -1136,18 +1147,18 @@ export struct DownloadPage {
         UiaIcon({ icon: categoryIconOf(item), iconSize: 24, iconColor: $r('app.color.icon') })
           .margin({ left: 4, right: 8 })
       }
-      // 原版 f2/d0/fe：标题 14sp(中省略)/进度 2dp(渐变)/状态 11sp(尾省略, 3 行)
+      // 标题 14sp(中省略)/进度 2vp(渐变)/状态 11sp(尾省略, 3 行)
       Column() {
         Text(dlTitleOf(item))
           .fontSize(14)
           .fontColor($r('app.color.fg'))
           .maxLines(1)
-          // 原版 ellipsize=MIDDLE；ArkUI 无居中省略，用尾部省略等效（平台差异）
+          // 中部省略；ArkUI 无居中省略，用尾部省略等效（平台差异）
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .margin({ top: 4, bottom: 2 })
           .width('100%')
         if (stateIsActive(item.state)) {
-          // 原版 delegate z：仅活跃态显示，千分进度；渐变 [#5B73B5 → #6F8DE1]，底色 #30808080
+          // 仅活跃态显示，千分进度；渐变 [#5B73B5 → #6F8DE1]，底色 #30808080
           Stack({ alignContent: Alignment.Start }) {
             Row()
               .width('100%')
@@ -1177,8 +1188,8 @@ export struct DownloadPage {
       .alignItems(HorizontalAlign.Start)
       .padding({ left: 4, right: 4 })
       if (this.editMode) {
-        // 原版 ar：16dp 复选框靠最右（marginStart 16 / marginEnd 4），不可点，行点击切换；
-        // 右缘 48dp 同时是 l8.b 拖选热区
+        // 16vp 复选框靠最右（marginStart 16 / marginEnd 4），不可点，行点击切换；
+        // 右缘 48vp 同时是拖选热区
         Column() {
           Row()
             .width(16)
@@ -1213,7 +1224,7 @@ export struct DownloadPage {
             this.dragSnapshot = []
           }))
       } else if (!stateIsCompleted(item.state)) {
-        // 原版 cc：48dp 热盒（图标 24dp，padding 12dp，margin 4dp），500ms 节流
+        // 48vp 热盒（图标 24vp，padding 12vp，margin 4vp），500ms 节流
         Stack() {
           UiaIcon({
             icon: stateIsActive(item.state) ? $r('app.media.uia_dl_pause') : $r('app.media.uia_dl_resume'),
@@ -1252,7 +1263,7 @@ export struct DownloadPage {
       }
     })
     .gesture(this.editMode ?
-      // 原版 m1.a3：选择态长按行 → n(true, pos) 翻转 + 启动拖选
+      // 选择态长按行 → 翻转选中 + 启动拖选
       GestureGroup(GestureMode.Sequence,
         LongPressGesture()
           .onAction(() => {
@@ -1277,7 +1288,7 @@ export struct DownloadPage {
         }))
   }
 
-  // ===== 底栏（原版 m1.e3/z4 + f0：48dp 按钮；新建/编辑/全选/完成 fg，删除选中红）=====
+  // ===== 底栏（48vp 按钮；新建/编辑/全选/完成 fg，删除选中红）=====
 
   @Builder
   BarButton(label: ResourceStr, color: ResourceColor, enabled: boolean, action: () => void) {
@@ -1300,7 +1311,7 @@ export struct DownloadPage {
   BottomBar() {
     Row() {
       if (!this.editMode) {
-        // 原版 e3/z4：普通模式 [新建] … [编辑]
+        // 普通模式 [新建] … [编辑]
         this.BarButton($r('app.string.new_download'), $r('app.color.fg'), true, (): void => {
           this.showNewDialog()
         })
@@ -1310,7 +1321,7 @@ export struct DownloadPage {
           this.selected = []
         })
       } else {
-        // 原版 e3/b.a/z4：编辑模式 [全选|取消全选] [删除|删除(N)] … [完成]
+        // 编辑模式 [全选|取消全选] [删除|删除(N)] … [完成]
         this.BarButton(this.selected.length > 0 && this.selected.length === this.visibleItems().length ?
           $r('app.string.cancel_select_all') : $r('app.string.select_all'),
           $r('app.color.fg'), true, (): void => {
@@ -1340,11 +1351,11 @@ export struct DownloadPage {
       Stack() {
         Column() {
           AppBarSpacer()
-          // 原版 m1.p4：搜索框 + tab 行可见性 = D0.length()>0 || t0>0（未过滤总数）
+          // 搜索框 + tab 行可见性 = 搜索框有文字 || 未过滤总数 > 0
           if (this.searchInput.length > 0 || this.items.length > 0) {
-            // 原版 m1.Y2/x3 搜索框：margin 14/10/14/4，圆角 18 背景 #40808080（drawable b），
-            // 内 padding 16/10，14sp fg，hint 搜索 #61000000（attr ac），
-            // 前置放大镜 b6.png 22dp tint #232323（attr a_），icon-文字间距 12，ime DONE
+            // 搜索框：margin 14/10/14/4，圆角 18 背景 #40808080，
+            // 内 padding 16/10，14sp fg，hint 搜索 #61000000，
+            // 前置放大镜 22vp tint #232323，icon-文字间距 12，ime DONE
             Row({ space: 12 }) {
               Image($r('app.media.uia_dl_search'))
                 .width(22)
@@ -1373,7 +1384,7 @@ export struct DownloadPage {
             .backgroundColor($r('app.color.hc_40808080'))
             .borderRadius(18)
             .margin({ left: 14, right: 14, top: 10, bottom: 4 })
-            // 原版 m1.Y2/r3：tab 行（36dp 横向滚动）
+            // tab 行（36vp 横向滚动）
             Scroll() {
               Row() {
                 this.TabLabel(TAB_CATS[0], $r('app.string.dl_tab_all'))
@@ -1391,7 +1402,7 @@ export struct DownloadPage {
             .width('100%')
           }
           if (this.items.length === 0) {
-            // 原版 m1.b3 + x8/r3.f：空态 ¯\_(ツ)_/¯，22sp 次要色居中，无障碍 空空如也…
+            // 空态 ¯\_(ツ)_/¯，22sp 次要色居中，无障碍 空空如也…
             Column() {
               Text(EMPTY_SHRUG)
                 .accessibilityText($r('app.string.empty_downloads'))
@@ -1405,7 +1416,7 @@ export struct DownloadPage {
             List({ space: 0, scroller: this.listScroller }) {
               ForEach(this.rows, (row: DlRow) => {
                 if (row.isHeader) {
-                  // 原版 t8.a/x5.b 分组头：今天/昨天/日期
+                  // 分组头：今天/昨天/日期
                   ListItem() {
                     Text(row.header)
                       .fontSize(12)
@@ -1494,8 +1505,7 @@ export struct DownloadPage {
     .hideTitleBar(true)
     .backgroundColor($r('app.color.page_bg'))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 页面转场：220ms、先加速后减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -1519,7 +1529,7 @@ export struct DownloadPage {
       AppBar.maybeHide(this)
     })
     .onBackPressed(() => {
-      // 原版 m1.T2：选择模式返回键先退出选择
+      // 选择模式返回键先退出选择
       if (this.editMode) {
         this.editMode = false
         this.selected = []
@@ -1530,7 +1540,7 @@ export struct DownloadPage {
   }
 }
 
-// 长按菜单项模型（原版 q5.k.l(id, label)）
+// 长按菜单项模型
 class MenuItemInfo {
   id: number
   label: ResourceStr

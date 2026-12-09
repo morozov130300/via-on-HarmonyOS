@@ -15,15 +15,15 @@ import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
 import { hostOf } from '../common/SearchEngines'
 
-// 原版 z8/f.c() zh：字体缩放预览诗
+// 字体缩放预览诗
 const FONT_ZOOM_PREVIEW: string = '莫忧世事兼身事，须著人间比梦间。'
 
-// 网站设定子页（原版 jb 包 1:1）：
-// SiteAllPage = hb/w6 所有网站；FontSizePage = jb/k5 字体大小；
-// PermissionPage = jb/e0(f3/j2/t/u2/q3/z5/c1) 权限类八种；
-// CookiesSettingPage = jb/i0；PopupSettingPage = jb/u3；AdBlockExceptionPage = jb/i
+// 网站设定子页：
+// SiteAllPage = 所有网站；FontSizePage = 字体大小；
+// PermissionPage = 权限类八种；
+// CookiesSettingPage = Cookies；PopupSettingPage = 弹出式窗口；AdBlockExceptionPage = 广告拦截例外
 
-// 原版 w6.n3/m3、q3.k3 输入归一化：含 "://" 时截取 host（i6/i0.e），再 ba/c.f（trim + 小写）
+// 输入归一化：含 "://" 时截取 host，再 trim + 小写
 function normalizeHostInput(input: string): string {
   let text = input.trim()
   if (text.indexOf('://') >= 0) {
@@ -37,12 +37,12 @@ export struct SiteAllPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // w6.n3：新建输入弹窗
+  // 新建输入弹窗
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
-  // w6.q3：重命名弹窗
+  // 重命名弹窗
   @Local renameDialogId: number = -1
   @Local renameFrom: string = ''
   @Local renameInput: string = ''
@@ -68,7 +68,7 @@ export struct SiteAllPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -94,7 +94,7 @@ export struct SiteAllPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 行高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -193,8 +193,7 @@ export struct SiteAllPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -217,12 +216,12 @@ export struct SiteAllPage {
     })
   }
 
-  // w6.s3：带 result 监听跳转 jb/u4（domain）
+  // 带监听跳转站点详情（domain）
   private openSite(host: string): void {
     this.navPathStack.pushPathByName('siteDetail', host, true)
   }
 
-  // w6.t3：长按菜单 [D 编辑, x 删除]（原版 w5.k.F 标题为 host 的纯文本列表）
+  // 长按菜单 [编辑, 删除]（标题为 host 的纯文本列表）
   private showSiteMenu(host: string): void {
     this.menuTitle = host
     this.menuItems = [$r('app.string.edit'), $r('app.string.delete')]
@@ -237,7 +236,7 @@ export struct SiteAllPage {
     this.openMenuDialog()
   }
 
-  // ---- 原版 w5.k 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
+  // ---- 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
   @Local menuTitle: ResourceStr = ''
   @Local menuItems: ResourceStr[] = []
   private menuOnSelect: (index: number) => void = (index: number) => {}
@@ -461,15 +460,15 @@ export struct SiteAllPage {
   }
 }
 
-// 原版 jb/k5：字体大小页（网站设定 → 所有网站行进入）
-// 列表（k5.s3）：ib.x 全局滑条行 + a6.n 强制缩放 + a6.e 添加例外网站 +
-// 有例外时 a6.l「例外」表头 + a6.q 站点行（k8.p 域名序）
+// 字体大小页（网站设定 → 所有网站行进入）
+// 列表：全局滑条行 + 强制缩放 + 添加例外网站 +
+// 有例外时「例外」表头 + 站点行（域名序）
 @ComponentV2
 export struct FontSizePage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   // ib.x 拖动实时值（z.a 实时改 % 值与预览字号），抬手提交（z.a onStopTrackingTouch → l5.s）
   @Local pageZoom: number = 100
@@ -503,7 +502,7 @@ export struct FontSizePage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -529,7 +528,7 @@ export struct FontSizePage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 行高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -704,8 +703,7 @@ export struct FontSizePage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -728,8 +726,7 @@ export struct FontSizePage {
     })
   }
 
-  // 原版 k5.r3()：w5.k.l().e0(bc 添加例外网站).i("", "www.example.com", 1)
-  // .V(ok, p3).N(cancel, null).f0()
+  // 添加例外网站输入弹窗（占位 www.example.com，确定/取消）
   private openAddHostDialog(): void {
     this.addHostInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -760,7 +757,7 @@ export struct FontSizePage {
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
-      // w5.k.g type1 单行输入：margin start16/top8/bottom12，底边线
+      // 单行输入：margin start16/top8/bottom12，底边线
       Row() {
         TextInput({ placeholder: 'www.example.com', text: this.addHostInput })
           .fontSize(14)
@@ -796,14 +793,14 @@ export struct FontSizePage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // 原版 p3：输入为空不动作（g6.e.e 校验失败）
+            // 输入为空不动作
             const host = normalizeHostInput(this.addHostInput)
             if (host === '') {
               return
             }
             const zoom = this.settings.textZoom
             this.closeAddHostDialog()
-            // 原版 v3(ba.c.f(input), m() 全局缩放, false)
+            // 打开站点缩放弹窗（全局缩放作初值）
             this.openSiteZoomDialog(host, false, zoom)
           })
       }
@@ -826,7 +823,7 @@ export struct FontSizePage {
     this.addDialogId = -1
   }
 
-  // 原版 k5.v3(host, zoom, editing)：预览诗（k3）+ w0 滑条（h3）+ 确定/取消 +（editing）删除
+  // 站点缩放弹窗：预览诗 + 滑条 + 确定/取消 +（编辑态）删除
   private openSiteZoomDialog(host: string, editing: boolean, zoom?: number): void {
     this.siteDialogHost = host
     this.siteDialogEditing = editing
@@ -952,7 +949,7 @@ export struct PermissionPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local pageKind: string = 'clipboard'
   // e0.o3/f3.o3/j2.o3/t.o3/u2.o3/q3.o3/c1.o3：添加例外弹窗
@@ -979,7 +976,7 @@ export struct PermissionPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -1005,7 +1002,7 @@ export struct PermissionPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 行高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -1120,8 +1117,7 @@ export struct PermissionPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -1164,7 +1160,7 @@ export struct PermissionPage {
   // ---- jb/e0 同构族的每 kind 常量（文案来源见 values-zh-rCN strings.xml 资源名注释）----
 
   // ---- 搜索定位 id（SettingsSearchLocator：目标页按 id 测量行矩形后高亮）----
-  // 对应原版 hVar.b(1, …) 的页面首行；c8 无索引，故返回空串。
+  // 页面首行的定位 id；无索引的 kind 返回空串。
   private permGlobalSearchId(): string {
     const kind = this.pageKind
     if (kind === 'clipboard') {
@@ -1191,7 +1187,7 @@ export struct PermissionPage {
     return 'ssi_c1_1'
   }
 
-  // 对应原版 hVar.b(2, f14312z0 = 添加例外网站) 的页面第二行
+  // 页面第二行（添加例外网站）的定位 id
   private permAddSearchId(): string {
     const kind = this.pageKind
     if (kind === 'clipboard') {
@@ -1391,7 +1387,7 @@ export struct PermissionPage {
   }
 
   private setSitePermMode(host: string, mode: number): void {
-    // 原版写入路径统一为 S(true) + 对应位；mode 0 = 清除覆盖，空站点条目随删（f0.s 等）
+    // 写入路径统一为启用站点设置 + 对应位；mode 0 = 清除覆盖，空站点条目随删
     const site = this.settings.obtainSiteSetting(host)
     site.enabled = true
     if (this.pageKind === 'clipboard') {
@@ -1863,7 +1859,7 @@ export struct PermissionPage {
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
       ForEach(this.pickDialogOptions, (label: string, index: number) => {
-        // 原版 layout v.xml + w5.d：16dp 圆形复选框在左，drawablePadding 24，padV 12 padH 16
+        // 16dp 圆形复选框在左，间距 24，padV 12 padH 16
         Row({ space: 24 }) {
           Circle({ width: 16, height: 16 })
             .fill(this.pickDialogChecked === index ? $r('app.color.accent') : Color.Transparent)
@@ -1947,13 +1943,13 @@ export struct PermissionPage {
   }
 }
 
-// 原版 jb/i0：Cookies 页（两开关行）
+// Cookies 页（两开关行）
 @ComponentV2
 export struct CookiesSettingPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private bindAppBar(): void {
@@ -1973,7 +1969,7 @@ export struct CookiesSettingPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -1999,7 +1995,7 @@ export struct CookiesSettingPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 行高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -2075,8 +2071,7 @@ export struct CookiesSettingPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -2144,19 +2139,19 @@ export struct CookiesSettingPage {
     return which === COOKIE_ROW_MAIN ? this.settings.cookiesEnabled : this.settings.cookiesBlockThirdParty
   }
 
-  // j3() = !C()：全局 Cookies 关闭时第二行整行禁用（原版 c() 逻辑）
+  // 全局 Cookies 关闭时第二行整行禁用
   private cookieRowDisabled(which: string): boolean {
     return which === COOKIE_ROW_THIRD_PARTY && !this.settings.cookiesEnabled
   }
 }
 
-// 原版 jb/u3：弹出式窗口页（单开关行，值 = c8 允许 / qx 网站需先询问…）
+// 弹出式窗口页（单开关行）
 @ComponentV2
 export struct PopupSettingPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private bindAppBar(): void {
@@ -2176,7 +2171,7 @@ export struct PopupSettingPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -2202,7 +2197,7 @@ export struct PopupSettingPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 行高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -2283,8 +2278,7 @@ export struct PopupSettingPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -2308,15 +2302,15 @@ export struct PopupSettingPage {
   }
 }
 
-// 原版 jb/i：广告拦截例外页
-// n(1, ct 广告拦截, 全局开关) + a6.e 添加例外网站（message b4/b5 随全局态）+
-// 分组 [Y8 关闭] / [z10 ? os 打开 : i4 例外]，站点弹窗 [打开, 关闭] + R(删除)
+// 广告拦截例外页
+// 全局开关 + 添加例外网站（提示随全局态）+
+// 分组 [关闭] / [打开 ?: 例外]，站点弹窗 [打开, 关闭] + 删除
 @ComponentV2
 export struct AdBlockExceptionPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
@@ -2341,7 +2335,7 @@ export struct AdBlockExceptionPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -2367,7 +2361,7 @@ export struct AdBlockExceptionPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 行高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -2504,8 +2498,7 @@ export struct AdBlockExceptionPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

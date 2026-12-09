@@ -1,4 +1,4 @@
-// 设置内搜索：全部设置条目的集中索引（对齐原版 7.5.0 mark/via/settings/search 48 个 provider）
+// 设置内搜索：全部设置条目的集中索引（48 个 provider）
 import { i18n } from '@kit.LocalizationKit'
 // 条目 = { label: 展示文案, desc: 副标题(可选), crumbs: 面包屑, keywords: 额外关键词,
 //          route: 点击结果跳转的路由名, params: 路由参数, targetId: 目标页内行定位 id }
@@ -26,7 +26,7 @@ export class SettingsIndexEntry {
     this.targetId = targetId
   }
 }
-// hb/b4.e4（原版面包屑：通用）
+// 面包屑：通用
 function g_hb_b4_e4(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general')]
   return [
@@ -61,7 +61,7 @@ function g_hb_b4_e4(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/u.k3（原版面包屑：通用 > 同步 > 云同步）
+// 面包屑：通用 > 同步 > 云同步
 function g_hb_u_k3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.sync'), $r('app.string.orig_tm')]
   return [
@@ -73,7 +73,7 @@ function g_hb_u_k3(): SettingsIndexEntry[] {
   ]
 }
 
-// nb/n.h3（原版面包屑：通用 > 同步 > WebDAV）
+// 面包屑：通用 > 同步 > WebDAV
 function g_nb_n_h3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.sync'), 'WebDAV']
   return [
@@ -84,7 +84,7 @@ function g_nb_n_h3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/w7.s3（原版面包屑：通用 > 浏览器标识）
+// 面包屑：通用 > 浏览器标识
 function g_hb_w7_s3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.browser_ua')]
   return [
@@ -93,7 +93,7 @@ function g_hb_w7_s3(): SettingsIndexEntry[] {
   ]
 }
 
-// y7/d.j3（原版面包屑：通用 > 广告拦截）
+// 面包屑：通用 > 广告拦截
 function g_y7_d_j3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.ad_block')]
   return [
@@ -105,7 +105,7 @@ function g_y7_d_j3(): SettingsIndexEntry[] {
   ]
 }
 
-// y7/t0.F3（原版面包屑：通用 > 广告拦截 > 规则订阅）
+// 面包屑：通用 > 广告拦截 > 规则订阅
 function g_y7_t0_F3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.ad_block'), $r('app.string.orig_jf')]
   return [
@@ -113,7 +113,7 @@ function g_y7_t0_F3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/y4.l3（原版面包屑：通用 > 网站设定）
+// 面包屑：通用 > 网站设定
 function g_jb_y4_l3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings')]
   return [
@@ -137,7 +137,7 @@ function g_jb_y4_l3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/k5.t3（原版面包屑：通用 > 网站设定 > 字体大小）
+// 面包屑：通用 > 网站设定 > 字体大小
 function g_jb_k5_t3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.text_size')]
   return [
@@ -147,7 +147,7 @@ function g_jb_k5_t3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/v5.r3（原版面包屑：通用 > 网站设定 > 浏览器标识）
+// 面包屑：通用 > 网站设定 > 浏览器标识
 function g_jb_v5_r3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.browser_ua')]
   return [
@@ -156,7 +156,7 @@ function g_jb_v5_r3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/r0.q3（原版面包屑：通用 > 网站设定 > 电脑模式）
+// 面包屑：通用 > 网站设定 > 电脑模式
 function g_jb_r0_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.pc_mode')]
   return [
@@ -165,7 +165,7 @@ function g_jb_r0_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/n1.r3（原版面包屑：通用 > 网站设定 > 图像）
+// 面包屑：通用 > 网站设定 > 图像
 function g_jb_n1_r3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_kt')]
   return [
@@ -174,7 +174,7 @@ function g_jb_n1_r3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/y1.q3（原版面包屑：通用 > 网站设定 > JavaScript）
+// 面包屑：通用 > 网站设定 > JavaScript
 function g_jb_y1_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), 'JavaScript']
   return [
@@ -183,7 +183,7 @@ function g_jb_y1_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/i0.h3（原版面包屑：通用 > 网站设定 > Cookies）
+// 面包屑：通用 > 网站设定 > Cookies
 function g_jb_i0_h3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), 'Cookies']
   return [
@@ -192,7 +192,7 @@ function g_jb_i0_h3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/u3.h3（原版面包屑：通用 > 网站设定 > 弹出式窗口）
+// 面包屑：通用 > 网站设定 > 弹出式窗口
 function g_jb_u3_h3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_qw')]
   return [
@@ -200,7 +200,7 @@ function g_jb_u3_h3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/i.q3（原版面包屑：通用 > 网站设定 > 广告拦截）
+// 面包屑：通用 > 网站设定 > 广告拦截
 function g_jb_i_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.ad_block')]
   return [
@@ -209,7 +209,7 @@ function g_jb_i_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/e0.q3（原版面包屑：通用 > 网站设定 > 剪贴板）
+// 面包屑：通用 > 网站设定 > 剪贴板
 function g_jb_e0_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_dx')]
   return [
@@ -218,7 +218,7 @@ function g_jb_e0_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/f3.q3（原版面包屑：通用 > 网站设定 > 打开应用）
+// 面包屑：通用 > 网站设定 > 打开应用
 function g_jb_f3_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_oz')]
   return [
@@ -227,7 +227,7 @@ function g_jb_f3_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/j2.q3（原版面包屑：通用 > 网站设定 > 位置信息）
+// 面包屑：通用 > 网站设定 > 位置信息
 function g_jb_j2_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_mh')]
   return [
@@ -236,7 +236,7 @@ function g_jb_j2_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/t.q3（原版面包屑：通用 > 网站设定 > 摄像头）
+// 面包屑：通用 > 网站设定 > 摄像头
 function g_jb_t_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.perm_camera_label')]
   return [
@@ -245,7 +245,7 @@ function g_jb_t_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/u2.q3（原版面包屑：通用 > 网站设定 > 麦克风）
+// 面包屑：通用 > 网站设定 > 麦克风
 function g_jb_u2_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.perm_mic_label')]
   return [
@@ -254,7 +254,7 @@ function g_jb_u2_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/q3.q3（原版面包屑：通用 > 网站设定 > 页面重定向）
+// 面包屑：通用 > 网站设定 > 页面重定向
 function g_jb_q3_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_q5')]
   return [
@@ -263,7 +263,7 @@ function g_jb_q3_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/z5.g3（原版面包屑：通用 > 网站设定 > 振动）
+// 面包屑：通用 > 网站设定 > 振动
 function g_jb_z5_g3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_a1f')]
   return [
@@ -271,7 +271,7 @@ function g_jb_z5_g3(): SettingsIndexEntry[] {
   ]
 }
 
-// jb/c1.q3（原版面包屑：通用 > 网站设定 > 返回不重载）
+// 面包屑：通用 > 网站设定 > 返回不重载
 function g_jb_c1_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.orig_r4')]
   return [
@@ -280,7 +280,7 @@ function g_jb_c1_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// va/e1.r3（原版面包屑：通用 > 密码管理器）
+// 面包屑：通用 > 密码管理器
 function g_va_e1_r3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.password_manager')]
   return [
@@ -292,7 +292,7 @@ function g_va_e1_r3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/o4.m3（原版面包屑：通用 > 夜间模式）
+// 面包屑：通用 > 夜间模式
 function g_hb_o4_m3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.night_mode')]
   return [
@@ -301,7 +301,7 @@ function g_hb_o4_m3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/o5.l3（原版面包屑：通用 > 阅读模式）
+// 面包屑：通用 > 阅读模式
 function g_hb_o5_l3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.reader_mode')]
   return [
@@ -312,7 +312,7 @@ function g_hb_o5_l3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/l7.p3（原版面包屑：通用 > 工具栏设置）
+// 面包屑：通用 > 工具栏设置
 function g_hb_l7_p3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.toolbar_settings')]
   return [
@@ -324,7 +324,7 @@ function g_hb_l7_p3(): SettingsIndexEntry[] {
   ]
 }
 
-// g8/s.r3（原版面包屑：通用 > 定制菜单）
+// 面包屑：通用 > 定制菜单
 function g_g8_s_r3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.customize_menu')]
   return [
@@ -370,7 +370,7 @@ function g_g8_s_r3(): SettingsIndexEntry[] {
   ]
 }
 
-// g8/w.i3（原版面包屑：通用 > 定制长按菜单）
+// 面包屑：通用 > 定制长按菜单
 function g_g8_w_i3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.customize_long_press_menu')]
   return [
@@ -393,7 +393,7 @@ function g_g8_w_i3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/b6.k3（原版面包屑：通用 > 搜索设置）
+// 面包屑：通用 > 搜索设置
 function g_hb_b6_k3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.search_settings')]
   return [
@@ -403,7 +403,7 @@ function g_hb_b6_k3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/i6.q3（原版面包屑：通用 > 搜索设置 > 搜索工具栏）
+// 面包屑：通用 > 搜索设置 > 搜索工具栏
 function g_hb_i6_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.search_settings'), $r('app.string.orig_t9')]
   return [
@@ -411,7 +411,7 @@ function g_hb_i6_q3(): SettingsIndexEntry[] {
   ]
 }
 
-// y8/o.j3（原版面包屑：通用 > AI 设置）
+// 面包屑：通用 > AI 设置
 function g_y8_o_j3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.ai_settings')]
   return [
@@ -420,7 +420,7 @@ function g_y8_o_j3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/v4.o3（原版面包屑：通用 > 操作设定）
+// 面包屑：通用 > 操作设定
 function g_hb_v4_o3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.orig_to')]
   return [
@@ -433,7 +433,7 @@ function g_hb_v4_o3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/c8.g3（原版面包屑：通用 > 操作设定 > 视频播放器手势）
+// 面包屑：通用 > 操作设定 > 视频播放器手势
 function g_hb_c8_g3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.orig_to'), '视频播放器手势']
   return [
@@ -441,7 +441,7 @@ function g_hb_c8_g3(): SettingsIndexEntry[] {
   ]
 }
 
-// c9/t.h3（原版面包屑：定制 > Logo）
+// 面包屑：定制 > Logo
 function g_c9_t_h3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.customize'), $r('app.string.orig_ud')]
   return [
@@ -454,7 +454,7 @@ function g_c9_t_h3(): SettingsIndexEntry[] {
   ]
 }
 
-// c9/u.Z2（原版面包屑：定制 > 搜索框）
+// 面包屑：定制 > 搜索框
 function g_c9_u_Z2(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.customize'), $r('app.string.orig_ue')]
   return [
@@ -466,7 +466,7 @@ function g_c9_u_Z2(): SettingsIndexEntry[] {
   ]
 }
 
-// c9/h.h3（原版面包屑：定制 > 背景）
+// 面包屑：定制 > 背景
 function g_c9_h_h3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.customize'), $r('app.string.orig_ub')]
   return [
@@ -476,7 +476,7 @@ function g_c9_h_h3(): SettingsIndexEntry[] {
   ]
 }
 
-// c9/k.Z2（原版面包屑：定制 > 收藏）
+// 面包屑：定制 > 收藏
 function g_c9_k_Z2(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.customize'), $r('app.string.orig_a4')]
   return [
@@ -488,7 +488,7 @@ function g_c9_k_Z2(): SettingsIndexEntry[] {
   ]
 }
 
-// c9/x.b3（原版面包屑：定制 > 高级）
+// 面包屑：定制 > 高级
 function g_c9_x_b3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.customize'), $r('app.string.advanced')]
   return [
@@ -501,7 +501,7 @@ function g_c9_x_b3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/y4.g3（原版面包屑：隐私）
+// 面包屑：隐私
 function g_hb_y4_g3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.privacy')]
   return [
@@ -511,7 +511,7 @@ function g_hb_y4_g3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/z.i3（原版面包屑：高级）
+// 面包屑：高级
 function g_hb_z_i3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.advanced')]
   return [
@@ -525,7 +525,7 @@ function g_hb_z_i3(): SettingsIndexEntry[] {
   ]
 }
 
-// oa/f1.b4（原版面包屑：脚本）
+// 面包屑：脚本
 function g_oa_f1_b4(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.scripts')]
   return [
@@ -534,7 +534,7 @@ function g_oa_f1_b4(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/b2.i3（原版面包屑：实验）
+// 面包屑：实验
 function g_hb_b2_i3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.orig_ic')]
   return [
@@ -544,7 +544,7 @@ function g_hb_b2_i3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/d.i3（原版面包屑：关于）
+// 面包屑：关于
 function g_hb_d_i3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.about')]
   return [
@@ -561,7 +561,7 @@ function g_hb_d_i3(): SettingsIndexEntry[] {
   ]
 }
 
-// hb/n0.q3（原版面包屑：设置 > 关于 > 调试信息）
+// 面包屑：设置 > 关于 > 调试信息
 function g_hb_n0_q3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.settings'), $r('app.string.about'), '调试信息']
   return [
@@ -674,7 +674,7 @@ function buildSearchItems(context: Context): SearchItem[] {
       buildTokenSets(resolveText(context, entry.desc), false, sets)
     }
     if (entry.keywords.length > 0 && isZh) {
-      // 原版 h.d：非 zh 环境剔除含中文关键词
+      // 非 zh 环境剔除含中文关键词
       for (let k = 0; k < entry.keywords.length; k++) {
         buildTokenSets(entry.keywords[k], false, sets)
       }

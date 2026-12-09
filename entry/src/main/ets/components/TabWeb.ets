@@ -32,6 +32,8 @@ import { TranslateState } from './TranslatePanel'
 import { openTranslateMenu } from './TranslateMenu'
 import { FreeSelectState } from './FreeSelectPanel'
 import { MARK_AD_INJECT_JS } from './MenuSheet'
+import { ContextMenuPopup, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
+import { freeSelectArmJs } from '../common/FreeSelect'
 import { AppIcon } from './AppIcon'
 // 横滑指示层（返回图标 rotate180 复用）
 import { ViaIcon } from './ViaIcon'
@@ -175,6 +177,8 @@ export struct TabWeb {
   @Param onPageSettle: () => void = (): void => {}
   // 网页 theme-color 落定 → 宿主刷新工具栏/系统栏配色
   @Param onPageThemeColor: () => void = (): void => {}
+  // 定制菜单（37）等菜单条目跳转设置页，经 Index.openPage 导航
+  @Param onOpenPage: (page: string) => void = (page: string): void => {}
   // —— 竖滑隐藏操作栏触摸转发。ArkWeb 原生层吃事件、父容器手势收不到，
   // 故在 Web 组件上并行挂 PanGesture（All 方向，与横滑前进/后退共存），把
   // down/move/up/cancel 喂给 Index 注入的状态机。
@@ -225,6 +229,16 @@ export struct TabWeb {
   private geoInvoke: ((origin: string, allow: boolean, retain: boolean) => void) | null = null
   private geoPendingOrigin: string = ''
   private geoPageOrigin: string = ''
+  // —— 长按上下文菜单（原版 q4.Z7 触点锚定卡片，q5.k.i0 形态）——
+  @Local ctxMenuVisible: boolean = false
+  @Local ctxExpand: boolean = false
+  @Local ctxEntries: CtxMenuEntry[] = []
+  @Local ctxAnchorX: number = 0
+  @Local ctxAnchorY: number = 0
+  // E1 过滤前的完整候选条目（「更多选项」展开态重过滤用）
+  private ctxCandidates: CtxMenuEntry[] = []
+  // 主列表条目数下限（Z7 size2）：web 分支 = 0
+  private ctxSize2: number = 0
   // —— 页面重定向控制 ——
   // 「允许一次」的一次性放行标记落在 RedirectControl 单例（Snackbar 在 Index 宿主层点击，
   // 跨组件共享）。
@@ -515,9 +529,12 @@ export struct TabWeb {
         .imageAccess(this.imageAllowedNow())
         .mixedMode(MixedMode.Compatible)
         .textZoomRatio(this.textZoomForTab(this.tab.url))
-        .darkMode(this.settings.isNightActive() && this.settings.nightCss
+        // 夜间 CSS（darkMode + forceDarkAccess）只作用于普通网页：
+        // 主页标签的 about:blank 空白画布一旦被强制深色，会被刷成不透明黑色
+        // 矩形蒙版（无圆角），盖住外壳壁纸——原版夜间模式同样不作用于主页。
+        .darkMode(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss
           ? WebDarkMode.On : WebDarkMode.Off)
-        .forceDarkAccess(this.settings.isNightActive() && this.settings.nightCss)
+        .forceDarkAccess(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // window.uia 桥
         .javaScriptProxy({
@@ -1121,6 +1138,16 @@ export struct TabWeb {
           }
         })
       }
+      // 长按上下文菜单（原版 q4.Z7 触点锚定卡片，q5.k.i0 形态）
+      ContextMenuPopup({
+        visible: this.ctxMenuVisible,
+        entries: this.ctxEntries,
+        anchorX: this.ctxAnchorX,
+        anchorY: this.ctxAnchorY,
+        onClose: (): void => {
+          this.closeCtxMenu()
+        }
+      })
     }
   }
 
@@ -2023,201 +2050,150 @@ export struct TabWeb {
     TabStore.getInstance().snapshot(this.settings)
   }
 
-  // 统一上下文菜单：str=链接、str2=图片、str3=锚文本。
-  // 普通网页分支：图片 src 非空走图片菜单（10 项），否则链接非空走链接菜单
+  // 统一上下文菜单：原版 q4.Z7（iC==-1 普通网页分支）：
+  // 图片/链接同一菜单，条目集/顺序/条件对齐反编译产物，
+  // 展示形态 = q5.k.i0 触点锚定卡片（40% 遮罩 + 18dp 圆角 + min(240, 短边×4/7) 宽），
+  // hiddenctxmenus 过滤 + 「更多选项」(36)/「定制菜单」(37) 尾项同 Z7。
   private handleContextMenu(event?: OnContextMenuShowEvent): boolean {
     if (event === undefined) {
       return false
     }
     const link = event.param.getLinkUrl()
     const src = event.param.getSourceUrl()
-    if (src !== '') {
-      this.showImageMenu(event, link, src)
-      return true
-    }
-    if (link === '') {
+    if (link === '' && src === '') {
       return false
     }
-    this.showLinkMenu(link)
+    this.openWebContextMenu(event, link, src)
     return true
   }
 
-  // 链接分支：后台打开/新标签打开/复制链接/分享。
-  // 无「打开」「下载链接」项；无标题无正文（仅条目列表）。
-  // 保留工程 longPressHidden 定制管线过滤条目
-  private showLinkMenu(link: string): void {
-    const hidden = this.settings.longPressHidden
-    const sheets: SheetInfo[] = []
-    if (hidden.indexOf('open_background') < 0) {
-      sheets.push({
-        title: '后台打开',
-        action: (): void => {
-          this.tabStore.newTabAt(link, true)
-        }
-      })
-    }
-    if (hidden.indexOf('open_new_tab') < 0) {
-      sheets.push({
-        title: '新标签打开',
-        action: (): void => {
-          this.tabStore.newTabAt(link, false)
-        }
-      })
-    }
-    if (hidden.indexOf('copy_link') < 0) {
-      sheets.push({
-        title: '复制链接',
-        action: (): void => {
-          this.copyLink(link)
-        }
-      })
-    }
-    if (hidden.indexOf('share') < 0) {
-      sheets.push({
-        title: '分享',
-        action: (): void => {
-          this.shareLink(link)
-        }
-      })
-    }
-    if (sheets.length === 0) {
-      return
-    }
-    ActionSheet.show({
-      // ArkUI ActionSheetOptions 的 title/message 为必填（API 18 起），菜单无标题正文
-      title: '',
-      message: '',
-      sheets: sheets
-    })
-  }
-
-  // 图片分支（10 项）+ 链接 2 项，固定项集/顺序/条件/文案
-  private showImageMenu(event: OnContextMenuShowEvent, link: string, src: string): void {
-    const pageUrl = this.tab.url
-    const pageHttp = pageUrl.startsWith('http://') || pageUrl.startsWith('https://')
-    // 按图片 src 判定：http/data:/file:// 均可分享/搜索
+  // Z7 候选条目构建 + E1 过滤 + 展示。
+  // 触点坐标：WebContextMenuParam.x()/y() = 相对 Web 组件左上角 px → vp。
+  private openWebContextMenu(event: OnContextMenuShowEvent, link: string, src: string): void {
+    const selection = event.param.getSelectionText()
+    const pageHttp = this.tab.url.startsWith('http://') || this.tab.url.startsWith('https://')
+    // 按图片 src 判定：http/data:/file:// 均可分享/识码（原版 z11）
     const shareable = src.startsWith('http://') || src.startsWith('https://') ||
       src.startsWith('data:') || src.startsWith('file://')
-    const selection = event.param.getSelectionText()
-    const hidden = this.settings.longPressHidden
-    const sheets: SheetInfo[] = []
-    // 查看图片：图片地址新标签打开
-    sheets.push({
-      title: '查看图片',
-      action: (): void => {
+    const networkLink = link.startsWith('http://') || link.startsWith('https://')
+    const candidates: CtxMenuEntry[] = []
+    // URLUtil.isNetworkUrl(link) → 后台打开(0)/新标签打开(1)
+    if (networkLink) {
+      candidates.push(new CtxMenuEntry(0, $r('app.string.open_in_background'), (): void => {
+        this.tabStore.newTabAt(link, true)
+      }))
+      candidates.push(new CtxMenuEntry(1, $r('app.string.open_new_tab_short'), (): void => {
+        this.tabStore.newTabAt(link, false)
+      }))
+    }
+    if (src !== '') {
+      // 查看图片(2)：图片地址新标签打开
+      candidates.push(new CtxMenuEntry(2, $r('app.string.orig_b0'), (): void => {
         this.tabStore.newTabAt(src, false)
-      }
-    })
-    // 下载图片：下载管线（mime image/*）
-    sheets.push({
-      title: '下载图片',
-      action: (): void => {
+      }))
+      // 下载图片(38)：下载管线（mime image/*）
+      candidates.push(new CtxMenuEntry(38, $r('app.string.orig_a1'), (): void => {
         this.downloadLink(src)
-      }
-    })
-    // 复制图片 → 剪贴板 →「已复制图片」（下载图片之后）
-    if (hidden.indexOf('copy_image') < 0) {
-      sheets.push({
-        title: '复制图片',
-        action: (): void => {
-          this.copyImage(src)
-        }
-      })
-    }
-    // 保存图片：写入系统相册
-    sheets.push({
-      title: '保存图片',
-      action: (): void => {
+      }))
+      // 保存图片(6)：写入系统相册
+      candidates.push(new CtxMenuEntry(6, $r('app.string.orig_aq'), (): void => {
         this.saveImageToGallery(src)
-      }
-    })
-    if (shareable) {
-      // 分享图片：系统分享
-      sheets.push({
-        title: '分享图片',
-        action: (): void => {
+      }))
+      if (shareable) {
+        // 复制图片(39) → 剪贴板 →「已复制图片」
+        candidates.push(new CtxMenuEntry(39, $r('app.string.copy_image'), (): void => {
+          this.copyImage(src)
+        }))
+        // 分享图片(33)：系统分享
+        candidates.push(new CtxMenuEntry(33, $r('app.string.orig_ts'), (): void => {
           this.shareLink(src)
-        }
-      })
-    }
-    if (src.startsWith('http')) {
-      // 以图搜图：12 引擎选择弹窗
-      sheets.push({
-        title: '以图搜图',
-        action: (): void => {
-          this.showImageSearchMenu(src)
-        }
-      })
-    }
-    if (pageHttp && this.imageAllowedNow()) {
-      // 看图模式（条件：当前有图）
-      sheets.push({
-        title: '看图模式',
-        action: (): void => {
-          this.openPictureMode()
-        }
-      })
-    }
-    // 页面信息：标题/页面链接/选中链接
-    sheets.push({
-      title: '页面信息',
-      action: (): void => {
-        this.showPageInfo(link)
+        }))
       }
-    })
+      if (isStrictHttp(src)) {
+        // 以图搜图(7)：12 引擎选择
+        candidates.push(new CtxMenuEntry(7, $r('app.string.orig_sw'), (): void => {
+          this.showImageSearchMenu(src)
+        }))
+      }
+      if (pageHttp && this.imageAllowedNow()) {
+        // 看图模式(8)
+        candidates.push(new CtxMenuEntry(8, $r('app.string.orig_ak'), (): void => {
+          this.openPictureMode()
+        }))
+      }
+    }
+    // 页面信息(22)
+    candidates.push(new CtxMenuEntry(22, $r('app.string.page_info'), (): void => {
+      this.showPageInfo(link)
+    }))
     if (pageHttp && this.settings.siteAdBlockEnabled(hostOf(this.tab.url))) {
-      // 标记广告：注入元素选择器（条件：广告拦截开启）
-      sheets.push({
-        title: '标记广告',
-        action: (): void => {
-          try {
-            this.tab.controller.runJavaScript(MARK_AD_INJECT_JS)
-          } catch (error) {
-            console.error('inject mark ad failed')
-          }
+      // 标记广告(23)：注入元素选择器（条件：广告拦截开启）
+      candidates.push(new CtxMenuEntry(23, $r('app.string.mark_ad'), (): void => {
+        try {
+          this.tab.controller.runJavaScript(MARK_AD_INJECT_JS)
+        } catch (error) {
+          console.error('inject mark ad failed')
         }
-      })
+      }))
     }
     if (selection !== '') {
-      // 复制链接文本（ArkWeb 无锚文本源，以当前选中文本近似）
-      sheets.push({
-        title: '复制链接文本',
-        action: (): void => {
-          this.copyText(selection)
+      // 复制链接文本(29)（ArkWeb 无锚文本源，以当前选中文本近似）
+      candidates.push(new CtxMenuEntry(29, $r('app.string.orig_u'), (): void => {
+        this.copyText(selection)
+      }))
+    }
+    if (link !== '' && this.settings.jsEnabled) {
+      // 自由复制(35)：注入自由复制选段脚本（原版 f9477g1.C）
+      candidates.push(new CtxMenuEntry(35, $r('app.string.free_select'), (): void => {
+        try {
+          this.tab.controller.runJavaScript(freeSelectArmJs())
+        } catch (error) {
+          console.error('arm free select failed')
         }
-      })
+      }))
     }
     if (shareable) {
-      // 扫描二维码：下载后识码
-      sheets.push({
-        title: '扫描二维码',
-        action: (): void => {
-          this.scanQrFromImage(src)
-        }
-      })
+      // 扫描二维码(34)：下载后识码
+      candidates.push(new CtxMenuEntry(34, $r('app.string.scan_qr_code'), (): void => {
+        this.scanQrFromImage(src)
+      }))
     }
     if (link !== '') {
-      // 复制链接 / 分享
-      sheets.push({
-        title: '复制链接',
-        action: (): void => {
-          this.copyLink(link)
-        }
-      })
-      sheets.push({
-        title: '分享',
-        action: (): void => {
-          this.shareLink(link)
-        }
-      })
+      // 复制链接(3) / 分享(31)
+      candidates.push(new CtxMenuEntry(3, $r('app.string.copy_link'), (): void => {
+        this.copyLink(link)
+      }))
+      candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
+        this.shareLink(link)
+      }))
     }
-    ActionSheet.show({
-      // ArkUI ActionSheetOptions 的 title/message 为必填（API 18 起），菜单无标题正文
-      title: '',
-      message: '',
-      sheets: sheets
-    })
+    this.ctxCandidates = candidates
+    this.ctxSize2 = 0
+    this.ctxAnchorX = px2vp(event.param.x())
+    this.ctxAnchorY = px2vp(event.param.y())
+    this.applyCtxFilter(false)
+    if (this.ctxEntries.length > 0) {
+      this.ctxMenuVisible = true
+    }
   }
+
+  private closeCtxMenu(): void {
+    this.ctxMenuVisible = false
+  }
+
+  // Z7 尾段过滤（见 ContextMenuPopup.filterCtxEntries）：
+  // 「更多选项」(36) 展开重过滤，「定制菜单」(37) 打开设置页
+  private applyCtxFilter(expand: boolean): void {
+    this.ctxEntries = filterCtxEntries(this.ctxCandidates, this.settings.longPressHidden, expand,
+      this.ctxSize2, $r('app.string.more_options'), $r('app.string.customize_menu'),
+      (): void => {
+        this.applyCtxFilter(true)
+        this.ctxMenuVisible = true
+      }, (): void => {
+        this.onOpenPage('longPressCustom')
+      })
+  }
+
 
   // 以图搜图 12 引擎选择，拼 URL 新标签打开
   private showImageSearchMenu(src: string): void {
