@@ -434,6 +434,7 @@ export class BackupManager {
       } finally {
         fileIo.closeSync(srcFile)
       }
+      fileIo.mkdirSync(outDir, true)
       await zlib.decompressFile(zipPath, outDir)
       const entryPath = (name: string): string | null => {
         // compressFile 打包目录时条目可能带一层目录前缀，根目录找不到时向下找一级
@@ -612,12 +613,28 @@ export class BackupManager {
         fileIo.unlinkSync(zipPath)
       } catch (error) {
       }
-      try {
-        fileIo.rmdirSync(outDir)
-      } catch (error) {
-      }
+      this.removeImportTree(outDir)
     }
     return result
+  }
+
+  private removeImportTree(path: string): void {
+    try {
+      const entries = fileIo.listFileSync(path)
+      for (let i = 0; i < entries.length; i++) {
+        const childPath = `${path}/${entries[i]}`
+        try {
+          if (fileIo.statSync(childPath).isDirectory()) {
+            this.removeImportTree(childPath)
+          } else {
+            fileIo.unlinkSync(childPath)
+          }
+        } catch (error) {
+        }
+      }
+      fileIo.rmdirSync(path)
+    } catch (error) {
+    }
   }
 
   // CSV（头 name,url,username,password,note）逐行入库。

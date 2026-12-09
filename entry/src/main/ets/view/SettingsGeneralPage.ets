@@ -613,6 +613,7 @@ export struct SettingsGeneralPage {
         const uri = uris[0]
         // 按文件名 .zip 判定；文档 URI 不含可靠文件名时以 ZIP 魔数 PK 判定
         let isZip = false
+        let zipMagicChecked = false
         try {
           const file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY)
           try {
@@ -620,6 +621,7 @@ export struct SettingsGeneralPage {
             fileIo.readSync(file.fd, head)
             const bytes = new Uint8Array(head)
             isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B
+            zipMagicChecked = true
           } finally {
             fileIo.closeSync(file)
           }
@@ -634,6 +636,10 @@ export struct SettingsGeneralPage {
             return
           }
           BackupManager.getInstance().restoreFromZipBackup(uri, context).then((result: number) => {
+            if (result === BackupManager.RESTORE_FAILED) {
+              this.getUIContext().getPromptAction().showToast({ message: $r('app.string.import_failed'), duration: TOAST_SHORT })
+              return
+            }
             if (result === BackupManager.RESTORE_SKIPPED) {
               this.importRetryUri = uri
               this.passwordInput = ''
@@ -659,6 +665,10 @@ export struct SettingsGeneralPage {
             console.error(`import zip backup failed: ${error.message}`)
             this.getUIContext().getPromptAction().showToast({ message: $r('app.string.import_failed'), duration: TOAST_SHORT })
           })
+          return
+        }
+        if (zipMagicChecked && !isZip && uri.toLowerCase().endsWith('.zip')) {
+          this.getUIContext().getPromptAction().showToast({ message: $r('app.string.import_failed'), duration: TOAST_SHORT })
           return
         }
         this.readTextFile(uri).then((raw: string) => {

@@ -1187,6 +1187,19 @@ struct Index {
       }
       return true
     }
+    // 下载确认层：返回取消（原版 DialogFragment 返回键 → onCancel → i.D 清登记）
+    if (this.downloadConfirm !== null) {
+      const info = this.downloadConfirm
+      if (info.kind === 'web') {
+        this.downloads.cancelPendingDownload(info.guid)
+      } else if (info.kind === 'blob') {
+        // blob 确认前无传输态
+      } else {
+        this.downloads.cancelPendingUrlDownload(info.guid)
+      }
+      this.downloadConfirm = null
+      return true
+    }
     // 游戏模式：1500ms 内双击退出，首次提示「再按一次返回键退出游戏模式」，第二次关闭
     if (this.settings.gameMode) {
       const now = Date.now()
@@ -4014,6 +4027,8 @@ struct DownloadConfirmOverlay {
   @Local copyLinkVisible: boolean = true
   @Local inputFocused: boolean = false
   private inputController: TextInputController = new TextInputController()
+  // 在途 HEAD 探测会话（原版 r3 经 autodispose 绑定弹窗生命周期，关闭即中断）
+  private headSession: http.HttpRequest | null = null
   private coordinator: DownloadCoordinator = DownloadCoordinator.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
 
@@ -4057,6 +4072,18 @@ struct DownloadConfirmOverlay {
       if (this.fileSize > 1019904) {
         this.copyLinkVisible = false
       }
+    }
+  }
+
+  // 弹窗销毁即中断在途 HEAD（s8.b.a(b1()) 生命周期绑定的等效），响应不落已销毁组件
+  aboutToDisappear(): void {
+    if (this.headSession !== null) {
+      try {
+        this.headSession.destroy()
+      } catch (error) {
+        console.error('destroy head probe session failed')
+      }
+      this.headSession = null
     }
   }
 
@@ -4168,6 +4195,7 @@ struct DownloadConfirmOverlay {
   // w.r3/n3：HEAD 探测（Cookie/Referer=self/UA(web 类)），失败静默（w7.e0）
   private probeHead(): void {
     const session = http.createHttp()
+    this.headSession = session
     const header: Record<string, string> = {}
     const cookie = freshWebCookie(this.info.url)
     if (cookie !== '') {
@@ -4183,11 +4211,20 @@ struct DownloadConfirmOverlay {
       expectDataType: http.HttpDataType.STRING
     }
     session.request(this.info.url, options).then((response: http.HttpResponse) => {
+      // 弹窗已关（会话已被 aboutToDisappear 销毁）则丢弃响应
+      if (this.headSession !== session) {
+        return
+      }
+      this.headSession = null
       if (response.responseCode === 200) {
         this.applyHeadResponse(response.header)
       }
       session.destroy()
     }).catch((error: BusinessError) => {
+      if (this.headSession !== session) {
+        return
+      }
+      this.headSession = null
       console.error(`download head probe failed: ${error.message}`)
       session.destroy()
     })

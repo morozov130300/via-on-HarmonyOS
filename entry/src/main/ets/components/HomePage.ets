@@ -109,7 +109,6 @@ export struct HomePage {
   // 屏幕宽高（vp），用于按屏宽/屏高的媒体查询分档
   private screenW: number = 360
   private screenH: number = 780
-  @Local ctxViewportTop: number = 0
   // 主页实际视口宽高（vp）：媒体查询 min-width/min-height 匹配的是 WebView 视口，
   // 即「屏幕 - 状态栏 - 地址栏 - 操作栏」，不等于物理屏幕高
   @Local vpW: number = 0
@@ -283,8 +282,7 @@ export struct HomePage {
     return [0, 0]
   }
 
-  // FingerInfo.globalX/globalY 为应用窗口坐标（vp），windowOffset 为 px；
-  // 先将窗口偏移换为 vp，再相减得到主页根容器内的菜单锚点。
+  // 原版菜单窗口以 content 左上角为原点，转换应用窗口坐标为 HomePage 视口坐标。
   private anchorPoint(event?: GestureEvent): number[] {
     if (event === undefined) {
       return [this.vpW / 2, this.vpH / 2]
@@ -293,10 +291,8 @@ export struct HomePage {
     try {
       const rect = this.getUIContext().getComponentUtils().getRectangleById('homeRoot')
       const off = rect.windowOffset
-      this.ctxViewportTop = px2vp(Number(off.y))
       return [p[0] - px2vp(Number(off.x)), p[1] - px2vp(Number(off.y))]
     } catch (error) {
-      this.ctxViewportTop = 0
       return p
     }
   }
@@ -817,6 +813,7 @@ export struct HomePage {
                 }
                 .padding({ top: 4, bottom: 4 })
               }
+              .margin({ left: 9, right: 9 })
               .onClick(() => {
                 if (this.sortMode) {
                   return
@@ -847,12 +844,13 @@ export struct HomePage {
         }
         // 列数按屏宽动态，上限 540/(item+18)
         .columnsTemplate(this.favColumnsTemplate())
-        .columnsGap(18)
-        // .box { margin: 4px 9px 4px } 自带上下 4px 间距，行间无额外 gap
+        .columnsGap(0)
+        // .box { margin: 4px 9px 4px } 由 GridItem 外边距还原
         .rowsGap(0)
-        // #box_container 宽 = (.box 宽 + 左右 margin 18) × 列数，首尾各含 9px 外边距
+        // #bookmark_part max-width:600px 居中，#box_container 按 item+左右 margin 定宽
         .width(this.favColumns() * (this.favSize() + 18))
-        .padding({ left: 9, right: 9 })
+        .constraintSize({ maxWidth: 600 })
+        .alignSelf(ItemAlign.Center)
         // .box margin-top 4（与搜索框的 margin-bottom 20 累加 = 24）
         .margin({ top: 4 })
         // 每行高 = .box 上下 margin 8 + .title 高 f + .url margin-top 2 + .url 高 20
@@ -925,9 +923,8 @@ export struct HomePage {
         entries: this.ctxEntries,
         anchorX: this.ctxAnchorX,
         anchorY: this.ctxAnchorY,
-        screenW: this.screenW,
-        screenH: this.screenH,
-        screenAnchorY: this.ctxAnchorY + this.ctxViewportTop,
+        viewportW: this.vpW,
+        viewportH: this.vpH,
         onClose: (): void => {
           this.closeCtxMenu()
         }
@@ -1225,13 +1222,13 @@ export struct HomePage {
   }
 
   // #box_container 列数由 min-width 媒体查询逐级覆盖，
-  // 命中列数 = floor(视口宽/(item+18)) - (搜索区隐藏 ? 1 : 0)，上限 540/(item+18)
+  // 搜索区展示时媒体查询门槛从 2 个 item+margin 起，列数比隐藏态少一列
   private favColumns(): number {
     const unit = this.favSize() + 18
     const cap = Math.floor(540 / unit)
     const w = this.vpW > 0 ? this.vpW : this.screenW
-    const hidden = HOME_ADV_AREAS[this.settings.homeAdvArea] === '展示' ? 0 : 1
-    const fit = Math.floor(w / unit) - hidden
+    const shown = this.searchPartHidden() ? 0 : 1
+    const fit = Math.floor(w / unit) - shown
     return Math.max(1, Math.min(fit, cap))
   }
 

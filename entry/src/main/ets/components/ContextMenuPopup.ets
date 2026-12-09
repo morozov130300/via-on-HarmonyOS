@@ -89,9 +89,6 @@ export struct ContextMenuPopup {
   @Param anchorY: number = 0
   @Param viewportW: number = 0
   @Param viewportH: number = 0
-  @Param screenW: number = 0
-  @Param screenH: number = 0
-  @Param screenAnchorY: number = -1
   @Event onClose: () => void = () => {}
   @Local selfW: number = 0
   @Local selfH: number = 0
@@ -119,8 +116,7 @@ export struct ContextMenuPopup {
   // x>半宽翻到触点左侧（卡片右缘贴触点），边距 12dp，越界钳回
   private cardX(): number {
     const w = this.cardW()
-    const x = this.anchorX > (this.screenW > 0 ? this.screenW : this.vw()) / 2
-      ? this.anchorX - w : this.anchorX
+    const x = this.anchorX > this.vw() / 2 ? this.anchorX - w : this.anchorX
     const lo = 12
     const hi = this.vw() - w - 12
     if (hi < lo) {
@@ -132,9 +128,7 @@ export struct ContextMenuPopup {
   // y>半高向上展开（卡片底缘贴触点），否则向下；12dp 钳制
   private cardY(): number {
     const h = Math.min(this.cardH > 0 ? this.cardH : this.estimateH(), this.cardMaxH())
-    const flipY = this.screenAnchorY >= 0 ? this.screenAnchorY : this.anchorY
-    const y = flipY > (this.screenH > 0 ? this.screenH : this.vh()) / 2
-      ? this.anchorY - h : this.anchorY
+    const y = this.anchorY > this.vh() / 2 ? this.anchorY - h : this.anchorY
     const lo = 12
     const hi = this.vh() - h - 12
     if (hi < lo) {
