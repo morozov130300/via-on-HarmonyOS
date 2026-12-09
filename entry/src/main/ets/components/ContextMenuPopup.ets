@@ -1,5 +1,5 @@
-// 原版 q4.Z7 触点锚定卡片菜单条目：
-// id = 原版 a6.n 数字 id（0=后台打开 1=新标签打开 2=查看图片 3=复制链接 6=保存图片
+// 触点锚定卡片菜单条目：
+// id = 数字 id（0=后台打开 1=新标签打开 2=查看图片 3=复制链接 6=保存图片
 // 7=以图搜图 8=看图模式 14=编辑 15=删除 22=页面信息 23=标记广告 29=复制链接文本
 // 31=分享 32=排序 33=分享图片 34=扫描二维码 35=自由复制 36=更多选项 37=定制菜单
 // 38=下载图片 39=复制图片）；hiddenctxmenus 过滤与「更多选项」展开均按此 id 匹配。
@@ -15,7 +15,7 @@ export class CtxMenuEntry {
   }
 }
 
-// 原版条目数字 id（a6.n / q4.Z7）→ 工程定制菜单条目 id（hiddenctxmenus 设置键）。
+// 条目数字 id → 工程定制菜单条目 id（hiddenctxmenus 设置键）。
 // 32/14/15/36/37 等主页与尾项不在定制列表，无映射（空串）。
 export const CTX_SETTINGS_ID_OF: Record<number, string> = {
   0: 'open_background',
@@ -36,7 +36,7 @@ export const CTX_SETTINGS_ID_OF: Record<number, string> = {
   39: 'copy_image'
 }
 
-// 原版 q4.Z7 尾段（hiddenctxmenus = u9/k.E1()）：
+// 尾段（hiddenctxmenus 设置键）：
 //   hidden 条目移出主列表 → 主列表尾加「更多选项」(36)；
 //   展开态（z10）只显示 hidden 条目 + 「定制菜单」(37)；
 //   无 hidden 且条目数 > size2 → 尾加「定制菜单」(37)。
@@ -71,14 +71,14 @@ export function filterCtxEntries(candidates: CtxMenuEntry[], hiddenIds: string[]
   return main
 }
 
-// 原版 q5.k.i0 触点锚定卡片菜单（q4.Z7 使用的形态）：
+// 触点锚定卡片菜单：
 //   · 40% 黑遮罩（style n backgroundDimAmount=0.4），点遮罩关闭
 //   · 卡片宽 min(240dp, min(屏宽,屏高)/7*4)，高 ≤ 屏高 3/5（超出内部滚动）
 //   · 18dp 圆角、上下 12dp 内边距、1dp #30808080 描边
 //   · 底色 drawable u/v：浅色 #ffffff、深色 #1c1b1d（本工程 ctx_menu_bg）
 //   · 条目 layout/v.xml + style a6：14sp、行距+4dp、左右 16dp/上下 12dp 内边距
 //   · 定位 i0()：x>半宽翻到触点左侧、y>半高向上展开，边距 12dp
-//   · 进出场 anim/a、anim/b：240ms alpha + scale(0.9→1, pivot 50%/100%) +
+//   · 进出场：240ms alpha + scale(0.9→1, pivot 50%/100%) +
 //     translateY(10%→0)（bounce 插值）
 // 触点坐标相对宿主 Stack 左上角（vp）；viewport 传 0 时用本组件实测尺寸。
 @ComponentV2
@@ -89,6 +89,9 @@ export struct ContextMenuPopup {
   @Param anchorY: number = 0
   @Param viewportW: number = 0
   @Param viewportH: number = 0
+  @Param screenW: number = 0
+  @Param screenH: number = 0
+  @Param screenAnchorY: number = -1
   @Event onClose: () => void = () => {}
   @Local selfW: number = 0
   @Local selfH: number = 0
@@ -116,7 +119,8 @@ export struct ContextMenuPopup {
   // x>半宽翻到触点左侧（卡片右缘贴触点），边距 12dp，越界钳回
   private cardX(): number {
     const w = this.cardW()
-    const x = this.anchorX > this.vw() / 2 ? this.anchorX - w : this.anchorX
+    const x = this.anchorX > (this.screenW > 0 ? this.screenW : this.vw()) / 2
+      ? this.anchorX - w : this.anchorX
     const lo = 12
     const hi = this.vw() - w - 12
     if (hi < lo) {
@@ -128,7 +132,9 @@ export struct ContextMenuPopup {
   // y>半高向上展开（卡片底缘贴触点），否则向下；12dp 钳制
   private cardY(): number {
     const h = Math.min(this.cardH > 0 ? this.cardH : this.estimateH(), this.cardMaxH())
-    const y = this.anchorY > this.vh() / 2 ? this.anchorY - h : this.anchorY
+    const flipY = this.screenAnchorY >= 0 ? this.screenAnchorY : this.anchorY
+    const y = flipY > (this.screenH > 0 ? this.screenH : this.vh()) / 2
+      ? this.anchorY - h : this.anchorY
     const lo = 12
     const hi = this.vh() - h - 12
     if (hi < lo) {
@@ -145,11 +151,11 @@ export struct ContextMenuPopup {
   build() {
     if (this.visible) {
       Stack() {
-        // 40% 黑遮罩，点击关闭
+        // 清除 FLAG_DIM_BEHIND：背景不压暗，但空白区域仍可点击关闭
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor('rgba(0, 0, 0, 0.4)')
+          .backgroundColor(Color.Transparent)
           .onClick(() => {
             this.onClose()
           })
@@ -186,7 +192,7 @@ export struct ContextMenuPopup {
         .border({ width: 1, color: $r('app.color.dialog_border') })
         .position({ x: this.cardX(), y: this.cardY() })
         .clip(true)
-        // anim/a：240ms alpha + scale(0.9→1, 底部中心轴点) + translateY(10%→0)
+        // 240ms alpha + scale(0.9→1, 底部中心轴点) + translateY(10%→0)
         .transition(TransitionEffect.asymmetric(
           TransitionEffect.OPACITY.animation({ duration: 240, curve: Curve.Linear })
             .combine(TransitionEffect.scale({ x: 0.9, y: 0.9 })
@@ -202,6 +208,7 @@ export struct ContextMenuPopup {
       }
       .width('100%')
       .height('100%')
+      .hitTestBehavior(HitTestMode.Transparent)
       .onAreaChange((_old: Area, area: Area) => {
         this.selfW = Number(area.width)
         this.selfH = Number(area.height)

@@ -1,6 +1,6 @@
-// v7.5.0 对齐（原版 mark/via/browser/u8.c + FreeSelectController）：
+// 划词自由选择：
 // 自由复制模式——无视页面 user-select:none，在用户点按处选中所在文本块。
-// 原版交互：长按点 → caretRangeFromPoint 定位 → 邻近文本块全选 → 强制 user-select:text
+// 交互：长按点 → caretRangeFromPoint 定位 → 邻近文本块全选 → 强制 user-select:text
 // → selectionchange 经 postMessage(action 111) 回传；本工程等价实现：
 // 菜单「自由复制」进入模式 → 下一次点按选中所在块 → window.uia 桥(action 121)回传全文
 // → 底部面板（FreeSelectPanel，对齐 7.5.0 t.xml：标题 + 可选中文本区 + 文字按钮）。

@@ -2,7 +2,7 @@ import { textToSpeech } from '@kit.CoreSpeechKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { i18n } from '@kit.LocalizationKit'
 
-// 原版 z8/q3：TTS 引擎状态机
+// TTS 引擎状态机
 // 0=初始化中 1=就绪 2=播报中 3=错误 4=已关闭
 export const TTS_STATE_INIT: number = 0
 export const TTS_STATE_READY: number = 1
@@ -11,7 +11,7 @@ export const TTS_STATE_ERROR: number = 3
 export const TTS_STATE_STOPPED: number = 4
 
 // 鸿蒙引擎语速范围 [0.5, 2]（平台能力上限，仅引擎侧截断；
-// UI 按原版 j8/p.java 的 14 档 0.25-3.5x 1:1 呈现，不在 UI 层收敛）
+// UI 按 14 档 0.25-3.5x 呈现，不在 UI 层收敛）
 const HARMONY_SPEED_MIN: number = 0.5
 const HARMONY_SPEED_MAX: number = 2.0
 
@@ -48,7 +48,7 @@ export class ReadAloudEngine {
     }
     this.initing = true
     this.initState = TTS_STATE_INIT
-    // 原版 q3.f()：setLanguage(Locale.getDefault())——按系统语言初始化引擎，失败回退 zh-CN
+    // 按系统语言初始化引擎（setLanguage(Locale.getDefault())），失败回退 zh-CN
     let engineLanguage = 'zh-CN'
     try {
       const sysLang = i18n.System.getSystemLanguage()

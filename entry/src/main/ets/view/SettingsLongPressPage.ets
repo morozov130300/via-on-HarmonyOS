@@ -7,9 +7,9 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingCheckRow } from '../components/SettingRows'
 
-  // 原版 i8/w.j3()：长按菜单 16 项（顺序与文案逐项对齐，
+  // 长按菜单 16 项（顺序与文案逐项对齐，
 // id 沿用 TabWeb 已消费的 open_new_tab/open_background/copy_link/share，
-// 其余为图片/链接长按动作，见原版 a6.n(id, label) 列表）
+// 其余为图片/链接长按动作）
 class LongPressEntry {
   id: string
   label: string
@@ -39,7 +39,7 @@ const LONG_PRESS_ENTRIES: LongPressEntry[] = [
   new LongPressEntry('share', '分享')
 ]
 
-// 原版定制长按菜单行 id（g8/w.i3 targetId）→ 本工程条目 id
+// 定制长按菜单行 id → 本工程条目 id
 const LP_SEARCH_IDS: Record<string, string> = {
   "open_background": "ssi_w_0",
   "open_new_tab": "ssi_w_1",
@@ -64,13 +64,13 @@ export struct SettingsLongPressPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.customize_long_press_menu'),
-      // 原版 i8/w.a3()：AppBar 右上「重置」，弹确认框后恢复默认（仅隐藏 保存图片）
+      // AppBar 右上「重置」，弹确认框后恢复默认（仅隐藏 保存图片）
       rightText: $r('app.string.reset'),
       onRight: () => {
         this.confirmReset()
@@ -89,7 +89,7 @@ export struct SettingsLongPressPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -115,7 +115,7 @@ export struct SettingsLongPressPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -197,7 +197,7 @@ export struct SettingsLongPressPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
@@ -238,7 +238,7 @@ export struct SettingsLongPressPage {
     this.settings.setLongPressHidden(next)
   }
 
-  // 原版 i8/w.a3()：「重置为默认设置」/「你确定继续吗？」→ U1(null) 恢复默认
+  // 「重置为默认设置」/「你确定继续吗？」→ 恢复默认
   // （E1 默认隐藏：保存图片/复制链接文本/复制图片）
   private confirmReset(): void {
     showViaConfirm(this.getUIContext(), {

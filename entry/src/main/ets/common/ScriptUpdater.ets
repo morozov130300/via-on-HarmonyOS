@@ -1,13 +1,13 @@
-// 原版用户脚本自动更新 1:1 移植（sb/q.java）：
-// - 触发链：浏览器启动 k6 onViewCreated → i9() → c8/na.q0() → sb/q 静默执行；
+// 用户脚本自动更新：
+// - 触发链：浏览器启动后静默执行；
 //   鸿蒙侧入口 = EntryAbility.onCreate → GmRuntime.initGmRuntime() → runScriptsAutoUpdate()
-// - 节流（sb/q.a）：interval = 「自动更新」档位；interval < 1h（「从不」档为 0）直接跳过；
+// - 节流：interval = 「自动更新」档位；interval < 1h（「从不」档为 0）直接跳过；
 //   距上次自动更新（lastScriptUpdate）未满间隔直接跳过；单脚本按独立 last_updated_at 过滤
 //   （p5 scripts.last_updated_at 列 → 元数据旁路存储 metaStoreLoadScript）
-// - 更新（sb/q.e → p5/b.p）：下载→重新解析→整体替换；无版本比较、无 UI、无 toast，静默；
-//   失败仅记录 "Unknown error, script: name"；enabled 用解析默认值 true（原版未回写原启用位）
-// - 下载（s5/b.d）：GET 文本（readTimeout 5000），空/失败回退 s5/b.f 的 jsdelivr 镜像重试
-// - 完成：settings.markScriptsUpdated()（对应 w9/k.p0("scripts", now)）
+// - 更新：下载→重新解析→整体替换；无版本比较、无 UI、无 toast，静默；
+//   失败仅记录 "Unknown error, script: name"；enabled 用解析默认值 true（不回写原启用位）
+// - 下载：GET 文本（readTimeout 5000），空/失败回退 jsdelivr 镜像重试
+// - 完成：settings.markScriptsUpdated()
 import { http } from '@kit.NetworkKit'
 import { preferences } from '@kit.ArkData'
 import { common } from '@kit.AbilityKit'
@@ -17,7 +17,7 @@ import { AppSettings } from './Settings'
 import { META_STORE_NAME, metaStoreLoadScript, metaStoreSaveScript } from './ScriptResources'
 
 const DAY_MS: number = 86400000
-// sb/q.java:46：jZ < 3600000 视为关闭（「从不」档 interval=0）
+// interval < 3600000 视为关闭（「从不」档 interval=0）
 const MIN_INTERVAL_MS: number = 3600000
 const KEY_USER_SCRIPTS: string = 'userScripts'
 const WAIT_SLICE_MS: number = 100
@@ -49,14 +49,14 @@ async function runScriptsAutoUpdate(context: common.Context): Promise<void> {
     return
   }
   const now = Date.now()
-  // sb/q.a:45-48：距上次自动更新未满间隔直接返回
+  // 距上次自动更新未满间隔直接返回
   if (settings.lastScriptUpdate >= now - intervalMs) {
     return
   }
   autoUpdateRunning = true
   try {
     const metaStore = await preferences.getPreferences(context, META_STORE_NAME)
-    // sb/q.b(long, r5.c)：enabled && downloadUrl 非空 && last_updated_at < now - interval
+    // enabled && downloadUrl 非空 && last_updated_at < now - interval
     const threshold = now - intervalMs
     for (let i = 0; i < settings.userScripts.length; i++) {
       const script = settings.userScripts[i]
@@ -79,15 +79,15 @@ async function runScriptsAutoUpdate(context: common.Context): Promise<void> {
         console.error(`Unknown error, script: ${script.name}`)
         continue
       }
-      // sb/q.e → p5/b.p：整体替换，enabled 用解析默认值 true
+      // 整体替换，enabled 用解析默认值 true
       parsed.id = script.id
       parsed.enabled = true
       settings.saveScript(parsed)
-      // p5/b.p：last_updated_at 刷新（r5/a.f:231-232 解析即当前时间）
+      // last_updated_at 刷新（解析即当前时间）
       metaStoreSaveScript(metaStore, parsed)
     }
     await metaStore.flush()
-    // sb/q.a 完成回调：w9/k.p0("scripts", now)
+    // 完成回调：记录 scripts 更新时间
     settings.markScriptsUpdated()
   } finally {
     autoUpdateRunning = false
@@ -122,7 +122,7 @@ function sleep(ms: number): Promise<void> {
   })
 }
 
-// s5/b.d(String)：抓取脚本文本；空/失败回退镜像地址重试（手动安装/更新共用）
+// 抓取脚本文本；空/失败回退镜像地址重试（手动安装/更新共用）
 export async function fetchScriptText(url: string): Promise<string | null> {
   const first = await httpGetText(url)
   if (first !== null && first !== '') {
@@ -135,7 +135,7 @@ export async function fetchScriptText(url: string): Promise<string | null> {
   return null
 }
 
-// s5/b.e(String)：GET 文本（readTimeout 5000、禁缓存），异常返回 null
+// GET 文本（readTimeout 5000、禁缓存），异常返回 null
 async function httpGetText(url: string): Promise<string | null> {
   const request = http.createHttp()
   try {
@@ -155,7 +155,7 @@ async function httpGetText(url: string): Promise<string | null> {
   }
 }
 
-// s5/b.f(String)：CDN 镜像回退（fastly.jsdelivr.net / gh / npm）1:1（导出供 RuleSubscriptions 复用）
+// CDN 镜像回退（fastly.jsdelivr.net / gh / npm）（导出供 RuleSubscriptions 复用）
 export function mirrorUrlOf(url: string): string | null {
   if (url.startsWith('https://fastly.jsdelivr.net/')) {
     return null
@@ -164,7 +164,7 @@ export function mirrorUrlOf(url: string): string | null {
     return `https://fastly.jsdelivr.net/${url.substring(25)}`
   }
   if (url.startsWith('https://raw.githubusercontent.com/') && url.length > 34) {
-    // s5/b.f:458-465：user/repo 与 branch/path 之间的斜杠替换为 '@'——
+    // user/repo 与 branch/path 之间的斜杠替换为 '@'——
     // gh 镜像地址必须为 fastly.jsdelivr.net/gh/user/repo@branch/path
     let secondSlash = url.indexOf('/', 34)
     if (secondSlash >= 0) {

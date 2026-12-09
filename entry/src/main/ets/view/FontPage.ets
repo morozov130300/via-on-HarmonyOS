@@ -13,18 +13,18 @@ import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { ViaListDialog } from '../components/ViaListDialog'
 
-// 原版 hb/j2.java：「字体」页
+// 「字体」页
 // 列表 = s9.d 字体库（首项默认 fd「默认」，其余文件名字母排序），单击选中（B3 → w9.l.o 写 uifont）；
 // 长按非默认项 → 菜单 [编辑 a3（A3 重命名弹窗，输入默认为去扩展名文件名）/删除 x]；
 // appbar 右侧 + 按钮（drawable ay / uia_ic_add）→ 文件选择器（font/ttf,otf,woff,woff2，≤50MB），
-// 失败 toast a08「添加字体失败，错误码：%1$d」
+// 失败 toast「添加字体失败，错误码：%1$d」
 @ComponentV2
 export struct FontPage {
   private settings: AppSettings = AppSettings.getInstance()
   private store: FontStore = FontStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local entries: FontEntry[] = []
   @Local renaming: FontEntry | null = null
@@ -50,7 +50,7 @@ export struct FontPage {
     }, this)
   }
 
-  // 原版 j2.t3：文件选择器（font/ttf, font/otf, font/woff, font/woff2）
+  // 文件选择器（font/ttf, font/otf, font/woff, font/woff2）
   private pickFont(): void {
     try {
       const docPicker = new picker.DocumentViewPicker(this.getContextCtx())
@@ -69,7 +69,7 @@ export struct FontPage {
     }
   }
 
-  // 原版 j2.x3 → i3：导入，失败 toast a08（j3 → g6.n.s）
+  // 导入，失败 toast「导入失败」
   private importFont(uri: string): void {
     const code = this.store.importFromFile(this.getContextCtx(), uri)
     if (code !== 0) {
@@ -79,7 +79,7 @@ export struct FontPage {
     this.reload()
   }
 
-  // 原版 j2.B3：选中（与当前相同则忽略）
+  // 选中（与当前相同则忽略）
   private selectFont(entry: FontEntry): void {
     if (entry.name === this.settings.uiFont) {
       return
@@ -87,8 +87,8 @@ export struct FontPage {
     this.settings.setUiFont(entry.name)
   }
 
-  // 原版 j2.g3：长按菜单（默认项不弹）[编辑/删除]
-  // 原版 w5.k.F 长按菜单无标题，纯文本列表（layout w.xml）
+  // 长按菜单（默认项不弹）[编辑/删除]
+  // 长按菜单无标题，纯文本列表
   private showFontMenu(entry: FontEntry): void {
     if (entry.name === '') {
       return
@@ -105,7 +105,7 @@ export struct FontPage {
     this.openMenuDialog()
   }
 
-  // ---- 原版 w5.k 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
+  // ---- 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
   @Local menuItems: ResourceStr[] = []
   private menuOnSelect: (index: number) => void = (index: number) => {}
   private menuDialogId: number = -1
@@ -146,7 +146,7 @@ export struct FontPage {
     this.menuDialogId = -1
   }
 
-  // 原版 j2.v3：删除（若删除的是当前字体则回退默认），无确认弹窗
+  // 删除（若删除的是当前字体则回退默认），无确认弹窗
   private deleteFont(entry: FontEntry): void {
     if (entry.name === '') {
       return
@@ -236,7 +236,7 @@ export struct FontPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
@@ -260,8 +260,8 @@ export struct FontPage {
   }
 }
 
-// 原版 j2.A3：重命名弹窗（标题 rk「重命名」，输入默认 = 文件名去扩展名，确定 R.string.ok / 取消）
-// 确认 j2.k3：空输入或与原名相同则忽略；重命名后若原为当前字体重选新字体（d.i + B3）
+// 重命名弹窗（标题「重命名」，输入默认 = 文件名去扩展名，确定 / 取消）
+// 确认：空输入或与原名相同则忽略；重命名后若原为当前字体重选新字体
 @ComponentV2
 struct FontRenameOverlay {
   @Param entry: FontEntry = new FontEntry('', '')
@@ -301,7 +301,7 @@ struct FontRenameOverlay {
           UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
             this.onClose()
           } })
-          // 原版 j2.A3（hb/j2.java:222）重命名弹窗确认钮 = R.string.ok「确定」，非 done「完成」
+          // 重命名弹窗确认钮 =「确定」，非「完成」
           UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
             this.confirm()
           } })

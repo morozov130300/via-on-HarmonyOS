@@ -12,7 +12,7 @@ export struct SettingsAdBlockPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private bindAppBar(): void {
@@ -32,7 +32,7 @@ export struct SettingsAdBlockPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -58,7 +58,7 @@ export struct SettingsAdBlockPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -87,7 +87,7 @@ export struct SettingsAdBlockPage {
           Column() {
             SettingCheckRow({
               rowLabel: $r('app.string.ad_block'), searchId: 'ssi_d_1',
-              // 原版 z7/d.java:45：关→「未启用」(g_)；开→「已拦截 %1$d 个广告，共节省 %2$s」(b6)
+              // 关→「未启用」；开→「已拦截 %1$d 个广告，共节省 %2$s」
               rowDesc: this.settings.adBlockOn
                 ? `已拦截 ${this.settings.adBlockTotal} 个广告，共节省 ${this.formatBytes(this.settings.adBlockSavedBytes)}`
                 : $r('app.string.script_disabled'),
@@ -118,7 +118,7 @@ export struct SettingsAdBlockPage {
                 this.navPathStack.pushPathByName('ruleSub', '', true)
               }
             })
-            // 原版 z7/d.java:49-55：r9 fl1 位开关（h.e() = !(第1位)，默认可见）控制第 5 项显隐
+            // 标志位开关（默认可见）控制第 5 项显隐
             if (RemoteConfig.getInstance().autoExpandSwitchVisible) {
               SettingCheckRow({
                 rowLabel: $r('app.string.orig_ia'), searchId: 'ssi_d_5',
@@ -174,8 +174,7 @@ export struct SettingsAdBlockPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

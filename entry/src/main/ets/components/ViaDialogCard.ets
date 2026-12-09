@@ -1,7 +1,7 @@
 import { display, window } from '@kit.ArkUI'
 import { dialogTransition } from '../common/Transitions'
 
-// 原版 w5.k.f0()：弹窗宽 = min(窗口宽,窗口高) − 72dp；
+// 弹窗宽 = min(窗口宽,窗口高) − 72dp；
 // 大屏（g6.y.E）或横屏时上限 300dp
 // f13288c/f13289d 取自 Activity content view 宽高 = 应用窗口尺寸，
 // 分屏/悬浮窗时是窗口而非物理屏，故此处必须用 windowRect。
@@ -44,7 +44,7 @@ export function computeDialogWidthVp(): number {
 
 export { dialogTransition }
 
-// 原版 w5.k 弹窗卡片（layout u.xml + drawable t/u + theme n）：
+// 弹窗卡片：
 // 圆角 18dp、纯白/深色底、1dp 描边 #30808080、上下 12dp 留白
 @Component
 export struct ViaDialogCard {

@@ -8,15 +8,15 @@ import { TabItem } from './Types'
 import { TabStore } from './TabStore'
 import { AppSettings } from './Settings'
 
-// 原版 na.i2()（c8/na.java:1542-1558）：
+// 查看源码逻辑：
 //   URL 为空 → toast「仅支持 "http" 或 "https" 开头的网址」（M1）；
 //   SDK < 21 → 取 document.documentElement.outerHTML，以纯文本写进新窗口 body.innerText；
 //   SDK >= 21 → 新标签加载 "view-source:" + 原 URL。
 //
-// 关键：现代原版走 SDK >= 21 的 view-source: 分支，Chromium 会**重新发一次请求取原始响应体**
+// 关键：走 view-source: 分支时，内核会**重新发一次请求取原始响应体**
 // 并交给内核渲染——不是读取渲染后的 DOM。因此本端的主路径也必须是「重新抓取原始 HTML」：
 //   1. 用与 Web 视图一致的 UA + Cookie 重新 GET 页面，取原始响应体（保留服务端原始空白与注释）；
-//   2. 抓取失败或非 http(s)（file:// / 离线页等）时，回退到 outerHTML 快照（对应原版 SDK<21 兜底）；
+//   2. 抓取失败或非 http(s)（file:// / 离线页等）时，回退到 outerHTML 快照兜底；
 //   3. 渲染按内核 view-source 的表现复刻：左侧行号、等宽字体、语法高亮、按标签嵌套缩进，
 //      明亮/暗黑两套配色。
 //
@@ -370,7 +370,7 @@ function decodeBody(buffer: ArrayBuffer, contentType: string): string {
   }
 }
 
-// 原版 view-source 会带上当前会话的 Cookie 与 UA 重新请求
+// view-source 会带上当前会话的 Cookie 与 UA 重新请求
 function freshCookie(url: string): string {
   try {
     return webview.WebCookieManager.fetchCookieSync(url)
@@ -451,13 +451,13 @@ export class ViewSource {
           fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
         fileIo.writeSync(file.fd, `${sourcePageHead(dark)}${renderer.result()}</body></html>`)
         fileIo.closeSync(file)
-        // 原版 g1(url, true, L0() + 1)：新标签插在当前标签之后并选中
+        // 新标签插在当前标签之后并选中
         tabStore.newTabAtAfterCurrent(`file://${path}`)
       } catch (ioError) {
         console.error('write view source failed')
       }
     }
-    // 回退路径（原版 SDK<21 兜底）：取当前渲染后的 outerHTML 快照
+    // 回退路径：取当前渲染后的 outerHTML 快照
     const snapshot = (): void => {
       try {
         let ua: string = ''

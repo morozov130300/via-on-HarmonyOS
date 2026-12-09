@@ -3,9 +3,9 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { UiaDialogButton } from './UiaDialogButton'
 import { ViaStandardDialog } from './ViaStandardDialog'
 
-// 原版 w5.k 确认弹窗（layout u.xml + drawable t/u + theme n）：
+// 确认弹窗（卡片式）：
 // 标题 16sp 粗体、正文 14sp、动作 14sp 蓝字右对齐、18dp 圆角 + 1dp 描边、dim 0.4。
-// 用于统一替换鸿蒙系统 AlertDialog（系统样式与原版卡片不一致）。
+// 用于统一替换鸿蒙系统 AlertDialog（系统样式与卡片不一致）。
 @ComponentV2
 export struct ViaConfirmDialog {
   @Param title: ResourceStr = ''
@@ -55,7 +55,7 @@ export struct ViaConfirmDialog {
 export class ViaDialogButtonSpec {
   value: ResourceStr = ''
   action?: () => void
-  // 原版允许单项自定义文字色（如删除项用强调色）
+  // 允许单项自定义文字色（如删除项用强调色）
   fontColor?: ResourceColor
 }
 
@@ -92,7 +92,7 @@ function viaConfirmContent(rt: ViaConfirmRuntime): void {
   })
 }
 
-// 以原版卡片样式打开确认框；按钮按原顺序左右排布。
+// 以卡片样式打开确认框；按钮按原顺序左右排布。
 export function showViaConfirm(ctx: UIContext, opts: ViaConfirmOptions): void {
   let content: ComponentContent<ViaConfirmRuntime> | null = null
   const closeThen = (action?: () => void): void => {

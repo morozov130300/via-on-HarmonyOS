@@ -1653,7 +1653,7 @@ export struct MenuSheet {
       }
       .width('100%')
       .layoutWeight(1)
-      // ey 空态（空空如也…：16sp ae 色，原版 centerInParent）
+      // ey 空态（空空如也…：16sp ae 色，centerInParent）
       if (this.abVisibleRows().length === 0) {
         Text($r('app.string.empty_downloads'))
           .fontSize(16)

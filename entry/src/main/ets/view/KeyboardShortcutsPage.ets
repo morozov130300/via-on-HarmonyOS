@@ -3,7 +3,7 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版 ra/i.java：键盘快捷键静态列表页（14 项，无交互）
+// 键盘快捷键静态列表页（14 项，无交互）
 // 行布局 r/f/a3.xml：横向居中、padH 16dp、padV 12dp、ripple 背景；
 // 按键列加粗 14sp accent，说明列 14sp accent 右对齐
 class ShortcutItem {
@@ -20,9 +20,9 @@ class ShortcutItem {
 export struct KeyboardShortcutsPage {
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // 原版 ra/i.X1 列表顺序与文案（x7.u.O/F9/E9/A9/B9/z9/p3/j/H/F/D9/M9/e0/c）
+  // 列表顺序与文案固定 14 项
   private items: ShortcutItem[] = [
     new ShortcutItem('Ctrl + t', '新建标签'),
     new ShortcutItem('Ctrl + Tab', '下一个标签'),
@@ -114,8 +114,7 @@ export struct KeyboardShortcutsPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

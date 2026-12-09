@@ -1,7 +1,7 @@
-// 原版弹窗动作按钮（严格 1:1 复刻，禁止改成实心 Button）
+// 弹窗动作按钮（禁止改成实心 Button）
 //
 // 逆向依据：
-//  - D:\Uia\via_v7.4.0反编译产物\sources\w5\k.java  m() 第 986-1003 行：
+//  规格：
 //    弹窗底部动作是三个 TextView（id a1/b1/c1，对应布局 ep/eo/eq），不是 Button。
 //  - resources\res\values\styles.xml  style x（144-150）/ style y（151-155）：
 //    textSize @dimen/a_ = 14sp、textColor @color/p = #6F8DE1、gravity center、

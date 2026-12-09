@@ -3,8 +3,8 @@ import { wantAgent, WantAgent, common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { DownloadRec } from './Types'
 
-// ===== 原版 mark/uia/download/d.java 通知栏 1:1 移植 =====
-// 状态码判定（g5.b，避免与 DownloadEngine 循环依赖，此处按原版复制）
+// ===== 下载通知栏 =====
+// 状态码判定（避免与 DownloadEngine 循环依赖，此处复制）
 export const DL_STATE_PAUSED: number = 80
 export const DL_STATE_WAIT_NET: number = 95
 
@@ -28,11 +28,11 @@ function stateIsActive(state: number): boolean {
   return state > 0 && state < 100 && !stateIsPaused(state)
 }
 
-// 通知按钮公共事件（原版 DownloadReceiver PAUSE/RESUME）
+// 通知按钮公共事件（PAUSE/RESUME）
 export const DL_ACTION_PAUSE: string = 'uia.download.action.pause'
 export const DL_ACTION_RESUME: string = 'uia.download.action.resume'
 
-// z8.b0.w()：字节数格式化（B/KB/MB/GB，%.1f）
+// 字节数格式化（B/KB/MB/GB，%.1f）
 export function dlSizeText(bytes: number): string {
   let value = bytes
   let unit = 'B'
@@ -83,7 +83,7 @@ export function baseNameOf(path: string): string {
   return path
 }
 
-// DownloadTaskViewDelegate.A()：条目状态行 1:1
+// 条目状态行
 export function dlStatusText(rec: DownloadRec): ResourceStr {
   const state = rec.state
   if (!stateIsActive(state) && !stateIsPaused(state)) {
@@ -148,7 +148,7 @@ export class DownloadNotifier {
     return DownloadNotifier.instance
   }
 
-  // 原版 d.g()：启动时创建通知渠道；鸿蒙等效为申请通知授权 + 查询模板支持
+  // 启动时申请通知授权 + 查询模板支持
   init(context: common.Context): void {
     if (this.appContext !== null) {
       return
@@ -227,7 +227,7 @@ export class DownloadNotifier {
     // d：文本组装
     let text: ResourceStr
     if (completed) {
-      // mark/uia/download/d.java:223 P3：完成通知文本仅「下载完成」（文件名在标题）
+      // 完成通知文本仅「下载完成」（文件名在标题）
       text = $r('app.string.download_finished')
     } else if (failed) {
       text = rec.errorMessage !== '' ?
@@ -284,7 +284,7 @@ export class DownloadNotifier {
       wantAgent: tapAgent
     }
     // 进度模板（进行中且支持模板）：已知总大小→真实百分比；未知总大小→模拟不确定进度
-    // （value<max 动态上调形成走不到头的视觉，对齐原版 d.java:283-287 l(100,50,true)；文案保留「大小未知」）
+    // （value<max 动态上调形成走不到头的视觉（100,50,true）；文案保留「大小未知」）
     if ((active || paused || waiting) && this.templateSupported) {
       if (rec.size > 0) {
         const progress = Math.floor(rec.received * 100 / rec.size)

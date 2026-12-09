@@ -2,7 +2,7 @@ import { SwipeBackGesture } from './SwipeBackGesture'
 
 // 全站页面共用的「滑动返回」跟踪器。
 //
-// 语义一律对齐原版 com.tuyafeng.support.widget.d0（x.a0() 给每个 Fragment 包的滑动返回容器），
+// 语义对齐滑动返回容器：
 // 判定细节在 common/SwipeBackGesture.ets：整屏可起手（setEdgeSize(-2)）、
 // 阈值 = min(200dp / 宽, 0.46)（setScrollThresholdSize(200dp)）、
 // 松手速度门槛 300px/s 且大于 |vy| 且大于阈值 2/5（d0.c.l）。
@@ -36,7 +36,7 @@ export class SettingsEdgeBackTracker {
     return this.gesture.onUp(event.velocityX, event.velocityY)
   }
 
-  // 结算时长（b0/d.java i()），封顶 600ms
+  // 结算时长，封顶 600ms
   settleDuration(commit: boolean, velocityX: number): number {
     return this.gesture.settleDuration(commit, velocityX)
   }

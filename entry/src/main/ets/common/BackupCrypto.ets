@@ -1,7 +1,7 @@
 import { util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 
-// 原版备份加密体系 1:1（已亲自核实）：
+// 备份加密体系（已亲自核实）：
 // - z8/w0.j（:217-227）：PBKDF2WithHmacSHA1(password, salt=UTF-8(uuid), 10000, 256bit)
 // - z8/w0.h（:174-206）：AES/CBC/PKCS5Padding，输出 = IV(16 随机字节) || 密文
 // - ZipBackupManager.f（:314-332）/d（:221-252）：info.enc = uuid 字符串

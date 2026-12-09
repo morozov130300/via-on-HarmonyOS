@@ -6,7 +6,7 @@ import { DownloadRec } from './Types'
 import { DownloadEngine } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
 
-// 原版 mark/uia/download/m.java：下载前确认弹层（可编辑文件名 + 文件大小 + 取消/下载）
+// 下载前确认弹层（可编辑文件名 + 文件大小 + 取消/下载）
 // 10003 已被 OPEN_DOWNLOADS_EVENT_ID 占用，取 10007（原 10003 冲突会串扰打开下载页）
 export const DOWNLOAD_CONFIRM_EVENT_ID: number = 10007
 
@@ -21,7 +21,7 @@ export class DownloadCoordinator {
   private static instance: DownloadCoordinator | null = null
   private db: BrowserDb = BrowserDb.getInstance()
   private saveDir: string = ''
-  // 确认前的暂存（原版 m.java 弹层期间不启动下载）
+  // 确认前的暂存（弹层期间不启动下载）
   private pendingWeb: Map<string, PendingWebDownload> = new Map<string, PendingWebDownload>()
   private pendingUrls: Map<number, PendingUrlDownload> = new Map<number, PendingUrlDownload>()
   private appContext: Context | null = null
@@ -63,14 +63,6 @@ export class DownloadCoordinator {
     webview.WebDownloadManager.setDownloadDelegate(delegate)
   }
 
-  private fileNameFor(item: webview.WebDownloadItem): string {
-    const name = item.getSuggestedFileName()
-    if (name !== '') {
-      return name
-    }
-    return `download_${Date.now()}`
-  }
-
   private fileNameFromUrl(url: string): string {
     const queryStart = url.indexOf('?')
     const base = queryStart >= 0 ? url.substring(0, queryStart) : url
@@ -97,12 +89,12 @@ export class DownloadCoordinator {
     )
   }
 
-  // 原版 k6.mb（download/m.java）：暂存下载项并弹确认层，未确认不 start
+  // 暂存下载项并弹确认层，未确认不 start
   private handleBefore(item: webview.WebDownloadItem): void {
     if (this.saveDir === '') {
       return
     }
-    // v7.5.0 对齐：blob: 源不进 HTTP 引擎，确认后经页面分片读取（原版 DownloadController.L blob 分支）
+    // blob: 源不进 HTTP 引擎，确认后经页面分片读取
     if (item.getUrl().startsWith('blob:')) {
       try {
         item.cancel()
@@ -113,12 +105,14 @@ export class DownloadCoordinator {
         'kind': 'blob',
         'guid': '',
         'url': item.getUrl(),
-        'fileName': this.fileNameFor(item),
-        'size': item.getTotalBytes()
+        'fileName': item.getSuggestedFileName(),
+        'size': item.getTotalBytes(),
+        'mime': item.getMimeType()
       })
       return
     }
-    const fileName = this.fileNameFor(item)
+    // 文件名原样透传（可为空，空由弹窗 V1 guessFileName 兜底，与原版一致）
+    const fileName = item.getSuggestedFileName()
     this.pendingWeb.set(item.getGuid(), {
       item: item,
       url: item.getUrl(),
@@ -130,7 +124,8 @@ export class DownloadCoordinator {
       'guid': item.getGuid(),
       'url': item.getUrl(),
       'fileName': fileName,
-      'size': item.getTotalBytes()
+      'size': item.getTotalBytes(),
+      'mime': item.getMimeType()
     })
   }
 
@@ -175,15 +170,16 @@ export class DownloadCoordinator {
     }
   }
 
-  // 原版上下文菜单「下载链接」同样走确认层；GM_download 透传脚本指定文件名（k6.s download）
+  // 上下文菜单「下载链接」同样走确认层；GM_download 透传脚本指定文件名
+  // 文件名：仅 GM 指定名（对应原版 "dl" bundle A(url)），空由弹窗 V1 guessFileName/uuid 兜底
   requestUrlDownload(url: string, referer: string, ua: string, name: string = '', sourceTabId: number = -1): void {
-    // v7.5.0 对齐：blob: 链接走页面分片读取确认层（不进 HTTP 引擎）
+    // blob: 链接走页面分片读取确认层（不进 HTTP 引擎）
     if (url.startsWith('blob:')) {
       this.emitConfirm({
         'kind': 'blob',
         'guid': '',
         'url': url,
-        'fileName': name.trim() !== '' ? name.trim() : this.fileNameFromUrl(url),
+        'fileName': name.trim(),
         'size': 0,
         'sourceTabId': sourceTabId
       })
@@ -195,7 +191,7 @@ export class DownloadCoordinator {
       url: url,
       referer: referer,
       ua: ua,
-      fileName: name.trim() !== '' ? name.trim() : this.fileNameFromUrl(url),
+      fileName: name.trim(),
       sourceTabId: sourceTabId
     }
     this.pendingUrls.set(requestId, pending)
@@ -224,14 +220,14 @@ export class DownloadCoordinator {
     }
     this.pendingUrls.delete(requestId)
     const safeName = fileName.trim() !== '' ? fileName.trim() : pending.fileName
-    // 自研分块引擎（原版 m5.i.f()）
+    // 自研分块引擎
     DownloadEngine.getInstance().createTask(pending.url, safeName, pending.referer, pending.ua)
       .catch((error: BusinessError) => {
         console.error(`create download task failed: ${error.message}`)
       })
   }
 
-  // ===== 原版下载状态机（mark/uia/download/c）：暂停/继续/取消/重新下载 =====
+  // ===== 下载状态机：暂停/继续/取消/重新下载 =====
   // 网页内下载与下载链接统一走自研引擎（state>0）；state=0 旧记录无运行态
 
   pauseDownload(rec: DownloadRec): void {
@@ -260,7 +256,7 @@ export class DownloadCoordinator {
     }
   }
 
-  // 原版 an「重新下载」：清 ETag/探测标记，8 线程重下（m5.i.l()）
+  // 「重新下载」：清 ETag/探测标记，8 线程重下
   retryDownload(rec: DownloadRec): void {
     if (rec.state > 0) {
       DownloadEngine.getInstance().restartById(rec.id).catch(() => {

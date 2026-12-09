@@ -10,7 +10,7 @@ export interface AppBarSlots {
   rightIcon?: Resource | null
   rightText2?: ResourceStr
   rightIcon2?: Resource | null
-  // 原版各页面为右上动作键设置 contentDescription（如 ua/t:103 加号键=ba「添加脚本」）
+  // 各页面为右上动作键设置 contentDescription（如加号键=「添加脚本」）
   rightIconDesc?: Resource
   rightIcon2Desc?: Resource
   onBack?: () => void
@@ -136,7 +136,7 @@ export struct AppBarSpacer {
 }
 
 // 标题栏实体，由 Index 在根 Stack 中渲染一次
-// 完整复刻原版 com.tuyafeng.support.widget.z：
+// 对应 toolbar 容器：
 // 高 54dp，底边 2px 分割线 #30808080；返回按钮宽 48dp（左右 padding 13dp），
 // 标题 16sp 粗体左对齐（weight 24），Spacer weight 1，右侧动作依次排列：
 // 图标动作宽 48dp，文字动作 14sp 全大写（左右 padding 13dp），四周 margin 1dp。
@@ -182,7 +182,7 @@ export struct AppBarHeader {
             .height(52)
             .padding({ left: 13, right: 13 })
             .margin({ top: 1, bottom: 1 })
-            // 原版 widget/f.java:330（标题栏 z 返回键）：C8→o1「向上导航」
+            // 标题栏返回键：「向上导航」
             .accessibilityText($r('app.string.orig_o1'))
             .onClick(() => {
               this.bar.fireBack()

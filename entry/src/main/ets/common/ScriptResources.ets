@@ -1,14 +1,14 @@
-// 原版 @resource 资源缓存 + 脚本元数据旁路存储
-// （p5/b.java W/h0/i0/t/x + s5/b.java g/h/j + p5/a.java M/O/R/S/D/E）
-// - 资源目录 filesDir/gm_resources，缓存文件名 = MD5(resourceUrl)（p5/b.i0 → s5.c.a）
-// - 新鲜度 15 天（p5/b.W:91，1296000000ms）：文件存在且非空且未过期 → 直接使用，否则下载
-//   （s5/b.c：GET + Mozilla UA + connectTimeout 10000/readTimeout 30000，写 .tmp 成功后重命名）
-// - GM_getResourceText（p5/a.E）：字节 → UTF-8 文本；GM_getResourceURL（p5/a.D）：
-//   URL 扩展名 → MIME → data:<mime>;base64,<base64>；data: 资源直接解码（s5/b.g/h）
-// - SRI 校验（p5/a.O/R/S）：URL 片段 #md5=/#sha256=（hex 32/64 位或 base64），不匹配按空内容处理
+// @resource 资源缓存 + 脚本元数据旁路存储
+// 模块结构：资源缓存管理 + 下载器 + GM API（get/getText/getURL/SRI）
+// - 资源目录 filesDir/gm_resources，缓存文件名 = MD5(resourceUrl)
+// - 新鲜度 15 天（1296000000ms）：文件存在且非空且未过期 → 直接使用，否则下载
+//   （GET + Mozilla UA + connectTimeout 10000/readTimeout 30000，写 .tmp 成功后重命名）
+// - GM_getResourceText：字节 → UTF-8 文本；GM_getResourceURL：
+//   URL 扩展名 → MIME → data:<mime>;base64,<base64>；data: 资源直接解码
+// - SRI 校验：URL 片段 #md5=/#sha256=（hex 32/64 位或 base64），不匹配按空内容处理
 // - 脚本元数据旁路：p5 scripts 表的 icon_url/support_url/resources/script_id/last_updated_at 列
 //   在鸿蒙侧 Settings.persistScripts 不序列化，故按脚本 id 存 preferences 'script_meta'，
-//   安装/保存/更新时由 metaStoreSaveScript 同步刷新 last_updated_at（r5/a.f:231-232）
+//   安装/保存/更新时由 metaStoreSaveScript 同步刷新 last_updated_at
 import { http } from '@kit.NetworkKit'
 import Logger from './Logger'
 import { preferences } from '@kit.ArkData'
@@ -21,11 +21,11 @@ import { UserScriptRec, md5Hex } from './Types'
 import { hostOf } from './SearchEngines'
 
 const TAG = 'ScriptResources'
-// p5/b.W:91：资源缓存新鲜期 15 天（1296000000ms）
+// 资源缓存新鲜期 15 天（1296000000ms）
 const RESOURCE_FRESH_MS: number = 1296000000
 const RESOURCE_DIR_NAME: string = 'gm_resources'
 const RESOURCE_TMP_SUFFIX: string = '.tmp'
-// s5/b.b:101：资源下载 UA
+// 资源下载 UA
 const DOWNLOAD_UA: string = 'Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) ' +
   'Chrome/120.0.0.0 Mobile Safari/537.36'
 // 脚本元数据旁路存储
@@ -99,7 +99,7 @@ export function metaStoreLoadScript(store: preferences.Preferences, id: number):
   return metaEntryOf(raw as Record<string, Object>)
 }
 
-// 写入脚本元数据旁路并刷新 last_updated_at（r5/a.f:231-232：安装/保存/更新即刷新，
+// 写入脚本元数据旁路并刷新 last_updated_at（安装/保存/更新即刷新，
 // 避免下个自动更新周期立即重拉）
 export function metaStoreSaveScript(store: preferences.Preferences, rec: UserScriptRec): void {
   const map = metaMapOf(store)
@@ -114,7 +114,7 @@ export function metaStoreSaveScript(store: preferences.Preferences, rec: UserScr
   store.flush()
 }
 
-// 脚本 script_id：解析期已写入 rec（r5/a.f:289 MD5(host+name)）；存量记录依次回退
+// 脚本 script_id：解析期已写入 rec（MD5(host+name)）；存量记录依次回退
 // 元数据旁路 → 按下载地址 host 现算（@downloadURL 覆盖等极端场景存在偏差）
 export function scriptIdOf(script: UserScriptRec): string {
   if (script.scriptId !== '') {
@@ -151,7 +151,7 @@ function resourceUrlValues(resourcesJson: string): string[] {
   return []
 }
 
-// p5/a.P：资源名 → 资源地址（resources 为空或名称不存在返回 null）
+// 资源名 → 资源地址（resources 为空或名称不存在返回 null）
 export function resourceUrlOf(resourcesJson: string, name: string): string | null {
   if (resourcesJson === '' || name === '') {
     return null
@@ -169,7 +169,7 @@ export function resourceUrlOf(resourcesJson: string, name: string): string | nul
   return null
 }
 
-// s5/b.g：data: URL → 字节（base64 或 URL 编码文本；解析失败返回空字节，与原版一致）
+// data: URL → 字节（base64 或 URL 编码文本；解析失败返回空字节）
 function dataUrlBytes(url: string): Uint8Array {
   const empty = new Uint8Array(0)
   if (url.length <= 5 || url.substring(0, 4).toLowerCase() !== 'data') {
@@ -197,7 +197,7 @@ function dataUrlBytes(url: string): Uint8Array {
   }
 }
 
-// bytesToHex（p5/a.c）
+// bytesToHex
 function bytesToHex(bytes: Uint8Array): string {
   let hex = ''
   for (let i = 0; i < bytes.length; i++) {
@@ -206,7 +206,7 @@ function bytesToHex(bytes: Uint8Array): string {
   return hex
 }
 
-// p5/a.O：解析 URL 片段 SRI（#md5=.../#sha256=...，值支持 hex 或 base64）
+// 解析 URL 片段 SRI（#md5=.../#sha256=...，值支持 hex 或 base64）
 function sriOf(url: string): string[] | null {
   const hashIdx = url.lastIndexOf('#')
   if (hashIdx <= 0 || !url.includes('://')) {
@@ -243,7 +243,7 @@ function sriOf(url: string): string[] | null {
   }
   let value = url.substring(valueIdx, end)
   if (lengths[algoIdx] !== value.length) {
-    // p5/a.O：非 hex 长度按 base64 解码后转 hex
+    // 非 hex 长度按 base64 解码后转 hex
     try {
       value = bytesToHex(new Uint8Array(new util.Base64Helper().decodeSync(value)))
     } catch (error) {
@@ -252,7 +252,7 @@ function sriOf(url: string): string[] | null {
   return [algos[algoIdx], value]
 }
 
-// p5/a.R/S：md5/sha256 摘要比对（算法未知或摘要异常时不校验 = 通过）
+// md5/sha256 摘要比对（算法未知或摘要异常时不校验 = 通过）
 function verifySri(url: string, bytes: Uint8Array): boolean {
   const sri = sriOf(url)
   if (sri === null) {
@@ -382,12 +382,12 @@ class ScriptResourceCache {
     }
   }
 
-  // p5/b.h0/i0：资源缓存文件路径（文件名 = MD5(url)）
+  // 资源缓存文件路径（文件名 = MD5(url)）
   private pathOf(url: string): string {
     return this.dir + '/' + md5Hex(url)
   }
 
-  // p5/b.W：资源未缓存/已过期（15 天新鲜度）时后台补拉
+  // 资源未缓存/已过期（15 天新鲜度）时后台补拉
   ensureCached(url: string): Promise<boolean> {
     if (this.dir === '' || url === '' || !url.startsWith('http')) {
       return Promise.resolve(false)
@@ -409,12 +409,12 @@ class ScriptResourceCache {
       })
   }
 
-  // p5/b.W:91（1:1 还原原版语义）：
-  //   p5/b.java:91 if (file.exists() && file.length() > 0 && file.lastModified()
+  // 新鲜度判定语义（字面还原）：
+  //   文件存在且非空且 lastModified
   //                  < System.currentTimeMillis() - 1296000000) { return true; }
-  // 原版这一行把 lastModified **早于** now-15天 判定为「命中缓存直接返回」，
-  // 逻辑上是反的（刚下载的新文件反而会走重新下载分支）。用户拍板：按原版字面语义保留。
-  // 此处按原版字面语义 1:1 落地：返回 true 表示「原版会直接复用该文件」。
+  // 该判定把 lastModified **早于** now-15天 判定为「命中缓存直接返回」，
+  // 逻辑上是反的（刚下载的新文件反而会走重新下载分支）。用户拍板：按字面语义保留。
+  // 此处按字面语义落地：返回 true 表示「直接复用该文件」。
   private isFresh(url: string): boolean {
     try {
       const stat = fileIo.statSync(this.pathOf(url))
@@ -424,7 +424,7 @@ class ScriptResourceCache {
     }
   }
 
-  // s5/b.c：先下载到 .tmp（GET + UA + 10s/30s 超时），成功后替换目标文件
+  // 先下载到 .tmp（GET + UA + 10s/30s 超时），成功后替换目标文件
   private download(url: string): Promise<boolean> {
     const target = this.pathOf(url)
     const tmp = target + RESOURCE_TMP_SUFFIX
@@ -476,7 +476,7 @@ class ScriptResourceCache {
     })
   }
 
-  // p5/b.t：资源字节（data: 直接解码；否则读缓存文件；SRI 不匹配 → 空字节）
+  // 资源字节（data: 直接解码；否则读缓存文件；SRI 不匹配 → 空字节）
   private readBytes(url: string): Uint8Array | null {
     let bytes: Uint8Array | null = null
     if (url.length > 5 && url.substring(0, 4).toLowerCase() === 'data') {
@@ -507,7 +507,7 @@ class ScriptResourceCache {
     return bytes
   }
 
-  // p5/a.E：资源文本（缺失 null；SRI 不匹配或解码失败空串）
+  // 资源文本（缺失 null；SRI 不匹配或解码失败空串）
   readText(url: string): string | null {
     const bytes = this.readBytes(url)
     if (bytes === null) {
@@ -523,7 +523,7 @@ class ScriptResourceCache {
     }
   }
 
-  // p5/a.D：资源 data:URL（data:<mime>;base64,...</>；缺失 null；SRI 不匹配空串）
+  // 资源 data:URL（data:<mime>;base64,...</>；缺失 null；SRI 不匹配空串）
   readDataUrl(url: string): string | null {
     const bytes = this.readBytes(url)
     if (bytes === null) {
@@ -546,8 +546,8 @@ class ScriptResourceCache {
     return metaStoreLoadScript(this.metaPrefs, id)
   }
 
-  // 原版 p5/b.u(Set)：按 URL 白名单（MD5 文件名）清理资源目录中的过期项。
-  // 与 p5/a.t() 配套：bit1 清理组把「所有已安装脚本的 @require/@resource URL」传入，
+  // 按 URL 白名单（MD5 文件名）清理资源目录中的过期项。
+  // bit1 清理组把「所有已安装脚本的 @require/@resource URL」传入，
   // 不在白名单的缓存文件一律删除。移植前 gm_resources 只覆盖不删除，长期残留。
   prune(keepNames: Set<string>): void {
     if (this.dir === '' || !fileIo.accessSync(this.dir)) {
@@ -582,13 +582,13 @@ export function loadScriptMeta(id: number): ScriptMetaExtra | null {
   return ScriptResourceCache.getInstance().loadMeta(id)
 }
 
-// p5/a.J/K/W：脚本缺失/过期的 http 资源后台补拉（安装后预取）
+// 脚本缺失/过期的 http 资源后台补拉（安装后预取）
 export function ensureScriptResourceCached(url: string): void {
   ScriptResourceCache.getInstance().ensureCached(url).catch((error: BusinessError): void => {
   })
 }
 
-// p5/a.J：安装/更新后确保脚本全部 @resource 已缓存
+// 安装/更新后确保脚本全部 @resource 已缓存
 export function prefetchScriptResources(rec: UserScriptRec): void {
   const urls = resourceUrlValues(rec.resources)
   for (let i = 0; i < urls.length; i++) {
@@ -596,17 +596,17 @@ export function prefetchScriptResources(rec: UserScriptRec): void {
   }
 }
 
-// p5/a.t()/p5/b.u()：资源缓存白名单清理，供 bit1 清理组调用（传入 keep 集合）
+// 资源缓存白名单清理，供 bit1 清理组调用（传入 keep 集合）
 export function pruneScriptResources(keepNames: Set<string>): void {
   ScriptResourceCache.getInstance().prune(keepNames)
 }
 
-// p5/a.E（GM_getResourceText 底层）：缺失 null / 空内容 ''
+// GM_getResourceText 底层：缺失 null / 空内容 ''
 export function readScriptResourceText(url: string): string | null {
   return ScriptResourceCache.getInstance().readText(url)
 }
 
-// p5/a.D（GM_getResourceURL 底层）：data:<mime>;base64
+// GM_getResourceURL 底层：data:<mime>;base64
 export function readScriptResourceDataUrl(url: string): string | null {
   return ScriptResourceCache.getInstance().readDataUrl(url)
 }

@@ -2,7 +2,7 @@ import { preferences } from '@kit.ArkData'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { AppContextHolder } from './Reader'
 
-// 原版 na.f：关闭标签条目（c()=id / f()=url / e()=title / d()=时间毫秒）
+// 关闭标签条目（id / url / title / 时间毫秒）
 export class ClosedTabEntry {
   id: string
   url: string
@@ -35,11 +35,11 @@ export class ClosedTabEntry {
   }
 }
 
-// 批量关闭信息（原版 na i8/j8 → R：撤销 snackbar 数据源，w.d(urls, w.d(selected, title)) 等价）
+// 批量关闭信息（撤销 snackbar 数据源）
 export class ClosedBatchResult {
   urls: string[]
   titles: string[]
-  // 撤销重建后选中的标签（批量中最后关闭的当前页，对齐 na.i8 选中回退）
+  // 撤销重建后选中的标签（批量中最后关闭的当前页）
   selectedIndex: number
 
   constructor(urls: string[], titles: string[], selectedIndex: number) {
@@ -53,7 +53,7 @@ export class ClosedBatchResult {
   }
 }
 
-// 单个关闭信息（原版 na.M/f0：撤销 snackbar「已关闭 %1$s」+ F1 按 id 撤销）
+// 单个关闭信息（撤销 snackbar「已关闭 %1$s」+ 按 id 撤销）
 export class ClosedSingleResult {
   url: string
   title: string
@@ -66,21 +66,21 @@ export class ClosedSingleResult {
   }
 }
 
-// TabPanel「+」长按打开「关闭的标签页」页（原版 f8.l0 + 按钮 longClick → b.f() → k6.ia()）。
+// TabPanel「+」长按打开「关闭的标签页」页。
 // TabPanel 无 NavPathStack，经 emitter 由 Index 监听 openPage（需主控接线）。
 // 10005 已被 EXIT_CLEAR_EVENT_ID 占用，取 10006
 export const OPEN_CLOSED_TABS_EVENT_ID: number = 10006
 
 const PREF_NAME: string = 'uia_closed_tabs'
 const KEY_ENTRIES: string = 'entries'
-// 异常退出标记（原版 na.e.d：RESTORED_TABS 崩溃快照存在检测的等价实现）。
+// 异常退出标记（RESTORED_TABS 崩溃快照存在检测的等价实现）。
 // EntryAbility 退出时 markCleanQuit() 写 true；TabStore.init 读取后置回 false——
 // 下次启动读到 false 即判定异常退出，强制恢复快照（不受 restoreTabsMode 约束）
 const KEY_QUIT_FLAG_WRITTEN: string = 'quitFlagWritten'
 const KEY_LAST_QUIT_CLEAN: string = 'lastQuitClean'
 
-// 关闭标签持久库（原版 na.h/na.a + na.i DB 的鸿蒙等价：preferences 持久化 JSON 数组）。
-// na.a.c 语义：同 URL 旧条目先移除再入新条目；g() 返回全量，ic 页按时间倒序展示
+// 关闭标签持久库（preferences 持久化 JSON 数组）。
+// 同 URL 旧条目先移除再入新条目；返回全量，页面按时间倒序展示
 @ObservedV2
 export class ClosedTabsStore {
   private static instance: ClosedTabsStore | null = null
@@ -165,7 +165,7 @@ export class ClosedTabsStore {
     return `t${Date.now()}_${this.seq}`
   }
 
-  // na.h.c(fVar)/d(list)：入库（同 URL 旧条目先移除）；批量由 TabStore 逐条调用；
+  // 入库（同 URL 旧条目先移除）；批量由 TabStore 逐条调用；
   // 隐身/主页/空 URL 由调用方过滤
   add(url: string, title: string): ClosedTabEntry | null {
     if (url === '') {
@@ -182,7 +182,7 @@ export class ClosedTabsStore {
     return entry
   }
 
-  // na.h.i(list)/a(str)：按 id 删除（撤销恢复、ic 页单删共用）
+  // 按 id 删除（撤销恢复、单删共用）
   removeByIds(ids: string[]): void {
     if (ids.length === 0) {
       return
@@ -199,13 +199,13 @@ export class ClosedTabsStore {
     }
   }
 
-  // na.h.h()：清空
+  // 清空
   clear(): void {
     this.entries = []
     this.persist()
   }
 
-  // na.a.e(list)（138-155）：备份导入批量入库，按 URL 去重（同 URL 旧条目移除后追加新条目）
+  // 备份导入批量入库，按 URL 去重（同 URL 旧条目移除后追加新条目）
   addAllDedup(items: ClosedTabEntry[]): void {
     let changed = false
     for (let i = 0; i < items.length; i++) {
@@ -226,7 +226,7 @@ export class ClosedTabsStore {
     }
   }
 
-  // na.h.b(str, limit)：url/title 模糊搜索（ic 页搜索框）
+  // url/title 模糊搜索
   search(query: string, limit: number): ClosedTabEntry[] {
     const keyword = query.trim().toLowerCase()
     const result: ClosedTabEntry[] = []
@@ -245,7 +245,7 @@ export class ClosedTabsStore {
     return result
   }
 
-  // na.e.d(context)：崩溃标记读取；written=false 表示 EntryAbility 尚未接线（保持原行为）
+  // 崩溃标记读取；written=false 表示 EntryAbility 尚未接线（保持原行为）
   async readQuitFlags(): Promise<boolean[]> {
     if (this.store === null) {
       return [false, false]

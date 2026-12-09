@@ -1,8 +1,8 @@
-// 设置搜索拼音引擎：逐行移植原版 mark/via/settings/search/a.java 与 a1/c、a1/a
+// 设置搜索拼音引擎
 // 数据来自 common/PinyinData.ets（TinyPinyin 变体码表：低 8 位音节下标 + 位图第 9 位）
 import { SYLLABLES, T1_BIT, T1_LOW, T2_BIT, T2_LOW, T3_BIT, T3_LOW } from './PinyinData'
 
-// 多音字词典（原版 a.java C0098a），词 → 音节序列
+// 多音字词典，词 → 音节序列
 const WORD_DICT: string[][][] = [
   [['长', '按'], ['CHANG', 'AN']],
   [['调', '试'], ['TIAO', 'SHI']],
@@ -98,7 +98,7 @@ export function chineseToPinyin(text: string, sep: string): string {
   return out
 }
 
-// ===== 分词与匹配（原版 a.java / b.java / g.java） =====
+// ===== 分词与匹配 =====
 
 // 单条文本的分词结果：token 数组 + 是否标题（标题支持拼音首字母匹配）
 export class PinyinTokens {

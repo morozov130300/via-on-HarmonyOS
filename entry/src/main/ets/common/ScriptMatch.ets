@@ -1,6 +1,6 @@
 import { UserScriptRec, parseJsonArray, globMatches } from './Types'
 
-// 原版 r5/d.java v(String)：排除规则不命中且任一匹配规则命中
+// 排除规则不命中且任一匹配规则命中
 export function scriptMatchesUrl(script: UserScriptRec, url: string): boolean {
   const excludes = parseJsonArray(script.excludes)
   for (let j = 0; j < excludes.length; j++) {
@@ -17,7 +17,7 @@ export function scriptMatchesUrl(script: UserScriptRec, url: string): boolean {
   return false
 }
 
-// 原版 p5/a.java C(String)：任一持久化脚本（id>=0）匹配规则命中该网址（不筛启用位）
+// 任一持久化脚本（id>=0）匹配规则命中该网址（不筛启用位）
 export function scriptPatternMatches(url: string, scripts: UserScriptRec[]): boolean {
   if (url === '') {
     return false

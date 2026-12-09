@@ -8,7 +8,7 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版 hb/e7.java 1:1 移植（关闭的标签页 →「更多」nu →「标签页设置」Pd vs）：
+// 关闭的标签页 →「更多」→「标签页设置」：
 // - 行 1（a6.q）「启动时恢复未关闭标签」(s3 nb)：值 = 当前模式（w9.l u1），点击弹三选一
 //   [禁用恢复(gd)/总是恢复(c_)/优先询问(ch)]，选中写 restoreclosedtabs；
 //   选非 0 时 toast s5「开启"隐身模式"时不会恢复未关闭标签。」
@@ -20,12 +20,12 @@ export struct ClosedTabsMorePage {
   private settings: AppSettings = AppSettings.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回（每个页面包一层可滑容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
 
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // 弹层（原版 w5.k 三选一锚定行 1）
+  // 弹层（三选一锚定行 1）
   @Local modeMenuOpen: boolean = false
 
   build() {
@@ -58,7 +58,7 @@ export struct ClosedTabsMorePage {
             .width('92%')
             .borderRadius(14)
             .backgroundColor($r('app.color.surface'))
-            // 三选一弹层锚定行 1（原版 e7.k3 → d0(nb).Z(array g, u1())）
+            // 三选一弹层锚定行 1
             .bindPopup(this.modeMenuOpen, {
               builder: (): void => {
                 this.ModeMenu()
@@ -117,8 +117,7 @@ export struct ClosedTabsMorePage {
     .padding({ top: this.insets.top })
     .backgroundColor($r('app.color.page_bg'))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -186,7 +185,7 @@ export struct ClosedTabsMorePage {
       this.modeMenuOpen = false
       this.settings.setRestoreTabsMode(mode)
       if (mode !== 0) {
-        // 原版 e7.g3：选非 0 toast s5
+        // 选非 0 时 toast 提示
         this.getUIContext().getPromptAction().showToast({
           message: $r('app.string.orig_s5'), duration: TOAST_SHORT
         })

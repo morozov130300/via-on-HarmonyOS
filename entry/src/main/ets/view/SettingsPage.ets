@@ -6,7 +6,7 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingsIndexEntry, searchSettingsEntries, resolveText } from '../common/SettingsSearchIndex'
 
-// 设置根页。原版 hb/o6：标题五连点（500ms 内第 5 次）切换 labflag 位1，
+// 设置根页。标题五连点（500ms 内第 5 次）切换 labflag 位1，
 // 控制「实验」入口（hb/y1）的显隐；入口位于「关于」之前
 // 顶部搜索框：输入关键词过滤全部设置条目（common/SettingsSearchIndex.ets），点击结果跳对应设置页
 @ComponentV2
@@ -16,7 +16,7 @@ export struct SettingsPage {
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   private lastTitleTap: number = 0
   private titleTapCount: number = 0
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   // 设置内搜索
   @Local searchKeyword: string = ''
@@ -34,7 +34,7 @@ export struct SettingsPage {
     }, this)
   }
 
-  // 原版 o6.h3：500ms 内连点 5 次标题切换 labflag 位1（实验入口）
+  // 500ms 内连点 5 次标题切换 labflag 位1（实验入口）
   private onTitleTap(): void {
     const now = Date.now()
     if (now - this.lastTitleTap < 500) {
@@ -50,7 +50,7 @@ export struct SettingsPage {
     }
   }
 
-  // 面包屑展示（原版 TextUtils.join(" → ", 面包屑)）；无面包屑时退回 desc
+  // 面包屑展示（" → " 连接）；无面包屑时退回 desc
   private crumbText(entry: SettingsIndexEntry): string {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -98,7 +98,7 @@ export struct SettingsPage {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        // 顶部搜索框（原版设置页搜索条目入口，文案取 search：搜索/Search）
+        // 顶部搜索框（文案：搜索/Search）
         Row() {
           TextInput({ placeholder: $r('app.string.search'), text: this.searchKeyword })
             .width('100%')
@@ -142,7 +142,7 @@ export struct SettingsPage {
             .width('100%')
           } else if (this.searchResults.length === 0) {
             Column() {
-              // 空态与原版列表空态一致（z8/r3）
+              // 空态与列表空态一致
               Text('¯\\_(ツ)_/¯')
                 .fontSize(15)
                 .fontColor($r('app.color.fg_secondary'))
@@ -206,7 +206,7 @@ export struct SettingsPage {
         })
       }))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
@@ -227,7 +227,7 @@ export struct SettingsPage {
     .onWillDisappear(() => {
       AppBar.maybeHide(this)
     })
-    // 原版返回键优先清空搜索词（OnBackPressedCallback）
+    // 返回键优先清空搜索词
     .onBackPressed(() => {
       if (this.searchKeyword.trim() !== '') {
         this.searchKeyword = ''

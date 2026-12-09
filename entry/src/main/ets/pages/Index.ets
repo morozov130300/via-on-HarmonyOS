@@ -10,6 +10,9 @@ import { RuleSubManager } from '../common/RuleSubscriptions'
 import { BrowserDb } from '../common/Database'
 import { TabStore, OPEN_BOOKMARKS_EVENT_ID } from '../common/TabStore'
 import { DownloadCoordinator, DOWNLOAD_CONFIRM_EVENT_ID } from '../common/Downloads'
+import { guessFileName, extOfMime, freshWebCookie, headerValue, parseLong, sniffDataUrlMime, dataUrlSizeEstimate, dataUrlRandomName } from '../common/DownloadEngine'
+import { dlSizeText } from '../common/DownloadNotifier'
+import { http } from '@kit.NetworkKit'
 import { BlobDownloader, blobToastText, BLOB_TOAST_EVENT_ID } from '../common/BlobDownloader'
 import { RedirectControl } from '../common/RedirectControl'
 import { TabWeb } from '../components/TabWeb'
@@ -165,7 +168,6 @@ struct Index {
   @Local gameModeBackTime: number = 0
   // 下载确认弹层
   @Local downloadConfirm: PendingDownloadUi | null = null
-  private downloadConfirmSource: TabItem | null = null
   // 保存网页弹窗：标题/输入/保存为 PDF 复选框
   private savePageDialogActive: boolean = false
   private savePageDialogId: number = -1
@@ -501,6 +503,7 @@ struct Index {
       const fileName = data['fileName']
       const size = data['size']
       const sourceTabId = data['sourceTabId']
+      const mime = data['mime']
       if (typeof url !== 'string' || typeof fileName !== 'string') {
         return
       }
@@ -525,7 +528,7 @@ struct Index {
           pageUa = ''
         }
       }
-      this.downloadConfirmSource = sourceTab
+      // UA 仅 web 类透传（原版 G 流带 UA；B 流 o 无 UA，HEAD 不带）
       this.downloadConfirm = new PendingDownloadUi(
         kind === 'blob' ? 'blob' : (kind === 'url' ? 'url' : 'web'),
         typeof guid === 'string' ? guid : '',
@@ -533,8 +536,9 @@ struct Index {
         fileName,
         typeof size === 'number' ? size : 0,
         sourceTab === null ? '' : sourceTab.url,
-        pageUa,
-        sourceTab === null ? -1 : sourceTab.id
+        kind === 'web' ? pageUa : '',
+        sourceTab === null ? -1 : sourceTab.id,
+        typeof mime === 'string' ? mime : ''
       )
     })
     // 主页模式=书签：新标签打开书签页
@@ -3959,7 +3963,7 @@ struct Index {
   }
 }
 
-// 下载确认弹层数据
+// 下载确认弹层数据（o.java 字段镜像；disposition 平台无 getContentDisposition 恒空）
 class PendingDownloadUi {
   kind: string = 'web'
   guid: string = ''
@@ -3969,9 +3973,11 @@ class PendingDownloadUi {
   referer: string = ''
   ua: string = ''
   sourceTabId: number = -1
+  mime: string = ''
+  disposition: string = ''
 
   constructor(kind: string, guid: string, url: string, fileName: string, size: number,
-    referer: string = '', ua: string = '', sourceTabId: number = -1) {
+    referer: string = '', ua: string = '', sourceTabId: number = -1, mime: string = '') {
     this.kind = kind
     this.guid = guid
     this.url = url
@@ -3980,25 +3986,79 @@ class PendingDownloadUi {
     this.referer = referer
     this.ua = ua
     this.sourceTabId = sourceTabId
+    this.mime = mime
   }
 }
 
-// 下载确认弹层：标题 + 可编辑文件名 + 文件大小 + 复制链接（>64198568 字节）+ 取消/下载
+// 下载确认弹层（1:1 w.java + layout e.xml）：
+// 标题「你想要下载此文件吗？」+ 文件名输入（hint「文件名」）+ 文件大小行（恒显）+
+// 按钮行（复制链接 | 取消 | 确定）。
+// - 复制链接 es：按钮行最左、样式与取消/确定一致，点击复制 + toast「已复制链接」(n.a/zr)；
+//   blob 隐藏（原版经 file: 临时文件再入 zC）；HEAD 探得 >64198568 隐藏（k3）、
+//   data: 估算 >1019904 隐藏（q3）。
+// - 大小行 f3 恒显（u3 无守卫）：x8.z.v 格式（0.8 单位阈值/%.1f，dlSizeText）。
+// - 网络源 size≤0 弹层内 HEAD（r3/n3）：Cookie/Referer=self/UA(web 类)，200 →
+//   大小(-1 未知)/Content-Type(去';')/Content-Disposition/覆盖文件名(guessFileName+.apk 修)，
+//   失败静默（w7.e0）；data: 源采样估算大小（l5.a.b）。
+// - 聚焦选择（m3）：无扩展名或扩展名≥7 字符全选，否则选到扩展名前。
+// - 点遮罩不关闭（R1 setCanceledOnTouchOutside(false)）。
 @ComponentV2
 struct DownloadConfirmOverlay {
   @Param info: PendingDownloadUi = new PendingDownloadUi('web', '', '', '', 0)
   @Event onDone: () => void = () => {}
   @Event onStarted: () => void = () => {}
   @Local fileName: string = ''
+  @Local fileSize: number = 0
+  @Local mime: string = ''
+  @Local disposition: string = ''
+  @Local copyLinkVisible: boolean = true
+  @Local inputFocused: boolean = false
+  private inputController: TextInputController = new TextInputController()
   private coordinator: DownloadCoordinator = DownloadCoordinator.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
 
   aboutToAppear(): void {
-    this.fileName = this.info.fileName
+    // w.V1：data:/file: 再入分支先修 mime/文件名；文件名仍空走 guessFileName + .apk 修
+    this.mime = this.info.mime
+    this.disposition = this.info.disposition
+    this.fileSize = this.info.size
+    this.copyLinkVisible = this.info.kind !== 'blob'
+    const isData = this.info.url.startsWith('data:')
+    const isTempReentry = this.info.kind === 'blob'
+    let name = this.info.fileName
+    if (isData || isTempReentry) {
+      if (isData && (this.mime === '' || this.mime.includes('/*') ||
+        this.mime === 'application/octet-stream')) {
+        this.mime = sniffDataUrlMime(this.info.url)
+      }
+      if (name === '') {
+        name = dataUrlRandomName(this.mime)
+      } else if (name.indexOf('.', Math.max(0, name.length - 7)) < 0 && this.mime !== '') {
+        const ext = extOfMime(this.mime)
+        if (ext !== null) {
+          name = `${name}.${ext}`
+        }
+      }
+    }
+    if (name === '') {
+      name = guessFileName(this.info.url, this.disposition, this.mime)
+      if (name.endsWith('.apk')) {
+        this.mime = 'application/vnd.android.package-archive'
+      }
+    }
+    this.fileName = name
+    // w.V1 尾部：网络源未知大小发 HEAD；data: 未知大小采样估算（q3）
+    if (this.isNetworkUrl(this.info.url)) {
+      if (this.fileSize <= 0) {
+        this.probeHead()
+      }
+    } else if (isData && this.fileSize <= 0) {
+      this.fileSize = dataUrlSizeEstimate(this.info.url)
+      if (this.fileSize > 1019904) {
+        this.copyLinkVisible = false
+      }
+    }
   }
-
-  // 文件大于 64198568 字节时显示复制链接按钮
-  private static readonly COPY_LINK_THRESHOLD: number = 64198568
 
   build() {
     Column() {
@@ -4013,37 +4073,45 @@ struct DownloadConfirmOverlay {
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
           .margin({ bottom: 6 })
         Row() {
-          TextInput({ text: this.fileName })
+          TextInput({
+            text: this.fileName,
+            placeholder: $r('app.string.download_file_name_hint'),
+            controller: this.inputController
+          })
             .height(40)
             .fontSize(14)
             .backgroundColor($r('app.color.surface'))
             .fontColor($r('app.color.fg'))
             .caretColor($r('app.color.accent'))
+            .enterKeyType(EnterKeyType.Done)
             .width('100%')
             .onChange((value: string) => {
               this.fileName = value
             })
+            .onFocus(() => {
+              this.inputFocused = true
+              this.applyFocusSelection()
+            })
+            .onBlur(() => {
+              this.inputFocused = false
+            })
         }
         .width('100%')
         .padding({ left: 16, right: 16 })
-        if (this.info.size > 0) {
-          Text($r('app.string.file_size_label', this.sizeText(this.info.size)))
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .width('100%')
-            .padding({ left: 16, right: 16 })
-        }
-        if (this.info.size > DownloadConfirmOverlay.COPY_LINK_THRESHOLD) {
-          Text($r('app.string.copy_link'))
-            .fontSize(14)
-            .fontColor($r('app.color.accent'))
-            .width('100%')
-            .padding({ left: 16, right: 16 })
-            .onClick(() => {
-              this.copyUrl()
-            })
-        }
+        Text($r('app.string.file_size_label', dlSizeText(this.fileSize)))
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .width('100%')
+          .padding({ left: 16, right: 16 })
         Row() {
+          if (this.copyLinkVisible) {
+            UiaDialogButton({
+              label: $r('app.string.copy_link'),
+              onAction: (): void => {
+                this.copyUrl()
+              }
+            })
+          }
           Blank().layoutWeight(1)
           UiaDialogButton({
             label: $r('app.string.cancel'),
@@ -4052,7 +4120,7 @@ struct DownloadConfirmOverlay {
             }
           })
           UiaDialogButton({
-            label: $r('app.string.download_btn'),
+            label: $r('app.string.confirm'),
             onAction: (): void => {
               this.confirm()
             }
@@ -4066,7 +4134,7 @@ struct DownloadConfirmOverlay {
       .backgroundColor($r('app.color.dialog_bg'))
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
-      // 卡片吞掉点击：防止点标题/文件信息文字等无手势区域透传到遮罩误关弹窗
+      // 卡片吞掉点击：防止点标题/文件信息文字等无手势区域透传到遮罩
       .onClick(() => {
       })
     }
@@ -4075,19 +4143,81 @@ struct DownloadConfirmOverlay {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .backgroundColor('rgba(0,0,0,0.4)')
-    .onClick(() => {
-      this.cancel()
+    // R1 setCanceledOnTouchOutside(false)：点遮罩不关闭
+  }
+
+  // URLUtil.isNetworkUrl：http(s):// 前缀（忽略大小写）
+  private isNetworkUrl(url: string): boolean {
+    if (url.length > 6 && url.substring(0, 7).toLowerCase() === 'http://') {
+      return true
+    }
+    return url.length > 7 && url.substring(0, 8).toLowerCase() === 'https://'
+  }
+
+  // w.m3：聚焦选择——无扩展名或扩展名≥7 字符全选，否则选到扩展名前
+  private applyFocusSelection(): void {
+    const text = this.fileName
+    const dot = text.lastIndexOf('.')
+    if (dot === -1 || text.length - dot >= 7) {
+      this.inputController.setTextSelection(0, text.length)
+    } else {
+      this.inputController.setTextSelection(0, dot)
+    }
+  }
+
+  // w.r3/n3：HEAD 探测（Cookie/Referer=self/UA(web 类)），失败静默（w7.e0）
+  private probeHead(): void {
+    const session = http.createHttp()
+    const header: Record<string, string> = {}
+    const cookie = freshWebCookie(this.info.url)
+    if (cookie !== '') {
+      header['Cookie'] = cookie
+    }
+    header['Referer'] = this.info.url
+    if (this.info.ua !== '') {
+      header['User-Agent'] = this.info.ua
+    }
+    const options: http.HttpRequestOptions = {
+      method: http.RequestMethod.HEAD,
+      header: header,
+      expectDataType: http.HttpDataType.STRING
+    }
+    session.request(this.info.url, options).then((response: http.HttpResponse) => {
+      if (response.responseCode === 200) {
+        this.applyHeadResponse(response.header)
+      }
+      session.destroy()
+    }).catch((error: BusinessError) => {
+      console.error(`download head probe failed: ${error.message}`)
+      session.destroy()
     })
   }
 
-  private sizeText(size: number): string {
-    if (size < 1024) {
-      return `${size} B`
+  // w.n3 200 响应 + w.k3：覆盖大小/mime/disposition/文件名（overwritable 默认 true），复制链接 >64198568 隐藏
+  private applyHeadResponse(header: Object): void {
+    const headers = header as Record<string, string>
+    this.fileSize = parseLong(headerValue(headers, 'Content-Length'))
+    const contentType = headerValue(headers, 'Content-Type')
+    if (contentType !== '') {
+      const semi = contentType.indexOf(';')
+      this.mime = semi > 0 ? contentType.substring(0, semi) : contentType
     }
-    if (size < 1024 * 1024) {
-      return `${(size / 1024).toFixed(1)} KB`
+    const disposition = headerValue(headers, 'Content-Disposition')
+    if (disposition !== '') {
+      this.disposition = disposition
     }
-    return `${(size / 1024 / 1024).toFixed(1)} MB`
+    const name = guessFileName(this.info.url, this.disposition, this.mime)
+    if (name.endsWith('.apk')) {
+      this.mime = 'application/vnd.android.package-archive'
+    }
+    if (this.fileName !== name) {
+      this.fileName = name
+      // k3 失焦再聚焦重触发 m3 的等效：聚焦态直接重设选择区
+      if (this.inputFocused) {
+        this.applyFocusSelection()
+      }
+    }
+    this.copyLinkVisible = !(this.fileSize > 64198568)
   }
 
   private copyUrl(): void {

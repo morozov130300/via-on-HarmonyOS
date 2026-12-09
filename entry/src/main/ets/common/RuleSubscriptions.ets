@@ -11,7 +11,7 @@ export interface ParsedRules {
   count: number
 }
 
-// 原版逐行解析为网络规则/元素隐藏并保留全部语法（b5/c.java:600-605 v()）
+// 逐行解析为网络规则/元素隐藏并保留全部语法
 export function parseAbpRules(body: string): ParsedRules {
   const blocks: string[] = []
   const allows: string[] = []
@@ -67,7 +67,7 @@ export class RuleSubManager {
     }
   }
 
-  // 原版 b5/c.java:325-346 i()：github 源下载失败回退 jsdelivr 镜像。
+  // github 源下载失败回退 jsdelivr 镜像。
   // 与 ScriptUpdater.mirrorUrlOf（s5/b.f）同语义：gh 镜像必须带 '@' 分隔 branch/path。
   private mirrorUrl(url: string): string | null {
     return mirrorUrlOf(url)
@@ -105,7 +105,7 @@ export class RuleSubManager {
     return parsed.count
   }
 
-  // 原版 b5/c.java:164：响应码 200 且 Content-Type 为 text/plain 才落盘；UA Chrome/83（b5/c:155）
+  // 响应码 200 且 Content-Type 为 text/plain 才落盘；UA Chrome/83
   private async fetchText(url: string): Promise<string | null> {
     const request = http.createHttp()
     try {
@@ -132,7 +132,7 @@ export class RuleSubManager {
     }
   }
 
-  // 原版 z7/v0.java 预览页：读取本地规则文件逐行展示
+  // 预览页：读取本地规则文件逐行展示
   readSubLines(context: Context, key: string): string[] {
     const lines: string[] = []
     const paths = [`${this.subsDir(context)}/${key}.block`, `${this.subsDir(context)}/${key}.allow`]

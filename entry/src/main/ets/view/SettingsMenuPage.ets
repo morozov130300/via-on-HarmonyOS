@@ -1,14 +1,14 @@
-// 定制菜单页：1:1 复刻原版 Uia 7.4.0 i8/s（定制菜单 Fragment）
-// 结构（原版 i8/s.X1）：单个 5 列 Grid，扁平列表 =
-//   [提示行「按住并拖动即可重新排列条目」(i8/x)] + 当前菜单条目 + [提示行「按住并拖动或点击来添加条目」] + 可添加条目
-// 拖拽（i8/s.b/ItemTouchHelper）：仅菜单条目(m)可拖；落位 x3()；点击（i8/s.g3）：菜单区点击=移到池区首位，
-// 池区点击=加入菜单末尾（A3()：池区取走插到当前菜单尾部），设置(id10)双向均不可移出（p3/x3）。
-// 保存（i8/s.z3→O2/H2）：displayedmenus / hiddenmenus 逗号数字串。
-// 单元格（i8/o.d+l）：背景 drawable/o（圆角 18dp、按压 #30808080）、padding 15dp(上下) 5dp(左右)、
-//   图标上文字下、图标 tint attr a9（日 #232323/夜 #9f9f9f）、文字 11sp（dimen ab）、图标-文字 2dp、双行省略。
-// 提示行（i8/y.d）：上下 margin 16dp、左右 padding 16dp、14sp（dimen a_）、色 attr ad（日 #8a000000/夜 #99ffffff）。
+// 定制菜单页（定制菜单 Fragment）
+// 结构：单个 5 列 Grid，扁平列表 =
+//   [提示行「按住并拖动即可重新排列条目」] + 当前菜单条目 + [提示行「按住并拖动或点击来添加条目」] + 可添加条目
+// 拖拽：仅菜单条目可拖；点击：菜单区点击=移到池区首位，
+// 池区点击=加入菜单末尾（池区取走插到当前菜单尾部），设置双向均不可移出。
+// 保存：displayedmenus / hiddenmenus 逗号数字串。
+// 单元格：背景圆角 18dp、按压 #30808080、padding 15dp(上下) 5dp(左右)、
+//   图标上文字下、图标 tint（日 #232323/夜 #9f9f9f）、文字 11sp、图标-文字 2dp、双行省略。
+// 提示行：上下 margin 16dp、左右 padding 16dp、14sp、色（日 #8a000000/夜 #99ffffff）。
 // 页面底色：主题 windowBackground（日 #ffffff / 夜 #000000）。
-// 重置确认弹窗（i8/s.a3 → w5/k）：标题「重置为默认设置」16sp 粗体、正文「你确定继续吗？」14sp、
+// 重置确认弹窗：标题「重置为默认设置」16sp 粗体、正文「你确定继续吗？」14sp、
 //   左下「取消」右下「重置」14sp #6f8de1 minWidth 56dp padding 16dp，
 //   弹窗背景圆角 18dp 描边 1dp #30808080 底色 #ffffff/#1c1b1d、dim 0.4。
 import { AppSettings } from '../common/Settings'
@@ -30,14 +30,14 @@ const KIND_POOL: string = 'pool'
 
 // 提示行高度：14sp 文字 + 上下 margin16/padding16 ≈ 16+16+22 ≈ 54vp
 const SEP_HEIGHT: number = 54
-// 单元格高度：15dp padding + 图标(24) + 2dp + 文字(2×15) + 15dp ≈ 76dp（i8/o.d 数值）
+// 单元格高度：15dp padding + 图标(24) + 2dp + 文字(2×15) + 15dp ≈ 76dp
 const CELL_HEIGHT: number = 76
-// 原版 i8/s.A3() → adapter.p(...) → notifyItemMoved → DefaultItemAnimator.X()（move 分支）
-//   X() 用 setDuration(n())，n() 返回 RecyclerView.l.f1246e，初值 250（RecyclerView.java:1366）
-//   插值器：e.java:536-540 e0() 里 f1391s = new ValueAnimator().getInterpolator()
-//   = ValueAnimator.sDefaultInterpolator = AccelerateDecelerateInterpolator
-// （四个 getter 别再混：l()=120 add / m()=250 change / n()=250 move / o()=120 remove）
-// 故此处为 250ms + accelerate_decelerate，不是移植侧原先自造的 220ms + EaseOut。
+// 列表条目移动动画：move 分支 250ms + accelerate_decelerate 插值
+//   （add/remove 120ms、change/move 250ms）
+
+
+
+// 注意：此处为 250ms + accelerate_decelerate，不是 220ms + EaseOut。
 const MENU_MOVE_DURATION: number = 250
 
 class FlatMenuItem {
@@ -55,16 +55,16 @@ export struct SettingsMenuPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // 单一扁平数组：sep_top → active… → sep_bottom → pool…（与 i8/s.y3 同构）
+  // 单一扁平数组：sep_top → active… → sep_bottom → pool…
   @Local items: FlatMenuItem[] = []
   // 两条全宽提示行都依赖 irregularIndexes
   @Local layoutOptions: GridLayoutOptions = {
     regularSize: [1, 1],
     irregularIndexes: [0]
   }
-  // 拖拽过程中 onMove 连续落位，持久化做防抖（原版在 onPause/onSave 一次性 z3()）
+  // 拖拽过程中 onMove 连续落位，持久化做防抖（在 onPause/onSave 一次性保存）
   private persistTimer: number = -1
 
   aboutToAppear(): void {
@@ -79,7 +79,7 @@ export struct SettingsMenuPage {
     await this.persistNow()
   }
 
-  // 对应 i8/s.w3()：displayedmenus(t0) 顺序构建当前菜单区；hiddenmenus(F2) 构建池区；
+  // displayedmenus 顺序构建当前菜单区；hiddenmenus 构建池区；
   // c() 集合里未出现在两表中的 id（新版新增条目）按升序补进池区尾部。
   private loadFromSettings(): void {
     const active: string[] = []
@@ -101,7 +101,7 @@ export struct SettingsMenuPage {
         pool.push(id)
       }
     }
-    // c() 集合剩余（从未写入 order/hidden 的新条目）：排序后补进池区（i8/s.w3 else 分支）
+    // c() 集合剩余（从未写入 order/hidden 的新条目）：排序后补进池区
     for (let i = 0; i < MENU_DEFAULT_ORDER.length; i++) {
       const id = MENU_DEFAULT_ORDER[i]
       if (!seen.has(id)) {
@@ -109,7 +109,7 @@ export struct SettingsMenuPage {
         pool.push(id)
       }
     }
-    // i8/s.p3：设置(id10)必须留在当前菜单区
+    // 设置(id10)必须留在当前菜单区
     if (active.indexOf('settings') < 0) {
       active.push('settings')
     }
@@ -158,7 +158,7 @@ export struct SettingsMenuPage {
     return range
   }
 
-  // 对应 i8/s.A3()：active 移除后插入 pool 首位；pool 移除后追加 active，随后 y3() 重建列表。
+  // active 移除后插入 pool 首位；pool 移除后追加 active，随后重建列表。
   // 设置(id10)不可移出菜单区（g3 里 b()==10 直接 return）。
   private onCellClick(item: FlatMenuItem): void {
     if (item.id === 'settings') {
@@ -222,7 +222,7 @@ export struct SettingsMenuPage {
     return -1
   }
 
-  // 对应 i8/s.x3()：按原版 s3/u3/v3/o3/t3 将 adapter 目标行映射到分区数组下标。
+  // 将 adapter 目标行映射到分区数组下标。
   private onFlatMove(from: number, to: number): void {
     if (from === to || from < 0 || to < 0 || from >= this.items.length || to >= this.items.length) {
       return
@@ -289,7 +289,7 @@ export struct SettingsMenuPage {
     }, 300)
   }
 
-  // 对应 i8/s.z3()：保存 displayedmenus / hiddenmenus（settings.p3 保证设置在菜单区）
+  // 保存 displayedmenus / hiddenmenus（设置保证在菜单区）
   private async persistNow(): Promise<void> {
     const order: string[] = []
     const hidden: string[] = []
@@ -323,7 +323,7 @@ export struct SettingsMenuPage {
     this.loadFromSettings()
   }
 
-  // i8/s.a3：右上「重置」→ w5/k 确认弹窗（标题 rw「重置为默认设置」/ 正文 g8「你确定继续吗？」/
+  // 右上「重置」→ 确认弹窗（标题「重置为默认设置」/ 正文「你确定继续吗？」/
   // 确认 ao「重置」/ 取消 R.string.cancel）。布局 u：标题16sp粗体、正文14sp、按钮14sp #6f8de1。
   // 弹窗背景 drawable t/u：圆角 18dp、描边 1dp #30808080、底色 日#ffffff/夜#1c1b1d、dim 0.4。
   // 圆角/底色/描边都落在内容根节点自身（openCustomDialog backgroundColor 透明，
@@ -358,7 +358,7 @@ export struct SettingsMenuPage {
 
   @Builder
   ResetConfirmDialog() {
-    // w5/k.m + layout u + drawable t/u：根节点自身就是弹窗卡（圆角18dp+描边+底色），
+    // 根节点自身就是弹窗卡（圆角18dp+描边+底色），
     // 圆角画在最外层内容节点上，openCustomDialog 底板透明，不再多套一层壳
     Column() {
       // 标题 style a7→a0：16sp 粗体 attr ac，padding 上下8 左右16，margin 底 6
@@ -430,7 +430,7 @@ export struct SettingsMenuPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -456,7 +456,7 @@ export struct SettingsMenuPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -486,8 +486,8 @@ export struct SettingsMenuPage {
           ForEach(this.items, (item: FlatMenuItem) => {
             GridItem() {
               if (item.kind === KIND_SEPARATOR_TOP) {
-                // i8/y.d：上下 margin16、左右 padding16、14sp、色 attr ad
-                // 原版 i8/s.y3() 无条件添加两条提示行——区空也显示，与原版一致
+                // 提示行：上下 margin16、左右 padding16、14sp
+                // 无条件添加两条提示行——区空也显示
                 Text($r('app.string.drag_to_reorder_hint'))
                   .fontSize(14)
                   .fontColor($r('app.color.menu_hint'))
@@ -504,7 +504,7 @@ export struct SettingsMenuPage {
                   .height('100%')
                   .padding({ left: 16, right: 16, top: 16, bottom: 16 })
               } else {
-                // i8/o.d + l：Column 上下 padding15 左右5、图标上文字下 2dp 间距、11sp 双行
+                // 单元格：Column 上下 padding15 左右5、图标上文字下 2dp 间距、11sp 双行
                 Column({ space: 2 }) {
                   UiaIcon({
                     icon: menuIcon(item.id),
@@ -545,7 +545,7 @@ export struct SettingsMenuPage {
             .height(item.kind === KIND_ACTIVE || item.kind === KIND_POOL ? CELL_HEIGHT : SEP_HEIGHT)
           }, (item: FlatMenuItem) => `${item.kind}_${item.id}`)
             // 拖拽排序走 ForEach.onMove（API 26）：支持跨不规则提示行的宫格拖拽与边缘自动滚动；
-            // 落位回调逐次触发，统一进 onFlatMove 做纯数组 splice（i8/s.x3 语义）
+            // 落位回调逐次触发，统一进 onFlatMove 做纯数组 splice
             .onMove((from: number, to: number) => {
               this.onFlatMove(from, to)
             })
@@ -596,7 +596,7 @@ export struct SettingsMenuPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {

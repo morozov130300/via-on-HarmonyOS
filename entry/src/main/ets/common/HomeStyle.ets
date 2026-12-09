@@ -1,10 +1,10 @@
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { util } from '@kit.ArkTS'
 // 首页定制样式的唯一数据源：首页与定制页共用，保证两边永远一致。
-// 数值型参数（px/百分比）与原版录屏一致，由定制页的主题色导轨滑杆连续调节。
+// 数值型参数（px/百分比），由定制页的主题色导轨滑杆连续调节。
 
-// 背景色板（原版录屏「定制-背景色」调色板 22 色取色，顺序与录屏一致；
-// 反编译产物全库无对应 hex 字面量，属录屏对照依据，非 dex 资源）
+// 背景色板（22 色）：
+// 「定制-背景色」调色板取色，顺序一致
 export const HOME_BG_COLORS: string[] = [
   '#2B78C9', '#353E4D', '#8A6553', '#C07B40', '#E2B482', '#4C4C4C', '#C54748',
   '#F8A246', '#FEC849', '#B4BE74', '#6AC4C4', '#616FBA', '#9B66AA', '#CB9E67',
@@ -22,11 +22,11 @@ export const HOME_LOGO_TYPES: string[] = ['默认', '图片', '文字', 'HTML �
 // 字体风格（视频 15-16s：粗体 斜体 循环切换）
 export const HOME_LOGO_STYLES: string[] = ['常规', '粗体', '斜体', '粗体 斜体']
 
-// Logo 文字色（原版 CSS .logo：浅色 #afafaf / 深色 #fafafa，走 app.color.home_text）
-// Logo 尺寸滑杆范围（px），0 表示自适应（原版 e9.u d(10,127)）
+// Logo 文字色（浅色 #afafaf / 深色 #fafafa，走 app.color.home_text）
+// Logo 尺寸滑杆范围（px），0 表示自适应
 export const HOME_DIM_MIN: number = 10
 export const HOME_DIM_MAX: number = 127
-// 收藏图标宽/高滑杆范围（原版 e9.l d(24,80)），0 表示自适应
+// 收藏图标宽/高滑杆范围，0 表示自适应
 export const HOME_FAV_DIM_MIN: number = 24
 export const HOME_FAV_DIM_MAX: number = 80
 export const HOME_LOGO_FONT_MIN: number = 10
@@ -41,13 +41,13 @@ export const HOME_STROKE_MAX: number = 7
 export const HOME_PCT_MIN: number = 0
 export const HOME_PCT_MAX: number = 100
 
-// 收藏图标：图标样式（原版 e9.l case4：bit21 0=图标优先 1=文字）
+// 收藏图标：图标样式（0=图标优先 1=文字）
 export const HOME_FAV_ICON_STYLES: string[] = ['图标优先', '文字']
-// 图标色彩（原版 e9.l case5：bit22 0=多彩 1=透明）
+// 图标色彩（0=多彩 1=透明）
 export const HOME_FAV_SHADOWS: string[] = ['多彩', '透明']
 
 
-// 原版 r8.d.k()/m()：多彩底色由网址 MD5 派生，非色板——
+// 多彩底色由网址 MD5 派生，非色板——
 // h = md5(url)，R=90+h[0:3]%128，G=90+h[len/2-3:len/2]%128，B=90+h[len-3:]%128
 export async function homeFavColor(url: string): Promise<string> {
   const encoder = new util.TextEncoder()

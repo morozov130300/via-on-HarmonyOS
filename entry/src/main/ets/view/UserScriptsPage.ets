@@ -34,7 +34,7 @@ export struct UserScriptsPage {
   @Local editing: UserScriptRec | null = null
   @Local adding: boolean = false
   @Local downloadInputShow: boolean = false
-  // q4 多选弹窗状态（w5.k.L：全选初始态）
+  // 多选弹窗状态（全选初始态）
   @Local updateSelectShow: boolean = false
   @Local updateNames: string[] = []
   @Local updateChecked: boolean[] = []
@@ -193,7 +193,7 @@ export struct UserScriptsPage {
                 this.settings.setScriptEnabled(isOn)
               }
             })
-            // a6.q(2)：自动更新（仅有带源地址脚本时显示，a0l）
+            // 自动更新（仅有带源地址脚本时显示）
             if (this.anyScriptWithUrl()) {
               Row() {
                 Text($r('app.string.auto_update'))
@@ -212,7 +212,7 @@ export struct UserScriptsPage {
                 this.pickAutoUpdate()
               })
             }
-            // a6.l：脚本分区标题（tq）
+            // 脚本分区标题
             Text($r('app.string.scripts'))
               .fontSize(13)
               .fontColor($r('app.color.fg_secondary'))
@@ -602,7 +602,7 @@ export struct UserScriptsPage {
     }
     const existing = this.findExistingScript(parsed, id)
     const oldVersion = existing !== null ? existing.version : ''
-    // t2.n:124-125：新版本为空回退旧版本，再回退 "0.1"
+    // 新版本为空回退旧版本，再回退 "0.1"
     let newVersion = parsed.version
     if (newVersion === '') {
       newVersion = oldVersion !== '' ? oldVersion : '0.1'
@@ -680,7 +680,7 @@ export struct UserScriptsPage {
     this.settings.saveScript(parsed)
     this.persistScriptMeta(parsed)
     fetchScriptRequires(parsed)
-    // p5.a.J：@resource 依赖预取（缺失/过期即下载）
+    // @resource 依赖预取（缺失/过期即下载）
     prefetchScriptResources(parsed)
     this.toast(`安装 "${parsed.name}" 成功！`)
   }
@@ -735,7 +735,7 @@ export struct UserScriptsPage {
       })
       return
     }
-    // q4 多目标：w5.k.L 多选列表（全选初始态，a0j 更新），确认 → M3 取所选 → w4
+    // 多目标：多选列表（全选初始态、逐项更新），确认后逐项更新
     this.updateTargets = targets
     this.updateNames = targets.map((s: UserScriptRec): string => s.name)
     this.updateChecked = targets.map((): boolean => true)
@@ -881,7 +881,7 @@ const HELP_HTML: string = '<b>Metadata 块</b><br /> Metadata 必须使用如下
   '<br /> // @match https://www.google.com/any/* <br /> // @exclude-match ' +
   'https://www.google.com/any/not_me </tt> <br /><br />'
 
-// g6.p.b(6)：6 位随机小写字母数字（namespace 后缀）
+// 6 位随机小写字母数字（namespace 后缀）
 function randomToken(length: number): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
   let result = ''
@@ -1017,7 +1017,7 @@ export struct ScriptEditOverlay {
       this.onClose()
       return
     }
-    // sa/o.v3:245：基址取既有脚本的下载地址（新脚本为空）
+    // 基址取既有脚本的下载地址（新脚本为空）
     const baseUrl = this.script !== null ? this.script.downloadUrl : ''
     const parsed = parseUserScriptMeta(this.code, baseUrl)
     if (parsed === null) {
@@ -1032,7 +1032,7 @@ export struct ScriptEditOverlay {
         secondaryButton: {
           value: $r('app.string.confirm'),
           action: () => {
-            // sa/o.e3：在正文开头插入默认 Metadata 块
+            // 在正文开头插入默认 Metadata 块
             this.code = META_BLOCK_TEMPLATE + this.code
           this.onDirtyChange(this.code !== this.initialCode)
           }
@@ -1043,7 +1043,7 @@ export struct ScriptEditOverlay {
     this.persistParsed(parsed)
   }
 
-  // sa/o.d3/b3：更新保留原启用位（aVar.g(cVar.j())），新脚本默认启用；保存后关闭
+  // 更新保留原启用位，新脚本默认启用；保存后关闭
   private persistParsed(parsed: UserScriptRec): void {
     if (this.script !== null) {
       parsed.id = this.script.id
@@ -1055,7 +1055,7 @@ export struct ScriptEditOverlay {
     this.settings.saveScript(parsed)
     this.persistScriptMeta(parsed)
     fetchScriptRequires(parsed)
-    // p5.a.J：@resource 依赖预取
+    // @resource 依赖预取
     prefetchScriptResources(parsed)
     this.initialCode = this.code
     this.onDirtyChange(false)

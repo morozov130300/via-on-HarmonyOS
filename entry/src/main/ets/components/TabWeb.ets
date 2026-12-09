@@ -229,7 +229,7 @@ export struct TabWeb {
   private geoInvoke: ((origin: string, allow: boolean, retain: boolean) => void) | null = null
   private geoPendingOrigin: string = ''
   private geoPageOrigin: string = ''
-  // —— 长按上下文菜单（原版 q4.Z7 触点锚定卡片，q5.k.i0 形态）——
+  // —— 长按上下文菜单（触点锚定卡片）——
   @Local ctxMenuVisible: boolean = false
   @Local ctxExpand: boolean = false
   @Local ctxEntries: CtxMenuEntry[] = []
@@ -531,7 +531,7 @@ export struct TabWeb {
         .textZoomRatio(this.textZoomForTab(this.tab.url))
         // 夜间 CSS（darkMode + forceDarkAccess）只作用于普通网页：
         // 主页标签的 about:blank 空白画布一旦被强制深色，会被刷成不透明黑色
-        // 矩形蒙版（无圆角），盖住外壳壁纸——原版夜间模式同样不作用于主页。
+        // 矩形蒙版（无圆角），盖住外壳壁纸——夜间模式不作用于主页。
         .darkMode(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss
           ? WebDarkMode.On : WebDarkMode.Off)
         .forceDarkAccess(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss)
@@ -1138,7 +1138,7 @@ export struct TabWeb {
           }
         })
       }
-      // 长按上下文菜单（原版 q4.Z7 触点锚定卡片，q5.k.i0 形态）
+      // 长按上下文菜单（触点锚定卡片）
       ContextMenuPopup({
         visible: this.ctxMenuVisible,
         entries: this.ctxEntries,
@@ -2050,9 +2050,9 @@ export struct TabWeb {
     TabStore.getInstance().snapshot(this.settings)
   }
 
-  // 统一上下文菜单：原版 q4.Z7（iC==-1 普通网页分支）：
-  // 图片/链接同一菜单，条目集/顺序/条件对齐反编译产物，
-  // 展示形态 = q5.k.i0 触点锚定卡片（40% 遮罩 + 18dp 圆角 + min(240, 短边×4/7) 宽），
+  // 统一上下文菜单（普通网页分支）：
+  // 图片/链接同一菜单，条目集/顺序/条件固定，
+  // 展示形态 = 触点锚定卡片（40% 遮罩 + 18dp 圆角 + min(240, 短边×4/7) 宽），
   // hiddenctxmenus 过滤 + 「更多选项」(36)/「定制菜单」(37) 尾项同 Z7。
   private handleContextMenu(event?: OnContextMenuShowEvent): boolean {
     if (event === undefined) {
@@ -2072,7 +2072,7 @@ export struct TabWeb {
   private openWebContextMenu(event: OnContextMenuShowEvent, link: string, src: string): void {
     const selection = event.param.getSelectionText()
     const pageHttp = this.tab.url.startsWith('http://') || this.tab.url.startsWith('https://')
-    // 按图片 src 判定：http/data:/file:// 均可分享/识码（原版 z11）
+    // 按图片 src 判定：http/data:/file:// 均可分享/识码
     const shareable = src.startsWith('http://') || src.startsWith('https://') ||
       src.startsWith('data:') || src.startsWith('file://')
     const networkLink = link.startsWith('http://') || link.startsWith('https://')
@@ -2143,7 +2143,7 @@ export struct TabWeb {
       }))
     }
     if (link !== '' && this.settings.jsEnabled) {
-      // 自由复制(35)：注入自由复制选段脚本（原版 f9477g1.C）
+      // 自由复制(35)：注入自由复制选段脚本
       candidates.push(new CtxMenuEntry(35, $r('app.string.free_select'), (): void => {
         try {
           this.tab.controller.runJavaScript(freeSelectArmJs())

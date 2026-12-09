@@ -9,7 +9,7 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 interface EngineRow {
-  // 原版引擎 int id（内置负数、自定义记录主键 ≥1）
+  // 引擎 int id（内置负数、自定义记录主键 ≥1）
   id: number
   key: string
   name: string
@@ -17,17 +17,17 @@ interface EngineRow {
   enabled: boolean
 }
 
-// 原版 hb/i6：搜索工具栏设置页
-// 行1 = 启用搜索工具栏开关（w9.a bit32768，默认启用）；
+// 搜索工具栏设置页
+// 行1 = 启用搜索工具栏开关（默认启用）；
 // 「搜索引擎」分节 = 内置+自定义引擎行：副标题「默认」仅默认引擎，
 // 勾选 = 从禁用表(searchToolbarDisabled)增删（默认引擎不可禁用），
-// 长按拖拽重排写 searchToolbarOrder；未出现在顺序表的引擎排在最后（ib.q）
+// 长按拖拽重排写 searchToolbarOrder；未出现在顺序表的引擎排在最后
 @ComponentV2
 export struct SettingsSearchToolbarPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local rows: EngineRow[] = []
 
@@ -55,7 +55,7 @@ export struct SettingsSearchToolbarPage {
       const entry = this.settings.customEngines[i]
       all.push(new SearchEngineDef(`custom:${entry.id}`, entry.name, entry.template, entry.id))
     }
-    // 原版 ib.q：按 searchToolbarOrder（int id 逗号串）中的位置排序，未登记的排最后（保持原相对序）
+    // 按 searchToolbarOrder（int id 逗号串）中的位置排序，未登记的排最后（保持原相对序）
     const order = this.settings.searchToolbarOrder
     const rank = (engine: SearchEngineDef): number => {
       const idx = order.indexOf(String(engine.id))
@@ -83,7 +83,7 @@ export struct SettingsSearchToolbarPage {
     this.rows = rows
   }
 
-  // 原版存储格式：引擎 int id 逗号串
+  // 存储格式：引擎 int id 逗号串
   private persistDisabled(): void {
     const disabled: string[] = []
     for (let i = 0; i < this.rows.length; i++) {
@@ -110,7 +110,7 @@ export struct SettingsSearchToolbarPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -136,7 +136,7 @@ export struct SettingsSearchToolbarPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -161,7 +161,7 @@ export struct SettingsSearchToolbarPage {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        // 原版 hb/i6.X1：单一 RecyclerView，[0]=开关行 [1]=「搜索引擎」分组头 [2..]=引擎行；
+        // 单一列表，[0]=开关行 [1]=「搜索引擎」分组头 [2..]=引擎行；
         // ItemTouchHelper 长按拖拽仅对 index≥2 生效，落下后 v3() 把顺序写入 e2 键（searchToolbarOrder）
         List() {
           ListItem() {
@@ -201,7 +201,7 @@ export struct SettingsSearchToolbarPage {
                   .select(row.enabled)
                   .enabled(this.settings.searchToolbarEnabled && row.subtitle === '')
                   .onChange((value: boolean) => {
-                    // 原版 i6.k3：副标题非空（默认引擎）不可切换
+                    // 副标题非空（默认引擎）不可切换
                     if (row.subtitle !== '') {
                       return
                     }
@@ -228,7 +228,7 @@ export struct SettingsSearchToolbarPage {
         .layoutWeight(1)
         .edgeEffect(EdgeEffect.Spring)
         .onItemDragStart((event: ItemDragInfo, index: number) => {
-          // 原版 c.y()/c.r()：index<2（开关/分组头）不可拖拽
+          // index<2（开关/分组头）不可拖拽
           if (index < 2) {
             return
           }
@@ -242,7 +242,7 @@ export struct SettingsSearchToolbarPage {
           const to = insertIndex - 2
           const moved = this.rows.splice(from, 1)[0]
           this.rows.splice(to, 0, moved)
-          // 原版 v3()：拖拽落下后顺序写入 searchToolbarOrder
+          // 拖拽落下后顺序写入 searchToolbarOrder
           this.persistOrder()
         })
       }
@@ -283,7 +283,7 @@ export struct SettingsSearchToolbarPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {

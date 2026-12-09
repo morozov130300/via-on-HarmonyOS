@@ -2,7 +2,7 @@ import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { BackupCrypto } from './BackupCrypto'
 
-// 原版 z8/w3.r（:292-310）：图标缓存文件基名
+// 图标缓存文件基名
 // 空→"untitled"；http(s)（长度>6/>7 前缀忽略大小写）→ host 小写
 // （截到首个 '/'，无则 '?'，再无则串尾，且 end>start 才取 host）；其余→md5hex(小写)
 export async function favIconBaseName(url: string): Promise<string> {
@@ -31,7 +31,7 @@ export async function favIconBaseName(url: string): Promise<string> {
   return await BackupCrypto.md5Hex(url.toLowerCase())
 }
 
-// 原版 g1.java:122：网页收到图标后保存缓存文件（filesDir/icon/<基名>.png）
+// 网页收到图标后保存缓存文件（filesDir/icon/<基名>.png）
 export async function saveFaviconCache(favicon: image.PixelMap, url: string, filesDir: string): Promise<void> {
   const base = await favIconBaseName(url)
   const dir = `${filesDir}/icon`
@@ -55,7 +55,7 @@ export async function saveFaviconCache(favicon: image.PixelMap, url: string, fil
   }
 }
 
-// 原版 p8/d.java:71 主页生成期按网址探测图标缓存：文件存在即用，否则空串
+// 主页生成期按网址探测图标缓存：文件存在即用，否则空串
 export async function probeFaviconCache(url: string, filesDir: string): Promise<string> {
   if (url === '') {
     return ''

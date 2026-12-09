@@ -7,7 +7,7 @@ interface RectLike {
 }
 
 // 设置搜索定位器：目标页解析搜索参数，滚动到被索引行并在其位置播放 1800ms 渐隐高亮
-// 对照原版 mark/via/settings/search/SettingsSearchLocator：
+// 设置搜索定位器：
 // settings_search_target（行 id）+ settings_search_consumed（防重复）
 export class SearchTargetHost {
   scroller: Scroller

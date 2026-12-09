@@ -2,9 +2,9 @@ import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 
 // 自写 STORE（不压缩）ZIP writer：替换 zlib.compressFile
-// 原版 d4.java 用 java.util.zip（默认可压缩），条目名与顺序由
+// java.util.zip 默认可压缩，条目名与顺序由
 // ZipBackupManager.b 决定（info.enc 最先、data-for-older-versions 最后、平铺无目录）。
-// zlib.compressFile 只能整目录打包且条目带目录前缀，无法满足原版平铺布局，
+// zlib.compressFile 只能整目录打包且条目带目录前缀，无法满足平铺布局，
 // 故按 ZIP 规范自实现（本地文件头 + 中央目录 + EOCD，STORE 方法 + CRC32）。
 class ZipEntry {
   name: string

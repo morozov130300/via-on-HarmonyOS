@@ -7,17 +7,17 @@ export struct UiaIcon {
   @Param @Require icon: Resource
   @Param iconSize: number = 24
   @Param iconColor: ResourceColor = $r('app.color.fg')
-  // 原版 lb.b.a：皮肤图标名（如 ic_menu_night）。非空且当前皮肤目录存在 <name>.png
-  // 时用皮肤位图替换默认资源（lb.a.b 96x96 BitmapDrawable），空串走默认资源
+  // 皮肤图标名（如 ic_menu_night）。非空且当前皮肤目录存在 <name>.png
+  // 时用皮肤位图替换默认资源（96x96 BitmapDrawable），空串走默认资源
   @Param iconName: string = ''
   // Grid 拖拽场景（如定制菜单宫格）内置的 Image 拖拽会抢走宿主 GridItem 的拖拽事件，
   // 需要在宫格内禁用（ faqs-arkui-1188），因此暴露开关，默认保持原行为
   @Param imageDraggable: boolean = true
-  // 原版前进图标为 rotate 180° 的返回图标（drawable/a3.xml：<rotate drawable=@drawable/b2 ...>）
+  // 前进图标为 rotate 180° 的返回图标
   @Param rotateDeg: number = 0
   @Local private settings: AppSettings = AppSettings.getInstance()
 
-  // 等价原版 PorterDuff.SRC_IN 着色：图标本体是纯黑 alpha 蒙版 PNG（uia_ic_*/uia_menu_*），
+  // 等价 PorterDuff.SRC_IN 着色：图标本体是纯黑 alpha 蒙版 PNG（uia_ic_*/uia_menu_*），
   // RGB 整体替换为目标色、alpha 保留原图（与已验证可用的小组件卡片同口径 0~1 归一化）。
   // 旧写法把目标色塞进「alpha 系数列」（R' = r*A），r/g/b 又没归一化到 0~1，
   // 结果通道值被钳到 255 → 所有图标恒为白色，浅色底上直接看不见（真机实测）。
@@ -38,7 +38,7 @@ export struct UiaIcon {
       0, 0, 0, 1, 0];
   }
 
-  // 原版 lb.a.a：当前皮肤下存在 <iconName>.png 则返回其路径（皮肤需重启生效，无需响应式）
+  // 当前皮肤下存在 <iconName>.png 则返回其路径（皮肤需重启生效，无需响应式）
   private skinPath(): string | null {
     if (this.iconName === '') {
       return null
@@ -89,7 +89,7 @@ export struct UiaIcon {
 
   build() {
     if (this.skinPath() !== null) {
-      // 皮肤位图（lb.a.b）：按原样渲染，同菜单 ImageView 主题着色
+      // 皮肤位图：按原样渲染，同菜单 ImageView 主题着色
       Image(`file://${this.skinPath()}`)
         .width(this.iconSize)
         .height(this.iconSize)

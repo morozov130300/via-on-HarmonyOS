@@ -35,7 +35,7 @@ function javaStringHash(s: string): number {
   return h
 }
 
-// data-for-older-versions.txt 的键序复刻：l9/d.a 用 HashMap 装载七键，
+// data-for-older-versions.txt 的键序：
 // org.json.JSONObject(HashMap) 按 HashMap 迭代序输出（容量 16，桶序 + 链序）
 function javaHashMapOrderedRecord(source: Record<string, Object>): Record<string, Object> {
   const keys = Object.keys(source)
@@ -62,26 +62,26 @@ function isIntegerString(s: string): boolean {
   return /^[+-]?\d+$/.test(s)
 }
 
-// 原版 mark.uia.data.backup2.ZipBackupManager 全量导出/还原 1:1 移植
-// （全部原版方法已亲自核实）：
-// - ZipBackupManager.b（:116-204）：条目顺序 info.enc → bookmarks.html →
+// 全量导出/还原（ZipBackupManager）：
+// - 导出条目顺序 info.enc → bookmarks.html → favorites.txt → icons.zip →
+//   history.txt → tabs.txt → settings.txt(+附件) → pass.enc → data-for-older-versions.txt
 //   favorites.txt → icons.zip → history.txt → tabs.txt → settings.txt(+附件)
 //   → pass.enc → data-for-older-versions.txt
-// - ZipBackupManager.e（:254-312）：还原 handler 序 d,f,g,m,l（mode 0），
-//   pass.enc 仅在提供密码时解密，data-for-older 不恢复（m9/e.b 为空）
-// - m9/d（bookmarks.html 导出条件：文件夹+书签非全空；导入 mode0 =
-//   p.p 重映射 + o9/g.x 合并，无 clear）
-// - m9/f（favorites.txt + icons.zip；导入：空行中止、坏 JSON 中止收集但
+// - 还原 handler 序 bookmarks,favorites,history,tabs,settings（mode 0），
+//   pass.enc 仅在提供密码时解密，data-for-older 不恢复
+// - bookmarks.html 导出条件：文件夹+书签非全空；导入 mode0 =
+//   重映射 + 合并，无 clear）
+// - favorites.txt + icons.zip；导入：空行中止、坏 JSON 中止收集但
 //   仍合并已收集项、url 为空跳过、icons 解压后按文件存在回写）
-// - m9/g（history.txt；导入：空行/坏 JSON 跳过、url 为空跳过、mode0 无 clear）
-// - m9/m（tabs.txt；导入：空行/坏 JSON 跳过、url 为空跳过、追加去重）
-// - m9/i（pass.csv 表头 name,url,username,password,note → AES → pass.enc）
-// - m9/e（(flags&31)==31 时写 data-for-older-versions.txt =
-//   JSONObject(l9/d.a(...,false)).toString()）
-// - l9/a..j（七键值；z10=false 时值原样，均为 base64(trim(...))）
-// - z8/w3.r/l（图标文件名 r(url)：空=untitled、http(s) 取 host 小写、
-//   其余 md5hex(小写)）
-// 时间制：原版秒、本工程毫秒（导出 /1000、导入 *1000；history 例外——
+// - history.txt；导入：空行/坏 JSON 跳过、url 为空跳过、mode0 无 clear
+// - tabs.txt；导入：空行/坏 JSON 跳过、url 为空跳过、追加去重
+// - pass.csv 表头 name,url,username,password,note → AES → pass.enc
+// - (flags&31)==31 时写 data-for-older-versions.txt
+//   JSON 序列化
+// - 七键值；值均为 base64(trim(...))
+// - 图标文件名：空=untitled、http(s) 取 host 小写、其余 md5hex(小写)
+
+// 时间制：导出 /1000、导入 *1000（秒↔毫秒）；history 例外——
 // 本工程 history.visited 即秒，导出原样、导入原样）
 export class BackupManager {
   private static instance: BackupManager | null = null
@@ -181,7 +181,7 @@ export class BackupManager {
     }
   }
 
-  // 原版 hb/c4.k3 位表：0→2书签 1→4主页收藏 2→8历史 3→16关闭的标签页 4→1设置 5→32保存的密码
+  // 位表：0→2书签 1→4主页收藏 2→8历史 3→16关闭的标签页 4→1设置 5→32保存的密码
   static readonly EXPORT_BIT_SETTINGS: number = 1
   static readonly EXPORT_BIT_BOOKMARKS: number = 2
   static readonly EXPORT_BIT_FAVORITES: number = 4
@@ -198,7 +198,7 @@ export class BackupManager {
     return s
   }
 
-  // z8/w3.r：图标文件基名（逻辑移至 FavIcons.favIconBaseName 共用）
+  // 图标文件基名（逻辑在 FavIcons.favIconBaseName 共用）
   private async iconBaseName(url: string): Promise<string> {
     return favIconBaseName(url)
   }
@@ -219,7 +219,7 @@ export class BackupManager {
       writer.addBytes('info.enc', BackupCrypto.xorInfo(uuid))
     }
 
-    // ---- bookmarks.html（m9/d.a：文件夹+书签非全空才产出）----
+    // ---- bookmarks.html（文件夹+书签非全空才产出）----
     let folders: BookmarkFolderRec[] = []
     let bookmarks: BookmarkRec[] = []
     if ((flags & BackupManager.EXPORT_BIT_BOOKMARKS) !== 0) {
@@ -230,7 +230,7 @@ export class BackupManager {
       }
     }
 
-    // ---- favorites.txt + icons.zip（m9/f.a）----
+    // ---- favorites.txt + icons.zip ----
     if ((flags & BackupManager.EXPORT_BIT_FAVORITES) !== 0) {
       const favs = await db.listHomeFavs()
       if (favs.length > 0) {
@@ -270,7 +270,7 @@ export class BackupManager {
       }
     }
 
-    // ---- history.txt（m9/g.a：非空才产出）----
+    // ---- history.txt（非空才产出）----
     if ((flags & BackupManager.EXPORT_BIT_HISTORY) !== 0) {
       const history = await db.listHistory()
       if (history.length > 0) {
@@ -287,7 +287,7 @@ export class BackupManager {
       }
     }
 
-    // ---- tabs.txt（m9/m.a：数据源 = 最近关闭标签库 na.h.g()，非当前打开标签）----
+    // ---- tabs.txt（数据源 = 最近关闭标签库，非当前打开标签）----
     if ((flags & BackupManager.EXPORT_BIT_TABS) !== 0) {
       await ClosedTabsStore.getInstance().ensureInit()
       const closed = ClosedTabsStore.getInstance().entries
@@ -308,7 +308,7 @@ export class BackupManager {
       }
     }
 
-    // ---- settings.txt + 附件（m9/l.a：settings.txt 条目最先，附件随后）----
+    // ---- settings.txt + 附件（settings.txt 条目最先，附件随后）----
     if ((flags & BackupManager.EXPORT_BIT_SETTINGS) !== 0) {
       const attachments: SettingsAttachment[] = []
       const settingsTxt = await BackupSettings.buildSettingsTxt(AppSettings.getInstance(), context,
@@ -321,9 +321,9 @@ export class BackupManager {
       }
     }
 
-    // ---- pass.enc（m9/i.a：pass.csv 表头 + AES/CBC → pass.enc）----
+    // ---- pass.enc（pass.csv 表头 + AES/CBC → pass.enc）----
     if (password !== null && uuid !== null && (flags & BackupManager.EXPORT_BIT_PASSWORDS) !== 0) {
-      // z8/w0.j：PBKDF2WithHmacSHA1(password, salt=UTF-8(uuid), 10000, 256bit)
+      // PBKDF2WithHmacSHA1(password, salt=UTF-8(uuid), 10000, 256bit)
       const key = BackupCrypto.pbkdf2Sha1(password, BackupCrypto.utf8Encode(uuid), 10000, 32)
       // 用户拍板豁免：本工程无密码数据，勾选 bit32 时导出不含密码条目，
       // 仅写 CSV 表头以维持安卓端 pass.enc 格式可解析（真互通）
@@ -332,12 +332,12 @@ export class BackupManager {
       writer.addBytes('pass.enc', enc)
     }
 
-    // ---- data-for-older-versions.txt（m9/e.a：(flags&31)==31 才产出）----
+    // ---- data-for-older-versions.txt（(flags&31)==31 才产出）----
     if ((flags & 31) === 31) {
       const values: Record<string, Object> = {}
       const s = AppSettings.getInstance()
       const state = BackupSettings.collectExportState(s)
-      // l9/a（adrules）：u4/a.c(-1) → {custom?, subscribed?}，空对象→""
+      // adrules：{custom?, subscribed?}，空对象→""
       const adrulesObj: Record<string, Object> = {}
       if (s.customRulesText !== '') {
         adrulesObj['custom'] = s.customRulesText
@@ -355,14 +355,14 @@ export class BackupManager {
       }
       values['adrules'] = Object.keys(adrulesObj).length === 0 ? ''
         : BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(JSON.stringify(adrulesObj)))
-      // l9/b（bookmark）：p.d 展平行 → trim → Base64
+      // bookmark：展平行 → trim → Base64
       const flat = flattenForLegacyExport(folders, bookmarks)
       values['bookmark'] = flat === '' ? ''
         : BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(flat))
-      // l9/f（settings）：L2(false).toString().trim() → Base64
+      // settings：序列化 → trim → Base64
       values['settings'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(
         JSON.stringify(BackupSettings.buildSettingsRecord(s, state))))
-      // l9/h（other）：脚本倒序，行 {scriptId,enabled,url,codeV2} → trim → Base64
+      // other：脚本倒序，行 {scriptId,enabled,url,codeV2} → trim → Base64
       let scriptText = ''
       for (let i = s.userScripts.length - 1; i >= 0; i--) {
         const script = s.userScripts[i]
@@ -374,7 +374,7 @@ export class BackupManager {
         scriptText += JSON.stringify(obj) + '\n'
       }
       values['other'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(scriptText.trim()))
-      // l9/e（favorite）：行 {title,url,order} → trim → Base64
+      // favorite：行 {title,url,order} → trim → Base64
       const favs = await db.listHomeFavs()
       let favOlderText = ''
       for (let i = 0; i < favs.length; i++) {
@@ -385,10 +385,10 @@ export class BackupManager {
         favOlderText += JSON.stringify(obj) + '\n'
       }
       values['favorite'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(favOlderText.trim()))
-      // l9/i（kvdata）：settingsData 记录数组（比较基准均为 uachoice，原版如此）
+      // settingsData 记录数组（比较基准均为 uachoice）
       values['kvdata'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(
         JSON.stringify(BackupSettings.settingsDataRecords(s, state, 1))))
-      // l9/j（conf）：host → siteConf 序列化
+      // conf：host → siteConf 序列化
       values['conf'] = BackupCrypto.base64Wrap76(BackupCrypto.utf8Encode(
         JSON.stringify(BackupSettings.siteConfMap(s))))
       writer.addText('data-for-older-versions.txt',
@@ -412,7 +412,7 @@ export class BackupManager {
     }
   }
 
-  // ZipBackupManager.e 返回三态（hb/c4.java:642-646 消费）
+  // 校验返回三态
   //   SUCCESS：全部还原（含密码库成功）
   //   SKIPPED：ZIP 含 pass.enc 但未提供密码/解出空库 → 密码位跳过
   //   FAILED：提供了密码但解密失败
@@ -467,7 +467,7 @@ export class BackupManager {
       }
       const db = BrowserDb.getInstance()
 
-      // ---- m9/d.b（mode 0）：bookmarks.html 解析 + p.p 重映射 + o9/g.x 合并 ----
+      // ---- bookmarks.html 解析 + 重映射 + 合并（mode 0）----
       const bookmarksHtml = readEntryText('bookmarks.html')
       if (bookmarksHtml !== null) {
         const tree = parseBookmarksHtml(bookmarksHtml)
@@ -476,7 +476,7 @@ export class BackupManager {
         }
       }
 
-      // ---- m9/f.b（mode 0）：favorites.txt 合并，随后 icons.zip 解压 ----
+      // ---- favorites.txt 合并，随后 icons.zip 解压（mode 0）----
       const favText = readEntryText('favorites.txt')
       if (favText !== null) {
         const favs: Record<string, Object>[] = []
@@ -485,7 +485,7 @@ export class BackupManager {
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i]
           if (line === '') {
-            // 原版空行 return：中止合并与 icons（行尾空行即 readLine 的 null/EOF）
+            // 空行 return：中止合并与 icons（行尾空行即 EOF）
             aborted = true
             break
           }
@@ -502,7 +502,7 @@ export class BackupManager {
               favs.push(rec)
             }
           } catch (error) {
-            // 原版 JSONException 逃逸出循环：中止收集，仍合并已收集项
+            // JSON 解析异常逃逸出循环：中止收集，仍合并已收集项
             break
           }
         }
@@ -519,7 +519,7 @@ export class BackupManager {
         }
       }
 
-      // ---- m9/g.b（mode 0）：history.txt 逐行合并，空行/坏行跳过 ----
+      // ---- history.txt 逐行合并，空行/坏行跳过（mode 0）----
       const historyText = readEntryText('history.txt')
       if (historyText !== null) {
         const lines = historyText.split('\n')
@@ -542,7 +542,7 @@ export class BackupManager {
         }
       }
 
-      // ---- m9/m.b：tabs.txt 逐行收集，追加去重 ----
+      // ---- tabs.txt 逐行收集，追加去重 ----
       const tabsText = readEntryText('tabs.txt')
       if (tabsText !== null) {
         const saved: SavedTab[] = []
@@ -564,7 +564,7 @@ export class BackupManager {
           }
         }
         if (saved.length > 0) {
-          // m9/m.b：解析后 na.h.e(list) 入最近关闭标签库（按 URL 去重），非当前标签
+          // 解析后入最近关闭标签库（按 URL 去重），非当前标签
           const closedItems: ClosedTabEntry[] = []
           for (let i = 0; i < saved.length; i++) {
             closedItems.push(new ClosedTabEntry('', saved[i].url, saved[i].title, Date.now()))
@@ -574,7 +574,7 @@ export class BackupManager {
         }
       }
 
-      // ---- m9/l.b：settings.txt 恢复（含附件 script-*/filters-* 读取）----
+      // ---- settings.txt 恢复（含附件 script-*/filters-* 读取）----
       const settingsText = readEntryText('settings.txt')
       if (settingsText !== null) {
         await BackupSettings.applySettingsTxt(settingsText, readEntryText,
@@ -606,7 +606,7 @@ export class BackupManager {
           }
         }
       }
-      // data-for-older-versions.txt：原版导入不恢复（m9/e.b 为空）
+      // data-for-older-versions.txt：导入不恢复
     } finally {
       try {
         fileIo.unlinkSync(zipPath)
@@ -620,7 +620,7 @@ export class BackupManager {
     return result
   }
 
-  // m9/i.c + v9/e：CSV（头 name,url,username,password,note）逐行入库。
+  // CSV（头 name,url,username,password,note）逐行入库。
   // 本工程无密码表（豁免项4），以 uia_settings preferences 专用键存 JSON 数组（最接近的现有存储路径）。
   private static async importPassCsv(csv: string): Promise<number> {
     const lines = csv.split('\n')
@@ -630,7 +630,7 @@ export class BackupManager {
       if (line.trim() === '') {
         continue
       }
-      // 简易 CSV 解析：支持双引号包裹与 "" 转义（原版 d1.i 同语义）
+      // 简易 CSV 解析：支持双引号包裹与 "" 转义
       const cols: string[] = []
       let cur = ''
       let inQuote = false
@@ -684,7 +684,7 @@ export class BackupManager {
     } catch (error) {
       existing = []
     }
-    // 按 name+username 去重合并（原版 v9/e 以 name+username 为主键 delete+insert）
+    // 按 name+username 去重合并（主键 delete+insert）
     for (let i = 0; i < items.length; i++) {
       const item = items[i]
       for (let j = existing.length - 1; j >= 0; j--) {

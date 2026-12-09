@@ -10,19 +10,19 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { dialogTransition } from '../common/Transitions'
 
-// 原版 hb/g4：忽略 SSL 证书警告页（1:1）
-// 6 个 a6.g 复选行（g4.i3：bit = 1 << i10，行序 = X1 添加顺序）：
+// 忽略 SSL 证书警告页
+// 6 个复选行（bit = 1 << 下标）：
 //   ur 证书不受信任(bit1) / um 证书日期无效(bit2) / uo 证书已过期(bit4) /
 //   un 证书域名与网站域名不匹配(bit8) / uq 证书尚未生效(bit16) / up 证书无效(bit32)
-// 切换即时生效（g4.j3 → w9/k.a → ignoredsslwarning）。
-// 工具栏右侧 k9 帮助 → 弹窗（标题 yv、正文 n_、确定）。
-// Web 层消费点：TabWeb.onSslErrorEventReceive 按 e8/h0.v() 语义 (mask & I) == I 放行（主控接线）。
+// 切换即时生效（写 ignoredsslwarning）。
+// 工具栏右侧帮助 → 弹窗（标题、正文、确定）。
+// Web 层消费点：TabWeb.onSslErrorEventReceive 按 (mask & I) == I 放行。
 
-// 原版 n_（values-zh-rCN strings.xml）：SSL 证书说明正文
+// SSL 证书说明正文
 const SSL_HELP_MESSAGE: string = 'SSL 证书用于验证网站身份和加密连接。这就像是把信放在信封中再寄出，只有你和网站可以拆开这封信。\n\n' +
   '一旦你忽略 SSL 警告，则与网站的连接可能不安全，这意味着与网站传输的数据可能被人窃取。这就像把信放在一个破损的信封上然后寄出它，伪造证书的人可以拆开它。'
 
-// g4.X1 行序与位表（1 << i10）
+// 行序与位表
 export class SslRow {
   readonly bit: number
   readonly label: string
@@ -48,7 +48,7 @@ export class SslRow {
 export struct SslWhitelistPage {
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   private store: SslWhitelistStore = SslWhitelistStore.getInstance()
   // 帮助弹窗（w5.k.d0(yv).I(n_).V(ok).f0()）
@@ -66,8 +66,8 @@ export struct SslWhitelistPage {
     })
   }
 
-  // 原版 g4.g3 → g4.j3（hb/g4.java:73-81）：切换一位后立即写 ignoredsslwarning
-  // （w9.l.a(int) → q3），无"保存"按钮，点击即时生效
+  // 切换一位后立即写 ignoredsslwarning
+  // 无"保存"按钮，点击即时生效
   private toggleRow(bit: number): void {
     this.store.toggleBit(bit)
     if (this.prefs !== null) {
@@ -161,8 +161,8 @@ export struct SslWhitelistPage {
           this.slideOffset = '0'
         })
       }))
-    .translate({ x: this.slideOffset })    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    .translate({ x: this.slideOffset })
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

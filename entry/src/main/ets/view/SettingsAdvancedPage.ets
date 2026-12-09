@@ -18,10 +18,10 @@ export struct SettingsAdvancedPage {
   private sslStore: SslWhitelistStore = SslWhitelistStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local sslAck: boolean = false
-  // 确认钮未勾选时的水平抖动位移（原版 w5/k y.X：±24dp/280ms ×2 反转）
+  // 确认钮未勾选时的水平抖动位移（±24dp/280ms ×2 反转）
   @Local sslConfirmShake: number = 0
   private sslDialogId: number = -1
 
@@ -47,7 +47,7 @@ export struct SettingsAdvancedPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -73,7 +73,7 @@ export struct SettingsAdvancedPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -130,8 +130,8 @@ export struct SettingsAdvancedPage {
                 this.settings.setDisableSafeBrowsing(isOn)
               }
             })
-            // 原版 hb/z.k3：行摘要固定 yx「请小心，忽略 SSL 证书警告可能会使网站的连接不安全」；
-            // 点击 → 白名单空时弹窗（yv 标题 + n_ 正文 + yw 复选框默认不勾 + ok/cancel），
+            // 行摘要固定「请小心，忽略 SSL 证书警告可能会使网站的连接不安全」；
+            // 点击 → 白名单空时弹窗（标题 + 正文 + 复选框默认不勾 + ok/cancel），
             // 确定后进入 SSL 白名单页；本端白名单机制以全局开关落地（TabWeb 消费）
             SettingNavRow({
               rowLabel: $r('app.string.ignore_ssl_warning'), searchId: 'ssi_z_6',
@@ -170,7 +170,7 @@ export struct SettingsAdvancedPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -185,8 +185,7 @@ export struct SettingsAdvancedPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -209,7 +208,7 @@ export struct SettingsAdvancedPage {
     })
   }
 
-  // 原版 hb/z.java:107-114：开启「允许调试网页」后弹说明对话框（u.Oh + u.Ph）
+  // 开启「允许调试网页」后弹说明对话框
   private toggleDebugWeb(isOn: boolean): void {
     this.settings.setAllowDebugWeb(isOn)
     if (isOn) {
@@ -225,10 +224,8 @@ export struct SettingsAdvancedPage {
     }
   }
 
-  // 原版 hb/z.java k3()（:133-144）：
-  //   if (w9.l.G2() != 0) { g6.i.g(this, g4.class); }   ← 掩码非 0 直接进白名单页 hb/g4
-  //   else { w5.k.l(I()).d0(Yf 忽略 SSL 证书警告).I(n_ 正文).w(Zf, false).M(true)
-  //          .V(ok, z.g3).N(cancel, null).f0(); }
+  //   掩码非 0 → 直接进白名单页；
+  //   否则 → 弹「忽略 SSL 证书警告」说明对话框（复选框默认不勾，确认进白名单页）。
   // 掩码读工程已持久化的 ignoredsslwarning（SslWhitelistStore.mask，与 Settings.ets 同库 uia_settings）
   private onSslRowTap(): void {
     const context = getContext(this) as common.Context
@@ -248,8 +245,7 @@ export struct SettingsAdvancedPage {
     this.navPathStack.pushPathByName('sslWhitelist', '', true)
   }
 
-  // 原版 hb/z.k3：w5.k.l(I()).d0(yv 忽略 SSL 证书警告).I(n_ 正文)
-  // .w(yw 我了解这可能导致连接不安全, false).M(true).V(ok).N(cancel).f0()
+  // 「忽略 SSL 证书警告」说明对话框（复选框「我了解这可能导致连接不安全」默认不勾）
   private showSslWarningDialog(): void {
     this.sslAck = false
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -277,7 +273,7 @@ export struct SettingsAdvancedPage {
     this.sslDialogId = -1
   }
 
-  // 原版 w5/k y.X（g6.y.X 同款）：±24dp、280ms、×2 反转的水平抖动
+  // ±24dp、280ms、×2 反转的水平抖动
   private shakeSslConfirm(): void {
     this.getUIContext().keyframeAnimateTo({ iterations: 2 }, [
       { duration: 70, curve: Curve.Linear, event: () => { this.sslConfirmShake = -24 } },
@@ -305,7 +301,7 @@ export struct SettingsAdvancedPage {
         .lineHeight(21)
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      // 原版 w5.k.w(Zf, false)：复选框默认不勾，文字 yw
+      // 复选框默认不勾
       Row({ space: 10 }) {
         Checkbox()
           .select(this.sslAck)
@@ -343,14 +339,12 @@ export struct SettingsAdvancedPage {
           .padding(16)
           .translate({ x: this.sslConfirmShake })
           .onClick(() => {
-            // 原版 w5/k.java:239 'if (!f13319h || f13338b)'：未勾选复选框时确认钮
-            // 只执行 y.X 抖动（24dp/280ms ×2 反转），不回调跳页。
+            // 未勾选复选框时确认钮只执行抖动（24dp/280ms ×2 反转），不跳页。
             if (!this.sslAck) {
               this.shakeSslConfirm()
               return
             }
-            // 原版 z.g3（hb/z.java:34-37）→ g6.i.g(z, g4.class)：确认后跳 SSL 白名单页，
-            // 不写任何设置值（掩码只由白名单页 g4.j3 → w9/k.a → ignoredsslwarning 写入）
+            // 确认后跳 SSL 白名单页，不写任何设置值（掩码只由白名单页写入）
             this.closeSslDialog()
             this.openSslWhitelist()
           })

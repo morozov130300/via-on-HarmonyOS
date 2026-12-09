@@ -34,7 +34,7 @@ export class UiInsets {
 
 /**
  * 让窗口进入全屏布局并保持系统栏透明，实现状态栏/导航条沉浸。
- * 系统栏内容（时间、电量、手势条）明暗跟随界面：原版 z8/l3.p()/o()（k6.Z7 6567-6608 调用）
+ * 系统栏内容（时间、电量、手势条）明暗跟随界面
  * ——亮背景用深色内容，否则白色。固定白色会让浅色模式下状态栏时间在白底上隐形。
  */
 export function applyImmersiveWindow(win: window.Window, showStatusBar: boolean, darkContent: boolean): void {
@@ -51,7 +51,7 @@ export function applyImmersiveWindow(win: window.Window, showStatusBar: boolean,
 }
 
 /**
- * 窗口背景色同步页面底色（base #FFFFFF / dark #000000，原版夜间 windowBackground=@color/i 纯黑）。
+ * 窗口背景色同步页面底色（base #FFFFFF / dark #000000，夜间纯黑）。
  * 旋转时系统释放渲染缓存（RS DisableCacheForRotation），新尺寸首帧合成前露出窗口底色：
  * 默认白底叠深色页面即「旋转闪屏」。底色与页面一致后空帧不可见。
  * 夜间切换后由 applyImmersiveWindow 的调用方（EntryAbility/夜间监听）重跑本函数刷新。
@@ -76,7 +76,7 @@ export function applyWindowBackgroundColor(win: window.Window): void {
   }
 }
 
-/** 原版 z8/l3.p()/o()：系统栏图标与文字明暗（darkContent=true 用深色内容） */
+/** 系统栏图标与文字明暗（darkContent=true 用深色内容） */
 export function applySystemBarContentColor(win: window.Window, darkContent: boolean): void {
   try {
     win.setWindowSystemBarProperties({
@@ -90,12 +90,12 @@ export function applySystemBarContentColor(win: window.Window, darkContent: bool
   }
 }
 
-// 原版 z8/l3.java:266 n(window, z10)：
+// 系统栏整体沉浸：
 //   z10=true  → insetsController.hide(WindowInsets.Type.systemBars())
 //               （状态栏 + 导航栏 **一起**隐藏，setSystemBarsBehavior(2) 滑动唤出）
 //   z10=false → show(systemBars())（i10>=31 用 behavior 1）
 // 本端等价：setSpecificSystemBarEnabled('status') + ('navigation')，两者必须同时切换，
-// 只隐藏状态栏会留下导航栏、且与原版「系统栏整体沉浸」不符。
+// 只隐藏状态栏会留下导航栏、且与「系统栏整体沉浸」不符。
 export function applyStatusBarVisible(win: window.Window, visible: boolean): void {
   try {
     win.setSpecificSystemBarEnabled('status', visible).catch(() => {

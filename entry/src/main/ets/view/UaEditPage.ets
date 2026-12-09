@@ -7,15 +7,15 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版 hb/v1.java：自定义浏览器标识 新建/编辑页
-// 标题=新建(N)/编辑(D)；菜单=保存(ap)；返回时未保存 → 提示(g6) 修改的内容未保存，是否保存？(nt) [保存并退出(sa)/退出(i9)]
-// 校验：标题不能为空(yj)、浏览器标识不能为空(a11)
+// 自定义浏览器标识 新建/编辑页
+// 标题=新建/编辑；菜单=保存；返回时未保存 → 提示「修改的内容未保存，是否保存？」[保存并退出/退出]
+// 校验：标题不能为空、浏览器标识不能为空
 @ComponentV2
 export struct UaEditPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local titleInput: string = ''
   @Local uaInput: string = ''
@@ -102,8 +102,8 @@ export struct UaEditPage {
           this.slideOffset = '0'
         })
       }))
-    .translate({ x: this.slideOffset })    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    .translate({ x: this.slideOffset })
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -142,7 +142,7 @@ export struct UaEditPage {
     return null
   }
 
-  // 原版 o3：内容未变化则直接退出，否则弹确认
+  // 内容未变化则直接退出，否则弹确认
   private confirmExit(): void {
     if (this.isNew) {
       if (this.titleInput.trim() === '' && this.uaInput.trim() === '') {
@@ -176,7 +176,7 @@ export struct UaEditPage {
 
   private save(): void {
     const title = this.titleInput.trim()
-    // 原版 z8/b4.g：[\t\n\r]+ → 空格 + trim（保存前归一化）
+    // [\t\n\r]+ → 空格 + trim（保存前归一化）
     const ua = cleanUaInput(this.uaInput)
     if (title === '') {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.orig_yj'), duration: TOAST_SHORT })

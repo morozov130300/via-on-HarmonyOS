@@ -5,10 +5,10 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版 za/g + mark/uia/common/widget/PdfViewer 的鸿蒙等价实现：
+// PDF 查看器：
 // PDF Kit PdfView 组件承担 PdfRenderer 自绘渲染（分页/缩放/翻页），
-// 页码指示器 1:1 复刻 za/g.Z2：12sp 文本、圆角背景、左上 12dp 边距、
-// 触发显示 120ms 渐入、2000ms 无操作后 220ms 渐隐（g3/h3/i3）
+// 页码指示器：12sp 文本、圆角背景、左上 12dp 边距、
+// 触发显示 120ms 渐入、2000ms 无操作后 220ms 渐隐
 @ComponentV2
 export struct PdfViewerView {
   @Param @Require pdfPath: string
@@ -66,9 +66,9 @@ export struct PdfViewerView {
     }, this)
   }
 
-  // 原版 za/g.i3()/g3()：页码变化刷新「n / total」并渐入，2000ms 后渐隐
-  //  - za/g.java:286  this.f14804r0.animate().alpha(1.0f).setDuration(120L).start()
-  //  - za/g.java:258  this.f14804r0.animate().alpha(0.0f).setDuration(220L)...start()
+  // 页码变化刷新「n / total」并渐入，2000ms 后渐隐
+  //  - 渐入 120ms
+  //  - 渐隐 220ms
   //  两处均未 setInterpolator → ViewPropertyAnimator 沿用 ValueAnimator 默认
   //  = AccelerateDecelerateInterpolator（AOSP ValueAnimator.sDefaultInterpolator），
   //  必须显式给曲线，不能省（ArkUI .animation()/animateTo 默认是 Curve.EaseInOut）。
@@ -124,7 +124,7 @@ export struct PdfViewerView {
             .width('100%')
             .height('100%')
         }
-        // 页码指示器（za/g f14804r0）：(页+1) / 总页数
+        // 页码指示器：(页+1) / 总页数
         Text(`${this.pageIndex + 1} / ${this.pageCount}`)
           .fontSize(12)
           .fontColor($r('app.color.fg_secondary'))
@@ -153,13 +153,13 @@ function pdfBaseName(path: string): string {
   return path
 }
 
-// 原版 za/g 查看页：pdfPath 参数打开，标题 = pdfName（k6.java:8592-8596 入口）
+// PDF 查看页：pdfPath 参数打开，标题 = pdfName
 @ComponentV2
 export struct PdfViewerPage {
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local pdfPath: string = ''
   @Local pdfTitle: string = ''
@@ -215,7 +215,7 @@ export struct PdfViewerPage {
     .hideTitleBar(true)
     .backgroundColor($r('app.color.page_bg'))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— PDF 页同样经 g6.i.h(this, za.g.class, ...) 打开
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {

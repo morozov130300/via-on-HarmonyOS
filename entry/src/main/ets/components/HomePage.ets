@@ -89,7 +89,7 @@ export struct HomePage {
   @Local atTop: boolean = true
   @Local scrollY: number = 0
   @Local showEditor: boolean = false
-  // 长按收藏触点菜单（原版 q4.Z7 iC==1 分支）
+  // 长按收藏触点菜单
   @Local ctxMenuVisible: boolean = false
   @Local ctxEntries: CtxMenuEntry[] = []
   @Local ctxAnchorX: number = 0
@@ -109,6 +109,7 @@ export struct HomePage {
   // 屏幕宽高（vp），用于按屏宽/屏高的媒体查询分档
   private screenW: number = 360
   private screenH: number = 780
+  @Local ctxViewportTop: number = 0
   // 主页实际视口宽高（vp）：媒体查询 min-width/min-height 匹配的是 WebView 视口，
   // 即「屏幕 - 状态栏 - 地址栏 - 操作栏」，不等于物理屏幕高
   @Local vpW: number = 0
@@ -282,7 +283,8 @@ export struct HomePage {
     return [0, 0]
   }
 
-  // 长按触点 → 相对主页根容器坐标（vp）：全局坐标减根容器全局偏移
+  // FingerInfo.globalX/globalY 为应用窗口坐标（vp），windowOffset 为 px；
+  // 先将窗口偏移换为 vp，再相减得到主页根容器内的菜单锚点。
   private anchorPoint(event?: GestureEvent): number[] {
     if (event === undefined) {
       return [this.vpW / 2, this.vpH / 2]
@@ -291,13 +293,15 @@ export struct HomePage {
     try {
       const rect = this.getUIContext().getComponentUtils().getRectangleById('homeRoot')
       const off = rect.windowOffset
-      return [px2vp(p[0] - Number(off.x)), px2vp(p[1] - Number(off.y))]
+      this.ctxViewportTop = px2vp(Number(off.y))
+      return [p[0] - px2vp(Number(off.x)), p[1] - px2vp(Number(off.y))]
     } catch (error) {
-      return [px2vp(p[0]), px2vp(p[1])]
+      this.ctxViewportTop = 0
+      return p
     }
   }
 
-  // 长按收藏 → q4.Z7 iC==1（首页收藏）分支：
+  // 长按收藏（首页收藏）分支：
   // 后台打开/新标签打开（网络地址）、排序(32)、编辑(14)、删除(15)、
   // 复制链接(3)、分享(31)，hiddenctxmenus 过滤 + 尾项同 Z7（size2=3）
   private openFavContextMenu(item: HomeFavRec, event?: GestureEvent): void {
@@ -456,7 +460,7 @@ export struct HomePage {
     }
   }
 
-  // 抖动：translationX 0→24dp→0，iterations 3（与 HomeFavEditor 同源，原版 PathInterpolator(0.2,0.2,0.8,0.8)）
+  // 抖动：translationX 0→24dp→0，iterations 3（与 HomeFavEditor 同源，PathInterpolator(0.2,0.2,0.8,0.8)）
   private shakeEditInput(isName: boolean): void {
     const kf: KeyframeState[] = [
       {
@@ -820,7 +824,7 @@ export struct HomePage {
                 this.tabStore.navigate(item.url)
               })
               // 长按收藏 → Z7 iC==1 触点菜单
-              .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction((event?: GestureEvent) => {
+              .priorityGesture(LongPressGesture({ repeat: false, duration: 500 }).onAction((event: GestureEvent) => {
                 if (this.sortMode) {
                   return
                 }
@@ -921,6 +925,9 @@ export struct HomePage {
         entries: this.ctxEntries,
         anchorX: this.ctxAnchorX,
         anchorY: this.ctxAnchorY,
+        screenW: this.screenW,
+        screenH: this.screenH,
+        screenAnchorY: this.ctxAnchorY + this.ctxViewportTop,
         onClose: (): void => {
           this.closeCtxMenu()
         }

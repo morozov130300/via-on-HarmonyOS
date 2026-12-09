@@ -1,15 +1,15 @@
-// AiEngine.ets —— 原版 p9/m.java（聊天引擎）1:1 移植
+// AiEngine.ets —— 聊天引擎
 //
-// 对应原版：
-// - p9/m.g()：URL 拼接（不以 /chat/completions 结尾则追加，末尾 / 处理 1:1）
-// - p9/m.i()：Invalid backend 判定（URL 空/空白、token 空或含控制字符/非 ASCII）
-// - p9/m.e()/d()：非流式请求（POST → 200 解析 ChatResponse）
-// - p9/m.f()/j()：流式 SSE 请求（launchdarkly eventsource → 鸿蒙 http.requestInStream）
-// - p9/m.a（内部类）：SSE 解析（[DONE] 结束、delta.content/reasoning_content 累积、50ms 节流）
-// - p9/m.c()：stop（连接中断开）
-// - p9/f.java：请求体 {model, stream, temperature:0.5, messages:[{content, role}]}
-// - p9/e.k()：消息序列化（content + role）
-// - p9/g.java：结果状态（status 1=完成、0=中间、100=错误；v.A/D 门面另加 101/102/104）
+// 结构：
+// - URL 拼接（不以 /chat/completions 结尾则追加，末尾 / 处理）
+// - Invalid backend 判定（URL 空/空白、token 空或含控制字符/非 ASCII）
+// - 非流式请求（POST → 200 解析 ChatResponse）
+// - 流式 SSE 请求（launchdarkly eventsource → 鸿蒙 http.requestInStream）
+// - SSE 解析（[DONE] 结束、delta.content/reasoning_content 累积、50ms 节流）
+// - stop（连接中断开）
+// - 请求体 {model, stream, temperature:0.5, messages:[{content, role}]}
+// - 消息序列化（content + role）
+// - 结果状态（status 1=完成、0=中间、100=错误；门面另加 101/102/104）
 //
 // 鸿蒙映射：okhttp+launchdarkly → @ohos.net.http requestInStream（connect 30s / read 60s）。
 
@@ -18,7 +18,7 @@ import { util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { AiBackend } from './CopilotStore'
 
-// 请求消息（p9/e 序列化形态：content + role）
+// 请求消息（序列化形态：content + role）
 export class ChatMsgIn {
   role: string = 'user'
   content: string = ''
@@ -29,7 +29,7 @@ export class ChatMsgIn {
   }
 }
 
-// 流式结果（p9/g）
+// 流式结果
 export class AiChatResult {
   // 1=完成（[DONE] / 非流式成功）、0=中间态、100=错误
   status: number = 0
@@ -73,7 +73,7 @@ export class AiChatResult {
   }
 }
 
-// p9/m.i()：服务商配置无效判定
+// 服务商配置无效判定
 export function invalidBackend(backend: AiBackend | null): boolean {
   if (backend === null) {
     return true
@@ -110,7 +110,7 @@ export function invalidBackend(backend: AiBackend | null): boolean {
   return false
 }
 
-// p9/m.g() URL 拼接
+// URL 拼接
 export function chatUrl(backend: AiBackend): string {
   let u = backend.url
   if (!u.endsWith('/chat/completions')) {
@@ -123,7 +123,7 @@ export function chatUrl(backend: AiBackend): string {
   return u
 }
 
-// p9/f + p9/e.k()：请求体（temperature 硬编码 0.5）
+// 请求体（temperature 硬编码 0.5）
 export function buildChatBody(model: string, messages: ChatMsgIn[], stream: boolean): string {
   const parts: string[] = []
   for (let i = 0; i < messages.length; i++) {
@@ -142,7 +142,7 @@ class DeltaChunk {
   finishReason: string | null = null
 }
 
-// p9/d.a + p9/b + p9/e.a：解析一行 data JSON
+// 解析一行 data JSON
 function parseDeltaChunk(raw: string): DeltaChunk | null {
   let obj: Record<string, Object> | null = null
   try {
@@ -180,7 +180,7 @@ function parseDeltaChunk(raw: string): DeltaChunk | null {
   return out
 }
 
-// 非流式响应解析（p9/c.a + p9/a）
+// 非流式响应解析
 function parseFullResponse(raw: string): AiChatResult {
   let obj: Record<string, Object> | null = null
   try {
@@ -228,13 +228,13 @@ function parseFullResponse(raw: string): AiChatResult {
   return AiChatResult.done(content, reasoning, role, finish)
 }
 
-// ----- 引擎（p9/m）-----
+// ----- 引擎 -----
 
 export class AiEngine {
   private session: http.HttpRequest | null = null
   private streaming: boolean = false
 
-  // p9/m.c()：停止；返回停止时是否正在连接/流式传输中
+  // 停止；返回停止时是否正在连接/流式传输中
   stop(): boolean {
     const was = this.streaming
     this.streaming = false
@@ -245,7 +245,7 @@ export class AiEngine {
     return was
   }
 
-  // p9/m.e()：非流式完成（标题摘要等用）
+  // 非流式完成（标题摘要等用）
   async complete(backend: AiBackend, model: string, messages: ChatMsgIn[]): Promise<AiChatResult> {
     if (invalidBackend(backend)) {
       return AiChatResult.failed('Invalid backend')
@@ -281,7 +281,7 @@ export class AiEngine {
     }
   }
 
-  // p9/m.f()/j()：流式 SSE
+  // 流式 SSE
   async stream(backend: AiBackend, model: string, messages: ChatMsgIn[],
     onResult: (result: AiChatResult) => void): Promise<void> {
     if (invalidBackend(backend)) {
@@ -383,7 +383,7 @@ export class AiEngine {
     }
 
     const processEvent = (data: string): void => {
-      // p9/m.a.c()：[DONE] → 完成
+      // [DONE] → 完成
       if (data === '[DONE]') {
         finishWith(AiChatResult.done(content, reasoning, role, finishReason))
         return
@@ -393,7 +393,7 @@ export class AiEngine {
       }
       const chunk = parseDeltaChunk(data)
       if (chunk === null) {
-        // p9/m.a catch：解析异常 → status 100
+        // 解析异常 → status 100
         finishWith(AiChatResult.failed('Parse error', httpCode, httpBody))
         return
       }
@@ -409,7 +409,7 @@ export class AiEngine {
       if (chunk.reasoning !== null) {
         reasoning += chunk.reasoning
       }
-      // p9/m.a：50ms 节流
+      // 50ms 节流
       const now = Date.now()
       if (now - lastEmit > 50) {
         lastEmit = now
@@ -425,7 +425,7 @@ export class AiEngine {
         finishWith(AiChatResult.failed(`HTTP ${httpCode}`, httpCode, httpBody))
         return
       }
-      // 流正常结束但未收到 [DONE]（p9/m.a.d()：未完成 → g.c status 100「请求未完成」，
+      // 流正常结束但未收到 [DONE]（未完成 → status 100「请求未完成」，
       // 仅 :65-70 收到字面 [DONE] 才算完成——断流时半截回答不当完整回答落库）
       if (buffer !== '') {
         processLine(buffer)
@@ -454,7 +454,7 @@ export class AiEngine {
         readTimeout: 60000
       })
     } catch (error) {
-      // onError（p9/m.a.onError）：错误或用户 stop
+      // onError：错误或用户 stop
       const err = error as BusinessError
       if (!finished) {
         if (this.session !== session) {

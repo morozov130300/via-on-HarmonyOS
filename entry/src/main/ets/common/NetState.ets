@@ -2,7 +2,7 @@ import { connection } from '@kit.NetworkKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 
 /**
- * 网络状态监听：原版 w9/p 的 x()「当前是否在 Wi-Fi」，
+ * 网络状态监听：「当前是否在 Wi-Fi」，
  * 供「仅 Wi-Fi 有图」图片模式判断（H() = (r&&x) || (!r&&q)）。
  */
 @ObservedV2

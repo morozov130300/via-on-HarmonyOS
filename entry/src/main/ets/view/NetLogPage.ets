@@ -44,7 +44,7 @@ const NET_LOG_FILTERS: NetLogFilterOption[] = [
 @ComponentV2
 export struct NetLogPage {
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回（每个页面包一层可滑容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
 
   private tabStore: TabStore = TabStore.getInstance()
@@ -90,13 +90,13 @@ export struct NetLogPage {
 
   build() {
     NavDestination() {
-      // 原版 log.html：body{max-width:100%; width:600px; margin:auto} —— 600dp 定宽且**水平居中**。
+      // body{max-width:100%; width:600px; margin:auto} —— 600dp 定宽且**水平居中**。
       // NavDestination 的直接子节点默认贴起始边，故外层 Column 撑满并居中，内层才是 600dp 内容块。
       Column() {
         AppBarSpacer()
         Column() {
           if (this.tab.networkLogs.length > 0) {
-            // 原版 #filter-box{padding:10px} #filter{border:1px solid <light/dark>;
+            // #filter-box{padding:10px} #filter{border:1px solid <light/dark>;
             // border-radius:2px;background:transparent;padding:5px;width:100%;font-size:15px;color}
             // 下拉菜单选项需一并着色，否则深色模式下选项列表仍是系统白底黑字。
             Select(NET_LOG_SELECT_OPTIONS)
@@ -154,7 +154,7 @@ export struct NetLogPage {
                       }
                       .width('100%')
                       .padding({ top: 4, bottom: 4 })
-                      // 原版 .url{line-height:1.2em;max-height:4.8em;font-size:15px;word-break:break-all}
+                      // .url{line-height:1.2em;max-height:4.8em;font-size:15px;word-break:break-all}
                       Text() {
                         Span(entry.urlHostPrefix).fontColor($r('app.color.net_log_url'))
                         Span(entry.urlHost).fontColor($r('app.color.net_log_url')).fontWeight(FontWeight.Bold)
@@ -169,7 +169,7 @@ export struct NetLogPage {
                     }
                     .width('100%')
                     .alignItems(HorizontalAlign.Start)
-                    // 原版 .box{padding:10px;margin:12px 0;text-align:left}
+                    // .box{padding:10px;margin:12px 0;text-align:left}
                     .padding(10)
                     .margin({ top: 12, bottom: 12 })
                     .opacity(entry.blocked ? 0.5 : 1)
@@ -187,7 +187,7 @@ export struct NetLogPage {
         }
         .width('100%')
         .layoutWeight(1)
-        // 原版 log.html body{width:600px; max-width:100%}
+        // body{width:600px; max-width:100%}
         .constraintSize({ maxWidth: 600 })
       }
       .width('100%')

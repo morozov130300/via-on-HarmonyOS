@@ -1,5 +1,5 @@
 // 菜单条目共享定义：定制菜单编辑页与播放端 MenuSheet 两侧共用同一套 id/图标/文案。
-// 默认顺序按原版 Uia 7.4.0 反编译结果对齐（w9/k.java t0() 默认数组，z8.c0.f() 在本包恒为 true）：
+// 默认顺序（30 项默认在菜单）：
 // 默认 30 项（1..20 + 25,34,33,39,30,28,23,29,41,35，其中下标 28 由 31→41 替换）=
 // 夜间模式/书签/历史/下载/隐身 + 分享/添加书签/电脑模式/工具箱/设置 +
 // 页内查找/保存/离线网页/翻译/源码 + 全屏/有图模式/资源嗅探/浏览器标识/网络日志 +
@@ -15,7 +15,7 @@ export const MENU_DEFAULT_ORDER: string[] = [
   'adblock', 'mark_ad', 'font_size', 'report_site', 'customize_menu',
   'clear_data', 'refresh_page', 'site_settings', 'script', 'print',
   'reading_mode', 'open_with', 'game_mode', 'add_home_fav',
-  // v7.5.0 新增：自由复制（原版 FreeSelectController，默认不在菜单、可在定制菜单添加）
+  // 自由复制（默认不在菜单、可在定制菜单添加）
   'free_select'
 ]
 
@@ -26,8 +26,8 @@ export function isMenuId(id: string): boolean {
   return MENU_DEFAULT_ORDER.indexOf(id) >= 0
 }
 
-// 原版 i8/l.a 菜单数字 id（1..41，21/22 为无条目占位）↔ 本工程字符串 id 映射。
-// 逐项按 i8/l.java case 表第三个字符串资源（标签）核对：
+// 菜单数字 id（1..41，21/22 为无条目占位）↔ 本工程字符串 id 映射。
+// 数字 id 含义：
 // 1=夜间模式 2=书签 3=历史 4=下载 5=隐身 6=分享 7=添加书签 8=电脑模式
 // 9=工具箱 10=设置 11=页内查找 12=保存 13=离线页面 14=翻译 15=源码
 // 16=全屏 17=有图模式 18=资源嗅探 19=浏览器标识 20=网络日志 23=标记广告
@@ -45,7 +45,7 @@ export const MENU_NUMERIC_ID_TO_KEY: Record<string, string> = {
   '31': 'clear_data', '32': 'print', '33': 'read_aloud', '34': 'add_to_desktop',
   '35': 'customize_menu', '36': 'reading_mode', '37': 'open_with', '38': 'game_mode',
   '39': 'ai', '40': 'add_home_fav', '41': 'report_site',
-  // v7.5.0 新增
+  // 新增条目
   '42': 'free_select'
 }
 
@@ -59,9 +59,9 @@ export function menuKeyToNumericId(id: string): number {
   return 0
 }
 
-// 原版 displayedmenus/hiddenmenus 存逗号数字串（w9/k.java t0()/F2()/h5()，
-// g6.p.h(',', iArr) 拼接）；本工程 menuOrder/menuHidden 存字符串 id 数组。
-// 本工程字符串 id 数组 → 原版逗号数字串（未知 id 跳过）
+// displayedmenus/hiddenmenus 存逗号数字串，
+// 本工程 menuOrder/menuHidden 存字符串 id 数组。
+// 本工程字符串 id 数组 → 逗号数字串（未知 id 跳过）
 export function menuKeysToIdCsv(keys: string[]): string {
   const parts: string[] = []
   for (let i = 0; i < keys.length; i++) {
@@ -73,7 +73,7 @@ export function menuKeysToIdCsv(keys: string[]): string {
   return parts.join(',')
 }
 
-// 原版逗号数字串 → 本工程字符串 id 数组（g6.p.p 语义：未知数字 id 跳过，保序）
+// 逗号数字串 → 本工程字符串 id 数组（未知数字 id 跳过，保序）
 export function menuIdCsvToKeys(csv: string): string[] {
   const result: string[] = []
   if (csv === '') {
@@ -93,8 +93,8 @@ export function menuIdCsvToKeys(csv: string): string[] {
   return result
 }
 
-// 原版 i8/l.a：菜单条目皮肤图标名（lb.b.a 第二参字符串值，皮肤目录下 <name>.png 覆盖）
-// 菜单数字 id → 皮肤名（i8/l.java case 表，已逐项按字符串资源值核对）
+// 菜单条目皮肤图标名（皮肤目录下 <name>.png 覆盖）
+// 菜单数字 id → 皮肤名
 export function menuSkinIconName(id: string): string {
   switch (id) {
     case 'night_mode':
@@ -182,8 +182,7 @@ export function menuSkinIconName(id: string): string {
   }
 }
 
-// 图标为原版 Uia 7.4.0 APK 反解资源（resources.arsc drawable → r/j/<name>.png，
-// 原样拷贝至 media/uia_menu_<id>.png，未做任何压缩/裁剪/转码）
+// 图标资源（media/uia_menu_<id>.png，未做任何压缩/裁剪/转码）
 export function menuIcon(id: string): Resource {
   switch (id) {
     case 'night_mode':
@@ -265,7 +264,7 @@ export function menuIcon(id: string): Resource {
     case 'add_home_fav':
       return $r('app.media.uia_menu_add_home_fav')
     case 'free_select':
-      // v7.5.0 新增：图标取自 HarmonyOS 图标库 ic_public_text.svg（原始字节未动）
+      // 图标取自 HarmonyOS 图标库 ic_public_text.svg（原始字节未动）
       return $r('app.media.uia_ic_free_select')
     default:
       return $r('app.media.uia_menu_settings')

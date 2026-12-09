@@ -8,9 +8,9 @@ import { DownloadRec, DownloadStatus } from './Types'
 import { ENGINE_STATE_COMPLETED } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
 
-// v7.5.0 对齐（原版 mark/via/download/i + q9 + DownloadController blob 分支）：
+// blob 下载分支：
 // blob: 下载经页面 fetch→Blob→分片 FileReader(readAsDataURL)→window.uia 桥(action 120)回传，
-// 宿主落缓存文件后并入下载管线（入库/通知/下载页）。错误反馈与原版一致（DownloadController.O）：
+// 宿主落缓存文件后并入下载管线（入库/通知/下载页）。错误反馈：
 //   B01 无法在来源页面执行下载 / B02 无法获取 Blob 数据 / B03 Blob 数据读取失败 /
 //   B04 Blob 数据传输超时 / B05 页面变化，Blob 下载已中断 / B06 Blob 缓存文件处理失败 /
 //   B07 Blob 传输数据异常 / B00 Blob 下载失败，toast 格式「%1$s (B%2$02d)」
@@ -82,7 +82,7 @@ export class BlobDownloader {
     return false
   }
 
-  // 页面加载结束：来源页变化即中断（原版 B05 页面变化检测）
+  // 页面加载结束：来源页变化即中断（页面变化检测）
   onPageEnd(tabId: number, newUrl: string): void {
     for (const t of Array.from(this.transfers.values())) {
       if (t.tabId === tabId && t.sourcePageUrl !== newUrl) {
@@ -305,12 +305,12 @@ export class BlobDownloader {
     return `${path}${suffix}`
   }
 
-  // 原版 L()：开始传输 toast「处理 blob 数据中…」
+  // 开始传输 toast「处理 blob 数据中…」
   private toastStart(): void {
     this.emitToast('blob_processing', -1)
   }
 
-  // 原版 DownloadController.O(code)：toast「%1$s (B%2$02d)」
+  // 错误码 toast「%1$s (B%2$02d)」
   private toastError(code: number): void {
     this.emitToast('blob_err_failed', code)
   }
@@ -360,8 +360,8 @@ export function blobToastText(context: common.Context, key: string, code: number
   return code >= 0 ? `${message} (B${String(code).padStart(2, '0')})` : message
 }
 
-// 原版 s4.b.g 注入脚本（DownloadController.java:405）：fetch blob → FileReader 分片 dataURL
-// → window.uia.postMessage(action 120: meta/chunk/end/error)，错误码与原版 O(code) 对齐
+// 注入脚本：fetch blob → FileReader 分片 dataURL
+// → window.uia.postMessage(action 120: meta/chunk/end/error)，错误码对齐
 function blobTransferJs(id: string, url: string): string {
   return '(function(){var T=' + JSON.stringify(id) + ',U=' + JSON.stringify(url) + ';' +
     'if(!window.__uiaBlob)window.__uiaBlob={};window.__uiaBlob[T]={stop:false};' +

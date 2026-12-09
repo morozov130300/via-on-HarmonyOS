@@ -14,8 +14,8 @@ export class SkinEntry {
   }
 }
 
-// 原版 lb/mb 包：皮肤仓库（skins 目录，皮肤 = 含 ic_*.png 的目录，按修改时间倒序）
-// mb.b.g()：列出 skins 下所有目录，按 lastModified 降序（mb.a 比较器）
+// 皮肤仓库（skins 目录，皮肤 = 含 ic_*.png 的目录，按修改时间倒序）
+// 列出 skins 下所有目录，按 lastModified 降序
 // lb.k.h3：导入 = 解压 zip 到 skins/<去扩展名文件名>，源文件 ≤ 12582912 字节（12MB）
 // lb.a.a()：图标查询 = 当前皮肤目录下 <name>.png（仅 ic_ 前缀），96x96 位图
 export class SkinStore {
@@ -31,7 +31,7 @@ export class SkinStore {
     return SkinStore.instance
   }
 
-  // 原版 z8.c1.F：skins 根目录（外部私有目录不可用时回退 filesDir）
+  // skins 根目录（外部私有目录不可用时回退 filesDir）
   dir(context: common.Context): string {
     return `${context.filesDir}/skins`
   }
@@ -43,7 +43,7 @@ export class SkinStore {
     }
   }
 
-  // 原版 mb.b.g + mb.a：目录按 mtime 降序
+  // 目录按 mtime 降序
   list(context: common.Context): SkinEntry[] {
     const result: SkinEntry[] = []
     const dir = this.dir(context)
@@ -112,13 +112,13 @@ export class SkinStore {
     }
   }
 
-  // 原版 mb.b.f/e：皮肤目录绝对路径
+  // 皮肤目录绝对路径
   skinPath(context: common.Context, name: string): string {
     return `${this.dir(context)}/${name}`
   }
 
-  // 原版 lb.a.a/d：当前皮肤下 <iconName>.png 存在则返回绝对路径，否则 null
-  // （原版仅 ic_ 前缀名走皮肤，96x96 解码）
+  // 当前皮肤下 <iconName>.png 存在则返回绝对路径，否则 null
+  // （仅 ic_ 前缀名走皮肤，96x96 解码）
   skinIconPath(context: common.Context, iconName: string): string | null {
     const skin = AppSettings.getInstance().skin
     if (skin === '' || iconName === '' || !iconName.startsWith('ic_')) {
@@ -135,7 +135,7 @@ export class SkinStore {
     return null
   }
 
-  // 原版 lb.k.h3：导入皮肤（zip ≤ 12MB，解压到 skins/<去扩展名文件名>）
+  // 导入皮肤（zip ≤ 12MB，解压到 skins/<去扩展名文件名>）
   // 返回 null = 失败（toast u.E7「加载皮肤失败」），否则返回新皮肤名
   importFromUri(context: common.Context, uri: string): Promise<string | null> {
     return new Promise<string | null>((resolve) => {
@@ -146,7 +146,7 @@ export class SkinStore {
       } catch (error) {
         // 保留原样
       }
-      // 原版 b1.k + h3：取显示名，扩展名在末 5 字符内则去掉
+      // 取显示名，扩展名在末 5 字符内则去掉
       const dot = name.lastIndexOf('.')
       if (dot >= 0 && dot >= name.length - 5) {
         name = name.substring(0, dot)
@@ -160,7 +160,7 @@ export class SkinStore {
       let tempZip = ''
       try {
         const srcStat = fileIo.statSync(uri)
-        // 原版 j10 > 12582912 直接失败
+        // > 12MB 直接失败
         if (srcStat.size > 12582912) {
           resolve(null)
           return
@@ -234,7 +234,7 @@ export class SkinStore {
     })
   }
 
-  // 原版 mb.b.d/e：递归删除皮肤目录
+  // 递归删除皮肤目录
   remove(context: common.Context, name: string): boolean {
     if (name === '') {
       return false
@@ -242,7 +242,7 @@ export class SkinStore {
     return this.removeTree(this.skinPath(context, name))
   }
 
-  // 原版 z8.f.k：冷重启应用（makeRestartActivityTask + System.exit）
+  // 冷重启应用（makeRestartActivityTask + System.exit）
   // 鸿蒙等效：先 startAbility 拉起新实例，再 terminateSelf 结束旧实例
   restartApp(context: common.UIAbilityContext): void {
     const want: Want = {

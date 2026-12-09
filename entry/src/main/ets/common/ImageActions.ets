@@ -7,7 +7,7 @@ import { image } from '@kit.ImageKit'
 import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit'
 import { common } from '@kit.AbilityKit'
 
-// v7.5.0 对齐（原版 PageImageActions.java）：
+// 页面图片动作：
 //   复制图片（7.5.0 新增）：图片字节 → pasteboard MIMETYPE_PIXELMAP →「已复制图片」；
 //   保存图片（本工程对齐）：图片字节 → photoAccessHelper 写入系统相册
 //   （需 ohos.permission.WRITE_IMAGEVIDEO 受限权限，调试 ACL 授权、上架需审批）。

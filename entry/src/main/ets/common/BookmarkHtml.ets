@@ -1,20 +1,20 @@
 import { BookmarkRec, BookmarkFolderRec } from './Types'
 
-// 原版 bookmarks.html 引擎 1:1 移植（全部亲自核实）：
-// - z8/p.java：q() 解析 / r()+k()+m()+n() 导出 / p() 合并重映射 / d() 旧版展平 / f/g/h/i/j 实体转义
-// - z8/e1.java：HTML tokenizer（0=首调 1=EOF 2=开标签 3=闭标签 4=文本）
-// - o9/a.java、o9/b.java：文件夹/书签模型（标题 setter 套 g6.p.l 空白规整）
-// - o9/g.java x()：合并落库（文件夹按 _id 删+插、书签按 url 删+插）
-// - g6/p.java l()：标题空白规整（NBSP→空格、\r 丢弃、其余空白→单空格）
-// - l9/b.java a()：data-for-older-versions 展平行键序 title,url,folder,order,updated_at,created_at
-// 时间制：原版秒、本工程毫秒——导出 floor/1000，解析结果为秒（落库时 *1000）
+// bookmarks.html 引擎：
+// - 解析 / 导出 / 合并重映射 / 旧版展平 / 实体转义
+// - HTML tokenizer（0=首调 1=EOF 2=开标签 3=闭标签 4=文本）
+// - 文件夹/书签模型（标题 setter 套空白规整）
+// - 合并落库（文件夹按 _id 删+插、书签按 url 删+插）
+// - 标题空白规整（NBSP→空格、\r 丢弃、其余空白→单空格）
+// - data-for-older-versions 展平行键序 title,url,folder,order,updated_at,created_at
+// 时间制：导出毫秒 floor/1000，解析结果为秒（落库时 *1000）
 
 // Java String.replace（全局替换）
 function replaceAllStr(s: string, from: string, to: string): string {
   return s.split(from).join(to)
 }
 
-// Character.isWhitespace 近似（e1/g 与 g6/p.l 依赖）
+// Character.isWhitespace 近似
 function isJavaWhitespace(code: number): boolean {
   if (code === 0x09 || code === 0x0A || code === 0x0B || code === 0x0C || code === 0x0D) {
     return true
@@ -37,7 +37,7 @@ function isJavaWhitespace(code: number): boolean {
   return false
 }
 
-// e1.g：两端去 Java 空白
+// 两端去 Java 空白
 function trimJavaWhitespace(s: string): string {
   let start = 0
   let end = s.length
@@ -50,7 +50,7 @@ function trimJavaWhitespace(s: string): string {
   return s.substring(start, end)
 }
 
-// g6/p.l：标题空白规整（非空白复制且 NBSP→空格；空白中 \r 丢弃、其余→单空格）
+// 标题空白规整（非空白复制且 NBSP→空格；空白中 \r 丢弃、其余→单空格）
 export function normalizeTitle(str: string): string {
   if (str === null || str.length === 0) {
     return str
@@ -71,7 +71,7 @@ export function normalizeTitle(str: string): string {
   return out
 }
 
-// z8/p.f：数字字符引用 &#\d+; → char 截 16 位
+// 数字字符引用 &#\d+; → char 截 16 位
 export function decodeNumericRefs(str: string): string {
   if (str === null || str.length === 0 || str.indexOf('&#') < 0) {
     return str
@@ -81,7 +81,7 @@ export function decodeNumericRefs(str: string): string {
   })
 }
 
-// z8/p.g：命名实体（apos/quot/gt/lt/amp 顺序链式）
+// 命名实体（apos/quot/gt/lt/amp 顺序链式）
 export function decodeNamedRefs(str: string): string {
   if (str === null || str.length < 4 || str.indexOf('&') < 0) {
     return str
@@ -94,7 +94,7 @@ export function decodeNamedRefs(str: string): string {
   return s
 }
 
-// z8/p.h：href 值解码（仅 &quot;）
+// href 值解码（仅 &quot;）
 export function decodeHrefValue(str: string): string {
   if (str === null || str.length < 4 || str.indexOf('&') < 0) {
     return str
@@ -102,7 +102,7 @@ export function decodeHrefValue(str: string): string {
   return replaceAllStr(str, '&quot;', '"')
 }
 
-// z8/p.i：文本转义（& 先）
+// 文本转义（& 先）
 export function escapeText(str: string): string {
   if (str === null || str.length < 2) {
     return str
@@ -115,7 +115,7 @@ export function escapeText(str: string): string {
   return s
 }
 
-// z8/p.j：href 转义（仅 "）
+// href 转义（仅 "）
 export function escapeHref(str: string): string {
   if (str === null || str.length < 2) {
     return str
@@ -123,12 +123,12 @@ export function escapeHref(str: string): string {
   return replaceAllStr(str, '"', '&quot;')
 }
 
-// z8/p.o：null/空/超 1MB 视为无效 url
+// null/空/超 1MB 视为无效 url
 function isInvalidUrl(url: string | null): boolean {
   return url === null || url.length === 0 || url.length > 1048576
 }
 
-// Long.parseLong（仅整数格式；溢出/格式错返回 null，对齐原版 catch 后不赋值）
+// Long.parseLong（仅整数格式；溢出/格式错返回 null）
 function parseLongSafe(s: string): number | null {
   if (!/^[+-]?\d+$/.test(s)) {
     return null
@@ -160,7 +160,7 @@ class BookmarkHtmlTokenizer {
     return this.tokenStr
   }
 
-  // e1.c：开/闭/文本分类
+  // 开/闭/文本分类
   private classifyToken(t: string): number {
     if (t.charAt(0) === '<' && t.charAt(t.length - 1) === '>') {
       return t.charAt(1) === '/' ? 3 : 2
@@ -168,7 +168,7 @@ class BookmarkHtmlTokenizer {
     return 4
   }
 
-  // e1.e：缓冲区收尾校验（标签名字符集、引号奇偶、\ 转义）
+  // 缓冲区收尾校验（标签名字符集、引号奇偶、\ 转义）
   private tryFinishToken(): boolean {
     this.buf = trimJavaWhitespace(this.buf)
     const len = this.buf.length
@@ -223,7 +223,7 @@ class BookmarkHtmlTokenizer {
     return true
   }
 
-  // e1.d
+  // 标签缓冲推进
   next(): number {
     if (this.lastType === -1) {
       this.lastType = 0
@@ -244,7 +244,7 @@ class BookmarkHtmlTokenizer {
     return 1
   }
 
-  // e1.b：属性值提取（大写/小写两查；值止于 `" ` 或 `">`；\" → "）
+  // 属性值提取（大写/小写两查；值止于 `" ` 或 `">`；\" → "）
   attr(name: string): string | null {
     if (name === null || name.length === 0) {
       return null
@@ -313,9 +313,9 @@ export class ParsedBookmarkTree {
   bookmarks: ParsedBookmarkItem[] = []
 }
 
-// ===== z8/p.q：解析 =====
+// ===== 解析 =====
 // id 采用 'f'+序号 / 'b'+序号（本工程文件夹 id 为数字，'f'/'b' 前缀避免与既有 id 冲突；
-// 落库时 Number(id.slice(1)) 还原序号）。时间为秒（与原版一致，落库时 *1000）。
+// 落库时 Number(id.slice(1)) 还原序号）。时间为秒（落库时 *1000）。
 export function parseBookmarksHtml(html: string): ParsedBookmarkTree {
   const tree = new ParsedBookmarkTree()
   const tok = new BookmarkHtmlTokenizer(html)
@@ -326,7 +326,7 @@ export function parseBookmarksHtml(html: string): ParsedBookmarkTree {
   let textToken: string | null = null
   let done = false
   while (!done) {
-    // 外层每轮重置书签序号（原版 </DL> break 后 i11 归零）
+    // 外层每轮重置书签序号（</DL> break 后归零）
     let bookmarkOrder = 0
     let breakInner = false
     while (!breakInner) {
@@ -430,7 +430,7 @@ export function parseBookmarksHtml(html: string): ParsedBookmarkTree {
   return tree
 }
 
-// ===== z8/p.r + k + m + n：导出 =====
+// ===== 导出 =====
 
 function indentStr(level: number): string {
   let s = ''
@@ -440,7 +440,7 @@ function indentStr(level: number): string {
   return s
 }
 
-// z8/p.n：书签行（LAST_MODIFIED 秒级不等才写）
+// 书签行（LAST_MODIFIED 秒级不等才写）
 function bookmarkLine(b: BookmarkRec): string {
   const createdSec = Math.floor(b.created / 1000)
   const updatedSec = Math.floor(b.updatedAt / 1000)
@@ -452,14 +452,14 @@ function bookmarkLine(b: BookmarkRec): string {
   return s
 }
 
-// z8/p.k：递归层级输出（先子文件夹后书签）
+// 递归层级输出（先子文件夹后书签）
 function writeFolderLevel(folders: BookmarkFolderRec[], bookmarks: BookmarkRec[], parentId: number, indent: number): string {
   let out = ''
   const pad = indentStr(indent)
   for (let i = 0; i < folders.length; i++) {
     const f = folders[i]
     if (f.parentId === parentId) {
-      // z8/p.m（214-228）：文件夹行 ADD_DATE + updated 有效且不等时追加 LAST_MODIFIED（秒级）
+      // 文件夹行 ADD_DATE + updated 有效且不等时追加 LAST_MODIFIED（秒级）
       const createdSec = Math.floor(f.created / 1000)
       const updatedSec = Math.floor(f.updatedAt / 1000)
       let folderLine = pad + '<DT><H3 ADD_DATE="' + createdSec + '"'
@@ -482,13 +482,13 @@ function writeFolderLevel(folders: BookmarkFolderRec[], bookmarks: BookmarkRec[]
   return out
 }
 
-// z8/p.r：完整 HTML（原版 r>0 即含 bookmarks.html 条目；书签数为 0 时不产出该条目）
+// 完整 HTML（目录数 >0 即含 bookmarks.html 条目；书签数为 0 时不产出该条目）
 export function buildBookmarksHtml(folders: BookmarkFolderRec[], bookmarks: BookmarkRec[]): string {
   let out = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<!-- This is an automatically generated file.\n' +
     '     It will be read and overwritten.\n     DO NOT EDIT! -->\n' +
     '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n' +
     '<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n'
-  // z8/p.r（453-465）：folders 按 o9.a.c()（ordering）、bookmarks 按 o9.b.d()（ordering）升序
+  // folders、bookmarks 各按 ordering 升序
   const sortedFolders = folders.slice().sort((a: BookmarkFolderRec, b: BookmarkFolderRec) => a.ordering - b.ordering)
   const sortedBookmarks = bookmarks.slice().sort((a: BookmarkRec, b: BookmarkRec) => a.ordering - b.ordering)
   out += writeFolderLevel(sortedFolders, sortedBookmarks, 0, 1)
@@ -496,7 +496,7 @@ export function buildBookmarksHtml(folders: BookmarkFolderRec[], bookmarks: Book
   return out
 }
 
-// ===== z8/p.p：合并重映射（导入时按 标题+父目录 匹配既有目录）=====
+// ===== 合并重映射（导入时按 标题+父目录 匹配既有目录）=====
 
 // existingFolderId=0 表示根；parsedParentId='' 表示解析树的根子节点
 function remapLevel(tree: ParsedBookmarkTree, existing: BookmarkFolderRec[],
@@ -563,14 +563,14 @@ export function remapForMerge(tree: ParsedBookmarkTree, existingFolders: Bookmar
   remapLevel(tree, existingFolders, 0, '')
 }
 
-// ===== z8/p.d + l9/b.a：data-for-older-versions 展平行 =====
+// ===== data-for-older-versions 展平行 =====
 // 键序 title,url,folder,order,updated_at,created_at（org.json 保插入序）；
-// folder 缺失时省略键（原版 put null 移除键）；时间 ms→s。
+// folder 缺失时省略键（put null 移除键）；时间 ms→s。
 export function flattenForLegacyExport(folders: BookmarkFolderRec[], bookmarks: BookmarkRec[]): string {
   if (bookmarks.length === 0) {
     return ''
   }
-  // o9/b 比较器：folderId 忽略大小写字符串序，再 ordering
+  // 比较：folderId 忽略大小写字符串序，再 ordering
   const sorted = bookmarks.slice().sort((a: BookmarkRec, b: BookmarkRec) => {
     const fa = String(a.folderId).toLowerCase()
     const fb = String(b.folderId).toLowerCase()

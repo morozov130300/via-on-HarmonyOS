@@ -8,7 +8,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
 
-// 原版 a9/z：AI 提示词列表页
+// AI 提示词列表页
 // q3()：分组「系统提示词」(type1)/「消息模板」(type2)，组非空才显示组头
 // 新建：AppBar 加号 → [系统提示词/消息模板] 选择 → 编辑页
 // 长按行 → [编辑/删除] 对话框；点击行 → 编辑页
@@ -17,7 +17,7 @@ export struct SettingsAiPromptsPage {
   private store: CopilotStore = CopilotStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local systemPrompts: AiSuggestion[] = []
   @Local templatePrompts: AiSuggestion[] = []
@@ -26,7 +26,7 @@ export struct SettingsAiPromptsPage {
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.ai_prompts'),
-      // 原版 z.b(1,1,ic_add,「新建」)：右上角加号 → 弹类型选择（系统提示词/消息模板）
+      // 右上角加号「新建」→ 弹类型选择（系统提示词/消息模板）
       rightIcon: $r('app.media.uia_ic_add'),
       onRight: () => {
         this.pickNewType()
@@ -37,7 +37,7 @@ export struct SettingsAiPromptsPage {
     }, this)
   }
 
-  // 原版 t3()/q3()：加载并按 type 分组
+  // 加载并按 type 分组
   private async reload(): Promise<void> {
     const all = await this.store.suggestions()
     const system: AiSuggestion[] = []
@@ -54,7 +54,7 @@ export struct SettingsAiPromptsPage {
     this.isEmpty = system.length === 0 && template.length === 0
   }
 
-  // 原版 a9/z.s3(view, null)：新建时弹「系统提示词/消息模板」选择（无标题纯文本列表）
+  // 新建时弹「系统提示词/消息模板」选择（无标题纯文本列表）
   private pickNewType(): void {
     this.menuItems = [$r('app.string.ai_system_prompts'), $r('app.string.ai_msg_templates')]
     this.menuOnSelect = (index: number): void => {
@@ -68,7 +68,7 @@ export struct SettingsAiPromptsPage {
     this.openMenuDialog()
   }
 
-  // ---- 原版 w5.k 列表弹窗共享状态（本页两处菜单共用，一次只显示一个）----
+  // ---- 列表弹窗共享状态（本页两处菜单共用，一次只显示一个）----
   @Local menuItems: ResourceStr[] = []
   private menuOnSelect: (index: number) => void = (index: number) => {}
   private menuDialogId: number = -1
@@ -115,7 +115,7 @@ export struct SettingsAiPromptsPage {
         AppBarSpacer()
         Scroll() {
           Column() {
-            // 原版 z8/r3.b：空列表占位视图
+            // 空列表占位视图
             if (this.isEmpty) {
               Text('¯\\_(ツ)_/¯')
                 .fontSize(18)
@@ -176,7 +176,7 @@ export struct SettingsAiPromptsPage {
         })
       }))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
@@ -223,7 +223,7 @@ export struct SettingsAiPromptsPage {
     .alignItems(HorizontalAlign.Start)
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .onClick(() => {
-      // 原版 a9/z.s3(view, id)：点击进入编辑页
+      // 点击进入编辑页
       this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ id: item.id }), true)
     })
     .gesture(LongPressGesture()
@@ -232,7 +232,7 @@ export struct SettingsAiPromptsPage {
       }))
   }
 
-  // 原版 a9/z.p3：长按弹「编辑/删除」列表对话框（w5.k.F 无标题两项）
+  // 长按弹「编辑/删除」列表对话框（无标题两项）
   private itemMenu(item: AiSuggestion): void {
     this.menuItems = [$r('app.string.ai_edit'), $r('app.string.ai_delete')]
     this.menuOnSelect = (index: number): void => {

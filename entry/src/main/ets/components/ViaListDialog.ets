@@ -1,7 +1,7 @@
 import { ViaStandardDialog } from './ViaStandardDialog'
 import { UiaDialogButton } from './UiaDialogButton'
 
-// 原版 q5.k（7.4.0 混淆名 w5.k）列表弹窗的共享实现，供全局长按菜单/选择列表复用：
+// 列表弹窗的共享实现，供全局长按菜单/选择列表复用：
 //  - e0 / F：居中纯文本列表条目（layout w.xml：14sp style a6、padH 16、padV 12、居中）
 //  - d0：单选列表条目（layout v.xml：左侧 16dp 圆形勾选圈、drawablePadding 24、14sp）
 //  - Q/R：可选正文；T/U：可选底部动作按钮；f0：可选标题（16sp 粗体）
@@ -19,7 +19,7 @@ export struct ViaListDialog {
   @Event onSelect: (index: number) => void = (index: number) => {}
   @Event onAction: () => void = () => {}
 
-  // 原版 layout v.xml + q5.d：16dp 圆形复选框在左，drawablePadding 24（dimen a4），
+  // 16dp 圆形复选框在左，drawablePadding 24，
   // 14sp 文字（style a6），padV 12（a3）、padH 16
   @Builder
   RadioItem(label: ResourceStr, index: number) {
@@ -42,7 +42,7 @@ export struct ViaListDialog {
     })
   }
 
-  // 原版 layout w.xml：居中 TextView，padH 16（a2）、padV 12（a3），14sp（style a6）
+  // 居中 TextView，padH 16、padV 12，14sp
   @Builder
   PlainItem(label: ResourceStr, index: number) {
     Text(label)

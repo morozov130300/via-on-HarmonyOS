@@ -10,7 +10,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
 
-// 原版 a9/k：AI 服务商列表页
+// AI 服务商列表页
 // q3()：顶部「无」行 + 各服务商单选行（选中 = aibackend）
 // s3(null)：右上「新建」→ 预设服务商选择（自定义 + 预设清单）→ 编辑页
 // k3()：长按非「无」行 → [编辑, 删除]
@@ -20,7 +20,7 @@ export struct SettingsAiProvidersPage {
   private store: CopilotStore = CopilotStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local rows: AiBackend[] = []
   @Local noneSelected: boolean = false
@@ -78,7 +78,7 @@ export struct SettingsAiProvidersPage {
     this.openMenuDialog()
   }
 
-  // ---- 原版 w5.k 列表弹窗共享状态（本页两处菜单共用，一次只显示一个）----
+  // ---- 列表弹窗共享状态（本页两处菜单共用，一次只显示一个）----
   @Local menuTitle: ResourceStr = ''
   @Local menuItems: ResourceStr[] = []
   private menuOnSelect: (index: number) => void = (index: number) => {}
@@ -150,7 +150,7 @@ export struct SettingsAiProvidersPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -176,7 +176,7 @@ export struct SettingsAiProvidersPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -268,8 +268,7 @@ export struct SettingsAiProvidersPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -294,7 +293,7 @@ export struct SettingsAiProvidersPage {
     })
   }
 
-  // k.k3()/j3()：长按菜单 [编辑, 删除]（原版 w5.k.F 无标题两项列表）
+  // 长按菜单 [编辑, 删除]（无标题两项列表）
   private itemMenu(backend: AiBackend): void {
     this.menuTitle = ''
     this.menuItems = [$r('app.string.ai_edit'), $r('app.string.ai_delete')]

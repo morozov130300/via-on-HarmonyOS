@@ -3,10 +3,10 @@ import { TabItem } from './Types'
 import { AppSettings } from './Settings'
 import { parseHomeCss } from './HomeCss'
 
-// 原版 k6.Z7「change color」：工具栏/地址栏按背景亮度二分支，图标与文字各一套色。
+// 工具栏/地址栏按背景亮度二分支，图标与文字各一套色。
 //   g6.y.C(int) = (r*0.299 + g*0.587 + b*0.114) >= 192 → 亮背景
-//   zD（夜间）    → 图标 #9f9f9f、文字 #beffffff
-//   z12（亮背景） → 图标 #232323、文字 #de000000
+//   夜间           → 图标 #9f9f9f、文字 #beffffff
+//   亮背景         → 图标 #232323、文字 #de000000
 //   其余（暗背景）→ 图标白、文字白
 //
 // 入参一律用已解析的 #RRGGBB 字符串，不传 Resource：
@@ -71,13 +71,13 @@ export function resolveColorHex(color: ResourceColor, context: common.UIAbilityC
   }
 }
 
-// 原版 k6.Z7 的 z13&&zB9 分支（k6.java:6626-6631）：主页设置了自定义背景图
-// （bginfo bit7，i9/a.java:22）时，底栏容器 f2600w0 与搜索工具栏 B0 背景
+// 主页设置了自定义背景图
+// 时，底栏容器与搜索工具栏背景
 // setBackgroundColor(0) 全透明，主页壁纸从工具栏底下透出；其余情况实色。
 // 工程口径：homeBgImage 或自定义 CSS 的 body/html/#content 背景图（与 Index
-// 壁纸渲染条件一致）。CSS 背景图属工程近似，原版仅背景图置 bit7。
+// 壁纸渲染条件一致）。
 export function homeWallpaperThrough(tab: TabItem, settings: AppSettings): boolean {
-  // 原版 k6.b5 窗口待定标签（target=_blank）目标页落定前不按主页呈现，
+  // 窗口待定标签（target=_blank）目标页落定前不按主页呈现，
   // 壁纸透出分支同样不放行，否则新开标签跳转前整屏闪主页壁纸。
   if (tab.pendingWindow) {
     return false
@@ -91,7 +91,7 @@ export function homeWallpaperThrough(tab: TabItem, settings: AppSettings): boole
   return parseHomeCss(settings.customCss).urlValue(['body', 'html', '#content']) !== ''
 }
 
-// 原版 k6.Nb()：网页 theme-color 规范化为 ArkUI 可用的 #RRGGBB，无法解析返回空串
+// 网页 theme-color 规范化为 ArkUI 可用的 #RRGGBB，无法解析返回空串
 export function normalizeThemeColor(raw: string): string {
   const s: string = raw.trim()
   if (s === '') {
@@ -127,8 +127,8 @@ export function normalizeThemeColor(raw: string): string {
   return hex
 }
 
-// 原版 k6.Nb()/g0：工具栏底色（含网页 theme-color 自适应、主页自设背景色夜间联动）。
-// 抽成公共函数供 Toolbar / 顶栏地址栏 / Index 底栏容器共用 —— 原版 Z7 一次算色统一分发。
+// 工具栏底色（含网页 theme-color 自适应、主页自设背景色夜间联动）。
+// 抽成公共函数供 Toolbar / 顶栏地址栏 / Index 底栏容器共用。
 export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): ResourceColor {
   if (settings.toolbarColorAdapt && !settings.isNightActive()) {
     const themed: string = normalizeThemeColor(tab.themeColor)
@@ -143,10 +143,10 @@ export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): Res
   return $r('app.color.home_bg')
 }
 
-// 原版 k6.Z7 的 z12 判定（6560-6570）+ Nb 分发：系统栏内容明暗与工具栏图标同一来源——
-// 夜间(zD) → 白色内容；否则对工具栏实际背景（theme-color 自适应/主页自设背景/默认
+// 系统栏内容明暗与工具栏图标同一来源——
+// 夜间 → 白色内容；否则对工具栏实际背景（theme-color 自适应/主页自设背景/默认
 // home_bg）判亮度，>=192 → 深色内容（l3.p appearance 8），否则白色内容。
-// 主页自设背景原版用 bginfo bit8（背景偏亮标志）判定；本端对 nightBlend 后的色值判
+// 主页自设背景对 nightBlend 后的色值判
 // 亮度等价——夜间已被 isNightActive 拦截，非夜间 nightBlend 原样返回原始色。
 // tab undefined（tabStore 未初始化，启动极早期）按默认 home_bg 资源色判定，与窗口
 // 底色（applyWindowBackgroundColor 同资源）保持一致。

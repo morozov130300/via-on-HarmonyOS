@@ -20,7 +20,7 @@ export struct SettingsAboutPage {
   private tabStore: TabStore = TabStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private bindAppBar(): void {
@@ -40,7 +40,7 @@ export struct SettingsAboutPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -66,7 +66,7 @@ export struct SettingsAboutPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -93,7 +93,7 @@ export struct SettingsAboutPage {
         AppBarSpacer()
         Scroll(this.scroller) {
         Column() {
-          // 原版 ib/e.d() + hb/d.X1：头部 = 应用图标(60dp, drawable cy) + Uia(16sp 加粗,
+          // 头部 = 应用图标(60dp) + Uia(16sp 加粗，
           // dimen a8, attr ac 色) + 版本号(14sp, dimen a_, attr ac 色, condensed)；
           // 版本点击 → g6.n.m 弹窗(标题=版本号, 内容=slogan, 确定按钮)；
           // 图标点击 → 检查更新(n0)，图标长按 → SHOW_DEV_UI(安卓专属, 不移植)
@@ -198,7 +198,7 @@ export struct SettingsAboutPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
@@ -222,7 +222,7 @@ export struct SettingsAboutPage {
     })
   }
 
-  // 原版 z8/f.c()：CN 地区（Locale country）显示中文 slogan，否则 Less is more.
+  // CN 地区（Locale country）显示中文 slogan，否则 Less is more.
   private sloganText(): string {
     if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
       return '莫忧世事兼身事，须著人间比梦间。'
@@ -265,7 +265,7 @@ export struct SettingsAboutPage {
     this.navPathStack.pop()
   }
 
-  // 原版 hb/d case 13（z8/f1.g）：通过邮件联系我 → 拉起邮件应用写信；
+  // 通过邮件联系我 → 拉起邮件应用写信；
   // 鸿蒙无邮件应用时回退为复制邮箱并提示
   private copyEmail(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -284,9 +284,9 @@ export struct SettingsAboutPage {
     })
   }
 
-  // 原版关于页「检查更新」：y8/h.k() 拉取配置 → y8/h.h() 流程；
+  // 「检查更新」：拉取配置 → 检查流程；
   // 豁免项11：检查更新直接拉起华为应用市场本应用详情页——
-  // 市场内自会显示是否有新版本并提供更新入口，本地不再连原版服务器比对版本 JSON。
+  // 市场内自会显示是否有新版本并提供更新入口，本地不比对版本 JSON。
   private checkUpdate(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     UpdateChecker.openAppGalleryDetail(context)

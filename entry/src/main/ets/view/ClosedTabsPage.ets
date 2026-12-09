@@ -14,7 +14,7 @@ import { common } from '@kit.AbilityKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 
-// 原版 c8/ic.java 1:1 移植（关闭的标签页）：
+// 关闭的标签页：
 // - 标题 rf「关闭的标签页」，搜索框（vx 图标），列表按关闭时间倒序（w3）
 // - 行 = favicon + 标题（空标题回退 bh「无标题」）+ 主机名行（i6.g0.d）
 // - 点击 f3：恢复该标签（前台）并返回；长按菜单 e3/l3 =
@@ -22,7 +22,7 @@ import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 //   后台打开 toast pc「已在后台打开」，单删无确认（c3）
 // - 底栏 a0：左 [更多(nu)]，右 [清空(y) 强调色、空列表禁用]；
 //   清空 → 确认框「清空」+「你确定继续吗？」(g8) → h() 清空（q3/h3）
-// - 恢复后从恢复库移除条目（原版 K1：标签加载后移除）
+// - 恢复后从恢复库移除条目（标签加载后移除）
 
 @ComponentV2
 export struct ClosedTabsPage {
@@ -30,10 +30,10 @@ export struct ClosedTabsPage {
   private store: ClosedTabsStore = ClosedTabsStore.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回（每个页面包一层可滑容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
 
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local items: ClosedTabEntry[] = []
   @Local query: string = ''
@@ -57,7 +57,7 @@ export struct ClosedTabsPage {
           this.HeaderBar()
           this.SearchField()
           if (this.items.length === 0) {
-            // 原版 setEmpty：空态仅空视图（r3.b 无文案）
+            // 空态仅空视图（无文案）
             Column()
               .width('100%')
               .layoutWeight(1)
@@ -117,8 +117,7 @@ export struct ClosedTabsPage {
     .padding({ top: this.insets.top })
     .backgroundColor($r('app.color.page_bg'))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -289,7 +288,7 @@ export struct ClosedTabsPage {
         .color($r('app.color.divider'))
       Row() {
         this.BarButton('更多', false, (): void => {
-          // 原版 P0 → hb.e7「标签页设置」页（路由 'closedTabsMore' 需主控登记）
+          // →「标签页设置」页（路由 'closedTabsMore' 需主控登记）
           this.navPathStack.pushPathByName('closedTabsMore', '', true)
         }, false)
         Blank()

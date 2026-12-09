@@ -6,9 +6,9 @@ import { TranslateState } from './TranslatePanel'
 import { dialogTransition, dimTransition } from '../common/Transitions'
 import { freeSelectCancelJs } from '../common/FreeSelect'
 
-// v7.5.0 对齐（原版 7.5.0 layout/t.xml 重写形态 + FreeSelectController）：
+// 重写形态 + FreeSelectController：
 // 自由复制底部面板——标题 + 可选中/可复制的文本区 + 文字按钮（复制/翻译/搜索/退出）。
-// 文本区 Text 使用 copyOption(InApp) 等价原版 android:textIsSelectable。
+// 文本区 Text 使用 copyOption(InApp) 等价 android:textIsSelectable。
 @ObservedV2
 export class FreeSelectState {
   private static instance: FreeSelectState | null = null
@@ -64,7 +64,7 @@ export struct FreeSelectPanel {
     }
   }
 
-  // 原版 k6.C → Ua(str,false,true)：划词搜索（新标签）
+  // 划词搜索（新标签）
   private searchText(): void {
     const text = this.state.text
     this.state.close()
@@ -93,14 +93,14 @@ export struct FreeSelectPanel {
             this.state.close()
           })
         Column() {
-          // 原版 t.xml fk：标题
+          // 标题
           Text($r('app.string.free_select'))
             .fontSize(16)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.fg'))
             .width('100%')
             .padding({ left: 16, right: 16, top: 14, bottom: 4 })
-          // 原版 t.xml f9：ScrollView 内 textIsSelectable 文本区
+          // ScrollView 内 textIsSelectable 文本区
           Scroll() {
             Text(this.state.text)
               .fontSize(14)
@@ -112,7 +112,7 @@ export struct FreeSelectPanel {
           .width('100%')
           .constraintSize({ maxHeight: 240 })
           .align(Alignment.Top)
-          // 原版 t.xml 底部按钮行：文字按钮（ep/eo/eq）
+          // 底部按钮行：文字按钮
           Row() {
             TextButton({
               label: $r('app.string.copy'),
@@ -155,7 +155,7 @@ export struct FreeSelectPanel {
   }
 }
 
-// 原版 t.xml 文字按钮（style/y：无背景、强调色文字）
+// 文字按钮（无背景、强调色文字）
 @ComponentV2
 struct TextButton {
   @Param label: Resource = $r('app.string.copy')

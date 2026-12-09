@@ -10,12 +10,12 @@ export struct SettingNavRow {
   // 搜索定位行 id（与 SettingsSearchIndex 的 targetId 一致）
   @Param searchId: string = ''
   @Event onTapRow: () => void = () => {}
-  // 原版 a6/r 行背景 = drawable/p（state_pressed → @color/l=#30808080，两主题同值）
+  // 行背景：按压态 #30808080（两主题同值）
   @Local pressed: boolean = false
 
   build() {
-    // 原版 a6/o.java：padding 左右 16 / 上下 20dp；标题 14sp（dimen a_）单行；
-    // value 12sp（dimen aa）单行省略；desc 12sp 最多 3 行（o.java b() setMaxLines(3)）
+    // padding 左右 16 / 上下 20dp；标题 14sp 单行；
+    // value 12sp 单行省略；desc 12sp 最多 3 行
     Column() {
       Text(this.rowLabel)
         .fontSize(14)
@@ -63,7 +63,7 @@ export struct SettingRadioRow {
   @Event onLongPressRow: () => void = () => {}
 
   build() {
-    // 原版 v.xml + w5.d：16dp 圆形复选框 + drawablePadding 24 + 文字 14sp（dimen a_）；
+    // 16dp 圆形复选框 + drawablePadding 24 + 文字 14sp；
     // CheckBox padding 上下 12dp（a3）→ 行高自适应约 40dp，非固定高
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
@@ -109,7 +109,7 @@ export struct SettingCheckControl {
   }
 }
 
-// 原版 a6.o：整行点击切换，右侧使用 CheckBox 圆形 buttonDrawable。
+// 整行点击切换，右侧使用圆形复选框。
 @ComponentV2
 export struct SettingCheckRow {
   @Param @Require rowLabel: ResourceStr = ''
@@ -122,14 +122,14 @@ export struct SettingCheckRow {
   @Local pressed: boolean = false
 
   private setPressed(on: boolean): void {
-    // 原版 a6/o.java 的行是高亮由 drawable 状态选择器（android:background 的 state_pressed）
+    // 行高亮由按压态驱动
     // 直接切换，无过渡时长、无插值器；故这里同步赋值，不引入补间动画。
     this.pressed = on
   }
 
   build() {
-    // 原版 a6/o.java：padding 左右 16 / 上下 20dp；标题 14sp；desc 12sp 最多 3 行；
-    // CheckBox 容器高 20dp（o.java:110 y.h(context, 20.0f)），但 buttonDrawable
+    // padding 左右 16 / 上下 20dp；标题 14sp；desc 12sp 最多 3 行；
+    // 复选框容器高 20dp，但图形
     // （x8.h.d → drawable/s|r）是 16dp 圆形：未选中描边 2dp #30808080、选中实心 accent。
     Row() {
       Column() {

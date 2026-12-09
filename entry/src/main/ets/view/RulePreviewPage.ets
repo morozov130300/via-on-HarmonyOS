@@ -8,15 +8,15 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 
-// 原版 z7/v0：规则订阅预览页——标题=订阅名（空回退 am「预览」），
+// 规则订阅预览页——标题=订阅名（空回退「预览」），
 // 规则行列表，点击行弹单行「预览」对话框（g6.n.l(W, line)）
 @ComponentV2
 export struct RulePreviewPage {
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回（每个页面包一层可滑容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
 
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local lines: string[] = []
   @Local title: string = ''
@@ -47,7 +47,7 @@ export struct RulePreviewPage {
                 .textAlign(TextAlign.Center)
             }
             ForEach(this.lines, (line: string, index: number) => {
-              // 原版 v0.a.l：单行文本，点击弹「预览」对话框
+              // 单行文本，点击弹「预览」对话框
               Text(line)
                 .fontSize(13)
                 .fontColor($r('app.color.fg'))
@@ -100,8 +100,7 @@ export struct RulePreviewPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -132,7 +131,7 @@ export struct RulePreviewPage {
     })
   }
 
-  // 原版 v0.a：点击行弹对话框（标题 W 预览 + 单键确定）
+  // 点击行弹对话框（标题「预览」+ 单键确定）
   private showLineDialog(line: string): void {
     this.dialogLine = line
     this.getUIContext().getPromptAction().openCustomDialog({

@@ -1,17 +1,17 @@
-// 主页自定义 CSS（原版 csstheme，w9/k.java d0/a2 → r8/d.java:149 追加进主页样式表末尾，
-// i6/o.java:426-429 writer.a(strB)，仅作用于网页版主页）。
+// 主页自定义 CSS（csstheme，追加进主页样式表末尾，
+// 仅作用于网页版主页）。
 // 本工程主页是原生 ArkUI 覆盖层（非 WebView 内部页），CSS 无法由浏览器引擎执行；
 // 本文件把用户 CSS 解析为「选择器 → 属性 → 值」，再经 attributeModifier 把
 // **有原生等价物**的声明映射到主页对应节点；无等价物的声明（如 position、
-// 伪类、@keyframes）按原版语义「追加到样式表末尾但元素不存在」一样被忽略。
-// 支持的选择器与属性（与 i6/o.java 生成的类名一一对应）：
+// 伪类、@keyframes）按「追加到样式表末尾但元素不存在」语义一样被忽略。
+// 支持的选择器与属性（与主页生成类名一一对应）：
 //   body/html/#content      background(-image url)/background-color/opacity → 主页根容器
 //   .logo                   color/font-size/font-weight/font-style/opacity   → Logo 文字
 //   .search_bar/#search_input background(-color)/border-radius/opacity        → 搜索框
 //   .title                  color/font-size/opacity                          → 收藏首字
 //   .url                    color/font-size/opacity                          → 收藏名称
 //   .overlay/.box           border-radius                                    → 收藏图标底
-//   .search_part            display:none → 隐藏搜索区（o.java:372 .search_part{display:none}）
+//   .search_part            display:none → 隐藏搜索区
 //   #bookmark_part/#box_container display:none → 隐藏收藏区
 
 // 值取 px 数值；非 px（%、em、calc 等）返回 -1 交由调用方忽略
@@ -86,7 +86,7 @@ export class HomeCssDecls {
 // 解析 CSS 文本。以 '}' 分段、每段用 lastIndexOf('{') 找规则头：
 // @media (...) { .logo { color:red 之类嵌套残段会落到正确的 .logo 头上；
 // 无 '{' 的残段（如 @media 头残余）自然跳过。后出现的同名声明覆盖先前的，
-// 即原版「追加到样式表末尾」的层叠语义。
+// 即「追加到样式表末尾」的层叠语义。
 export function parseHomeCss(css: string): HomeCssDecls {
   const out = new HomeCssDecls()
   if (css === '') {

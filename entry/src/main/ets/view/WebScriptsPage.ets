@@ -11,18 +11,18 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { scriptMatchesUrl } from '../common/ScriptMatch'
 import { gmSecret, gmMenusJs, gmMenuInvokeJs } from '../common/GmRuntime'
 
-// 原版 ua/y.java「网页脚本」页（k6.yb(url) 进入）：标题 z4「作用于 %s 的脚本」/uc「脚本」；
+// 「网页脚本」页：标题「作用于 %s 的脚本」/「脚本」；
 // 列表 = c0.C(url)（p5.G）匹配当前网址的脚本 + 启用开关（ua.t，c0.B → p5.l）；
-// 行点击 → ua.i 该脚本的 GM 菜单命令（sa.i1.b → k6.j5 window[uuid]['gm_menus'][id][cmd]()）；
-// 右上 + → sa.o 为该网址新建脚本编辑器
+// 行点击 → 该脚本的 GM 菜单命令（window[uuid]['gm_menus'][id][cmd]()）；
+// 右上 + → 为该网址新建脚本编辑器
 @ComponentV2
 export struct WebScriptsPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回（每个页面包一层可滑容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
 
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local adding: boolean = false
   @Local refreshTick: number = 0
@@ -53,7 +53,7 @@ export struct WebScriptsPage {
   }
 
   // ua.t:202-203：标题 = i0.f(url) 非空 ? z4「作用于 %1$s 的脚本」 : uc「脚本」
-  // 走资源 + getStringSync 保证英文切换生效（原版 R.string 占位符语义）
+  // 走资源 + getStringSync 保证英文切换生效（资源占位符语义）
   private pageTitle(): string {
     return this.pageTitleText
   }
@@ -197,8 +197,7 @@ export struct WebScriptsPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -220,7 +219,7 @@ export struct WebScriptsPage {
     })
   }
 
-  // ua.i：该脚本 GM_registerMenuCommand 注册的命令列表（sa.i1.b），点击执行（k6.j5）
+  // 该脚本 GM_registerMenuCommand 注册的命令列表，点击执行
   private showGmCommands(script: UserScriptRec): void {
     const scriptId = String(script.id)
     const controller = TabStore.getInstance().current().controller

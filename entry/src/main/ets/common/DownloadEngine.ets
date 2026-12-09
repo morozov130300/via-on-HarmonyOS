@@ -1,6 +1,7 @@
 import { http, connection } from '@kit.NetworkKit'
 import { webview } from '@kit.ArkWeb'
 import { fileIo } from '@kit.CoreFileKit'
+import { util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { BrowserDb } from './Database'
@@ -8,7 +9,7 @@ import { DownloadRec, DownloadStatus } from './Types'
 import { AppSettings } from './Settings'
 import { DownloadNotifier } from './DownloadNotifier'
 
-// ===== 原版下载引擎状态机（m5/g5）1:1 移植 =====
+// ===== 下载引擎状态机 =====
 // 状态码（g5.c.q()）：90=排队 91=探测 92=下载中 95=等待网络 80=已暂停 100=完成 200=失败
 export const ENGINE_STATE_QUEUED: number = 90
 export const ENGINE_STATE_PROBING: number = 91
@@ -111,7 +112,7 @@ export class DownloadErr {
   }
 }
 
-// ===== l5.c：MIME/扩展名表 1:1 =====
+// ===== MIME/扩展名表 =====
 const MIME_EXT_PAIRS: string[] = [
   'aac', 'audio/aac', 'abw', 'application/x-abiword', 'apk', 'application/vnd.android.package-archive',
   'xapk', 'application/xapk-package-archive', 'arc', 'application/x-freearc', 'asf', 'video/x-ms-asf',
@@ -148,7 +149,7 @@ const MIME_EXT_PAIRS: string[] = [
   '3gp', 'video/3gpp', '3g2', 'video/3gpp2', '7z', 'application/x-7z-compressed'
 ]
 
-// l5.c.e()：扩展名→表下标
+// 扩展名→表下标
 function mimeIndexOfExt(ext: string): number {
   if (ext === '') {
     return -1
@@ -162,7 +163,7 @@ function mimeIndexOfExt(ext: string): number {
   return -1
 }
 
-// l5.c.f()：MIME→表下标
+// MIME→表下标
 function extIndexOfMime(mime: string): number {
   if (mime === '') {
     return -1
@@ -176,7 +177,7 @@ function extIndexOfMime(mime: string): number {
   return -1
 }
 
-// l5.c.b()：MIME→扩展名
+// MIME→扩展名
 export function extOfMime(mime: string): string | null {
   if (mime !== '') {
     const index = extIndexOfMime(mime)
@@ -187,7 +188,7 @@ export function extOfMime(mime: string): string | null {
   return null
 }
 
-// l5.c.c()：扩展名→MIME（找不到回退 fallback）
+// 扩展名→MIME（找不到回退 fallback）
 export function mimeOfExt(ext: string, fallback: string): string {
   if (ext === '') {
     return fallback
@@ -199,17 +200,17 @@ export function mimeOfExt(ext: string, fallback: string): string {
   return fallback
 }
 
-// l5.c.g()
+// 未知扩展名
 export function isKnownExt(ext: string): boolean {
   return mimeIndexOfExt(ext) >= 0
 }
 
-// l5.b.d()
+// 未知 MIME
 function looksLikeHtml(mime: string, ext: string): boolean {
   return mime === 'text/html' || ext === 'html' || ext === 'htm'
 }
 
-// l5.b.e()：Content-Disposition 文件名解析
+// Content-Disposition 文件名解析
 function fileNameFromDisposition(disposition: string): string | null {
   let index = disposition.indexOf('filename*=')
   if (index < 0) {
@@ -252,7 +253,7 @@ function fileNameFromDisposition(disposition: string): string | null {
   if (result === '') {
     return null
   }
-  // l5.b.a()：解码失败回退原文
+  // 解码失败回退原文
   if (result.indexOf('%') > 0) {
     try {
       return decodeURIComponent(result)
@@ -263,7 +264,7 @@ function fileNameFromDisposition(disposition: string): string | null {
   return result
 }
 
-// l5.b.b()：URL/Disposition/MIME 综合猜文件名（1:1：source 跟踪来源，'/'→'_'，
+// URL/Disposition/MIME 综合猜文件名（source 跟踪来源，'/'→'_'，
 // 非 Disposition 来源且 URL 扩展名不在表内时用 MIME 扩展名替换）
 export function guessFileName(url: string, disposition: string, mime: string): string {
   let base: string | null = null
@@ -327,7 +328,181 @@ export function guessFileName(url: string, disposition: string, mime: string): s
   return `${name}${extWithDot}`
 }
 
-// l5.b.f()：Content-Range 总长解析
+// ===== l5.a / l5.c：data: URL 采样解码与嗅探（下载弹窗 V1/q3 用） =====
+
+// l5.a.a 出参 iArr[0]（实际消耗长度）的类替代
+export class DataSegment {
+  bytes: Uint8Array = new Uint8Array(0)
+  consumed: number = 0
+}
+
+// l5.a.g：URLDecoder 解码（%XX 且 '+'→空格），base64 场景把空格还原成 '+' 并去换行
+function decodeUrlSegment(str: string, base64: boolean): string {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(str.split('+').join(' '))
+  } catch (error) {
+    return str
+  }
+  if (base64) {
+    decoded = decoded.split(' ').join('+').split('\r\n').join('').split('\n').join('')
+  }
+  return decoded
+}
+
+// l5.a.a：data: 负载采样解码——%尾修剪 → %解码 → base64 失败逐字重试修剪（≤min(len-4,12) 次）
+function decodeDataSegment(input: string, base64: boolean): DataSegment {
+  const result = new DataSegment()
+  if (input === '') {
+    return result
+  }
+  let str = input
+  let length = str.length
+  const pct = str.lastIndexOf('%')
+  if (pct > 0) {
+    let index = pct
+    while (index >= 1 && str.charAt(index - 1) === '%') {
+      index--
+    }
+    if (index === 0) {
+      index = -1
+    }
+    if (index > 0) {
+      length -= str.length - index
+      str = str.substring(0, index)
+    }
+  }
+  if (str.indexOf('%') >= 0) {
+    str = decodeUrlSegment(str, base64)
+  }
+  let retry = Math.min(str.length - 4, 12)
+  if (base64) {
+    do {
+      let decoded: Uint8Array | null = null
+      try {
+        const bytes = new util.Base64Helper().decodeSync(str)
+        if (bytes.length > 0) {
+          decoded = bytes
+        }
+      } catch (error) {
+        decoded = null
+      }
+      if (decoded !== null) {
+        result.bytes = decoded
+        retry = 0
+      } else {
+        retry--
+        length--
+        str = str.substring(0, str.length - 1)
+      }
+    } while (retry > 0)
+  } else {
+    result.bytes = new util.TextEncoder().encodeInto(str)
+  }
+  result.consumed = length
+  return result
+}
+
+// l5.a.b：data: URL 大小估算——采样解码，decoded.len × floor(总长/采样消耗长)
+export function dataUrlSizeEstimate(url: string): number {
+  if (!url.startsWith('data:')) {
+    return 0
+  }
+  const comma = url.indexOf(',')
+  if (comma < 0) {
+    return 0
+  }
+  const base64 = url.indexOf(';base64') > 0
+  const length = url.length - comma - 1
+  const sample = url.substring(comma + 1, Math.min(comma + 257, url.length))
+  if (sample === '') {
+    return 0
+  }
+  const decoded = decodeDataSegment(sample, base64)
+  if (decoded.consumed <= 0) {
+    return 0
+  }
+  return decoded.bytes.length * Math.floor(length / decoded.consumed)
+}
+
+// l5.a.c(mime, null)：randomUUID 去横线 + [.扩展名]
+export function dataUrlRandomName(mime: string): string {
+  const ext = extOfMime(mime)
+  const uuid = util.generateRandomUUID(false).split('-').join('')
+  return ext === null ? uuid : `${uuid}.${ext}`
+}
+
+// l5.a.d：data: URL MIME 嗅探——声明的 mime 非空且非 octet-stream 直接用；否则前 144 字符魔数 + svg
+export function sniffDataUrlMime(url: string): string {
+  if (!url.startsWith('data:')) {
+    return ''
+  }
+  const base64Idx = url.indexOf(';base64,')
+  const base64 = base64Idx > 0
+  let start = 0
+  let declared = ''
+  if (base64Idx > 0) {
+    declared = url.substring(5, base64Idx).trim()
+    start = base64Idx + 8
+  } else {
+    const comma = url.indexOf(',')
+    if (comma < 0) {
+      return ''
+    }
+    declared = url.substring(5, comma).trim()
+    start = comma + 1
+  }
+  if (declared !== '' && declared !== 'application/octet-stream') {
+    return declared
+  }
+  const sample = url.substring(start, Math.min(start + 144, url.length)).trim()
+  const sniffed = sniffMagic(decodeDataSegment(sample, base64).bytes)
+  if (sniffed !== '') {
+    return sniffed
+  }
+  if (sample.includes('<svg ') || sample.includes('<SVG ') ||
+    sample.includes('%3Csvg') || sample.includes('%3CSVG')) {
+    return 'image/svg+xml'
+  }
+  return ''
+}
+
+// l5.c.d：前 4 字节魔数嗅探（JPEG/PNG/GIF/TIFF/BMP/ZIP/RAR）
+export function sniffMagic(data: Uint8Array): string {
+  if (data.length === 0) {
+    return ''
+  }
+  let hex = ''
+  const count = Math.min(4, data.length)
+  for (let i = 0; i < count; i++) {
+    const value = (data[i] & 0xFF).toString(16).toUpperCase()
+    hex += value.length < 2 ? `0${value}` : value
+  }
+  if (hex.includes('FFD8FF')) {
+    return 'image/jpeg'
+  }
+  if (hex.includes('89504E47')) {
+    return 'image/png'
+  }
+  if (hex.includes('47494638')) {
+    return 'image/gif'
+  }
+  if (hex.includes('49492A00')) {
+    return 'image/tiff'
+  }
+  if (hex.includes('424D')) {
+    return 'image/bmp'
+  }
+  if (hex.includes('504B0304')) {
+    return 'application/zip'
+  }
+  if (hex.includes('52617221')) {
+    return 'application/x-rar-compressed'
+  }
+  return ''
+}
+
+// Content-Range 总长解析
 function totalFromContentRange(range: string): number {
   if (range === '') {
     return -1
@@ -483,7 +658,7 @@ class EngineTask {
 }
 
 // 响应头取值（headersReceive 回调对象大小写不敏感）
-function headerValue(headers: Record<string, string>, key: string): string {
+export function headerValue(headers: Record<string, string>, key: string): string {
   const keys = Object.keys(headers)
   for (let i = 0; i < keys.length; i++) {
     if (keys[i].toLowerCase() === key.toLowerCase()) {
@@ -493,8 +668,8 @@ function headerValue(headers: Record<string, string>, key: string): string {
   return ''
 }
 
-// l5.b.g()：Long.parseLong——格式非法/越界返回 -1（'' 视为缺失而非 0）
-function parseLong(value: string): number {
+// Long.parseLong——格式非法/越界返回 -1（'' 视为缺失而非 0）
+export function parseLong(value: string): number {
   const trimmed = value.trim()
   if (!/^[+-]?\d+$/.test(trimmed)) {
     return -1
@@ -543,7 +718,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 // i5.b:88-94 + m5.d.e()：每请求实时取网页 Cookie（失败返回空，回退任务快照）
-function freshWebCookie(url: string): string {
+export function freshWebCookie(url: string): string {
   try {
     return webview.WebCookieManager.fetchCookieSync(url)
   } catch (error) {
@@ -1267,7 +1442,7 @@ class TaskRunner {
   private async runChunks(pending: EngineChunk[]): Promise<DownloadErr | null> {
     const task = this.task
     let retries = pending.length * 2
-    // 原版 h()：每失败一次并发减一，最低 1
+    // 每失败一次并发减一，最低 1
     let maxConnections = pending.length
     let queue = pending
     while (queue.length > 0 && retries > 0) {
@@ -1400,7 +1575,7 @@ export class DownloadEngine {
     }
   }
 
-  // mark/uia/download/i1.h：目标文件已存在时，扩展名前自动加 `_+时间戳hex` 后缀（1:1 冲突处理）
+  // 目标文件已存在时，扩展名前自动加 `_+时间戳hex` 后缀（冲突处理）
   private conflictFreeName(fileName: string): string {
     try {
       if (!fileIo.accessSync(`${this.saveDir}/${fileName}`)) {
@@ -1417,7 +1592,7 @@ export class DownloadEngine {
     return `${fileName}${suffix}`
   }
 
-  // m5.i.f()：新建任务入库并入队（threads：新建下载弹窗走原版 B3 的 8 线程，默认单线程）
+  // 新建任务入库并入队（threads：新建下载弹窗 8 线程，默认单线程）
   // cookie：网页内下载接管时注入 Web Cookie，保证登录态下载
   async createTask(url: string, fileName: string, referer: string, ua: string,
     threads: number = 1, cookie: string = ''): Promise<number> {
@@ -1437,7 +1612,7 @@ export class DownloadEngine {
     rec.created = Date.now()
     rec.state = ENGINE_STATE_QUEUED
     rec.chunks = threads
-    // DownloadController.u()：O(true)（可续传）建任务；原版从不设 V()（改名标记）
+    // 可续传建任务；不设改名标记
     rec.flags = 1
     rec.updatedAt = Date.now()
     const headers: Record<string, string> = {}
@@ -1470,7 +1645,7 @@ export class DownloadEngine {
     this.schedule()
   }
 
-  // 重新下载（原版 an）：清 ETag/探测标记，8 线程重下
+  // 重新下载：清 ETag/探测标记，8 线程重下
   async restartTask(rec: DownloadRec): Promise<void> {
     const task = new EngineTask(rec)
     task.removeHeader('ETag')
@@ -1667,7 +1842,7 @@ export class DownloadEngine {
     DownloadNotifier.getInstance().notify(task.rec)
   }
 
-  // 完成：拷贝到用户下载目录（原版 k5.c.close 后由系统通知/文件管理接管）
+  // 完成：拷贝到用户下载目录（由系统通知/文件管理接管）
   onTaskCompleted(task: EngineTask): void {
     this.copyToUserDir(task.rec.path)
     this.persistTask(task)

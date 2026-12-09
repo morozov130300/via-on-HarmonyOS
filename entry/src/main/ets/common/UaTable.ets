@@ -29,7 +29,7 @@ export class CustomUaEntry {
   }
 }
 
-// 原版内置 UA 清单（z8/b4.java:28-35，1:1）；'default' 为空 UA = 系统 WebView 默认
+// 内置 UA 清单；'default' 为空 UA = 系统 WebView 默认
 export const UA_TABLE: UaDef[] = [
   new UaDef('default', '默认', ''),
   new UaDef('android_phone', 'Android (手机)',
@@ -59,7 +59,7 @@ export function uaByKey(key: string): UaDef | null {
   return null
 }
 
-// z8/b4.h()：1:1 移植——"Android" 后接 ") AppleWebKit" 时替换为 " 10; K"，
+// "Android" 后接 ") AppleWebKit" 时替换为 " 10; K"，
 // Chrome 版本号截断到首点后补 ".0.0"
 export function simplifyUaString(ua: string): string {
   if (ua === null || ua.length < 8) {
@@ -88,7 +88,7 @@ export function simplifyUaString(ua: string): string {
   return result
 }
 
-// z8/b4.g()：[\t\n\r]+ → 空格 + trim
+// [\t\n\r]+ → 空格 + trim
 export function cleanUaInput(ua: string): string {
   return ua.replace(/[\t\n\r]+/g, ' ').trim()
 }

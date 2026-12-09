@@ -9,8 +9,8 @@ interface LicenseEntry {
   url: string
 }
 
-// 原版 hb/j4.java:21-41 共 21 项：名称带作者后缀，VasDolly=BSD 3-Clause，
-// Viewer.js / translate=MIT，其余 Apache License 2.0；每行点击 z8.b0.P 跳 GitHub URL。
+// 共 21 项：名称带作者后缀，VasDolly=BSD 3-Clause，
+// Viewer.js / translate=MIT，其余 Apache License 2.0；每行点击跳 GitHub URL。
 const LICENSES: LicenseEntry[] = [
   { name: 'AndroidX - AndroidX', license: 'Apache License 2.0', url: 'https://github.com/androidx/androidx' },
   { name: 'Dagger - Google', license: 'Apache License 2.0', url: 'https://github.com/google/dagger' },
@@ -39,9 +39,9 @@ const LICENSES: LicenseEntry[] = [
 @ComponentV2
 export struct LicensePage {
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回（每个页面包一层可滑容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   build() {
@@ -63,9 +63,9 @@ export struct LicensePage {
             .width('100%')
             .padding({ left: 16, right: 16, top: 13, bottom: 13 })
             .alignItems(VerticalAlign.Center)
-            // 原版 z8/b0.P：点击每行打开对应开源项目 URL
+            // 点击每行打开对应开源项目 URL
             .onClick(() => {
-              // 原版 z8/b0.P：点击每行打开对应开源项目 URL（工程内既有 Want 写法）
+              // 点击每行打开对应开源项目 URL（工程内既有 Want 写法）
               const context = this.getUIContext().getHostContext() as common.UIAbilityContext
               const want: Want = {
                 action: 'ohos.want.action.viewData',
@@ -113,8 +113,7 @@ export struct LicensePage {
         })
       }))
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

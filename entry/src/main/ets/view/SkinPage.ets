@@ -11,20 +11,20 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingRadioRow } from '../components/SettingRows'
 
-// 原版 lb/k.java：「皮肤」页
+// 「皮肤」页
 // 列表 = 首项默认（u.fd「默认」）+ mb.b 皮肤库（skins 目录，按修改时间降序）；
-// 单击 i3 → t3：写 skin 键 + 弹「皮肤已变更」确认框（u.uc/u.mb/u.I2 重启应用/R.string.cancel）→ 确认 z8.f.k 冷重启；
+// 单击：写 skin 键 + 弹「皮肤已变更」确认框 → 确认冷重启；
 // 长按非默认 k3 → 删除确认框（u.x「删除」/u.g3「你确定删除 %1$s 吗？」）→ g3：删目录，删中当前则 t3("")；
-// appbar 右侧 + 按钮（drawable ay / uia_ic_add）→ 文件选择器（application/zip），失败 toast u.E7「加载皮肤失败」
+// appbar 右侧 + 按钮 → 文件选择器（application/zip），失败 toast「加载皮肤失败」
 @ComponentV2
 export struct SkinPage {
   private settings: AppSettings = AppSettings.getInstance()
   private store: SkinStore = SkinStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 滑动返回
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
 
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local entries: SkinEntry[] = []
   @Local current: string = ''
@@ -51,7 +51,7 @@ export struct SkinPage {
     }, this)
   }
 
-  // 原版 k.r3：文件选择器（application/zip）
+  // 文件选择器（application/zip）
   private pickSkin(): void {
     try {
       const docPicker = new picker.DocumentViewPicker(this.getContextCtx())
@@ -70,7 +70,7 @@ export struct SkinPage {
     }
   }
 
-  // 原版 k.p3 → h3 → n3：导入，失败 toast u.E7（g6.n.s）
+  // 导入，失败 toast「导入失败」
   private importSkin(uri: string): void {
     this.store.importFromUri(this.getContextCtx(), uri).then((name: string | null) => {
       if (name === null) {
@@ -81,7 +81,7 @@ export struct SkinPage {
     })
   }
 
-  // 原版 k.t3：选中皮肤（写 skin 键）+ 弹确认框，确认冷重启
+  // 选中皮肤（写 skin 键）+ 弹确认框，确认冷重启
   private selectSkin(entry: SkinEntry): void {
     if (entry.name === this.current) {
       return
@@ -110,7 +110,7 @@ export struct SkinPage {
     })
   }
 
-  // 原版 k.k3：长按删除确认（默认项不响应）
+  // 长按删除确认（默认项不响应）
   private confirmDelete(entry: SkinEntry): void {
     if (entry.name === '') {
       return
@@ -132,7 +132,7 @@ export struct SkinPage {
     })
   }
 
-  // 原版 k.g3：删除目录；若删中当前皮肤则 t3("")（重置默认并再次弹「皮肤已变更」）
+  // 删除目录；若删中当前皮肤则重置默认并再次弹「皮肤已变更」
   private deleteSkin(entry: SkinEntry): void {
     if (!this.store.remove(this.getContextCtx(), entry.name)) {
       return
@@ -158,7 +158,7 @@ export struct SkinPage {
       Column() {
         AppBarSpacer()
         List() {
-          // 原版 s3：首项固定默认（mb.c("", u.fd「默认」, 0)）
+          // 首项固定默认
           ListItem() {
             SettingRadioRow({
               rowLabel: $r('app.string.skin_default'),
@@ -221,7 +221,7 @@ export struct SkinPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {

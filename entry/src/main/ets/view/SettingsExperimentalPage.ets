@@ -10,10 +10,10 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版实验页（hb/y1，标题 u.R4 = 实验），行序 i3()：
-// 1. 皮肤行（a6.q，标题 u.Tc「皮肤」）→ k3：g6.i.g(lb.k) 进皮肤页
+// 实验页（标题=实验），行序：
+// 1. 皮肤行（标题「皮肤」）→ 进皮肤页
 // 2. 「模糊效果」开关（a6.n，SDK>=31；u.cy/u.cz，w9.d 位2）
-// 3. 「在设置中显示背景」开关（a6.n，z8.l3.f14720a=SDK>=29 恒真；u.tu，w9.d 位4），
+// 3. 「在设置中显示背景」开关，
 //    切换 j3 → toast u.tv「将在下次打开设置时生效」
 @ComponentV2
 export struct SettingsExperimentalPage {
@@ -32,7 +32,7 @@ export struct SettingsExperimentalPage {
       console.error('display.isFoldable failed')
     }
   }
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private toast(message: ResourceStr): void {
@@ -84,7 +84,7 @@ export struct SettingsExperimentalPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -110,7 +110,7 @@ export struct SettingsExperimentalPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -137,7 +137,7 @@ export struct SettingsExperimentalPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // 原版 y1.k3：皮肤行 → lb.k 皮肤页
+            // 皮肤行 → 皮肤页
             SettingNavRow({
               rowLabel: $r('app.string.orig_uf'), searchId: 'ssi_b2_2',
               onTapRow: () => {
@@ -262,8 +262,7 @@ export struct SettingsExperimentalPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

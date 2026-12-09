@@ -8,11 +8,11 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { i18n } from '@kit.LocalizationKit'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 
-// 原版 g8/j.java:18 f6283d 主题底色（ARGB int）
-// 0 表示默认主题（原版 GradientDrawable.setColor(0) 即透明圆点）
+// 主题底色（ARGB int）
+// 0 表示默认主题（透明圆点）
 const READER_THEME_ARG_BS: number[] = [0, -462365, -4133433, -11908531, -15592942]
 
-// 原版 g6/y.java G(i10, -16777216, 0.3f)：暗色下每个通道 = ch * 0.3（截断）
+// 暗色下每个通道 = ch * 0.3（截断）
 function blendDotColorToDark(argb: number): string {
   if (argb === 0) {
     return '#00000000'
@@ -36,7 +36,7 @@ export struct SettingsReaderPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
   private isDarkMode(): boolean {
@@ -48,7 +48,7 @@ export struct SettingsReaderPage {
     }
   }
 
-  // 原版 z8/f.c()：CN 地区（Locale country）显示中文文案，否则 Less is more.
+  // CN 地区显示中文文案，否则 Less is more.
   private fontPreviewText(): string {
     if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
       return '莫忧世事兼身事，须著人间比梦间。'
@@ -73,7 +73,7 @@ export struct SettingsReaderPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -99,7 +99,7 @@ export struct SettingsReaderPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -126,8 +126,7 @@ export struct SettingsReaderPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // 原版 hb/o5：row1 = 二次确认开关（rp=开启阅读模式需要二次确认，
-            // 副标题 rr/rq 随开合切换：开=先展示菜单、关=开启阅读模式）
+            // row1 = 二次确认开关（副标题随开合切换：开=先展示菜单、关=开启阅读模式）
             SettingCheckRow({
               rowLabel: $r('app.string.reader_confirm'), searchId: 'ssi_o5_1',
               rowDesc: this.settings.readerConfirm
@@ -139,17 +138,16 @@ export struct SettingsReaderPage {
               }
             })
 
-            // 原版 hb/o5：外观（主题点阵 g8.j）+ 自定义阅读模式 CSS
+            // 外观（主题点阵）+ 自定义阅读模式 CSS
             Text($r('app.string.appearance'))
               .fontSize(13)
               .fontColor($r('app.color.accent'))
               .width('100%')
               .padding({ left: 16, right: 16, top: 18, bottom: 8 })
               .id('ssi_o5_m10003')
-            // 原版 g8/j.d/l/k：横向 LinearLayout（padH 16）五个 weight=1 色块，
-            // 高 42dp、圆角 18dp（x8.h.e = dimen ae）、描边恒 2dp：
-            // 选中色 = accent（x8.h.j），未选中 = #30808080（color o）；
-            // 填充色 = 主题色，暗色下非 0 色按 30% 向黑混合（y.G），色 0 = 透明
+            // 横向五个 weight=1 色块，高 42dp、圆角 18dp、描边恒 2dp：
+            // 选中色 = accent，未选中 = #30808080；
+            // 填充色 = 主题色，暗色下非 0 色按 30% 向黑混合，色 0 = 透明
             Row({ space: 8 }) {
               ForEach(READER_THEME_ARG_BS, (argb: number, index: number) => {
                 Column()
@@ -162,8 +160,7 @@ export struct SettingsReaderPage {
                     color: this.settings.readerTheme === index
                       ? $r('app.color.accent') : $r('app.color.dialog_border')
                   })
-                  // 原版 g8/j.java 无任何动画：点击后 i() 只调 y.O(view, k(context, tag, true/false))
-                  // 直接换 GradientDrawable（描边色切换），没有 animate()/setDuration()/Interpolator。
+                  // 无任何动画：点击只切换描边色，没有动画时长与插值器。
                   // 故此处不能加 .animation(...)——原先的 duration:150 属移植侧自造，已移除。
                   .onClick(() => {
                     this.settings.setReaderTheme(index)
@@ -208,7 +205,7 @@ export struct SettingsReaderPage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 4 })
-            // 原版 ib.x + z8/f.c()：字体预览文案（中文=「莫忆世事兼身事，须著人间比梦间。」，否则 Less is more.）
+            // 字体预览文案（中文=「莫忆世事兼身事，须著人间比梦间。」，否则 Less is more.）
             Column({ space: 2 }) {
               Text(this.fontPreviewText())
                 .fontSize(this.settings.readerFontSize)
@@ -257,7 +254,7 @@ export struct SettingsReaderPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -272,8 +269,7 @@ export struct SettingsReaderPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {

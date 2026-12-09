@@ -6,7 +6,7 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 原版 hb/i1（由 hb/o5.l3 打开）：全屏 EditText 编辑页
+// 全屏 EditText 编辑页
 // 标题 = N2「自定义阅读模式 CSS」，hint 同 N2，等宽字体 14sp，内容预填当前值；
 // 工具栏唯一动作 Z=「保存」：内容有变则保存并退出，无变化直接退出；
 // 返回时内容有变则弹确认（g6 提示 / nt 修改的内容未保存，是否保存？/
@@ -15,8 +15,8 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 export struct ReaderCssPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 滑动返回
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   @Local slideOffset: string = '0'
   @Local cssText: string = ''
@@ -40,7 +40,7 @@ export struct ReaderCssPage {
     return this.cssText === this.savedCss
   }
 
-  // 原版 hb/i1.j3(false)：保存并退出（无变化时不写存储直接退出）
+  // 保存并退出（无变化时不写存储直接退出）
   private saveAndExit(): void {
     if (!this.isUnchanged()) {
       this.settings.setReaderCustomCss(this.cssText)
@@ -48,7 +48,7 @@ export struct ReaderCssPage {
     this.navPathStack.pop()
   }
 
-  // 原版 hb/i1.V2→j3(true)：返回时内容有变则弹确认
+  // 返回时内容有变则弹确认
   private onExitRequested(): void {
     if (this.isUnchanged()) {
       this.navPathStack.pop()
@@ -79,8 +79,8 @@ export struct ReaderCssPage {
     this.unsavedDialogId = -1
   }
 
-  // 原版 hb/i1.j3(true) 弹窗：w5.k.l().d0(g6 提示).I(nt 修改的内容未保存，是否保存？)
-  // .V(sa 保存并退出).N(i9 退出).f0()，样式 = w5.k 卡片（layout u.xml）
+  // 未保存确认弹窗：提示「修改的内容未保存，是否保存？」
+  // 「保存并退出」「退出」双按钮，卡片样式
   @Builder
   UnsavedDialog() {
     Column() {
@@ -139,7 +139,7 @@ export struct ReaderCssPage {
       Column() {
         AppBarSpacer()
 
-        // 原版 hb/i1.e3/Z2：多行 EditText，gravity top，14sp（x8.h.r），
+        // 多行输入框，gravity top，14sp，
         // code=true → 等宽字体，pad 16，hint = N2 文案
         TextArea({ text: this.cssText, placeholder: $r('app.string.custom_reader_css') })
           .width('100%')
@@ -189,7 +189,7 @@ export struct ReaderCssPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {

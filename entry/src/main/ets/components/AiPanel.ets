@@ -1,18 +1,18 @@
-// AiPanel.ets —— 原版 b9 包 AI 面板 1:1 移植
+// AiPanel.ets —— AI 面板
 import { showViaConfirm } from './ViaConfirmDialog'
 //
-// 对应原版：
-// - b9/g.java  → 面板容器（ViewPager2 两页：0=主题列表、1=聊天）
-// - b9/r2.java → 页0：主题列表（多选、删除、设置入口、新建）
-// - b9/a2.java → 页1：聊天（气泡、chips、输入区、溢出菜单、导出）
-// - b9/q0.java → 消息预览覆盖层（Markdown/纯文本切换）
-// - b9/e0.java → ViewModel（全部逻辑 1:1）
-// - c9/y.java  → 主题行（图标+标题+时间+预览）
-// - c9/g0/l.java → 用户/助手气泡
-// - c9/s.java  → 提示词 chip；c9/e.java → 网页附件 chip
+// 结构：
+// - 面板容器（两页：0=主题列表、1=聊天）
+// - 页0：主题列表（多选、删除、设置入口、新建）
+// - 页1：聊天（气泡、chips、输入区、溢出菜单、导出）
+// - 消息预览覆盖层（Markdown/纯文本切换）
+// - ViewModel（全部逻辑）
+// - 主题行（图标+标题+时间+预览）
+// - 用户/助手气泡
+// - 提示词 chip；网页附件 chip
 //
-// 视觉规格（已按反编译资源逐项核对）：
-// - 气泡圆角 18dp（dimen ae）；用户气泡 accent、文字 14sp 白色；
+// 视觉规格：
+// - 气泡圆角 18dp；用户气泡 accent、文字 14sp 白色；
 //   助手气泡 #15808080、文字 14sp；ASSISTANT 标签 11sp 加粗大写 #8a000000
 // - chip：圆角 18dp、描边 1dp #30808080、选中描边/文字 accent、文字 12sp、maxWidth 96dp
 // - 输入容器：圆角 18dp、描边 2dp #30808080；输入 14sp、maxLines 5、hint「消息」
@@ -54,7 +54,7 @@ class ThreadDisplay {
   selected: boolean = false
 }
 
-// g6.p.j()：截断
+// 截断
 function truncate(text: string | null, max: number): string {
   if (text === null) {
     return ''
@@ -62,7 +62,7 @@ function truncate(text: string | null, max: number): string {
   return text.length > max ? text.substring(0, max) : text
 }
 
-// z8/u3.a()：相对时间（zh：刚刚 / N 分钟前 / N 小时前 / 昨天 / N 天前 / M月d日 / yyyy年M月d日）
+// 相对时间（zh：刚刚 / N 分钟前 / N 小时前 / 昨天 / N 天前 / M月d日 / yyyy年M月d日）
 function formatRelativeTime(ts: number, justNow: string): string {
   const now = Date.now()
   const diff = now - ts
@@ -97,7 +97,7 @@ function two(n: number): string {
   return n < 10 ? `0${n}` : `${n}`
 }
 
-// p9/e0.o0() 的 {{time}}：yyyy-MM-dd HH:mm:ss EEEE (ZZZZ)
+// {{time}}：yyyy-MM-dd HH:mm:ss EEEE (ZZZZ)
 function formatVarTime(): string {
   const d = new Date()
   const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -110,7 +110,7 @@ function formatVarTime(): string {
     `${weekdays[d.getDay()]} (${sign}${two(oh)}:${two(om)})`
 }
 
-// z8/t1.d()：导出文件名日期 yyyy-MM-dd
+// 导出文件名日期 yyyy-MM-dd
 function formatFileDate(): string {
   const d = new Date()
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
@@ -121,7 +121,7 @@ export struct AiPanel {
   @Event onClose: () => void = () => {}
   @Event onOpenSettings: () => void = () => {}
   @Event registerBack: (handler: () => boolean) => void = () => {}
-  // 入口参数（k6.ba()：网页附件 + 已绑定线程）
+  // 入口参数（网页附件 + 已绑定线程）
   @Param initAttachment: AiAttachment | null = null
   @Param initThreadId: string = ''
 
@@ -181,13 +181,13 @@ export struct AiPanel {
     this.engine.stop()
   }
 
-  // ----- e0.s0()：加载当前服务商 -----
+  // ----- 加载当前服务商 -----
   private async s0(): Promise<void> {
     this.backend = await this.store.backend(this.settings.aiBackend)
     this.models = this.backend === null ? [] : this.backend.models
   }
 
-  // ----- e0.w0()：刷新主题列表 -----
+  // ----- 刷新主题列表 -----
   private async w0(): Promise<void> {
     const list = await this.store.threads()
     const rows: ThreadDisplay[] = []
@@ -205,7 +205,7 @@ export struct AiPanel {
     this.threadRows = rows
   }
 
-  // ----- e0.v0()/D()：构建 chips -----
+  // ----- 构建 chips -----
   private async v0(): Promise<void> {
     const noThread = this.thread === null
     const hasAtt = noThread && this.attachment !== null
@@ -245,7 +245,7 @@ export struct AiPanel {
     return c
   }
 
-  // e0.e0()：当前选中提示词
+  // 当前选中提示词
   private selectedSug(): AiSuggestion | null {
     for (let i = 0; i < this.chipSugs.length; i++) {
       if (this.chipSugs[i].id === this.selectedChipId) {
@@ -287,7 +287,7 @@ export struct AiPanel {
     return out
   }
 
-  // ----- e0.g0()：系统提示词 -----
+  // ----- 系统提示词 -----
   private buildSystemPrompt(att: AiAttachment | null): string {
     const sug = this.selectedSug()
     if (sug === null || sug.id === 'default') {
@@ -303,7 +303,7 @@ export struct AiPanel {
     return out
   }
 
-  // e0.o0()：占位符解析
+  // 占位符解析
   private resolveVar(name: string, att: AiAttachment | null, input: string | null): string | null {
     if (name === '{{webpage_url}}') {
       return att !== null ? att.url : null
@@ -362,7 +362,7 @@ export struct AiPanel {
     return this.models
   }
 
-  // ----- e0.z0()：发送 -----
+  // ----- 发送 -----
   private async send(): Promise<void> {
     const raw = this.input
     if (raw === '') {
@@ -418,7 +418,7 @@ export struct AiPanel {
     this.streamChat(requestThread, am, reqs)
   }
 
-  // p9/v.A()：取服务商并流式请求
+  // 取服务商并流式请求
   private async streamChat(t: AiThread, am: AiMsg, reqs: ChatMsgIn[]): Promise<void> {
     const requestGen = this.gen
     if (reqs.length === 0) {
@@ -443,7 +443,7 @@ export struct AiPanel {
     })
   }
 
-  // e0.p()：流回调
+  // 流回调
   private onStreamResult(t: AiThread, am: AiMsg, r: AiChatResult): void {
     if (r.status === 0 || r.status === 1 || r.content !== '' || r.reasoning !== '') {
       am.content = r.content
@@ -478,7 +478,7 @@ export struct AiPanel {
     this.scrollToBottom()
   }
 
-  // p9/s.e()：错误文案
+  // 错误文案
   private errorText(r: AiChatResult): string {
     const rm = this.context().resourceManager
     if (r.httpCode > 0) {
@@ -511,7 +511,7 @@ export struct AiPanel {
     this.scroller.scrollToIndex(this.msgs.length - 1, false, ScrollAlign.END)
   }
 
-  // ----- e0.x0()：新建主题 -----
+  // ----- 新建主题 -----
   private async createThread(input: string): Promise<AiThread> {
     const t = new AiThread()
     t.id = util.generateRandomUUID(false)
@@ -532,7 +532,7 @@ export struct AiPanel {
     return t
   }
 
-  // e0.p0()/l()：标题摘要
+  // 标题摘要
   private async genTitle(input: string): Promise<void> {
     const t = this.thread
     if (t === null) {
@@ -564,7 +564,7 @@ export struct AiPanel {
     this.w0()
   }
 
-  // ----- e0.u0()/q()：打开/重置会话 -----
+  // ----- 打开/重置会话 -----
   private async t0(id: string): Promise<void> {
     const cur = this.thread
     if (id === '') {
@@ -692,7 +692,7 @@ export struct AiPanel {
     }
   }
 
-  // ----- e0.n()：导出文本 -----
+  // ----- 导出文本 -----
   private async exportText(): Promise<string> {
     const t = this.thread
     if (t === null) {
@@ -835,7 +835,7 @@ export struct AiPanel {
     this.toggleSelected(t.id)
   }
 
-  // r2.s3()：删除确认
+  // 删除确认
   private confirmDeleteSelected(): void {
     const ids: string[] = []
     this.selectedIds.forEach((id: string) => {
@@ -984,14 +984,14 @@ export struct AiPanel {
         }
         Row() {
           if (this.multiSelect) {
-            // 多选态：删除（b9/r2:87 描述 f14215x→x「删除」）
+            // 多选态：删除（描述「删除」）
             ViaIcon({ icon: $r('app.media.uia_ai_delete'), iconSize: 24, iconColor: $r('app.color.fg') })
               .accessibilityText($r('app.string.delete'))
               .onClick(() => {
                 this.confirmDeleteSelected()
               })
           } else {
-            // 新建主题（b9/r2:87 描述 H8→o7「新主题」）
+            // 新建主题（描述「新主题」）
             ViaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 24, iconColor: $r('app.color.fg') })
               .accessibilityText($r('app.string.ai_new_topic'))
               .onClick(() => {
@@ -1009,7 +1009,7 @@ export struct AiPanel {
       .padding({ left: 7, right: 7, top: 7, bottom: 7 })
       .alignItems(VerticalAlign.Center)
 
-      // 主题列表（c9.y 行）
+      // 主题列表
       if (this.threadRows.length > 0) {
         List() {
           ForEach(this.threadRows, (row: ThreadDisplay) => {
@@ -1061,7 +1061,7 @@ export struct AiPanel {
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       } else {
-        // r3.b()/r3.e()：空态
+        // 空态
         Column() {
           Text('¯\\_(ツ)_/¯')
             .fontSize(22)
@@ -1111,13 +1111,13 @@ export struct AiPanel {
       .padding({ left: 7, right: 7, top: 7, bottom: 7 })
       .alignItems(VerticalAlign.Center)
 
-      // 消息列表（a2.f1927n0）
+      // 消息列表
       if (this.msgs.length > 0) {
         List({ scroller: this.scroller }) {
           ForEach(this.msgs, (m: MsgDisplay) => {
             ListItem() {
               if (m.isUser) {
-                // c9.g0：用户气泡
+                // 用户气泡
                 Column() {
                   Text(m.text)
                     .fontSize(14)
@@ -1131,7 +1131,7 @@ export struct AiPanel {
                 .padding({ left: 16, right: 16, top: 8, bottom: 8 })
                 .alignItems(HorizontalAlign.End)
               } else {
-                // c9.l：助手气泡
+                // 助手气泡
                 Column() {
                   Text(this.str('ai_assistant').toUpperCase())
                     .fontSize(11)
@@ -1159,7 +1159,7 @@ export struct AiPanel {
         .scrollBar(BarState.Off)
         .padding({ bottom: 4 })
       } else {
-        // a2.f1934u0 + r3.e()：空态
+        // 空态
         Column() {
           Text('¯\\_(ツ)_/¯')
             .fontSize(22)
@@ -1170,7 +1170,7 @@ export struct AiPanel {
         .justifyContent(FlexAlign.Center)
       }
 
-      // chips 行（a2.f1929p0）
+      // chips 行
       if (this.chips.length > 0) {
         Scroll() {
           Row({ space: 4 }) {
@@ -1198,7 +1198,7 @@ export struct AiPanel {
         .width('100%')
       }
 
-      // 附件 chip（c9.e）
+      // 附件 chip
       if (this.attachment !== null) {
         Scroll() {
           Row() {
@@ -1227,7 +1227,7 @@ export struct AiPanel {
         .width('100%')
       }
 
-      // 输入行（a2.f1931r0/f1932s0）
+      // 输入行
       Row() {
         TextArea({ text: this.input, placeholder: this.str('ai_messages'), controller: this.inputController })
           .layoutWeight(1)
@@ -1255,7 +1255,7 @@ export struct AiPanel {
           })
         if (this.sendVisible || this.busy) {
           if (this.busy) {
-            // S3(true)：停止（b9/a2:677 描述 ld→uy「停止」）
+            // 停止（描述「停止」）
             Row() {
               ViaIcon({ icon: $r('app.media.uia_ic_stop'), iconSize: 20, iconColor: Color.White })
             }
@@ -1270,7 +1270,7 @@ export struct AiPanel {
               this.engine.stop()
             })
           } else {
-            // S3(false)：发送（b9/a2:681 描述 jc→td「发送」）
+            // 发送（描述「发送」）
             Row() {
               ViaIcon({ icon: $r('app.media.uia_ai_send'), iconSize: 20, iconColor: Color.White })
             }
@@ -1420,7 +1420,7 @@ export struct AiPanel {
 
   build() {
     Stack() {
-      // b9.g：ViewPager2 两页
+      // 两页：主题列表 + 聊天
       Swiper() {
         this.pageThreads()
         this.pageChat()

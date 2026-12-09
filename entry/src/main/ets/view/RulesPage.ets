@@ -14,8 +14,8 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 export struct RulesPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
-  // 滑动返回（原版 x.a0(fragment, view, U2(), W2()) 给每个 Fragment 包的 d0 容器）
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 滑动返回（每个页面统一包的滑动返回容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   @Local slideOffset: string = '0'
   @Local rulesDraft: string = ''
@@ -38,7 +38,7 @@ export struct RulesPage {
         this.navPathStack.pop()
       },
       onRight: () => {
-        // 原版 z7.v.x3：未改动直接退出；有改动走校验保存退出
+        // 未改动直接退出；有改动走校验保存退出
         if (!this.dirty) {
           this.navPathStack.pop()
           return
@@ -55,7 +55,7 @@ export struct RulesPage {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        // 原版 z7.v.n3：hint = ot「一个过滤规则一行。」，等宽字体，顶部对齐
+        // hint =「一个过滤规则一行。」，等宽字体，顶部对齐
         TextArea({ text: this.rulesDraft, placeholder: $r('app.string.orig_ot') })
           .fontSize(14)
           .fontColor($r('app.color.fg'))
@@ -93,7 +93,7 @@ export struct RulesPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
+        // 未提交：按结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -107,8 +107,7 @@ export struct RulesPage {
       }))
     .hideTitleBar(true)
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(operation, isEnter, (value: string): void => {
@@ -129,7 +128,7 @@ export struct RulesPage {
       AppBar.maybeHide(this)
     })
     .onBackPressed(() => {
-      // 原版 z7.v.l()：未改动放行；有改动弹未保存确认
+      // 未改动放行；有改动弹未保存确认
       if (!this.dirty) {
         return false
       }
@@ -138,7 +137,7 @@ export struct RulesPage {
     })
   }
 
-  // 原版 z7.v.e3（q0.i() 保存）+ q3/i3（非法行收集与警告）
+  // 保存 + 非法行收集与警告
   private validateSaveExit(): void {
     this.doSave()
     const invalid: string[] = []
@@ -150,7 +149,7 @@ export struct RulesPage {
       }
     }
     if (invalid.length > 0) {
-      // 原版 q3：列表头部插入 jm「下列规则格式不正确：」
+      // 列表头部插入「下列规则格式不正确：」
       invalid.unshift('下列规则格式不正确：')
       this.invalidLinesText = invalid.join('\n')
       this.showInvalid()
@@ -160,7 +159,7 @@ export struct RulesPage {
   }
 
   private doSave(): void {
-    // 原版保存无 toast（q0.i() 写盘 + 重载）
+    // 保存无 toast（写盘 + 重载）
     this.settings.setCustomRulesText(this.rulesDraft)
     AdBlocker.getInstance().rebuildCustomRules()
     this.dirty = false
@@ -206,7 +205,7 @@ export struct RulesPage {
     }
   }
 
-  // 原版 z7.v.v3：未保存退出确认弹窗
+  // 未保存退出确认弹窗
   private showUnsaved(): void {
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
@@ -233,7 +232,7 @@ export struct RulesPage {
     this.unsavedDialogId = -1
   }
 
-  // 原版 z7.v.i3：非法行警告弹窗（确定后退出）
+  // 非法行警告弹窗（确定后退出）
   private showInvalid(): void {
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
@@ -280,12 +279,12 @@ export struct RulesPage {
         Blank().layoutWeight(1)
         UiaDialogButton({ label: $r('app.string.ai_save_and_exit'), onAction: () => {
           this.closeUnsaved()
-          // 原版 sa → w3：保存 + 非法行校验 + 退出
+          // 保存 + 非法行校验 + 退出
           this.validateSaveExit()
         } })
         UiaDialogButton({ label: $r('app.string.exit_app'), onAction: () => {
           this.closeUnsaved()
-          // 原版 i9 → runnable：不保存直接退出
+          // 不保存直接退出
           this.navPathStack.pop()
         } })
       }

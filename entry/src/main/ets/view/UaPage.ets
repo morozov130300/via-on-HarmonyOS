@@ -11,7 +11,7 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { dialogTransition } from '../common/Transitions'
 import { ViaListDialog } from '../components/ViaListDialog'
 
-// 原版 hb/y7.java：浏览器标识页
+// 浏览器标识页
 // 列表 = 内置 UA（b4.b）+ 自定义 UA 追加；点击单选；长按自定义 → 编辑/删除（m3）
 // 高级分区：电脑模式下的浏览器标识（a12，单选 {默认, Chrome(PC), IE11(PC), macOS} + 自定义，r3）
 //           简化浏览器标识（a13，描述 a14）
@@ -20,9 +20,9 @@ export struct UaPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // g6/i.java:67 的 anim/f..i 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // y7.r3：电脑模式下的浏览器标识居中单选弹窗（b0 无按钮：点击即生效并关闭）
+  // 电脑模式下的浏览器标识居中单选弹窗（点击即生效并关闭）
   @Local desktopDialogId: number = -1
   @Local desktopOptions: string[] = []
   @Local desktopChecked: number = -1
@@ -48,7 +48,7 @@ export struct UaPage {
   @Local hlH: number = 0
   @Local hlAlpha: number = 0
 
-  // 原版 ValueAnimator：alpha 85→25→85→0 共 1800ms，四段各 450ms
+  // alpha 85→25→85→0 共 1800ms，四段各 450ms
   showHighlight(x: number, y: number, w: number, h: number): void {
     this.hlX = x
     this.hlY = y
@@ -74,7 +74,7 @@ export struct UaPage {
     }, 1800)
   }
 
-  // 原版 ItemDecoration 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
+  // 高亮：18dp 圆角矩形，颜色随主题亮暗（base/dark 双色资源）
   @Builder
   HlBox() {
     if (this.hlH > 0) {
@@ -190,7 +190,7 @@ export struct UaPage {
     .id('searchRoot')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.slideOffset })
-    // 原版 g6/i.java:67 = setCustomAnimations(anim/f, anim/g, anim/h, anim/i)，
+    // 转场动画：页面推入自右滑入、返回自左滑出，
     // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
@@ -218,7 +218,7 @@ export struct UaPage {
     return this.settings.uaKey === 'custom' && this.settings.customUa === entry.ua
   }
 
-  // 原版 r3：候选 = 默认/Chrome(PC)/IE11(PC)/macOS + 全部自定义
+  // 候选 = 默认/Chrome(PC)/IE11(PC)/macOS + 全部自定义
   private desktopCandidates(): Array<UaDef | CustomUaEntry> {
     const subsetKeys: string[] = ['default', 'win_chrome', 'win_ie11', 'mac']
     const list: Array<UaDef | CustomUaEntry> = []
@@ -248,7 +248,7 @@ export struct UaPage {
     return UA_TABLE[3].label
   }
 
-  // 原版 y7.r3()：w5.k.l().e0(a12 电脑模式下的浏览器标识).b0(候选, 选中).f0()
+  // 单选弹窗：标题「电脑模式下的浏览器标识」
   // 候选 = d()>0（自定义）∪ {0 默认, -3 Chrome(PC), -4 IE11(PC), -5 macOS}；居中单选，点击即生效
   private pickDesktopUa(): void {
     const candidates = this.desktopCandidates()
@@ -300,7 +300,7 @@ export struct UaPage {
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
       ForEach(this.desktopOptions, (label: string, index: number) => {
-        // 原版 layout v.xml + w5.d：16dp 圆形复选框 + drawablePadding 24 + 14sp
+        // 16dp 圆形复选框 + drawablePadding 24 + 14sp
         Row({ space: 24 }) {
           Circle({ width: 16, height: 16 })
             .fill(this.desktopChecked === index ? $r('app.color.accent') : Color.Transparent)
@@ -346,7 +346,7 @@ export struct UaPage {
     this.desktopDialogId = -1
   }
 
-  // 原版 m3：长按自定义 UA → [编辑, 删除]（原版 w5.k.F 无标题纯文本列表）
+  // 长按自定义 UA → [编辑, 删除]（无标题纯文本列表）
   private showCustomMenu(entry: CustomUaEntry): void {
     this.menuItems = [$r('app.string.edit'), $r('app.string.delete')]
     this.menuOnSelect = (index: number): void => {
@@ -360,7 +360,7 @@ export struct UaPage {
     this.openMenuDialog()
   }
 
-  // ---- 原版 w5.k 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
+  // ---- 列表弹窗共享状态（本页仅一处菜单，单实例即可）----
   @Local menuItems: ResourceStr[] = []
   private menuOnSelect: (index: number) => void = (index: number) => {}
   private menuDialogId: number = -1
@@ -401,7 +401,7 @@ export struct UaPage {
     this.menuDialogId = -1
   }
 
-  // 原版 k3：删除自定义；若为当前选中项则回退到列表首项（默认）
+  // 删除自定义；若为当前选中项则回退到列表首项（默认）
   private removeCustom(entry: CustomUaEntry): void {
     const wasSelected = this.isCustomSelected(entry)
     this.settings.removeCustomUaEntry(entry.title)
