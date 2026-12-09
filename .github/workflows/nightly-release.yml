@@ -25,11 +25,15 @@ jobs:
           versionName=$(grep -oP '"versionName"\s*:\s*"\K[^"]+' AppScope/app.json5)
           versionCode=$(grep -oP '"versionCode"\s*:\s*\K[0-9]+' AppScope/app.json5)
           tag="v${versionName}-nightly-build"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if git rev-parse --verify --quiet "refs/tags/$tag"; then
             base=$(git rev-parse "refs/tags/$tag^{commit}")
           else
             base=$(git rev-list --max-parents=0 "$AFTER_SHA")
           fi
+          # 正文留空的 Release 会在页面回退展示 tag commit 的完整 message（含同步溯源行），只取主题行作为发布说明
+          echo "subject=$(git log -1 --format=%s "$AFTER_SHA")" >> "$GITHUB_OUTPUT"
+          echo "tagSubject=$(git log -1 --format=%s "$base")" >> "$GITHUB_OUTPUT"
           mapfile -t apps < <(git diff --name-only --diff-filter=ACMR "$base" "$AFTER_SHA" -- '*.app' '*.hap')
           if [ ${#apps[@]} -eq 0 ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -44,9 +48,26 @@ jobs:
           echo "apps<<EOF" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$files" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "versionName=$versionName" >> "$GITHUB_OUTPUT"
           echo "name=${versionName} (${versionCode}) nightly-build" >> "$GITHUB_OUTPUT"
+
+      # 无新产物时给已有 Release 补发布说明，清掉页面回退展示的同步溯源行
+      - name: Backfill release notes
+        if: steps.detect.outputs.skip == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.detect.outputs.tag }}
+          NOTES: ${{ steps.detect.outputs.tagSubject }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            exit 0
+          fi
+          body=$(gh release view "$TAG" --json body --jq '.body // ""')
+          if [ -z "$body" ]; then
+            gh release edit "$TAG" --notes "$NOTES"
+          fi
 
       - name: Delete previous prerelease
         if: steps.detect.outputs.skip != 'true'
@@ -79,5 +100,6 @@ jobs:
         with:
           tag_name: ${{ steps.detect.outputs.tag }}
           name: ${{ steps.detect.outputs.name }}
+          body: ${{ steps.detect.outputs.subject }}
           prerelease: true
           files: ${{ steps.detect.outputs.apps }}
