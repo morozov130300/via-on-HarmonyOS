@@ -17,6 +17,8 @@ interface WebDavDigestChallenge {
   realm: string
   nonce: string
   qop: string
+  algorithm: string
+  opaque: string
 }
 
 export class WebDavClient {
@@ -74,7 +76,7 @@ export class WebDavClient {
           header[name] = extraHeaders[name]
         }
       }
-      if (data !== undefined) {
+      if (data !== undefined && header['Content-Type'] === undefined) {
         header['Content-Type'] = 'text/xml; charset=utf-8'
       }
       const options: http.HttpRequestOptions = {
@@ -127,13 +129,17 @@ export class WebDavClient {
     const realmMatch = challenge.match(new RegExp('realm="([^"]*)"', 'i'))
     const nonceMatch = challenge.match(new RegExp('nonce="([^"]*)"', 'i'))
     const qopMatch = challenge.match(new RegExp('qop="([^"]*)"', 'i'))
+    const algorithmMatch = challenge.match(new RegExp('algorithm=([^,\\s]+)', 'i'))
+    const opaqueMatch = challenge.match(new RegExp('opaque="([^"]*)"', 'i'))
     if (realmMatch === null || nonceMatch === null) {
       throw new Error('webdav digest challenge invalid')
     }
     const parsed: WebDavDigestChallenge = {
       realm: realmMatch[1],
       nonce: nonceMatch[1],
-      qop: qopMatch === null ? '' : qopMatch[1].split(',')[0].trim()
+      qop: qopMatch === null ? '' : qopMatch[1].split(',').map((item: string): string => item.trim()).filter((item: string): boolean => item === 'auth')[0] ?? '',
+      algorithm: algorithmMatch === null ? 'MD5' : algorithmMatch[1].replace(/"/g, ''),
+      opaque: opaqueMatch === null ? '' : opaqueMatch[1]
     }
     return parsed
   }
@@ -144,17 +150,28 @@ export class WebDavClient {
     const realm = parsed.realm
     const nonce = parsed.nonce
     const qop = parsed.qop
+    if (parsed.algorithm.toLowerCase() !== 'md5' && parsed.algorithm.toLowerCase() !== 'md5-sess') {
+      throw new Error(`unsupported webdav digest algorithm: ${parsed.algorithm}`)
+    }
+    if (qop === '' && challenge.includes('qop=')) {
+      throw new Error('unsupported webdav digest quality of protection')
+    }
     const uriStart = path.indexOf('/', path.indexOf('://') + 3)
     const uri = uriStart < 0 ? '/' : path.substring(uriStart)
     const cnonce = `${Date.now().toString(16)}${Math.floor(Math.random() * 0x7fffffff).toString(16)}`
     const nc = '00000001'
-    const ha1 = await this.digestHex(`${settings.webdavUser}:${realm}:${settings.webdavPwd}`)
+    let ha1 = await this.digestHex(`${settings.webdavUser}:${realm}:${settings.webdavPwd}`)
+    if (parsed.algorithm.toLowerCase() === 'md5-sess') {
+      ha1 = await this.digestHex(`${ha1}:${nonce}:${cnonce}`)
+    }
     const ha2 = await this.digestHex(`${method}:${uri}`)
     const response = qop === ''
       ? await this.digestHex(`${ha1}:${nonce}:${ha2}`)
       : await this.digestHex(`${ha1}:${nonce}:${nc}:${cnonce}:${qop}:${ha2}`)
     const qopPart = qop === '' ? '' : `, qop=${qop}, nc=${nc}, cnonce="${cnonce}"`
-    return `Digest username="${settings.webdavUser}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${response}"${qopPart}`
+    const algorithmPart = `, algorithm=${parsed.algorithm}`
+    const opaquePart = parsed.opaque === '' ? '' : `, opaque="${parsed.opaque}"`
+    return `Digest username="${settings.webdavUser}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${response}"${algorithmPart}${qopPart}${opaquePart}`
   }
 
   private async authenticatedRequest(path: string, method: http.RequestMethod, data?: string,
@@ -164,9 +181,7 @@ export class WebDavClient {
     if (!settings.webdavDigestAuth || response.responseCode !== 401) {
       return response
     }
-    const headerText = JSON.stringify(response.header)
-    const challengeMatch = headerText.match(new RegExp('"(?:www-authenticate|WWW-Authenticate)"\\s*:\\s*"([^"]*)"', 'i'))
-    const challenge = challengeMatch === null ? '' : challengeMatch[1]
+    const challenge = this.readDigestChallenge(response.header)
     if (typeof challenge !== 'string' || !challenge.toLowerCase().startsWith('digest')) {
       throw new Error('webdav digest challenge missing')
     }
@@ -178,7 +193,23 @@ export class WebDavClient {
         headers[names[i]] = extraHeaders[names[i]]
       }
     }
-    return await this.request(path, method, data, customMethod, headers)
+    const retried = await this.request(path, method, data, customMethod, headers)
+    if (retried.responseCode === 401) {
+      throw new Error('webdav digest authentication rejected')
+    }
+    return retried
+  }
+
+  private readDigestChallenge(header: Object): string {
+    const text = JSON.stringify(header)
+    const keyMatch = text.match(new RegExp('"([^"\\\\]*(?:www-authenticate)[^"\\\\]*)"\\s*:', 'i'))
+    if (keyMatch === null) {
+      return ''
+    }
+    const valueStart = text.indexOf(':', keyMatch.index ?? 0) + 1
+    const valueText = text.substring(valueStart).trimStart()
+    const valueMatch = valueText.match(new RegExp('^"((?:\\\\.|[^"\\\\])*)"'))
+    return valueMatch === null ? '' : JSON.parse(`"${valueMatch[1]}"`) as string
   }
 
   private async ensureDirectory(): Promise<void> {
