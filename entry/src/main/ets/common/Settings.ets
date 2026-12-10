@@ -275,6 +275,11 @@ export class AppSettings {
   @Trace webdavUrl: string = ''
   @Trace webdavUser: string = ''
   @Trace webdavPwd: string = ''
+  @Trace webdavPath: string = ''
+  @Trace webdavDigestAuth: boolean = false
+  private webdavBookmarkPushTime: number = 0
+  private webdavFavoritePushTime: number = 0
+  private webdavSettingsPushTime: number = 0
   @Trace orientation: number = 0
   @Trace showStatusBar: boolean = true
   @Trace downloadDir: string = ''
@@ -597,6 +602,11 @@ export class AppSettings {
       this.syncMode = await this.readString('syncMode', 'cloud')
       this.webdavUrl = await this.readString('webdavUrl', '')
       this.webdavUser = await this.readString('webdavUser', '')
+      this.webdavPath = await this.readString('webdavPath', '')
+      this.webdavDigestAuth = await this.readBoolean('webdavDigestAuth', false)
+      this.webdavBookmarkPushTime = await this.readNumber('webdavBookmarkPushTime', 0)
+      this.webdavFavoritePushTime = await this.readNumber('webdavFavoritePushTime', 0)
+      this.webdavSettingsPushTime = await this.readNumber('webdavSettingsPushTime', 0)
       // WebDAV 密码走 Asset Store 加密存储（对齐原版 KeyStore 加密后端）。
       // 旧明文迁移：prefs 中残留非空 webdavPwd → 写入 asset 后删除明文键。
       this.webdavPwd = await SecureStore.get(SecureStore.ALIAS_WEBDAV_PWD)
@@ -1959,6 +1969,33 @@ export class AppSettings {
     this.webdavPwd = pwd
     // 加密存储：不落 preferences，仅 Asset Store（对齐原版加密后端）
     SecureStore.put(SecureStore.ALIAS_WEBDAV_PWD, pwd)
+  }
+
+  setWebdavPath(path: string): void {
+    this.webdavPath = path
+    this.flushKey('webdavPath', path)
+  }
+
+  setWebdavDigestAuth(enabled: boolean): void {
+    this.webdavDigestAuth = enabled
+    this.flushKey('webdavDigestAuth', enabled)
+  }
+
+  readWebDavSyncState(): Record<string, number> {
+    const state: Record<string, number> = {}
+    state['bookmarks'] = this.webdavBookmarkPushTime
+    state['favorites'] = this.webdavFavoritePushTime
+    state['settings'] = this.webdavSettingsPushTime
+    return state
+  }
+
+  writeWebDavSyncState(bookmarks: number, favorites: number, settings: number): void {
+    this.webdavBookmarkPushTime = bookmarks
+    this.webdavFavoritePushTime = favorites
+    this.webdavSettingsPushTime = settings
+    this.flushKey('webdavBookmarkPushTime', bookmarks)
+    this.flushKey('webdavFavoritePushTime', favorites)
+    this.flushKey('webdavSettingsPushTime', settings)
   }
 
   setOrientation(value: number): void {

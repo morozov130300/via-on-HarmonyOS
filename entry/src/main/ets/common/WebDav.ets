@@ -1,12 +1,23 @@
 import { http } from '@kit.NetworkKit'
 import { util } from '@kit.ArkTS'
+import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { AppSettings } from './Settings'
 import { BackupManager } from './Backup'
 import { BackupSettings } from './BackupSettings'
 import { BrowserDb } from './Database'
-import { BookmarkRec } from './Types'
-import { parseBookmarksHtml, remapForMerge } from './BookmarkHtml'
+import { parseBookmarksHtml } from './BookmarkHtml'
 import { AppContextHolder } from './Reader'
+
+interface WebDavRemoteStat {
+  path: string
+  modified: number
+}
+
+interface WebDavDigestChallenge {
+  realm: string
+  nonce: string
+  qop: string
+}
 
 export class WebDavClient {
   private static instance: WebDavClient | null = null
@@ -26,6 +37,20 @@ export class WebDavClient {
     return base
   }
 
+  private basePath(): string {
+    let path = AppSettings.getInstance().webdavPath.trim()
+    if (path === '') {
+      path = '/Via'
+    }
+    while (path.startsWith('/')) {
+      path = path.substring(1)
+    }
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1)
+    }
+    return path
+  }
+
   private authHeader(): string {
     const settings = AppSettings.getInstance()
     const helper = new util.Base64Helper()
@@ -33,57 +58,209 @@ export class WebDavClient {
     return `Basic ${helper.encodeToStringSync(new util.TextEncoder().encodeInto(raw))}`
   }
 
-  private async request(method: http.RequestMethod, path: string, data?: string): Promise<string> {
+  private async request(path: string, method: http.RequestMethod, data?: string,
+    customMethod?: string, extraHeaders?: Record<string, string>): Promise<http.HttpResponse> {
     const client = http.createHttp()
     try {
-      const header: Record<string, string> = { 'Authorization': this.authHeader() }
-      if (data !== undefined) {
-        header['Content-Type'] = 'text/plain; charset=utf-8'
+      const settings = AppSettings.getInstance()
+      const header: Record<string, string> = { 'Depth': '0' }
+      if (!settings.webdavDigestAuth) {
+        header['Authorization'] = this.authHeader()
       }
-      const response = await client.request(path, {
+      if (extraHeaders !== undefined) {
+        const names = Object.keys(extraHeaders)
+        for (let i = 0; i < names.length; i++) {
+          const name = names[i]
+          header[name] = extraHeaders[name]
+        }
+      }
+      if (data !== undefined) {
+        header['Content-Type'] = 'text/xml; charset=utf-8'
+      }
+      const options: http.HttpRequestOptions = {
         method: method,
         header: header,
         extraData: data,
+        expectDataType: http.HttpDataType.STRING,
         connectTimeout: 15000,
         readTimeout: 30000
-      })
-      if (response.responseCode < 200 || response.responseCode >= 300) {
-        throw new Error(`webdav request failed: ${method} ${response.responseCode}`)
       }
-      return typeof response.result === 'string' ? response.result : ''
+      if (customMethod !== undefined) {
+        options.customMethod = customMethod
+      }
+      return await client.request(path, options)
     } finally {
       client.destroy()
     }
   }
 
-  private async filePath(name: string): Promise<string> {
+  private remoteUrl(path: string): string {
     const base = this.baseUrl()
     if (base === '') {
       throw new Error('webdav url empty')
     }
-    const folder = `${base}/Via/`
-    const options: http.HttpRequestOptions = {
-      method: http.RequestMethod.GET,
-      header: { 'Authorization': this.authHeader() },
-      connectTimeout: 15000,
-      readTimeout: 30000
+    let normalized = path
+    while (normalized.startsWith('/')) {
+      normalized = normalized.substring(1)
     }
-    const client = http.createHttp()
-    try {
-      const response = await client.request(folder, options)
-      if (response.responseCode === 404) {
-        const createOptions: http.HttpRequestOptions = {
-          method: http.RequestMethod.POST,
-          header: { 'Authorization': this.authHeader(), 'X-HTTP-Method-Override': 'MKCOL' },
-          connectTimeout: 15000,
-          readTimeout: 30000
-        }
-        await client.request(folder, createOptions)
+    let root = this.basePath()
+    if (root !== '') {
+      root += '/'
+    }
+    return `${base}/${root}${normalized}`
+  }
+
+  private async digestHex(value: string): Promise<string> {
+    const md = cryptoFramework.createMd('MD5')
+    const bytes = new util.TextEncoder().encodeInto(value)
+    await md.update({ data: bytes })
+    const result = await md.digest()
+    let hex = ''
+    for (let i = 0; i < result.data.length; i++) {
+      const part = result.data[i].toString(16)
+      hex += part.length === 1 ? `0${part}` : part
+    }
+    return hex
+  }
+
+  private parseDigestChallenge(challenge: string): WebDavDigestChallenge {
+    const realmMatch = challenge.match(new RegExp('realm="([^"]*)"', 'i'))
+    const nonceMatch = challenge.match(new RegExp('nonce="([^"]*)"', 'i'))
+    const qopMatch = challenge.match(new RegExp('qop="([^"]*)"', 'i'))
+    if (realmMatch === null || nonceMatch === null) {
+      throw new Error('webdav digest challenge invalid')
+    }
+    const parsed: WebDavDigestChallenge = {
+      realm: realmMatch[1],
+      nonce: nonceMatch[1],
+      qop: qopMatch === null ? '' : qopMatch[1].split(',')[0].trim()
+    }
+    return parsed
+  }
+
+  private async digestAuthorization(path: string, method: string, challenge: string): Promise<string> {
+    const parsed = this.parseDigestChallenge(challenge)
+    const settings = AppSettings.getInstance()
+    const realm = parsed.realm
+    const nonce = parsed.nonce
+    const qop = parsed.qop
+    const uriStart = path.indexOf('/', path.indexOf('://') + 3)
+    const uri = uriStart < 0 ? '/' : path.substring(uriStart)
+    const cnonce = `${Date.now().toString(16)}${Math.floor(Math.random() * 0x7fffffff).toString(16)}`
+    const nc = '00000001'
+    const ha1 = await this.digestHex(`${settings.webdavUser}:${realm}:${settings.webdavPwd}`)
+    const ha2 = await this.digestHex(`${method}:${uri}`)
+    const response = qop === ''
+      ? await this.digestHex(`${ha1}:${nonce}:${ha2}`)
+      : await this.digestHex(`${ha1}:${nonce}:${nc}:${cnonce}:${qop}:${ha2}`)
+    const qopPart = qop === '' ? '' : `, qop=${qop}, nc=${nc}, cnonce="${cnonce}"`
+    return `Digest username="${settings.webdavUser}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${response}"${qopPart}`
+  }
+
+  private async authenticatedRequest(path: string, method: http.RequestMethod, data?: string,
+    customMethod?: string, extraHeaders?: Record<string, string>): Promise<http.HttpResponse> {
+    const settings = AppSettings.getInstance()
+    const response = await this.request(path, method, data, customMethod, extraHeaders)
+    if (!settings.webdavDigestAuth || response.responseCode !== 401) {
+      return response
+    }
+    const headerText = JSON.stringify(response.header)
+    const challengeMatch = headerText.match(new RegExp('"(?:www-authenticate|WWW-Authenticate)"\\s*:\\s*"([^"]*)"', 'i'))
+    const challenge = challengeMatch === null ? '' : challengeMatch[1]
+    if (typeof challenge !== 'string' || !challenge.toLowerCase().startsWith('digest')) {
+      throw new Error('webdav digest challenge missing')
+    }
+    const actualMethod = customMethod === undefined ? method.toString() : customMethod
+    const headers: Record<string, string> = { 'Authorization': await this.digestAuthorization(path, actualMethod, challenge) }
+    if (extraHeaders !== undefined) {
+      const names = Object.keys(extraHeaders)
+      for (let i = 0; i < names.length; i++) {
+        headers[names[i]] = extraHeaders[names[i]]
       }
-    } finally {
-      client.destroy()
     }
-    return `${folder}${name}`
+    return await this.request(path, method, data, customMethod, headers)
+  }
+
+  private async ensureDirectory(): Promise<void> {
+    const root = this.remoteUrl('')
+    const rootStat = await this.authenticatedRequest(root, http.RequestMethod.GET, undefined, 'PROPFIND')
+    if (rootStat.responseCode === 207 || rootStat.responseCode === 200 || rootStat.responseCode === 405) {
+      return
+    }
+    if (rootStat.responseCode !== 404) {
+      throw new Error(`webdav directory check failed: ${rootStat.responseCode}`)
+    }
+    const created = await this.authenticatedRequest(root, http.RequestMethod.GET, undefined, 'MKCOL')
+    if (created.responseCode < 200 || created.responseCode >= 300) {
+      throw new Error(`webdav directory creation failed: ${created.responseCode}`)
+    }
+  }
+
+  private async listRemote(path: string): Promise<WebDavRemoteStat[]> {
+    const body = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/><d:resourcetype/></d:prop></d:propfind>'
+    const response = await this.authenticatedRequest(path, http.RequestMethod.GET, body, 'PROPFIND', { 'Depth': '1' })
+    if (response.responseCode !== 207 && response.responseCode !== 200) {
+      if (response.responseCode === 404) {
+        return []
+      }
+      throw new Error(`webdav list failed: ${response.responseCode}`)
+    }
+    const xml = typeof response.result === 'string' ? response.result : ''
+    const results: WebDavRemoteStat[] = []
+    const responseBlocks = xml.match(new RegExp('<(?:[A-Za-z0-9_]+:)?response[\\s\\S]*?<\\/(?:[A-Za-z0-9_]+:)?response>', 'gi')) ?? []
+    for (let i = 0; i < responseBlocks.length; i++) {
+      const block = responseBlocks[i]
+      const hrefMatch = block.match(new RegExp('<(?:[A-Za-z0-9_]+:)?href[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z0-9_]+:)?href>', 'i'))
+      const modifiedMatch = block.match(new RegExp('<(?:[A-Za-z0-9_]+:)?getlastmodified[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z0-9_]+:)?getlastmodified>', 'i'))
+      if (hrefMatch === null) {
+        continue
+      }
+      const href = decodeURIComponent(hrefMatch[1].replace(/&amp;/g, '&'))
+      const filename = href.substring(href.lastIndexOf('/') + 1)
+      const modified = modifiedMatch === null ? 0 : Date.parse(modifiedMatch[1])
+      results.push({ path: filename, modified: Number.isNaN(modified) ? 0 : modified })
+    }
+    return results
+  }
+
+  private async remoteModified(path: string): Promise<number> {
+    const parent = path.substring(0, path.lastIndexOf('/') + 1)
+    const file = path.substring(path.lastIndexOf('/') + 1)
+    const entries = await this.listRemote(parent)
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].path === file) {
+        return entries[i].modified
+      }
+    }
+    return 0
+  }
+
+  private async upload(path: string, body: string, mime: string, force: boolean,
+    lastPushedAt: number): Promise<void> {
+    const remoteTime = await this.remoteModified(path)
+    if (!force && remoteTime > lastPushedAt) {
+      throw new Error(`webdav remote newer: ${path}`)
+    }
+    const response = await this.authenticatedRequest(path, http.RequestMethod.PUT, body, 'PUT', {
+      'Content-Type': `${mime}; charset=utf-8`
+    })
+    if (response.responseCode < 200 || response.responseCode >= 300) {
+      throw new Error(`webdav upload failed: ${response.responseCode}`)
+    }
+    const settings = AppSettings.getInstance()
+    const syncState = settings.readWebDavSyncState()
+    settings.writeWebDavSyncState(
+      path.endsWith('/bookmarks.html') ? Date.now() : syncState['bookmarks'],
+      path.endsWith('/favorites.txt') ? Date.now() : syncState['favorites'],
+      path.endsWith('/settings.txt') ? Date.now() : syncState['settings'])
+  }
+
+  private async download(path: string): Promise<string> {
+    const response = await this.authenticatedRequest(path, http.RequestMethod.GET, undefined, 'GET')
+    if (response.responseCode < 200 || response.responseCode >= 300) {
+      throw new Error(`webdav download failed: ${response.responseCode}`)
+    }
+    return typeof response.result === 'string' ? response.result : ''
   }
 
   async backup(): Promise<void> {
@@ -92,11 +269,12 @@ export class WebDavClient {
       throw new Error('application context unavailable')
     }
     const db = BrowserDb.getInstance()
+    await this.ensureDirectory()
     const folders = await db.listAllBookmarkFolders()
     const bookmarks = await db.listAllBookmarks()
-    const bookmarkPath = await this.filePath('bookmarks.html')
-    const settingsPath = await this.filePath('settings.txt')
-    const favoritesPath = await this.filePath('favorites.txt')
+    const bookmarkPath = this.remoteUrl('bookmarks.html')
+    const settingsPath = this.remoteUrl('settings.txt')
+    const favoritesPath = this.remoteUrl('favorites.txt')
     const bookmarkText = bookmarks.length > 0 || folders.length > 0
       ? await BackupManager.getInstance().listBookmarksForExport() : ''
     const favorites = await db.listHomeFavs()
@@ -111,15 +289,16 @@ export class WebDavClient {
       (name: string, content: string): void => {
         attachmentTexts[name] = content
       })
+    const syncState = AppSettings.getInstance().readWebDavSyncState()
     if (bookmarkText !== '') {
-      await this.request(http.RequestMethod.PUT, bookmarkPath, bookmarkText)
+      await this.upload(bookmarkPath, bookmarkText, 'text/html', true, syncState['bookmarks'])
     }
-    await this.request(http.RequestMethod.PUT, favoritesPath, favoriteText)
-    await this.request(http.RequestMethod.PUT, settingsPath, settingsText)
+    await this.upload(favoritesPath, favoriteText, 'text/html', true, syncState['favorites'])
+    await this.upload(settingsPath, settingsText, 'text/plain', true, syncState['settings'])
     const attachmentNames = Object.keys(attachmentTexts)
     for (let i = 0; i < attachmentNames.length; i++) {
       const name = attachmentNames[i]
-      await this.request(http.RequestMethod.PUT, await this.filePath(name), attachmentTexts[name])
+      await this.upload(this.remoteUrl(name), attachmentTexts[name], 'text/plain', true, 0)
     }
   }
 
@@ -129,30 +308,19 @@ export class WebDavClient {
       throw new Error('application context unavailable')
     }
     const db = BrowserDb.getInstance()
-    const bookmarkPath = await this.filePath('bookmarks.html')
-    const settingsPath = await this.filePath('settings.txt')
-    const favoritesPath = await this.filePath('favorites.txt')
-    const bookmarkText = await this.request(http.RequestMethod.GET, bookmarkPath)
-    if (bookmarkText.trim() !== '') {
+    await this.ensureDirectory()
+    const bookmarkPath = this.remoteUrl('bookmarks.html')
+    const settingsPath = this.remoteUrl('settings.txt')
+    const favoritesPath = this.remoteUrl('favorites.txt')
+    const bookmarkText = await this.downloadIfExists(bookmarkPath)
+    if (bookmarkText !== null && bookmarkText.trim() !== '') {
       const tree = parseBookmarksHtml(bookmarkText)
       if (tree.folders.length > 0 || tree.bookmarks.length > 0) {
-        const existing = await db.listAllBookmarkFolders()
-        remapForMerge(tree, existing)
-        for (let i = 0; i < tree.bookmarks.length; i++) {
-          const bookmark = tree.bookmarks[i]
-          const record = new BookmarkRec()
-          record.title = bookmark.title
-          record.url = bookmark.url
-          record.created = bookmark.created * 1000
-          record.updatedAt = bookmark.updatedAt * 1000
-          record.ordering = bookmark.ordering
-          record.id = -1
-          await db.replaceBookmarkByUrl(record)
-        }
+        await BackupManager.getInstance().importBookmarksHtml(bookmarkText)
       }
     }
-    const favoriteText = await this.request(http.RequestMethod.GET, favoritesPath)
-    const favoriteLines = favoriteText.split('\n')
+    const favoriteText = await this.downloadIfExists(favoritesPath)
+    const favoriteLines = favoriteText === null ? [] : favoriteText.split('\n')
     for (let i = 0; i < favoriteLines.length; i++) {
       const line = favoriteLines[i].trim()
       if (line === '') {
@@ -170,8 +338,31 @@ export class WebDavClient {
         continue
       }
     }
-    const settingsText = await this.request(http.RequestMethod.GET, settingsPath)
-    await BackupSettings.applySettingsTxt(settingsText, (name: string): string | null => null,
-      AppSettings.getInstance(), context)
+    const settingsText = await this.downloadIfExists(settingsPath)
+    const attachments: Record<string, string> = {}
+    const names = await this.listRemote(this.remoteUrl(''))
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i].path
+      if (name.startsWith('script-') || name.startsWith('filters-')) {
+        attachments[name] = await this.download(this.remoteUrl(name))
+      }
+    }
+    if (settingsText !== null) {
+      await BackupSettings.applySettingsTxt(settingsText, (name: string): string | null => {
+      const content = attachments[name]
+      return content === undefined ? null : content
+      }, AppSettings.getInstance(), context)
+    }
+  }
+
+  private async downloadIfExists(path: string): Promise<string | null> {
+    try {
+      return await this.download(path)
+    } catch (error) {
+      if (error instanceof Error && error.message.indexOf('404') >= 0) {
+        return null
+      }
+      throw new Error(error instanceof Error ? error.message : 'webdav download failed')
+    }
   }
 }

@@ -229,11 +229,17 @@ export struct SyncPage {
       SettingNavRow({ rowLabel: '服务器地址', searchId: 'mark_via_syncing_SyncingFragment_2', rowValue: this.settings.webdavUrl === '' ? '未设置' : this.settings.webdavUrl, onTapRow: () => {
         this.editField('webdav_url')
       } })
+      SettingNavRow({ rowLabel: '服务器路径', rowValue: this.settings.webdavPath === '' ? '/Via' : this.settings.webdavPath, onTapRow: () => {
+        this.editField('webdav_path')
+      } })
       SettingNavRow({ rowLabel: '账号', searchId: 'mark_via_syncing_SyncingFragment_3', rowValue: this.settings.webdavUser === '' ? '未设置' : this.settings.webdavUser, onTapRow: () => {
         this.editField('webdav_user')
       } })
       SettingNavRow({ rowLabel: $r('app.string.orig_ke'), rowValue: this.settings.webdavPwd === '' ? '未设置' : '已设置', onTapRow: () => {
         this.editField('webdav_pwd')
+      } })
+      SettingNavRow({ rowLabel: 'Digest 认证', rowValue: this.settings.webdavDigestAuth ? '开启' : '关闭', onTapRow: () => {
+        this.settings.setWebdavDigestAuth(!this.settings.webdavDigestAuth)
       } })
       SettingNavRow({ rowLabel: '立即备份', rowValue: this.working ? '正在备份…' : '上传书签、历史与设置到 WebDAV 服务器', searchId: 'mark_via_syncing_SyncingFragment_4', onTapRow: () => {
         this.webdavBackup()
@@ -283,6 +289,8 @@ export struct SyncPage {
   private editField(fieldKey: string): void {
     if (fieldKey === 'webdav_url') {
       this.fieldDraft = this.settings.webdavUrl
+    } else if (fieldKey === 'webdav_path') {
+      this.fieldDraft = this.settings.webdavPath
     } else if (fieldKey === 'webdav_user') {
       this.fieldDraft = this.settings.webdavUser
     } else {
@@ -356,6 +364,9 @@ export struct SyncPage {
     if (fieldKey === 'webdav_user') {
       return '账号'
     }
+    if (fieldKey === 'webdav_path') {
+      return '服务器路径'
+    }
     return '密码'
   }
 
@@ -363,6 +374,8 @@ export struct SyncPage {
     const value = this.fieldDraft.trim()
     if (fieldKey === 'webdav_url') {
       this.settings.setWebdavUrl(value)
+    } else if (fieldKey === 'webdav_path') {
+      this.settings.setWebdavPath(value)
     } else if (fieldKey === 'webdav_user') {
       this.settings.setWebdavUser(value)
     } else {
