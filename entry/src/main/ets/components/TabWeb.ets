@@ -3,6 +3,7 @@ import { showViaConfirm } from './ViaConfirmDialog'
 import { common } from '@kit.AbilityKit'
 import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit'
 import { webview, WebNetErrorList } from '@kit.ArkWeb'
+import Logger from '../common/Logger'
 import { http } from '@kit.NetworkKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
@@ -560,11 +561,15 @@ export struct TabWeb {
         // 分发器（v:// 全家 + 特殊 scheme），再走外部拉起，都不消费才进 Web 正常加载。
         .onLoadIntercept((event: OnLoadInterceptEvent) => {
           const url = event.data.getRequestUrl()
+          if (event.data.isMainFrame()) {
+            Logger.info('WebNavigation', `intercept url=${url} current=${this.tab.url}`)
+          }
           if (event.data.isMainFrame() && isStrictHttp(url)) {
             this.applyBackForwardCache(this.tab.url)
           }
           // file:// 且后缀 pdf → 打开 PDF 查看器
           if (url.startsWith('file://') && this.urlPdfExtension(url)) {
+            Logger.info('WebNavigation', `intercept pdf url=${url}`)
             this.openPdfPreview(url)
             return true
           }
@@ -581,6 +586,7 @@ export struct TabWeb {
             // 严格 http:// 或 https:// 前缀才打开
             //（不是宽泛的 startsWith('http')，那样 'httpfoo:' 也会放行）。
             if (isStrictHttp(target)) {
+              Logger.info('WebNavigation', `intercept blocker redirect from=${url} to=${target}`)
               this.adBlocker.addBypassHost(hostOf(target))
               try {
                 this.tab.controller.loadUrl(target)
@@ -594,6 +600,7 @@ export struct TabWeb {
           // v:// 内部命令、thunder/qqdl/flashget 下载、baidubox 忽略、file://pdf（上方已接）
           // 统一转交 Index 分发器（与 EntryAbility 外部入口同一条管线）。
           if (event.data.isMainFrame() && parseUiaDeepLink(url) !== null) {
+            Logger.info('WebNavigation', `intercept internal command url=${url}`)
             AppStorage.setOrCreate('uia_internal_cmd', url)
             emitter.emit({ eventId: UIA_CMD_EVENT_ID }, { data: {} })
             return true
@@ -603,6 +610,7 @@ export struct TabWeb {
           if (event.data.isMainFrame()) {
             const launch = parseAppLaunch(url)
             if (launch !== null) {
+              Logger.info('WebNavigation', `intercept external scheme url=${url}`)
               dispatchAppLaunch(this.getUIContext(), this.settings, launch, this.tab.url)
               return true
             }
@@ -612,6 +620,7 @@ export struct TabWeb {
           // 不在前台则只拦不弹。用户点「允许一次」后由 Index.applyRedirectAllowOnce
           // 重新 loadUrl，RedirectControl 据此放行这一次导航。
           if (this.shouldAskRedirect(url, event.data.isMainFrame())) {
+            Logger.info('WebNavigation', `intercept redirect confirmation url=${url} mainFrame=${event.data.isMainFrame()}`)
             if (this.canShowRedirectAsk()) {
               this.askRedirectNavigation(url)
             }
@@ -625,6 +634,7 @@ export struct TabWeb {
           // 未缓存站点立即回落默认底色，theme-color 仍由
           // onPageEnd 的 syncThemeColor 落定（页尾读 meta）。
           if (event.data.isMainFrame() && isStrictHttp(url)) {
+            Logger.info('WebNavigation', `allow main-frame navigation url=${url}`)
             setTimeout((): void => {
               this.applyUa(url)
             }, 0)
@@ -678,6 +688,7 @@ export struct TabWeb {
           }
         })
         .onPageBegin((event: OnPageBeginEvent) => {
+          Logger.info('WebNavigation', `page begin url=${event.url} initialDocSeen=${this.initialDocSeen}`)
           // 初始 about:blank 文档的页面回调一律忽略：
           // 不过滤就会把已恢复的 tab.url 顶成主页。
           // 注意 onPageBegin 出现时 about:blank 尚未 commit：真机日志（2026-12-07
@@ -721,6 +732,7 @@ export struct TabWeb {
           this.onPageThemeColor()
         })
         .onPageEnd((event: OnPageEndEvent) => {
+          Logger.info('WebNavigation', `page end url=${event.url} title=${this.tab.title}`)
           // 组件自带 about:blank 文档落定（commit 已完成）：此后才是首屏加载时机，
           // 本回调本身不推进 UI；真实提交首次在此确认——补载排队导航、放行后续直载。
           if (!this.initialDocSeen && event.url === 'about:blank') {
@@ -766,6 +778,7 @@ export struct TabWeb {
           this.updateNavState()
         })
         .onTitleReceive((event: OnTitleReceiveEvent) => {
+          Logger.info('WebNavigation', `title received title=${event.title}`)
           // ArkWeb 初始 about:blank 文档会把自身标题「about:blank」回传；
           // 原版 Via 的主页/空白页是内部页（blank.html 标题「空白页」），
           // 从不以 about:blank 作为 chrome 文档。该标题不得进入 tab.title——
@@ -798,6 +811,7 @@ export struct TabWeb {
           return false
         })
         .onErrorReceive((event: OnErrorReceiveEvent) => {
+          Logger.warn('WebNavigation', `load error url=${event.request.getRequestUrl()} mainFrame=${event.request.isMainFrame()} error=${event.error.getErrorInfo()}`)
           if (event.request.isMainFrame()) {
             this.tab.isError = true
             this.tab.errorDesc = event.error.getErrorInfo()

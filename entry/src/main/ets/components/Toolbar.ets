@@ -10,7 +10,9 @@ import { BEZIER_0202_CURVE } from '../common/Transitions'
 
 // 标签栈回弹事件的触发点：进隐身与标签事件（且标签数>1）两处。
 // 退出隐身不触发，禁止在此路径调用。
-export const TAB_BOUNCE_EVENT_ID: number = 30002
+// 事件 ID 必须与 FavIcons.HOME_FAVICON_UPDATED_EVENT_ID(30002) 错开：
+// emitter 是全局总线，ID 撞车会让 favicon 更新误触发标签回弹（图标上跳）。
+export const TAB_BOUNCE_EVENT_ID: number = 30001
 
 // re-export 保持 Index 等既有 import 路径不变
 export { toolbarBackgroundColor } from '../common/ChromeColors'

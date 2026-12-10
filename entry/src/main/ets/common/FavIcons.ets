@@ -52,6 +52,9 @@ export async function saveFaviconCache(favicon: image.PixelMap, url: string, fil
     } finally {
       fileIo.closeSync(file)
     }
+    console.info(`favicon cache saved: ${url} ${dir}/${base}.png`)
+  } catch (error) {
+    console.error(`favicon cache save failed: ${url} ${JSON.stringify(error)}`)
   } finally {
     packer.release()
   }
@@ -66,9 +69,11 @@ export async function probeFaviconCache(url: string, filesDir: string): Promise<
   const path = `${filesDir}/icon/${base}.png`
   try {
     if (fileIo.statSync(path).isFile()) {
+      console.info(`favicon cache hit: ${url} ${path}`)
       return `file://${path}`
     }
   } catch (error) {
+    console.info(`favicon cache miss: ${url} ${path} ${JSON.stringify(error)}`)
   }
   return ''
 }
