@@ -1477,20 +1477,24 @@ export class BackupSettings {
       }
       if (targetIdx >= 0) {
         const sub = s.ruleSubscriptions[targetIdx]
+        if (sub.enabled !== enabled) {
+          sub.enabled = enabled
+          subsChanged = true
+        }
         if (ruleContent !== '') {
           BackupSettings.writeRuleFile(context, sub.key, ruleContent)
           sub.lastUpdate = lastUpdated
           subsChanged = true
         }
       } else {
-        // 新订阅（按 url 添加）
+        if (path === '' || ruleContent === '') {
+          continue
+        }
         const key = `c${Date.now()}${newKeySeq}`
         newKeySeq++
         const entry = new RuleSubEntry(key, title !== '' ? title : url, url, enabled, 0, lastUpdated, false)
         s.ruleSubscriptions.push(entry)
-        if (ruleContent !== '') {
-          BackupSettings.writeRuleFile(context, key, ruleContent)
-        }
+        BackupSettings.writeRuleFile(context, key, ruleContent)
         subsChanged = true
       }
     }

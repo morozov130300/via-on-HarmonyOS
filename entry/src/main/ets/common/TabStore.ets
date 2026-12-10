@@ -96,7 +96,8 @@ export class TabStore {
       this.nextTabId = this.nextTabId + 1
       tab.initialUrl = entry.url
       tab.url = entry.url
-      tab.title = entry.title
+      // 快照可能带上被 ArkWeb 初始 about:blank 文档污染的标题，还原时丢弃
+      tab.title = entry.title === 'about:blank' ? '' : entry.title
       tabs.push(tab)
     }
     if (tabs.length === 0) {
@@ -138,7 +139,8 @@ export class TabStore {
       this.nextTabId = this.nextTabId + 1
       tab.initialUrl = entry.url
       tab.url = entry.url
-      tab.title = entry.title
+      // 同 restoreSaved：丢弃被 about:blank 初始文档污染的标题
+      tab.title = entry.title === 'about:blank' ? '' : entry.title
       this.tabs.push(tab)
     }
     this.snapshot(AppSettings.getInstance())
@@ -603,6 +605,12 @@ export class TabStore {
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
+    tab.url = settings.homepageMode === 2 ? BLANK_URL : ''
+    tab.title = ''
+    tab.loading = false
+    tab.progress = 100
+    tab.pendingLoad = ''
+    this.snapshot(settings)
     try {
       // 初始空白文档未真实提交前 loadUrl 必被其 abort（ERR_ABORTED），先排队
       if (!tab.initialDocCommitted) {

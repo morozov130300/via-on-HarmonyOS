@@ -10,7 +10,6 @@ import { DownloadNotifier } from './DownloadNotifier'
 // 10003 已被 OPEN_DOWNLOADS_EVENT_ID 占用，取 10007（原 10003 冲突会串扰打开下载页）
 export const DOWNLOAD_CONFIRM_EVENT_ID: number = 10007
 
-// 仅元数据（原版 onDownloadStart 只有 url/ua/disposition/mime/length，无存活下载对象）
 interface PendingWebDownload {
   url: string
   fileName: string
@@ -45,10 +44,7 @@ export class DownloadCoordinator {
     } catch (error) {
       console.error('create download dir failed')
     }
-    // 网页内下载统一接管：onBeforeDownload 只取元数据、回调内立即 cancel()
-    //（WebDownloadItem 文档：不 start() 的任务保持 PENDING 且持续落临时目录；
-    //  不落临时目录须在回调内 cancel()）。此后 ArkWeb 侧无存活任务，
-    //  确认/取消仅操作元数据，绝不延迟触碰原生下载对象（对齐原版）。
+    // 网页下载只转交元数据，自研引擎在确认后创建任务
     const delegate: webview.WebDownloadDelegate = new webview.WebDownloadDelegate()
     delegate.onBeforeDownload((downloadItem: webview.WebDownloadItem) => {
       this.handleBefore(downloadItem)
@@ -113,8 +109,6 @@ export class DownloadCoordinator {
       })
       return
     }
-    // 先取元数据，再在 onBeforeDownload 回调内立即取消 ArkWeb 侧任务
-    //（文档指定位置；等同原版 Android：onDownloadStart 后无任何存活下载对象）
     const guid = item.getGuid()
     const url = item.getUrl()
     // 文件名原样透传（可为空，空由弹窗 V1 guessFileName 兜底，与原版一致）
@@ -161,8 +155,7 @@ export class DownloadCoordinator {
       })
   }
 
-  // 确认层「取消」：清除待定登记（原版 onCancel → i.D 仅清 blob 临时登记，
-  // 常规 URL 无操作；无任何 WebView/ArkWeb 交互）
+  // 确认层「取消」：仅清除待定登记
   cancelPendingDownload(guid: string): void {
     this.pendingWeb.delete(guid)
   }

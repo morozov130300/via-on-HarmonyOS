@@ -10,6 +10,7 @@ import { RemoteConfig } from './RemoteConfig'
 import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN } from './MenuItems'
 import { emitter } from '@kit.BasicServicesKit'
 import { UIA_SITE_CONF_CHANGED_EVENT_ID } from './DeepLink'
+import { SecureStore } from './SecureStore'
 
 // orientation 存 1..4（1=跟随系统 2=自动 3=竖屏 4=横屏）
 // 鸿蒙枚举对照（官方 bpta-multi-device-window-direction）：
@@ -596,7 +597,22 @@ export class AppSettings {
       this.syncMode = await this.readString('syncMode', 'cloud')
       this.webdavUrl = await this.readString('webdavUrl', '')
       this.webdavUser = await this.readString('webdavUser', '')
-      this.webdavPwd = await this.readString('webdavPwd', '')
+      // WebDAV 密码走 Asset Store 加密存储（对齐原版 KeyStore 加密后端）。
+      // 旧明文迁移：prefs 中残留非空 webdavPwd → 写入 asset 后删除明文键。
+      this.webdavPwd = await SecureStore.get(SecureStore.ALIAS_WEBDAV_PWD)
+      if (this.webdavPwd === '' && this.store !== null) {
+        const legacyPwd = await this.readString('webdavPwd', '')
+        if (legacyPwd !== '') {
+          this.webdavPwd = legacyPwd
+          await SecureStore.put(SecureStore.ALIAS_WEBDAV_PWD, legacyPwd)
+          try {
+            await this.store.delete('webdavPwd')
+            await this.store.flush()
+          } catch (error) {
+            console.error('remove legacy webdavPwd failed')
+          }
+        }
+      }
       // orientation 语义版本标记：orientationV2=1 表示已是 1..4 语义，直读；
       // 否则做旧数据迁移：0(跟随系统)→1、1(竖屏)→3、2(横屏)→4。
       // 缺少 orientation 键时必须保持新默认值 1（跟随系统）；不能把 readNumber 默认 1
@@ -1941,7 +1957,8 @@ export class AppSettings {
 
   setWebdavPwd(pwd: string): void {
     this.webdavPwd = pwd
-    this.flushKey('webdavPwd', pwd)
+    // 加密存储：不落 preferences，仅 Asset Store（对齐原版加密后端）
+    SecureStore.put(SecureStore.ALIAS_WEBDAV_PWD, pwd)
   }
 
   setOrientation(value: number): void {

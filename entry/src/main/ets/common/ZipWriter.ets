@@ -48,7 +48,7 @@ export class ZipStoreWriter {
     const year = Math.max(now.getFullYear(), 1980)
     const date = ((year - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()
     const time = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2)
-    return [date & 0xFF, (date >> 8) & 0xFF, time & 0xFF, (time >> 8) & 0xFF]
+    return [time & 0xFF, (time >> 8) & 0xFF, date & 0xFF, (date >> 8) & 0xFF]
   }
 
   private static u16(value: number): Uint8Array {
@@ -156,11 +156,23 @@ export class ZipStoreWriter {
     return this.serialize()
   }
 
-  async writeTo(path: string): Promise<void> {
+  writeToFd(fd: number): number {
     const bytes = this.serialize()
+    let writtenTotal = 0
+    while (writtenTotal < bytes.length) {
+      const written = fileIo.writeSync(fd, bytes.buffer, { offset: writtenTotal, length: bytes.length - writtenTotal })
+      if (written <= 0) {
+        throw new Error('failed to write backup zip')
+      }
+      writtenTotal += written
+    }
+    return writtenTotal
+  }
+
+  async writeTo(path: string): Promise<void> {
     const file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
     try {
-      fileIo.writeSync(file.fd, bytes)
+      this.writeToFd(file.fd)
     } finally {
       fileIo.closeSync(file)
     }

@@ -2683,6 +2683,22 @@
     {
       "name": "home_fav_addr_hint",
       "value": "URL"
+    },
+    {
+      "name": "qr_url_too_long",
+      "value": "Link too long to generate QR code"
+    },
+    {
+      "name": "qr_saved",
+      "value": "QR code saved"
+    },
+    {
+      "name": "take_photo",
+      "value": "Take photo"
+    },
+    {
+      "name": "choose_file",
+      "value": "Choose file"
     }
   ]
 }

@@ -145,8 +145,12 @@ export struct AddressBar {
   }
 
   private titleText(): ResourceStr {
-    // 主页时无条件显示页面标题「主页」，不受地址栏内容设置影响
+    // 主页时无条件显示页面标题「主页」，不受地址栏内容设置影响；
+    // 空白页主页（homepageMode=2，原版 blank.html）标题为「空白页」
     if (this.tab.isHomePage()) {
+      if (this.settings.homepageMode === 2) {
+        return $r('app.string.orig_g')
+      }
       return $r('app.string.home_page')
     }
     const mode = this.settings.addressBarContent
@@ -522,7 +526,6 @@ export struct AddressBar {
       .height('100%')
       .alignContent(Alignment.Center)
       .margin({ right: ICON_MARGIN })
-      // 停止态与刷新态均播报「刷新网页」，主页态播报「扫描二维码」
       .accessibilityText(this.tab.isHomePage() ? $r('app.string.scan_qr') : $r('app.string.refresh_page'))
       .onClick(() => {
         this.onAction()

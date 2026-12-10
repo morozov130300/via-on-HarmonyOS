@@ -2,6 +2,8 @@ import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { BackupCrypto } from './BackupCrypto'
 
+export const HOME_FAVICON_UPDATED_EVENT_ID: number = 30002
+
 // 图标缓存文件基名
 // 空→"untitled"；http(s)（长度>6/>7 前缀忽略大小写）→ host 小写
 // （截到首个 '/'，无则 '?'，再无则串尾，且 end>start 才取 host）；其余→md5hex(小写)

@@ -7,6 +7,7 @@ import { BrowserDb } from './Database'
 import { DownloadRec, DownloadStatus } from './Types'
 import { ENGINE_STATE_COMPLETED } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
+import { DownloadPaths } from './DownloadPaths'
 
 // blob 下载分支：
 // blob: 下载经页面 fetch→Blob→分片 FileReader(readAsDataURL)→window.uia 桥(action 120)回传，
@@ -273,18 +274,21 @@ export class BlobDownloader {
     this.cleanup(t)
     const rec = new DownloadRec()
     rec.url = t.url
-    rec.path = savePath
-    rec.mime = t.mime
-    rec.size = t.size > 0 ? t.size : t.received
-    rec.received = rec.size
-    rec.status = DownloadStatus.Completed
-    rec.created = Date.now()
-    rec.state = ENGINE_STATE_COMPLETED
-    rec.updatedAt = Date.now()
-    this.db.insertDownload(rec).then((id: number) => {
-      rec.id = id
-      DownloadNotifier.getInstance().notify(rec)
-    }).catch(() => {
+    // 用户目录设置时导出到用户目录、删沙箱中转（与引擎 onTaskCompleted 行为一致）
+    DownloadPaths.exportFromSandbox(savePath).then((finalPath: string) => {
+      rec.path = finalPath
+      rec.mime = t.mime
+      rec.size = t.size > 0 ? t.size : t.received
+      rec.received = rec.size
+      rec.status = DownloadStatus.Completed
+      rec.created = Date.now()
+      rec.state = ENGINE_STATE_COMPLETED
+      rec.updatedAt = Date.now()
+      this.db.insertDownload(rec).then((id: number) => {
+        rec.id = id
+        DownloadNotifier.getInstance().notify(rec)
+      }).catch(() => {
+      })
     })
   }
 

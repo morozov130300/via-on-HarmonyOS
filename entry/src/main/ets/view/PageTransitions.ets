@@ -23,8 +23,10 @@ import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 const SLIDE_FULL: string = '100%'
 const SLIDE_PARALLAX: string = '-30%'
 const SLIDE_NONE: string = '0'
-// integer/b = 220
-const SLIDE_DURATION: number = 220
+// integer/b = 220。导出：主页视差（Index 的 setInterception 驱动）与页面转场共用同一时长
+export const NAV_SLIDE_DURATION_MS: number = 220
+// fractions/b = 30%。导出：主页视差按 -30% × 主页实测宽换算 vp 位移用
+export const NAV_SLIDE_PARALLAX_RATIO: number = 0.3
 
 // 生成 NavDestination 自定义转场。
 // setTranslate 用于把起始偏移写进页面状态（必须在 delegate 返回前写入，系统随后从该状态开始过渡）。
@@ -70,7 +72,7 @@ export function buildNavSlide(
   // 起始偏移必须先落盘，event 内再驱动到终值（官方 customTransition 示例同此写法）
   setTranslate(fromX)
   const slide: NavDestinationTransition = {
-    duration: SLIDE_DURATION,
+    duration: NAV_SLIDE_DURATION_MS,
     delay: 0,
     curve: Curve.EaseInOut,
     event: (): void => {

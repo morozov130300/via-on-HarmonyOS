@@ -238,7 +238,7 @@ export struct SyncPage {
       SettingNavRow({ rowLabel: '立即备份', rowValue: this.working ? '正在备份…' : '上传书签、历史与设置到 WebDAV 服务器', searchId: 'mark_via_syncing_SyncingFragment_4', onTapRow: () => {
         this.webdavBackup()
       } })
-      SettingNavRow({ rowLabel: $r('app.string.read_aloud_resume'), searchId: 'mark_via_syncing_SyncingFragment_5', rowValue: '从 WebDAV 服务器下载并恢复数据', onTapRow: () => {
+      SettingNavRow({ rowLabel: $r('app.string.read_aloud_resume'), searchId: 'mark_via_syncing_SyncingFragment_5', rowValue: '从 WebDAV 服务器下载并合并到本地数据', onTapRow: () => {
         this.webdavRestore()
       } })
     }
@@ -412,7 +412,7 @@ export struct SyncPage {
     }
     showViaConfirm(this.getUIContext(), {
       title: $r('app.string.read_aloud_resume'),
-      message: '将从 WebDAV 服务器下载数据并覆盖当前书签、历史与设置',
+      message: '将从 WebDAV 服务器下载数据并合并到当前书签、历史与设置',
       primaryButton: {
         value: $r('app.string.cancel'),
         action: () => {

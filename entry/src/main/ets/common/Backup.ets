@@ -71,9 +71,8 @@ function isIntegerString(s: string): boolean {
 //   pass.enc 仅在提供密码时解密，data-for-older 不恢复
 // - bookmarks.html 导出条件：文件夹+书签非全空；导入 mode0 =
 //   重映射 + 合并，无 clear）
-// - favorites.txt + icons.zip；导入：空行中止、坏 JSON 中止收集但
-//   仍合并已收集项、url 为空跳过、icons 解压后按文件存在回写）
-// - history.txt；导入：空行/坏 JSON 跳过、url 为空跳过、mode0 无 clear
+// - favorites.txt + icons.zip；导入：空行/坏行跳过、必需字段校验、url 为空跳过
+// - history.txt；导入：空行/坏 JSON/非法时间跳过、url 为空跳过、mode0 无 clear
 // - tabs.txt；导入：空行/坏 JSON 跳过、url 为空跳过、追加去重
 // - pass.csv 表头 name,url,username,password,note → AES → pass.enc
 // - (flags&31)==31 时写 data-for-older-versions.txt
@@ -191,9 +190,12 @@ export class BackupManager {
 
   // ZipBackupManager.b（:150）：uuid = UUID.randomUUID().toString().replace("-","")
   private randomUuid32(): string {
+    const bytes = BackupCrypto.randomBytes(16)
+    bytes[6] = (bytes[6] & 0x0F) | 0x40
+    bytes[8] = (bytes[8] & 0x3F) | 0x80
     let s = ''
-    for (let i = 0; i < 32; i++) {
-      s += Math.floor(Math.random() * 16).toString(16)
+    for (let i = 0; i < bytes.length; i++) {
+      s += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16)
     }
     return s
   }
@@ -204,13 +206,12 @@ export class BackupManager {
   }
 
   // ZipBackupManager.b：按位打包 ZIP；bit32 时 password 非 null（经密码弹窗）
-  async buildZipBackup(flags: number, context: Context, password: string | null): Promise<string> {
+  async buildZipBackup(flags: number, context: Context, password: string | null): Promise<ZipStoreWriter> {
     if (flags === 0) {
       throw new Error('no export scope selected')
     }
     const db = BrowserDb.getInstance()
     const writer = new ZipStoreWriter()
-    const stamp = Date.now()
 
     // ---- info.enc（bit32 最先；uuid 同时作 PBKDF2 盐）----
     let uuid: string | null = null
@@ -395,9 +396,7 @@ export class BackupManager {
         JSON.stringify(javaHashMapOrderedRecord(values)))
     }
 
-    const zipPath = `${context.cacheDir}/Uia_导出数据_${stamp}.zip`
-    await writer.writeTo(zipPath)
-    return zipPath
+    return writer
   }
 
   private readFileBytes(path: string): Uint8Array {
@@ -481,51 +480,53 @@ export class BackupManager {
       const favText = readEntryText('favorites.txt')
       if (favText !== null) {
         const favs: Record<string, Object>[] = []
-        let aborted = false
         const lines = favText.split('\n')
         for (let i = 0; i < lines.length; i++) {
-          const line = lines[i]
+          const line = lines[i].trim()
           if (line === '') {
-            // 空行 return：中止合并与 icons（行尾空行即 EOF）
-            aborted = true
-            break
+            continue
           }
           try {
             const obj = JSON.parse(line) as Record<string, Object>
             const title = obj['title']
             const url = obj['url']
             const order = obj['order']
-            if (typeof title === 'string' && typeof url === 'string' && url !== '') {
+            const orderText = typeof order === 'number' ? order.toString() :
+              typeof order === 'string' ? order : ''
+            if (typeof title === 'string' && typeof url === 'string' && url !== '' &&
+              isIntegerString(orderText)) {
+              const orderValue = Number(orderText)
+              if (!Number.isSafeInteger(orderValue) || orderValue < -2147483648 || orderValue > 2147483647) {
+                continue
+              }
               const rec: Record<string, Object> = {}
               rec['title'] = title
               rec['url'] = url
-              rec['order'] = typeof order === 'number' ? order : 0
+              rec['order'] = orderValue
               favs.push(rec)
             }
           } catch (error) {
-            // JSON 解析异常逃逸出循环：中止收集，仍合并已收集项
-            break
+            continue
           }
         }
-        if (!aborted) {
-          for (let i = 0; i < favs.length; i++) {
-            await db.replaceHomeFavByUrl(favs[i]['title'] as string, favs[i]['url'] as string,
-              favs[i]['order'] as number)
-          }
-          // icons.zip：解压后按 w3.r 派生文件名回写收藏 icon
-          const iconsEntry = entryPath('icons.zip')
-          if (iconsEntry !== null) {
-            await this.restoreIconsZip(iconsEntry, context)
-          }
+        for (let i = 0; i < favs.length; i++) {
+          await db.replaceHomeFavByUrl(favs[i]['title'] as string, favs[i]['url'] as string,
+            favs[i]['order'] as number)
+        }
+        // icons.zip：解压后按 w3.r 派生文件名回写收藏 icon
+        const iconsEntry = entryPath('icons.zip')
+        if (iconsEntry !== null) {
+          await this.restoreIconsZip(iconsEntry, context)
         }
       }
 
       // ---- history.txt 逐行合并，空行/坏行跳过（mode 0）----
       const historyText = readEntryText('history.txt')
       if (historyText !== null) {
+        const historyItems: Record<string, Object>[] = []
         const lines = historyText.split('\n')
         for (let i = 0; i < lines.length; i++) {
-          const line = lines[i]
+          const line = lines[i].trim()
           if (line === '') {
             continue
           }
@@ -534,12 +535,34 @@ export class BackupManager {
             const title = obj['title']
             const url = obj['url']
             const updatedAt = obj['updated_at']
+            let updatedAtValue: number = 0
+            if (updatedAt !== undefined) {
+              const updatedAtText = typeof updatedAt === 'string' ? updatedAt : String(updatedAt)
+              if (!isIntegerString(updatedAtText)) {
+                continue
+              }
+              updatedAtValue = Number(updatedAtText)
+              if (!Number.isSafeInteger(updatedAtValue)) {
+                continue
+              }
+            }
             if (typeof title === 'string' && typeof url === 'string' && url !== '') {
-              await db.addHistoryWithTime(title, url, typeof updatedAt === 'number' ? updatedAt : 0)
+              const item: Record<string, Object> = {}
+              item['title'] = title
+              item['url'] = url
+              item['updatedAt'] = updatedAtValue
+              historyItems.push(item)
             }
           } catch (error) {
-            console.error(`restore history line failed: ${(error as BusinessError).message}`)
+            continue
           }
+        }
+        const defaultVisited = Math.floor(Date.now() / 1000) - historyItems.length
+        for (let i = 0; i < historyItems.length; i++) {
+          const item = historyItems[i]
+          const visited = item['updatedAt'] as number
+          await db.addHistoryWithTime(item['title'] as string, item['url'] as string,
+            visited === 0 ? defaultVisited + i : visited)
         }
       }
 
@@ -547,6 +570,7 @@ export class BackupManager {
       const tabsText = readEntryText('tabs.txt')
       if (tabsText !== null) {
         const saved: SavedTab[] = []
+        const savedTimes: number[] = []
         const lines = tabsText.split('\n')
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i]
@@ -557,18 +581,31 @@ export class BackupManager {
             const obj = JSON.parse(line) as Record<string, Object>
             const title = obj['title']
             const url = obj['url']
-            if (typeof url === 'string' && url !== '') {
+            const updatedAt = obj['updated_at']
+            let updatedAtValue: number = 0
+            if (updatedAt !== undefined) {
+              const updatedAtText = typeof updatedAt === 'string' ? updatedAt : String(updatedAt)
+              if (!isIntegerString(updatedAtText)) {
+                continue
+              }
+              updatedAtValue = Number(updatedAtText)
+              if (!Number.isSafeInteger(updatedAtValue)) {
+                continue
+              }
+            }
+            if (typeof title === 'string' && typeof url === 'string' && url !== '') {
               saved.push(new SavedTab(url, false, typeof title === 'string' ? title : ''))
+              savedTimes.push(updatedAtValue)
             }
           } catch (error) {
-            console.error(`restore tab line failed: ${(error as BusinessError).message}`)
+            continue
           }
         }
         if (saved.length > 0) {
           // 解析后入最近关闭标签库（按 URL 去重），非当前标签
           const closedItems: ClosedTabEntry[] = []
           for (let i = 0; i < saved.length; i++) {
-            closedItems.push(new ClosedTabEntry('', saved[i].url, saved[i].title, Date.now()))
+            closedItems.push(new ClosedTabEntry('', saved[i].url, saved[i].title, savedTimes[i]))
           }
           await ClosedTabsStore.getInstance().ensureInit()
           ClosedTabsStore.getInstance().addAllDedup(closedItems)
@@ -594,7 +631,7 @@ export class BackupManager {
             result = BackupManager.RESTORE_FAILED
           } else {
             const uuid = BackupCrypto.xorInfoDecode(this.readFileBytes(infoPath))
-            const key = BackupCrypto.pbkdf2Sha1(password, BackupCrypto.utf8Encode(uuid), 10000, 256)
+            const key = BackupCrypto.pbkdf2Sha1(password, BackupCrypto.utf8Encode(uuid), 10000, 32)
             try {
               const plain = await BackupCrypto.aesCbcDecrypt(key, this.readFileBytes(passEntry))
               const csv = BackupCrypto.utf8Decode(plain)

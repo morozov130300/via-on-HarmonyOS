@@ -2715,6 +2715,22 @@
     {
       "name": "home_fav_addr_hint",
       "value": "地址"
+    },
+    {
+      "name": "qr_url_too_long",
+      "value": "链接太长，无法生成二维码"
+    },
+    {
+      "name": "qr_saved",
+      "value": "二维码已保存"
+    },
+    {
+      "name": "take_photo",
+      "value": "拍照"
+    },
+    {
+      "name": "choose_file",
+      "value": "选择文件"
     }
   ]
 }

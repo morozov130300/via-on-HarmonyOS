@@ -1,4 +1,5 @@
 import { window } from '@kit.ArkUI'
+import { settings } from '@kit.BasicServicesKit'
 
 /**
  * 全局沉浸式内边距（vp）。窗口全屏布局后，页面内容会铺到状态栏与导航条下方，
@@ -9,6 +10,9 @@ export class UiInsets {
   private static instance: UiInsets | null = null
   @Trace top: number = 0
   @Trace bottom: number = 0
+  // 三键导航贴侧避让宽度（vp）：沉浸式全屏 + 横屏时三键贴屏幕侧边，
+  // 该键区不计入系统避让区，内容需按键区宽度整体避让。
+  @Trace right: number = 0
 
   static getInstance(): UiInsets {
     if (UiInsets.instance === null) {
@@ -30,6 +34,51 @@ export class UiInsets {
       console.error('refresh insets failed')
     }
   }
+}
+
+/**
+ * 三键导航监听与避让（FAQ arkui-uimana-faq-0012 方案）。
+ * registerKeyObserver 监听 USER_PROPERTY 域 float_navigation_info：
+ *   showType 0 = 三键形式显示（-1 不显示、1 悬浮球）；
+ *   region = [x, y, 宽, 高]（px），region[2] < region[3] 表示横屏时三键贴屏幕侧边。
+ * 贴侧时取键区宽 region[2] 作为避让值写入 UiInsets.right（px→vp），
+ * 由根布局右侧 padding 消费；其余形态避让值为 0。
+ * 返回 adapt 回调，调用方可在 avoidAreaChange（旋转）时重跑兜底。
+ */
+export function watchThreeKeyNavigation(win: window.Window): () => void {
+  const ctx = win.getUIContext().getHostContext()
+  if (ctx === undefined) {
+    return (): void => {
+    }
+  }
+  const insets = UiInsets.getInstance()
+  const adapt = (): void => {
+    try {
+      const data = settings.getValueSync(ctx, 'float_navigation_info', '', settings.domainName.USER_PROPERTY)
+      let adaptPx = 0
+      if (data !== '') {
+        const info = JSON.parse(data) as Record<string, Object>
+        const showType = info['showType'] as number
+        const region = info['region'] as number[]
+        if (showType === 0 && region.length >= 4 && region[2] < region[3]) {
+          adaptPx = region[2]
+        }
+      }
+      insets.right = px2vp(adaptPx)
+    } catch (error) {
+      insets.right = 0
+      console.error('adapt three-key navigation failed')
+    }
+  }
+  adapt()
+  try {
+    settings.registerKeyObserver(ctx, 'float_navigation_info', settings.domainName.USER_PROPERTY, (): void => {
+      adapt()
+    })
+  } catch (error) {
+    console.error('watch float_navigation_info failed')
+  }
+  return adapt
 }
 
 /**

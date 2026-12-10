@@ -7,14 +7,18 @@ import { http } from '@kit.NetworkKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import { fileIo } from '@kit.CoreFileKit'
+import { picker } from '@kit.CoreFileKit'
+import { image } from '@kit.ImageKit'
 import { decodeImageFile } from '../common/QrImageDecoder'
+import { QrImageGenerator } from '../common/QrImageGenerator'
+import { camera, cameraPicker } from '@kit.CameraKit'
 import { TabItem, NetworkLogEntry, globMatches, parseJsonArray, SiteSetting, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
 import { BrowserDb } from '../common/Database'
-import { saveFaviconCache } from '../common/FavIcons'
+import { HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache, saveFaviconCache } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf } from '../common/SearchEngines'
 import { RedirectControl } from '../common/RedirectControl'
@@ -229,6 +233,9 @@ export struct TabWeb {
   private geoInvoke: ((origin: string, allow: boolean, retain: boolean) => void) | null = null
   private geoPendingOrigin: string = ''
   private geoPageOrigin: string = ''
+  // —— 链接二维码弹窗（对齐原版 bc：Image + 保存）——
+  @Local qrPixelMap: image.PixelMap | undefined = undefined
+  private qrDialogId: number = -1
   // —— 长按上下文菜单（触点锚定卡片）——
   @Local ctxMenuVisible: boolean = false
   @Local ctxExpand: boolean = false
@@ -759,6 +766,13 @@ export struct TabWeb {
           this.updateNavState()
         })
         .onTitleReceive((event: OnTitleReceiveEvent) => {
+          // ArkWeb 初始 about:blank 文档会把自身标题「about:blank」回传；
+          // 原版 Via 的主页/空白页是内部页（blank.html 标题「空白页」），
+          // 从不以 about:blank 作为 chrome 文档。该标题不得进入 tab.title——
+          // 否则离开主页导航后、真实标题到达前，地址栏标题模式显示残留的 about:blank。
+          if (event.title === 'about:blank') {
+            return
+          }
           this.tab.title = event.title
           this.tabStore.snapshot(this.settings)
           // 标题落定同样确保 FAB 在场
@@ -961,14 +975,30 @@ export struct TabWeb {
           }
           this.openPopupTab(event)
         })
+        // 网页 <input type=file> 文件选择（对齐原版 c8/b0：拍照 / 选择文件；临时照片落 cacheDir/uploads）
+        .onShowFileSelector((event) => {
+          if (event === undefined) {
+            return false
+          }
+          this.showUploadSheet(event.result,
+            event.fileSelector.getMode() === FileSelectorMode.FileOpenMultipleMode)
+          return true
+        })
         // 捕获站点图标供标签列表使用
         .onFaviconReceived((event: OnFaviconReceivedEvent) => {
           this.tab.icon = event.favicon
+          const iconUrl = this.tab.url
           // 图标同时落缓存文件（filesDir/icon/<基名>.png），
           // 供主页收藏渲染期按网址探测
           const ctx = this.getUIContext().getHostContext()
           if (ctx !== undefined) {
-            saveFaviconCache(event.favicon, this.tab.url, ctx.filesDir).catch(() => {
+            saveFaviconCache(event.favicon, iconUrl, ctx.filesDir).then(async (): Promise<void> => {
+              const iconPath = await probeFaviconCache(iconUrl, ctx.filesDir)
+              if (iconPath !== '') {
+                await BrowserDb.getInstance().setHomeFavIconByUrl(iconUrl, iconPath)
+              }
+              emitter.emit({ eventId: HOME_FAVICON_UPDATED_EVENT_ID })
+            }).catch(() => {
             })
           }
         })
@@ -2159,12 +2189,15 @@ export struct TabWeb {
       }))
     }
     if (link !== '') {
-      // 复制链接(3) / 分享(31)
+      // 复制链接(3) / 分享(31) / 二维码(40，对齐原版链接长按菜单「二维码」bc)
       candidates.push(new CtxMenuEntry(3, $r('app.string.copy_link'), (): void => {
         this.copyLink(link)
       }))
       candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
         this.shareLink(link)
+      }))
+      candidates.push(new CtxMenuEntry(40, $r('app.string.qr_code'), (): void => {
+        this.showQrDialog(link)
       }))
     }
     this.ctxCandidates = candidates
@@ -2311,6 +2344,203 @@ export struct TabWeb {
     }).catch(() => {
       client.destroy()
       console.error('fetch qr image failed')
+    })
+  }
+
+  // 链接二维码（对齐原版 q4.L9：>1024 拦截提示；bc：弹窗展示 + 保存公共 Download）
+  private showQrDialog(link: string): void {
+    if (link.length > 1024) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.qr_url_too_long'), duration: 2000 })
+      return
+    }
+    QrImageGenerator.generate(link, 512).then((pixelMap: image.PixelMap) => {
+      this.qrPixelMap = pixelMap
+      this.getUIContext().getPromptAction().openCustomDialog({
+        width: computeDialogWidthVp(),
+        builder: (): void => {
+          this.QrDialog()
+        },
+        isModal: true,
+        backgroundColor: Color.Transparent,
+        autoCancel: true,
+        onWillDismiss: (action: DismissDialogAction) => {
+          action.dismiss()
+          this.closeQrDialog()
+        },
+        alignment: DialogAlignment.Center,
+        maskColor: 'rgba(0,0,0,0.4)'
+      }).then((dialogId: number) => {
+        this.qrDialogId = dialogId
+      }).catch((_error: BusinessError) => {
+        this.releaseQrPixelMap()
+        console.error('open qr dialog failed')
+      })
+    }).catch(() => {
+      console.error('generate qr failed')
+    })
+  }
+
+  private releaseQrPixelMap(): void {
+    if (this.qrPixelMap !== undefined) {
+      this.qrPixelMap.release()
+      this.qrPixelMap = undefined
+    }
+  }
+
+  private closeQrDialog(): void {
+    if (this.qrDialogId >= 0) {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.qrDialogId)
+      this.qrDialogId = -1
+    }
+    this.releaseQrPixelMap()
+  }
+
+  // 保存二维码：系统保存器（默认落 Download），文件名 qrcode-yyyyMMdd-HHmmss.png（对齐原版 bc.q3）
+  private saveQrImage(): void {
+    const pixelMap = this.qrPixelMap
+    if (pixelMap === undefined) {
+      return
+    }
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return
+    }
+    const now = new Date()
+    const pad = (n: number): string => n < 10 ? `0${n}` : `${n}`
+    const name = `qrcode-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+      `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`
+    const options = new picker.DocumentSaveOptions()
+    options.newFileNames = [name]
+    const docPicker = new picker.DocumentViewPicker(context)
+    docPicker.save(options).then((uris: Array<string>) => {
+      if (uris.length === 0) {
+        return
+      }
+      const packer = image.createImagePacker()
+      packer.packToData(pixelMap, { format: 'image/png', quality: 100 }).then((data: ArrayBuffer) => {
+        packer.release()
+        const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
+        fileIo.writeSync(file.fd, data)
+        fileIo.closeSync(file)
+        this.closeQrDialog()
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.qr_saved'), duration: 1500 })
+      }).catch(() => {
+        packer.release()
+        console.error('pack qr png failed')
+      })
+    }).catch(() => {
+      console.error('save qr image failed')
+    })
+  }
+
+  @Builder
+  QrDialog() {
+    Column() {
+      if (this.qrPixelMap !== undefined) {
+        Image(this.qrPixelMap)
+          .width(240)
+          .height(240)
+          .objectFit(ImageFit.Contain)
+          .margin({ top: 16 })
+      }
+      // 原版 bc.m3：粗体、居中、可点击保存
+      Text($r('app.string.save'))
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.dialog_action'))
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .padding(16)
+        .margin({ top: 8, bottom: 8 })
+        .onClick(() => {
+          this.saveQrImage()
+        })
+    }
+    .width(computeDialogWidthVp())
+    .backgroundColor($r('app.color.dialog_bg'))
+    .borderRadius(18)
+    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .transition(dialogTransition())
+  }
+
+  // —— 网页文件选择（对齐原版 c8/b0：ActionSheet 拍照/选择文件；临时照片 cacheDir/uploads/photo-*.jpg）——
+  private showUploadSheet(finish: FileSelectorResult, multiple: boolean): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      finish.handleFileList([])
+      return
+    }
+    const rm = context.resourceManager
+    const sheets: Array<SheetInfo> = [
+      {
+        title: rm.getStringSync($r('app.string.take_photo').id),
+        action: (): void => {
+          this.pickPhotoForUpload(finish)
+        }
+      },
+      {
+        title: rm.getStringSync($r('app.string.choose_file').id),
+        action: (): void => {
+          this.pickFileForUpload(finish, multiple)
+        }
+      }
+    ]
+    ActionSheet.show({
+      title: rm.getStringSync($r('app.string.choose_file').id),
+      message: '',
+      sheets: sheets
+    })
+  }
+
+  // 拍照：系统相机（CameraKit cameraPicker）→ 复制进沙箱 cacheDir/uploads → 回传
+  private pickPhotoForUpload(finish: FileSelectorResult): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      finish.handleFileList([])
+      return
+    }
+    const profile: cameraPicker.PickerProfile = {
+      cameraPosition: camera.CameraPosition.CAMERA_POSITION_BACK
+    }
+    cameraPicker.pick(context, [cameraPicker.PickerMediaType.PHOTO], profile)
+      .then((result: cameraPicker.PickerResult) => {
+        if (result.resultCode !== 0 || result.resultUri === undefined || result.resultUri === '') {
+          finish.handleFileList([])
+          return
+        }
+        try {
+          const dir = `${context.cacheDir}/uploads`
+          if (!fileIo.accessSync(dir)) {
+            fileIo.mkdirSync(dir)
+          }
+          const dest = `${dir}/photo-${Date.now()}-${Math.floor(Math.random() * 10000)}.jpg`
+          fileIo.copyFileSync(result.resultUri, dest)
+          finish.handleFileList([dest])
+        } catch (error) {
+          console.error('copy camera photo failed')
+          finish.handleFileList([])
+        }
+      })
+      .catch(() => {
+        console.error('camera picker failed')
+        finish.handleFileList([])
+      })
+  }
+
+  // 选择文件：系统文档选择器，多选按网页 isMultipleSelection
+  private pickFileForUpload(finish: FileSelectorResult, multiple: boolean): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      finish.handleFileList([])
+      return
+    }
+    const options = new picker.DocumentSelectOptions()
+    options.maxSelectNumber = multiple ? 50 : 1
+    const docPicker = new picker.DocumentViewPicker(context)
+    docPicker.select(options).then((uris: Array<string>) => {
+      finish.handleFileList(uris)
+    }).catch(() => {
+      finish.handleFileList([])
     })
   }
 

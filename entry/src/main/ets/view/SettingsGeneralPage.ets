@@ -3,7 +3,6 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo, picker } from '@kit.CoreFileKit'
 import { webview } from '@kit.ArkWeb'
 import { AppSettings, applyOrientationSetting } from '../common/Settings'
-import { dialogTransition } from '../common/Transitions'
 import { common, Want } from '@kit.AbilityKit'
 import { BrowserDb } from '../common/Database'
 import { BackupManager } from '../common/Backup'
@@ -14,7 +13,8 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { UiaDialogCard, computeDialogWidthVp } from '../components/UiaDialogCard'
+import { computeDialogWidthVp } from '../components/UiaDialogCard'
+import { dialogTransition } from '../common/Transitions'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { ViaStandardDialog, ViaStandardDialogAction, ViaStandardDialogItem } from '../components/ViaStandardDialog'
 import { clearAllCache } from '../common/DiskCleaner'
@@ -335,7 +335,11 @@ export struct SettingsGeneralPage {
     }
     try {
       const documentPicker = new picker.DocumentViewPicker(context)
-      documentPicker.select().then((uris: Array<string>) => {
+      // 目录选择（原版 downloaddir 选目录语义；默认 FILE 模式选文件是错的）
+      const options = new picker.DocumentSelectOptions()
+      options.selectMode = picker.DocumentSelectMode.FOLDER
+      options.maxSelectNumber = 1
+      documentPicker.select(options).then((uris: Array<string>) => {
         if (uris.length > 0) {
           this.settings.setDownloadDir(uris[0])
         }
@@ -820,27 +824,38 @@ export struct SettingsGeneralPage {
     const fileName = `Uia_导出数据_${ymd}.zip`
     try {
       const documentPicker = new picker.DocumentViewPicker(context)
-      documentPicker.save({ newFileNames: [fileName] }).then((uris: Array<string>) => {
+      const options = new picker.DocumentSaveOptions()
+      options.newFileNames = [fileName]
+      options.fileSuffixChoices = ['.zip']
+      documentPicker.save(options).then((uris: Array<string>) => {
         if (uris.length === 0) {
           return
         }
-        BackupManager.getInstance().buildZipBackup(flags, context, password).then((zipPath: string) => {
+        BackupManager.getInstance().buildZipBackup(flags, context, password).then((writer) => {
           try {
-            const src = fileIo.openSync(zipPath, fileIo.OpenMode.READ_ONLY)
+            const destination = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
+            let writtenBytes = 0
             try {
-              const dst = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
-              try {
-                fileIo.copyFileSync(src.fd, dst.fd)
-              } finally {
-                fileIo.closeSync(dst)
-              }
+              writtenBytes = writer.writeToFd(destination.fd)
             } finally {
-              fileIo.closeSync(src)
+              fileIo.closeSync(destination)
             }
-            fileIo.unlinkSync(zipPath)
+            if (writtenBytes <= 0) {
+              throw new Error('generated backup zip is empty')
+            }
+            const verifyFile = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY)
+            let destinationSize = 0
+            try {
+              destinationSize = fileIo.statSync(verifyFile.fd).size
+            } finally {
+              fileIo.closeSync(verifyFile)
+            }
+            if (destinationSize !== writtenBytes) {
+              throw new Error(`backup size mismatch: ${writtenBytes} != ${destinationSize}`)
+            }
             this.getUIContext().getPromptAction().showToast({ message: $r('app.string.export_done'), duration: TOAST_SHORT })
           } catch (error) {
-            console.error('copy export zip failed')
+            console.error(`write export zip failed: ${(error as BusinessError).message}`)
             this.getUIContext().getPromptAction().showToast({ message: $r('app.string.import_failed'), duration: TOAST_SHORT })
           }
         }).catch((error: BusinessError) => {
@@ -888,36 +903,34 @@ export struct SettingsGeneralPage {
   // 卡片：圆角 18dp、纯白/深色底、1dp 描边；遮罩 0.4
   @Builder
   ExportDataDialog() {
-    Column() {
-      Text($r('app.string.orig_f7'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
+    ViaStandardDialog({
+      title: $r('app.string.orig_f7'),
+      actions: this.exportDialogActions(),
+      selectable: true
+    }) {
+      Column() {
       ForEach(SettingsGeneralPage.EXPORT_ITEMS, (label: string, index: number) => {
         this.ExportDataItem(label, index)
       }, (label: string) => label)
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closeExportDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          this.confirmExport()
-        } })
       }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
     }
-    .width(this.dialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+  }
+
+  private exportDialogActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const cancel = new ViaStandardDialogAction()
+    cancel.label = $r('app.string.cancel')
+    cancel.action = (): void => {
+      this.closeExportDialog()
+    }
+    actions.push(cancel)
+    const confirm = new ViaStandardDialogAction()
+    confirm.label = $r('app.string.confirm')
+    confirm.action = (): void => {
+      this.confirmExport()
+    }
+    actions.push(confirm)
+    return actions
   }
 
   // 密码输入弹窗：标题「输入密码」+ 正文 + 密码输入框 + 确定/取消；
@@ -1039,30 +1052,30 @@ export struct SettingsGeneralPage {
   // HarmonyOS 无对应深链，保留引导卡片
   @Builder
   DefaultBrowserGuideDialog() {
-    UiaDialogCard() {
-      Text($r('app.string.orig_ti'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      Text('请在系统"设置-应用-默认应用-浏览器"中将 UIA 设为默认浏览器。')
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .lineHeight(21)
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          this.closeDefaultBrowserGuideDialog()
-        } })
+    ViaStandardDialog({
+      title: $r('app.string.orig_ti'),
+      actions: this.defaultBrowserGuideActions()
+    }) {
+      Column() {
+        Text('请在系统"设置-应用-默认应用-浏览器"中将 UIA 设为默认浏览器。')
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .lineHeight(21)
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
     }
+  }
+
+  private defaultBrowserGuideActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const confirm = new ViaStandardDialogAction()
+    confirm.label = $r('app.string.confirm')
+    confirm.action = (): void => {
+      this.closeDefaultBrowserGuideDialog()
+    }
+    actions.push(confirm)
+    return actions
   }
 
   private closeDefaultBrowserGuideDialog(): void {
@@ -1097,30 +1110,30 @@ export struct SettingsGeneralPage {
   // 弹窗样式 = 标准卡片
   @Builder
   PasswordVaultGuideDialog() {
-    UiaDialogCard() {
-      Text($r('app.string.password_manager'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      Text('密码由系统密码保险箱自动管理：网页登录时自动弹出保存与填充提示。可在系统"设置-隐私和安全-密码保险箱"中查看已保存的密码。')
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .lineHeight(21)
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          this.closePasswordVaultGuideDialog()
-        } })
+    ViaStandardDialog({
+      title: $r('app.string.password_manager'),
+      actions: this.passwordVaultGuideActions()
+    }) {
+      Column() {
+        Text('密码由系统密码保险箱自动管理：网页登录时自动弹出保存与填充提示。可在系统"设置-隐私和安全-密码保险箱"中查看已保存的密码。')
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .lineHeight(21)
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
     }
+  }
+
+  private passwordVaultGuideActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const confirm = new ViaStandardDialogAction()
+    confirm.label = $r('app.string.confirm')
+    confirm.action = (): void => {
+      this.closePasswordVaultGuideDialog()
+    }
+    actions.push(confirm)
+    return actions
   }
 
   private closePasswordVaultGuideDialog(): void {
@@ -1219,34 +1232,37 @@ export struct SettingsGeneralPage {
 
   @Builder
   RestartConfirmDialog() {
-    UiaDialogCard() {
-      Text($r('app.string.language'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      Text($r('app.string.orig_s2'))
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .lineHeight(21)
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closeRestartConfirmDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.orig_er'), onAction: () => {
-          this.closeRestartConfirmDialog()
-          this.restartApp()
-        } })
+    ViaStandardDialog({
+      title: $r('app.string.language'),
+      actions: this.restartConfirmActions()
+    }) {
+      Column() {
+        Text($r('app.string.orig_s2'))
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .lineHeight(21)
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
     }
+  }
+
+  private restartConfirmActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const cancel = new ViaStandardDialogAction()
+    cancel.label = $r('app.string.cancel')
+    cancel.action = (): void => {
+      this.closeRestartConfirmDialog()
+    }
+    actions.push(cancel)
+    const restart = new ViaStandardDialogAction()
+    restart.label = $r('app.string.orig_er')
+    restart.action = (): void => {
+      this.closeRestartConfirmDialog()
+      this.restartApp()
+    }
+    actions.push(restart)
+    return actions
   }
 
   private closeRestartConfirmDialog(): void {
@@ -1301,15 +1317,11 @@ export struct SettingsGeneralPage {
   // padH 12、padTop 8，14sp 文字
   @Builder
   HomeUrlDialog() {
-    Column() {
-      Text($r('app.string.orig_ym'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
+    ViaStandardDialog({
+      title: $r('app.string.orig_ym'),
+      actions: this.homeUrlActions()
+    }) {
+      Column() {
       Row() {
         TextInput({ placeholder: $r('app.string.orig_ym'), text: this.homeUrlInput })
           .fontSize(14)
@@ -1328,30 +1340,30 @@ export struct SettingsGeneralPage {
       .padding({ left: 12, right: 12 })
       .margin({ top: 8 })
       .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closeHomeUrlDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          const url = this.homeUrlInput.trim()
-          // 需含 :// 才保存
-          if (url.includes('://')) {
-            this.settings.setHomeUrl(url)
-            this.settings.setHomepageMode(1)
-          }
-          this.closeHomeUrlDialog()
-        } })
       }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
     }
-    .width(this.dialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+  }
+
+  private homeUrlActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const cancel = new ViaStandardDialogAction()
+    cancel.label = $r('app.string.cancel')
+    cancel.action = (): void => {
+      this.closeHomeUrlDialog()
+    }
+    actions.push(cancel)
+    const confirm = new ViaStandardDialogAction()
+    confirm.label = $r('app.string.confirm')
+    confirm.action = (): void => {
+      const url = this.homeUrlInput.trim()
+      if (url.includes('://')) {
+        this.settings.setHomeUrl(url)
+        this.settings.setHomepageMode(1)
+      }
+      this.closeHomeUrlDialog()
+    }
+    actions.push(confirm)
+    return actions
   }
 
   private closeHomeUrlDialog(): void {

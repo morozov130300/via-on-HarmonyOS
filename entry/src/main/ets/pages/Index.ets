@@ -57,13 +57,14 @@ import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../
 import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { RemoteConfig } from '../common/RemoteConfig'
-import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor } from '../common/Immersive'
+import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
 import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
 import { computeDialogWidthVp } from '../components/ViaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
+import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_PARALLAX_RATIO } from '../view/PageTransitions'
 
 const EXIT_INTERVAL: number = 1500
 const PROGRESS_GRADIENT: LinearGradient = {
@@ -145,6 +146,16 @@ struct Index {
   private db: BrowserDb = BrowserDb.getInstance()
   private downloads: DownloadCoordinator = DownloadCoordinator.getInstance()
   private mainNavStack: NavPathStack = new NavPathStack()
+  // 主页内容视差位移（vp）：对齐原版浏览器 fragment 被 HIDE 时的 exit(0→-30%)/popEnter(-30%→0)，
+  // 由 setInterception.willShow 与页面转场同帧驱动（见 aboutToAppear）
+  @Local homeParallaxX: number = 0
+  // 主页内容是否参与渲染：页面常驻栈内时停渲染（对应原版 fragment HIDE 后 GONE），
+  // 返回前先恢复——避免「设置背景」等透明页透出停在 -30% 处的主页
+  @Local homeContentVisible: boolean = true
+  // 主页实测宽（vp）：-30% 视差换算基准（onAreaChange 回写）
+  private homeWidthVp: number = 0
+  // 视差代数：防上一次 push 的 onFinish 在快速往返时误停主页渲染
+  private homeParallaxGen: number = 0
   @Local ready: boolean = false
   @Local showSearch: boolean = false
   @Local searchInitialText: string = ''
@@ -395,6 +406,49 @@ struct Index {
 
   aboutToAppear(): void {
     this.bootstrap()
+    // 主页内容转场钩子（对齐原版 FragmentUtils.h 的 ADD+HIDE 语义）：
+    // 原版打开设置/书签等二级页时，浏览器 fragment（网页+工具栏+主页）作为被 HIDE 的旧页
+    // 整体做 exit 位移 0→-30%（anim/g，220ms），返回时 popEnter -30%→0（anim/h）。
+    // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
+    // 故经 setInterception.willShow（转场前回调）驱动 homeParallaxX；
+    // 时长/曲线与 buildNavSlide 完全一致（220ms + Curve.EaseInOut）保证同速。
+    this.mainNavStack.setInterception({
+      willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
+        operation: NavigationOperation, isAnimated: boolean): void => {
+        if (to === 'navBar' && operation === NavigationOperation.POP) {
+          // 返回主页：先恢复渲染（此刻仍处 -30%、被退出页覆盖不可见），再随转场回位
+          this.homeContentVisible = true
+          this.homeParallaxGen++
+          if (isAnimated) {
+            this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: Curve.EaseInOut }, () => {
+              this.homeParallaxX = 0
+            })
+          } else {
+            this.homeParallaxX = 0
+          }
+        } else if (from === 'navBar' && operation === NavigationOperation.PUSH) {
+          // 离开主页：主页整体左移让位，转场结束后停渲染（代数守卫防快速往返误隐）
+          this.homeParallaxGen++
+          if (isAnimated) {
+            const gen: number = this.homeParallaxGen
+            this.getUIContext().animateTo({
+              duration: NAV_SLIDE_DURATION_MS,
+              curve: Curve.EaseInOut,
+              onFinish: (): void => {
+                if (gen === this.homeParallaxGen) {
+                  this.homeContentVisible = false
+                }
+              }
+            }, () => {
+              this.homeParallaxX = -this.homeWidthVp * NAV_SLIDE_PARALLAX_RATIO
+            })
+          } else {
+            this.homeParallaxX = -this.homeWidthVp * NAV_SLIDE_PARALLAX_RATIO
+            this.homeContentVisible = false
+          }
+        }
+      }
+    })
     // 竖滑手势状态机绑定宿主
     this.autoHideGesture.bind(this.autoHideHost)
     // 横屏时布局 0→1、3→2
@@ -1106,9 +1160,12 @@ struct Index {
     // 系统栏内容明暗跟随工具栏实际背景亮度（夜间态强制白）
     this.syncSystemBarContentColor()
     this.insets.refresh(win)
+    // 三键导航贴侧避让：观察 float_navigation_info，旋转（avoidAreaChange）时重跑 adapt 兜底
+    const adaptThreeKey = watchThreeKeyNavigation(win)
     try {
       win.on('avoidAreaChange', () => {
         this.insets.refresh(win)
+        adaptThreeKey()
       })
     } catch (error) {
       console.error('watch avoidAreaChange failed')
@@ -2876,8 +2933,10 @@ struct Index {
                   // 主页是同一 WebView 的内部页，
                   // 手势触点同样在 WebView 上——HomePage 覆盖层把手势回调透传给状态机。
                   // 新建窗口标签目标页落定前不按主页呈现，
-                  // 故 pendingWindow 的空 URL 标签不放出覆盖层（否则跳转新站前闪主页）
-                  if (tab.isHomePage() && !tab.pendingWindow) {
+                  // 故 pendingWindow 的空 URL 标签不放出覆盖层（否则跳转新站前闪主页）。
+                  // 空白页主页（homepageMode=2，对应原版 blank.html）不放覆盖层：
+                  // 呈现 about:blank 空白画布，标题走「空白页」而非主页。
+                  if (tab.isHomePage() && !tab.pendingWindow && this.settings.homepageMode !== 2) {
                     HomePage({
                       searchOpen: this.showSearch,
                       onSearchTap: () => {
@@ -2956,7 +3015,10 @@ struct Index {
           // 传统布局两栏同现会叠到同一边）。
           // 包裹容器自身 HitTestMode.None：空白区不拦截触摸、不阻塞子节点，
           // 网页/主页照常收到手势与点击。
-          if (!this.settings.gameMode && !this.videoOverlay.active && this.mainNavStack.size() === 0) {
+          // 工具栏不再按栈深摘除：原版工具栏在浏览器 fragment 内，打开二级页时
+          // 随 fragment 一起 exit 位移/回位（主页 setInterception 视差），
+          // 页面常驻栈内时随主页一起停渲染。
+          if (!this.settings.gameMode && !this.videoOverlay.active) {
             Column() {
               this.TopBarArea()
             }
@@ -2965,7 +3027,7 @@ struct Index {
             .justifyContent(FlexAlign.Start)
             .hitTestBehavior(HitTestMode.None)
           }
-          if (!this.settings.gameMode && !this.videoOverlay.active && this.mainNavStack.size() === 0) {
+          if (!this.settings.gameMode && !this.videoOverlay.active) {
             Column() {
               this.BottomBarArea()
             }
@@ -2978,6 +3040,16 @@ struct Index {
         }
         .width('100%')
         .height('100%')
+        // 主页内容视差位移 + 停渲染：与页面转场同帧（详见 aboutToAppear setInterception 注释）
+        .translate({ x: this.homeParallaxX })
+        .visibility(this.homeContentVisible ? Visibility.Visible : Visibility.None)
+        .onAreaChange((_old: Area, newArea: Area) => {
+          this.homeWidthVp = Number(newArea.width)
+          // 停渲染期间窗口尺寸变化（旋转/PC 拖拽）：同步视差起点，返回转场按新宽度回位
+          if (!this.homeContentVisible) {
+            this.homeParallaxX = -Number(newArea.width) * NAV_SLIDE_PARALLAX_RATIO
+          }
+        })
       }
       .width('100%')
       .height('100%')
@@ -3263,7 +3335,9 @@ struct Index {
           },
           onDone: () => {
             const info = this.downloadConfirm
-            if (info !== null && info.kind === 'url') {
+            if (info !== null && info.kind === 'web') {
+              this.downloads.cancelPendingDownload(info.guid)
+            } else if (info !== null && info.kind === 'url') {
               this.downloads.cancelPendingUrlDownload(info.guid)
             }
             this.downloadConfirm = null
@@ -3366,6 +3440,8 @@ struct Index {
     }
     .width('100%')
     .height('100%')
+    // 横屏沉浸式下三键贴侧时整窗右侧避让（键区宽，其余形态为 0）
+    .padding({ right: this.insets.right })
     // 无获焦组件时按键经根节点分发
     .onKeyEvent((event: KeyEvent): boolean => this.handlePcKey(event))
     // 快捷键组合键窗口级响应（Web 获焦/无获焦场景兜底，动作经 pc* 门控一致）

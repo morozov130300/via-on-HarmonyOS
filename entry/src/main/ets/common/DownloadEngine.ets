@@ -6,8 +6,8 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { BrowserDb } from './Database'
 import { DownloadRec, DownloadStatus } from './Types'
-import { AppSettings } from './Settings'
 import { DownloadNotifier } from './DownloadNotifier'
+import { DownloadPaths } from './DownloadPaths'
 
 // ===== 下载引擎状态机 =====
 // 状态码（g5.c.q()）：90=排队 91=探测 92=下载中 95=等待网络 80=已暂停 100=完成 200=失败
@@ -1842,33 +1842,15 @@ export class DownloadEngine {
     DownloadNotifier.getInstance().notify(task.rec)
   }
 
-  // 完成：拷贝到用户下载目录（由系统通知/文件管理接管）
+  // 完成：导出到用户下载目录（设置 downloadDir 时文件落用户目录、删沙箱中转、DB path 指向用户目录）
   onTaskCompleted(task: EngineTask): void {
-    this.copyToUserDir(task.rec.path)
-    this.persistTask(task)
-    this.notifyTaskChanged(task)
-    DownloadNotifier.getInstance().notify(task.rec)
-  }
-
-  private copyToUserDir(sandboxPath: string): void {
-    const dir = AppSettings.getInstance().downloadDir
-    if (dir === '' || sandboxPath === '') {
-      return
-    }
-    try {
-      const slash = sandboxPath.lastIndexOf('/')
-      const name = slash >= 0 ? sandboxPath.substring(slash + 1) : ''
-      if (name === '') {
-        return
+    DownloadPaths.exportFromSandbox(task.rec.path).then((finalPath: string) => {
+      if (finalPath !== task.rec.path) {
+        task.rec.path = finalPath
       }
-      const destUri = dir.endsWith('/') ? `${dir}${name}` : `${dir}/${name}`
-      const src = fileIo.openSync(sandboxPath, fileIo.OpenMode.READ_ONLY)
-      const dst = fileIo.openSync(destUri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-      fileIo.copyFileSync(src.fd, dst.fd)
-      fileIo.closeSync(src)
-      fileIo.closeSync(dst)
-    } catch (error) {
-      console.error('copy engine download to user dir failed')
-    }
+      this.persistTask(task)
+      this.notifyTaskChanged(task)
+      DownloadNotifier.getInstance().notify(task.rec)
+    })
   }
 }

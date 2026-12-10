@@ -1,8 +1,12 @@
 import { http } from '@kit.NetworkKit'
 import { util } from '@kit.ArkTS'
-import { BusinessError } from '@kit.BasicServicesKit'
 import { AppSettings } from './Settings'
 import { BackupManager } from './Backup'
+import { BackupSettings } from './BackupSettings'
+import { BrowserDb } from './Database'
+import { BookmarkRec } from './Types'
+import { parseBookmarksHtml, remapForMerge } from './BookmarkHtml'
+import { AppContextHolder } from './Reader'
 
 export class WebDavClient {
   private static instance: WebDavClient | null = null
@@ -14,116 +18,160 @@ export class WebDavClient {
     return WebDavClient.instance
   }
 
-  private backupPath(): string {
-    const settings = AppSettings.getInstance()
-    let base = settings.webdavUrl.trim()
-    if (base === '') {
-      return ''
-    }
+  private baseUrl(): string {
+    let base = AppSettings.getInstance().webdavUrl.trim()
     while (base.endsWith('/')) {
       base = base.substring(0, base.length - 1)
     }
-    return `${base}/uia_backup.json`
+    return base
   }
 
   private authHeader(): string {
     const settings = AppSettings.getInstance()
-    const raw = `${settings.webdavUser}:${settings.webdavPwd}`
     const helper = new util.Base64Helper()
-    const encoded = helper.encodeToStringSync(new util.TextEncoder().encodeInto(raw))
-    return `Basic ${encoded}`
+    const raw = `${settings.webdavUser}:${settings.webdavPwd}`
+    return `Basic ${helper.encodeToStringSync(new util.TextEncoder().encodeInto(raw))}`
   }
 
-  // 读取远端备份的 ts（毫秒）；远端不存在/解析失败返回 0
-  private async fetchRemoteTs(): Promise<number> {
-    const path = this.backupPath()
-    if (path === '') {
-      return 0
-    }
+  private async request(method: http.RequestMethod, path: string, data?: string): Promise<string> {
     const client = http.createHttp()
     try {
-      const response = await client.request(path, {
-        method: http.RequestMethod.GET,
-        header: { 'Authorization': this.authHeader() },
-        connectTimeout: 15000,
-        readTimeout: 30000
-      })
-      if (response.responseCode !== 200) {
-        return 0
+      const header: Record<string, string> = { 'Authorization': this.authHeader() }
+      if (data !== undefined) {
+        header['Content-Type'] = 'text/plain; charset=utf-8'
       }
-      const body = response.result
-      if (typeof body !== 'string' || body.trim() === '') {
-        return 0
-      }
-      const root = JSON.parse(body) as Record<string, Object>
-      const ts = root['ts']
-      return typeof ts === 'number' ? ts : 0
-    } catch (error) {
-      return 0
-    } finally {
-      client.destroy()
-    }
-  }
-
-  async backup(): Promise<void> {
-    const path = this.backupPath()
-    if (path === '') {
-      throw new Error('webdav url empty')
-    }
-    const json = await BackupManager.getInstance().buildBackupJson()
-    // 冲突保护：远端备份比本地快照新时拒绝覆盖（新者胜原则，由调用方提示）
-    const localTs = (() => {
-      try { return (JSON.parse(json) as Record<string, Object>)['ts'] as number } catch (e) { return 0 }
-    })()
-    const remoteTs = await this.fetchRemoteTs()
-    if (remoteTs > localTs) {
-      throw new Error('webdav remote newer')
-    }
-    const client = http.createHttp()
-    try {
       const response = await client.request(path, {
-        method: http.RequestMethod.PUT,
-        header: {
-          'Authorization': this.authHeader(),
-          'Content-Type': 'application/json'
-        },
-        extraData: json,
+        method: method,
+        header: header,
+        extraData: data,
         connectTimeout: 15000,
         readTimeout: 30000
       })
       if (response.responseCode < 200 || response.responseCode >= 300) {
-        throw new Error(`webdav put failed: ${response.responseCode}`)
+        throw new Error(`webdav request failed: ${method} ${response.responseCode}`)
+      }
+      return typeof response.result === 'string' ? response.result : ''
+    } finally {
+      client.destroy()
+    }
+  }
+
+  private async filePath(name: string): Promise<string> {
+    const base = this.baseUrl()
+    if (base === '') {
+      throw new Error('webdav url empty')
+    }
+    const folder = `${base}/Via/`
+    const options: http.HttpRequestOptions = {
+      method: http.RequestMethod.GET,
+      header: { 'Authorization': this.authHeader() },
+      connectTimeout: 15000,
+      readTimeout: 30000
+    }
+    const client = http.createHttp()
+    try {
+      const response = await client.request(folder, options)
+      if (response.responseCode === 404) {
+        const createOptions: http.HttpRequestOptions = {
+          method: http.RequestMethod.POST,
+          header: { 'Authorization': this.authHeader(), 'X-HTTP-Method-Override': 'MKCOL' },
+          connectTimeout: 15000,
+          readTimeout: 30000
+        }
+        await client.request(folder, createOptions)
       }
     } finally {
       client.destroy()
+    }
+    return `${folder}${name}`
+  }
+
+  async backup(): Promise<void> {
+    const context = AppContextHolder.getContext()
+    if (context === null) {
+      throw new Error('application context unavailable')
+    }
+    const db = BrowserDb.getInstance()
+    const folders = await db.listAllBookmarkFolders()
+    const bookmarks = await db.listAllBookmarks()
+    const bookmarkPath = await this.filePath('bookmarks.html')
+    const settingsPath = await this.filePath('settings.txt')
+    const favoritesPath = await this.filePath('favorites.txt')
+    const bookmarkText = bookmarks.length > 0 || folders.length > 0
+      ? await BackupManager.getInstance().listBookmarksForExport() : ''
+    const favorites = await db.listHomeFavs()
+    let favoriteText = ''
+    for (let i = 0; i < favorites.length; i++) {
+      const item = favorites[i]
+      const record: Record<string, Object> = { 'title': item.title, 'url': item.url, 'order': item.position }
+      favoriteText += `${JSON.stringify(record)}\n`
+    }
+    const attachmentTexts: Record<string, string> = {}
+    const settingsText = await BackupSettings.buildSettingsTxt(AppSettings.getInstance(), context,
+      (name: string, content: string): void => {
+        attachmentTexts[name] = content
+      })
+    if (bookmarkText !== '') {
+      await this.request(http.RequestMethod.PUT, bookmarkPath, bookmarkText)
+    }
+    await this.request(http.RequestMethod.PUT, favoritesPath, favoriteText)
+    await this.request(http.RequestMethod.PUT, settingsPath, settingsText)
+    const attachmentNames = Object.keys(attachmentTexts)
+    for (let i = 0; i < attachmentNames.length; i++) {
+      const name = attachmentNames[i]
+      await this.request(http.RequestMethod.PUT, await this.filePath(name), attachmentTexts[name])
     }
   }
 
   async restore(): Promise<void> {
-    const path = this.backupPath()
-    if (path === '') {
-      throw new Error('webdav url empty')
+    const context = AppContextHolder.getContext()
+    if (context === null) {
+      throw new Error('application context unavailable')
     }
-    const client = http.createHttp()
-    try {
-      const response = await client.request(path, {
-        method: http.RequestMethod.GET,
-        header: {
-          'Authorization': this.authHeader()
-        },
-        connectTimeout: 15000,
-        readTimeout: 30000
-      })
-      if (response.responseCode < 200 || response.responseCode >= 300) {
-        throw new Error(`webdav get failed: ${response.responseCode}`)
+    const db = BrowserDb.getInstance()
+    const bookmarkPath = await this.filePath('bookmarks.html')
+    const settingsPath = await this.filePath('settings.txt')
+    const favoritesPath = await this.filePath('favorites.txt')
+    const bookmarkText = await this.request(http.RequestMethod.GET, bookmarkPath)
+    if (bookmarkText.trim() !== '') {
+      const tree = parseBookmarksHtml(bookmarkText)
+      if (tree.folders.length > 0 || tree.bookmarks.length > 0) {
+        const existing = await db.listAllBookmarkFolders()
+        remapForMerge(tree, existing)
+        for (let i = 0; i < tree.bookmarks.length; i++) {
+          const bookmark = tree.bookmarks[i]
+          const record = new BookmarkRec()
+          record.title = bookmark.title
+          record.url = bookmark.url
+          record.created = bookmark.created * 1000
+          record.updatedAt = bookmark.updatedAt * 1000
+          record.ordering = bookmark.ordering
+          record.id = -1
+          await db.replaceBookmarkByUrl(record)
+        }
       }
-      const body = response.result
-      if (typeof body !== 'string' || body.trim() === '') {
-        throw new Error('webdav backup empty')
-      }
-      await BackupManager.getInstance().applyBackupJson(body)
-    } finally {
-      client.destroy()
     }
+    const favoriteText = await this.request(http.RequestMethod.GET, favoritesPath)
+    const favoriteLines = favoriteText.split('\n')
+    for (let i = 0; i < favoriteLines.length; i++) {
+      const line = favoriteLines[i].trim()
+      if (line === '') {
+        continue
+      }
+      try {
+        const record = JSON.parse(line) as Record<string, Object>
+        const title = record['title']
+        const url = record['url']
+        const order = record['order']
+        if (typeof title === 'string' && typeof url === 'string' && typeof order === 'number') {
+          await db.replaceHomeFavByUrl(title, url, order)
+        }
+      } catch (error) {
+        continue
+      }
+    }
+    const settingsText = await this.request(http.RequestMethod.GET, settingsPath)
+    await BackupSettings.applySettingsTxt(settingsText, (name: string): string | null => null,
+      AppSettings.getInstance(), context)
   }
 }

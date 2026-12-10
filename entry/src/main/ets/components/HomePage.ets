@@ -1,5 +1,5 @@
 import { curves, display } from '@kit.ArkUI'
-import { pasteboard } from '@kit.BasicServicesKit'
+import { pasteboard, emitter } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
@@ -21,7 +21,7 @@ import {
   HOME_PILL_STYLES,
   homeFavColor
 } from '../common/HomeStyle'
-import { probeFaviconCache } from '../common/FavIcons'
+import { HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache } from '../common/FavIcons'
 import { HomeFavEditor } from './HomeFavEditor'
 import { ContextMenuPopup, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
 import { computeDialogWidthVp } from './ViaDialogCard'
@@ -180,6 +180,9 @@ export struct HomePage {
   }
 
   aboutToAppear(): void {
+    emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, () => {
+      this.reload()
+    })
     // 定制页预览态：横滑识别关闭（滑动返回容器截获预览横滑，交给页面级滑动返回），
     // 竖滑识别保留（不拦截竖向，下拉联动照常喂预览）。
     if (this.preview) {
@@ -633,11 +636,13 @@ export struct HomePage {
     }
     let changed = false
     for (const item of items) {
-      if (item.icon === '' && item.url !== '') {
+      if (item.url !== '') {
         const found = await probeFaviconCache(item.url, ctx.filesDir)
         if (found !== '') {
-          item.icon = found
-          changed = true
+          if (item.icon !== found) {
+            item.icon = found
+            changed = true
+          }
         }
       }
     }
@@ -764,7 +769,8 @@ export struct HomePage {
                 Column() {
                   Stack() {
                     // .title：宽=图标宽、行高=高=图标高、字号 15
-                  Text(this.iconText(item))
+                    if (!this.showFavicon() || item.icon === '') {
+                      Text(this.iconText(item))
                       .fontSize(15)
                       // .title color = !config.d() ? str17 : "#ffffff"
                       // d()=多彩底色被禁用（本工程「透明」）→ 恒白字；多彩时用标题灰
@@ -775,24 +781,23 @@ export struct HomePage {
                       // line-height = height = 图标高 → 文字垂直居中
                       .align(Alignment.Center)
                       // .title 恒叠加 brightness(75%)
-                      .brightness(this.logoDim())
                       // 用户 CSS .title { color/font-size/... }
                       .attributeModifier(this.titleCssModifier)
+                    }
                     if (this.showFavicon() && item.icon !== '') {
                       Image(item.icon)
                         .width('100%')
                         .height('100%')
-                        .borderRadius(Math.max(this.favRadius(), Math.min(this.favSize(), this.favHeight()) / 2))
-                        .objectFit(ImageFit.Cover)
-                        .clip(true)
-                        // 同一条规则作用于 .overlay
-                        .brightness(this.logoDim())
+                        .borderRadius(this.favRadius())
+                        .objectFit(ImageFit.Contain)
                     }
                   }
                   .width(this.favSize())
                   .height(this.favHeight())
                   .borderRadius(this.favRadius())
-                  .backgroundColor(this.favColor(item) === '' ? Color.Transparent : this.favColor(item))
+                  .backgroundColor(this.showFavicon() && item.icon !== ''
+                    ? Color.Transparent
+                    : (this.favColor(item) === '' ? Color.Transparent : this.favColor(item)))
                   .clip(true)
                   // 用户 CSS .overlay/.box { border-radius/... }
                   .attributeModifier(this.favStackCssModifier)

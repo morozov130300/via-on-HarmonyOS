@@ -273,7 +273,9 @@ export struct TabPanel {
                     this.dragToIndex = -1
                   }))
                 // 文字：14sp、单行、垂直居中；fadingEdge 24dp 无 ArkUI 等价
-                Text(tab.isHomePage() ? $r('app.string.home_page') : this.rowTitle(tab))
+                // 空白页主页（homepageMode=2）标题「空白页」（对齐原版 blank.html）
+                Text(tab.isHomePage() ? (this.settings.homepageMode === 2
+                  ? $r('app.string.orig_g') : $r('app.string.home_page')) : this.rowTitle(tab))
                   .fontSize(TabPanel.ROW_TEXT_SIZE)
                   .fontWeight(index === this.tabStore.currentIndex ? FontWeight.Bold : FontWeight.Normal)
                   .fontColor(index === this.tabStore.currentIndex

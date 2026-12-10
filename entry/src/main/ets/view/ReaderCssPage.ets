@@ -1,10 +1,10 @@
 import { AppSettings } from '../common/Settings'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { dialogTransition } from '../common/Transitions'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { ViaStandardDialog, ViaStandardDialogAction } from '../components/ViaStandardDialog'
 
 // 全屏 EditText 编辑页
 // 标题 = N2「自定义阅读模式 CSS」，hint 同 N2，等宽字体 14sp，内容预填当前值；
@@ -83,55 +83,38 @@ export struct ReaderCssPage {
   // 「保存并退出」「退出」双按钮，卡片样式
   @Builder
   UnsavedDialog() {
-    Column() {
-      Text($r('app.string.ai_unsaved_title'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      Text($r('app.string.ai_unsaved_msg'))
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .lineHeight(21)
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      Row() {
-        Blank()
-        Text($r('app.string.exit_app'))
+    ViaStandardDialog({
+      title: $r('app.string.ai_unsaved_title'),
+      actions: this.unsavedDialogActions()
+    }) {
+      Column() {
+        Text($r('app.string.ai_unsaved_msg'))
           .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeUnsavedDialog()
-            this.navPathStack.pop()
-          })
-        Text($r('app.string.ai_save_and_exit'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeUnsavedDialog()
-            this.saveAndExit()
-          })
+          .fontColor($r('app.color.fg'))
+          .lineHeight(21)
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
     }
-    .width('100%')
-    .constraintSize({ maxWidth: 300 })
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+  }
+
+  private unsavedDialogActions(): ViaStandardDialogAction[] {
+    const actions: ViaStandardDialogAction[] = []
+    const exit = new ViaStandardDialogAction()
+    exit.label = $r('app.string.exit_app')
+    exit.action = (): void => {
+      this.closeUnsavedDialog()
+      this.navPathStack.pop()
+    }
+    actions.push(exit)
+    const save = new ViaStandardDialogAction()
+    save.label = $r('app.string.ai_save_and_exit')
+    save.action = (): void => {
+      this.closeUnsavedDialog()
+      this.saveAndExit()
+    }
+    actions.push(save)
+    return actions
   }
 
   build() {
