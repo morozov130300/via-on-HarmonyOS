@@ -563,6 +563,21 @@ export function hostOfUrl(url: string): string {
   return host
 }
 
+// 对齐原版 a2.f()：取 authority（"://" 之后到首个 "/"），
+// 含端口、保留大小写、不去 userinfo；无 "://" 返回空串
+export function authorityOf(url: string): string {
+  const schemeIndex = url.indexOf('://')
+  if (schemeIndex < 0) {
+    return ''
+  }
+  const start = schemeIndex + 3
+  const end = url.indexOf('/', start)
+  if (end < 0) {
+    return url.substring(start)
+  }
+  return url.substring(start, end)
+}
+
 // IP 字面量判定（含 '[' 或 ':' → true；四段纯数字 → true）
 function isIpLiteral(host: string): boolean {
   if (host.indexOf('[') >= 0 || host.indexOf(':') >= 0) {

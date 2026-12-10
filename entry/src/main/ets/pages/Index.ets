@@ -8,7 +8,7 @@ import Logger from '../common/Logger'
 import { AdBlocker } from '../common/AdBlock'
 import { RuleSubManager } from '../common/RuleSubscriptions'
 import { BrowserDb } from '../common/Database'
-import { TabStore, OPEN_BOOKMARKS_EVENT_ID } from '../common/TabStore'
+import { TabStore, OPEN_BOOKMARKS_EVENT_ID, PRELOAD_TAB_EVENT_ID } from '../common/TabStore'
 import { DownloadCoordinator, DOWNLOAD_CONFIRM_EVENT_ID } from '../common/Downloads'
 import { guessFileName, extOfMime, freshWebCookie, headerValue, parseLong, sniffDataUrlMime, dataUrlSizeEstimate, dataUrlRandomName } from '../common/DownloadEngine'
 import { dlSizeText } from '../common/DownloadNotifier'
@@ -146,6 +146,9 @@ struct Index {
   private db: BrowserDb = BrowserDb.getInstance()
   private downloads: DownloadCoordinator = DownloadCoordinator.getInstance()
   private mainNavStack: NavPathStack = new NavPathStack()
+  // 主标签容器控制器：后台新开标签经 preloadItems 强制构建 TabContent
+  // （Tabs/TabContent 懒构建，不构建则 Web 不挂载、页面不加载、标题不刷新）
+  private tabsController: TabsController = new TabsController()
   // 主页内容视差位移（vp）：对齐原版浏览器 fragment 被 HIDE 时的 exit(0→-30%)/popEnter(-30%→0)，
   // 由 setInterception.willShow 与页面转场同帧驱动（见 aboutToAppear）
   @Local homeParallaxX: number = 0
@@ -598,6 +601,17 @@ struct Index {
     // 主页模式=书签：新标签打开书签页
     emitter.on({ eventId: OPEN_BOOKMARKS_EVENT_ID }, () => {
       this.openPage('bookmarks')
+    })
+    // 后台新开标签：TabStore 发来预构建请求，强制构建该 TabContent，
+    // 让 Web 挂载并后台加载（对齐原版 r4.d 构造器内立即 loadUrl），
+    // 页面标题经 @Trace 实时刷新页签面板行。
+    emitter.on({ eventId: PRELOAD_TAB_EVENT_ID }, (event: emitter.EventData) => {
+      const data = event.data as Record<string, Object>
+      const tabId = data['tabId']
+      if (typeof tabId !== 'number') {
+        return
+      }
+      this.preloadTabById(tabId, 0)
     })
     // blob 传输 toast（开始/错误码 B00-B07）
     emitter.on({ eventId: BLOB_TOAST_EVENT_ID }, (event: emitter.EventData) => {
@@ -1089,6 +1103,41 @@ struct Index {
   // 新标签打开；background=true 时不切前台（用户可继续在弹窗里挑下一条）
   private openIncomingUrlInNewTab(url: string, background: boolean): void {
     this.tabStore.newTabAt(url, background)
+  }
+
+  // 后台标签预构建：按标签 id 定位（事件发出到处理之间索引可能因关闭/插入漂移）。
+  // preloadItems 要求子节点已提交进 Tabs：TabContent 由 ForEach 异步提交，
+  // 过早调用报 401 无效索引，按 50ms 退避重试；标签已被关掉则停。
+  private preloadTabById(tabId: number, attempt: number): void {
+    const tabs = this.tabStore.tabs
+    let index = -1
+    for (let i = 0; i < tabs.length; i++) {
+      if (tabs[i].id === tabId) {
+        index = i
+        break
+      }
+    }
+    if (index < 0) {
+      return
+    }
+    try {
+      this.tabsController.preloadItems([index]).then(() => {
+      }).catch((error: BusinessError) => {
+        this.retryPreloadTab(tabId, attempt, error)
+      })
+    } catch (error) {
+      this.retryPreloadTab(tabId, attempt, error as BusinessError)
+    }
+  }
+
+  private retryPreloadTab(tabId: number, attempt: number, error: BusinessError): void {
+    if (attempt >= 10) {
+      console.error(`preload tab ${tabId} failed: ${error.code} ${error.message}`)
+      return
+    }
+    setTimeout(() => {
+      this.preloadTabById(tabId, attempt + 1)
+    }, 50)
   }
 
   // 外部链接先过内部命令分发器：先判 v:// 内部命令，
@@ -2909,7 +2958,7 @@ struct Index {
       Navigation(this.mainNavStack) {
         Stack() {
           if (this.ready) {
-          Tabs({ index: this.tabStore.currentIndex }) {
+          Tabs({ index: this.tabStore.currentIndex, controller: this.tabsController }) {
             ForEach(this.tabStore.tabs, (tab: TabItem) => {
               TabContent() {
                 Stack() {
@@ -3716,23 +3765,23 @@ struct Index {
     }
   }
 
-  // 重定向放行在宿主层的分派：
-  // 按 tabId 找到发起拦截的标签 → 放行并 loadUrl 目标。
-  // 标签已关闭或不在当前集合时静默忽略。
+  // 重定向放行在宿主层的分派，对齐原版 q4$p.J()（q4.java:990）：
+  // 点击「允许一次」时当前标签 id 与询问时一致才放行并 loadUrl 目标
+  // （中途切换/关闭标签则放弃）；放行后由 RedirectControl 标记消费这一次重放。
   private applyRedirectAllowOnce(tabId: number, targetUrl: string): void {
     const tabs = this.tabStore.tabs
-    for (let i = 0; i < tabs.length; i++) {
-      const tab = tabs[i]
-      if (tab.id !== tabId) {
-        continue
-      }
-      RedirectControl.getInstance().allow(targetUrl)
-      try {
-        tab.controller.loadUrl(targetUrl)
-      } catch (error) {
-        console.error('allow redirect load failed')
-      }
+    if (this.tabStore.currentIndex >= tabs.length) {
       return
+    }
+    const current = tabs[this.tabStore.currentIndex]
+    if (current.id !== tabId) {
+      return
+    }
+    RedirectControl.getInstance().allow(targetUrl)
+    try {
+      current.controller.loadUrl(targetUrl)
+    } catch (error) {
+      console.error('allow redirect load failed')
     }
   }
 

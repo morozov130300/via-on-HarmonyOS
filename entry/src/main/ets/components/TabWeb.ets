@@ -21,7 +21,7 @@ import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '.
 import { BrowserDb } from '../common/Database'
 import { HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache, saveFaviconCache } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
-import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf } from '../common/SearchEngines'
+import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
 import { RedirectControl } from '../common/RedirectControl'
 import { Reader, READER_THEME_COLORS } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
@@ -622,8 +622,7 @@ export struct TabWeb {
           // 不在前台则只拦不弹。用户点「允许一次」后由 Index.applyRedirectAllowOnce
           // 重新 loadUrl，RedirectControl 据此放行这一次导航。
           const isMainFrame = event.data.isMainFrame()
-          const isGesture = event.data.isRequestGesture()
-          if (this.shouldAskRedirect(url, isMainFrame, isGesture)) {
+          if (this.shouldAskRedirect(url, isMainFrame)) {
             Logger.info('WebNavigation', `intercept redirect confirmation url=${url} mainFrame=${event.data.isMainFrame()}`)
             if (this.canShowRedirectAsk()) {
               this.askRedirectNavigation(url)
@@ -1730,16 +1729,18 @@ export struct TabWeb {
   }
 
   // ============ 页面重定向控制 ============
-  // 判断链（逐条对齐，顺序不可调换）：
-  //   1. 分享面板已打开 → 拦。本端分享走系统 ShareKit、无此宿主忙态，对应无分支，故略；
-  //   2. 「允许一次」之后的重放导航标记为 0 →
-  //      即「允许一次」之后的这次重放必须无条件通过，这就是放行机制；
+  // 逐条对齐原版 q4$p.n()（q4.java:1038），顺序不可调换：
+  //   1. 原版预览标签激活时全拦（V7()），本端无预览功能，略；
+  //   2. 应用发起的加载放行（原版 type==0）——本端等价物是
+  //      RedirectControl「允许一次」重放标记（ArkWeb 的 loadUrl 会再进
+  //      onLoadIntercept，原版 Android 的 app 发起加载不回调，故需标记），取用即消费；
   //   3. 当前页或目标非 http(s) → 放行；
-  //   4. 该站点已允许重定向 → 放行；
-  //   5. 同源键相等 → 放行；
-  //   6. 否则 → 询问。
-  // 「点击跳转」与「服务端 3xx」一视同仁进入本判定，不按手势短路。
-  private shouldAskRedirect(url: string, isMainFrame: boolean, isGesture: boolean): boolean {
+  //   4. 站点已允许重定向 → 放行（原版 p8.d1，查表键是当前页 authority，含端口）；
+  //   5. 当前站点键非空且与目标键相等（忽略大小写）→ 放行；
+  //   6. 其余一律拦截，是否弹询问由 canShowRedirectAsk 决定。
+  // 「点击跳转」与「服务端 3xx」一视同仁进入本判定，不按手势区分
+  // （原版 q4.k.d() 的 isRedirect/无手势标志不参与询问判定）。
+  private shouldAskRedirect(url: string, isMainFrame: boolean): boolean {
     if (!isMainFrame || url === '') {
       return false
     }
@@ -1751,24 +1752,21 @@ export struct TabWeb {
     if (!isStrictHttp(url) || !isStrictHttp(this.tab.url)) {
       return false
     }
+    // 4：该站点已允许重定向（站点配置覆盖全局）。
+    // 查表键是当前页 authority（原版 a2.f()："://" 后到首个 "/"，含端口、
+    // 保留大小写），不是注册域也不是去端口的 host。
+    if (this.settings.siteRedirectAllowed(authorityOf(this.tab.url))) {
+      return false
+    }
+    // 5：同站键相等 → 放行。当前键为空不视为同站（原版要求 !strC.isEmpty()）
     const currentKey = siteKeyOf(this.tab.url)
     const targetKey = siteKeyOf(url)
-    if (currentKey === '' || targetKey === '') {
-      return false
-    }
-    // 4：该站点已允许重定向（站点三态覆盖全局）。
-    // 查表键是 host（含子域、去端口），不是注册域；
-    // 这里必须用 hostOf，不能复用 siteKeyOf。
-    if (this.settings.siteRedirectAllowed(hostOf(this.tab.url))) {
-      return false
-    }
-    // 5：同源键相等 → 放行（忽略大小写比较）
-    return targetKey.toLowerCase() !== currentKey.toLowerCase()
+    return !(currentKey !== '' && targetKey.toLowerCase() === currentKey.toLowerCase())
   }
 
-  // 标签不在前台（非当前选中标签）时**拦截但不弹询问**——
-  // 弹了用户也看不到，且随后仍 return true（拦住本次加载）。
-  // 本端等价物：该标签就是当前选中标签（非当前标签的 Web 不在前台）。
+  // 原版 o1()（Fragment.java:1352）是「浏览器 UI 可见」闸门：不可见时静默拦、
+  // 可见时才弹 Snackbar。本端 ArkWeb 里后台标签的 Web 同样会触发拦截，
+  // 等价物即「本标签是当前选中标签」：非当前标签只拦不弹（弹了也看不见）。
   private canShowRedirectAsk(): boolean {
     const tabs = this.tabStore.tabs
     if (this.tabStore.currentIndex >= tabs.length) {

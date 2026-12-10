@@ -9,6 +9,10 @@ const BLANK_URL: string = 'about:blank'
 // 主页模式=书签：新标签打开书签页
 // 10004 已被 UIA_CMD_EVENT_ID 占用，取 10008（原 10004 冲突会顺带打开书签页）
 export const OPEN_BOOKMARKS_EVENT_ID: number = 10008
+// 后台新开标签预构建请求（Index 持 TabsController，监听后 preloadItems 强制构建该
+// TabContent，让 Web 挂载并后台加载——对齐原版 r4.d 构造器内 G→H 的立即 loadUrl）。
+// 10010 空闲（10002-10009/10012/10013 已占用，30001/30002 另段）
+export const PRELOAD_TAB_EVENT_ID: number = 10010
 
 @ObservedV2
 export class TabStore {
@@ -360,6 +364,11 @@ export class TabStore {
     this.tabs.push(tab)
     if (!background) {
       this.currentIndex = this.tabs.length - 1
+    } else {
+      // 后台标签请求宿主预构建：Tabs/TabContent 懒构建，不预构建则 Web 永不挂载、
+      // 页面不加载（原版构造器内即 loadUrl，后台标签照常加载）
+      emitter.emit({ eventId: PRELOAD_TAB_EVENT_ID, priority: emitter.EventPriority.HIGH },
+        { data: { 'tabId': tab.id } })
     }
     return true
   }
@@ -509,13 +518,28 @@ export class TabStore {
     return info
   }
 
-  // 撤销批量关闭——按恢复库条目重建标签（第一个转前台，其余后台）
+  // 撤销批量关闭——按恢复库条目重建标签（第一个转前台，其余后台）。
+  // 原版（p8.G1→ka.j.e→ka.g/r4.b）为懒恢复：不带 WebView、行标题用保存值，
+  // 激活时才建 WebView 加载；故此处不走 newTabAt（会触发后台预加载急载），
+  // 直接构造标签并还原保存的标题。
   restoreClosedBatch(result: ClosedBatchResult | null): void {
     if (result === null) {
       return
     }
+    const settings = AppSettings.getInstance()
     for (let i = 0; i < result.urls.length; i++) {
-      this.newTabAt(result.urls[i], i > 0)
+      const url = result.urls[i]
+      const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
+      const tab = new TabItem(this.nextTabId, siteIncognito)
+      this.nextTabId = this.nextTabId + 1
+      tab.initialUrl = url
+      tab.url = url
+      // 同 restoreSaved：丢弃被 about:blank 初始文档污染的标题
+      tab.title = result.titles[i] === 'about:blank' ? '' : result.titles[i]
+      this.tabs.push(tab)
+      if (i === 0) {
+        this.currentIndex = this.tabs.length - 1
+      }
     }
     // 撤销后从恢复库移除已重建条目（恢复的标签加载后移除对应条目）
     const store = ClosedTabsStore.getInstance()
