@@ -1197,6 +1197,10 @@
       "value": "\"%1$s\" 已删除"
     },
     {
+      "name": "operation_failed",
+      "value": "操作失败"
+    },
+    {
       "name": "home_css_hint",
       "value": "此处添加的 CSS 会追加到主页样式表末尾，仅作用于网页版主页。"
     },

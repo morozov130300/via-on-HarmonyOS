@@ -1166,7 +1166,11 @@
     },
     {
       "name": "home_fav_deleted",
-      "value": "\"%1$s\" deleted"
+      "value": "\"%1$s\" has been deleted"
+    },
+    {
+      "name": "operation_failed",
+      "value": "Operation failed"
     },
     {
       "name": "home_css_hint",

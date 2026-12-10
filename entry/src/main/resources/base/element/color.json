@@ -291,6 +291,22 @@
     {
       "name": "ctx_menu_bg",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "home_fav_sheet_bg",
+      "value": "#EBFFFFFF"
+    },
+    {
+      "name": "home_fav_snackbar_bg",
+      "value": "#CC1E1E1E"
+    },
+    {
+      "name": "home_fav_snackbar_text",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "home_fav_placeholder_tint",
+      "value": "#61000000"
     }
   ]
 }

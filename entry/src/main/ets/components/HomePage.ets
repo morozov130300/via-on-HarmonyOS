@@ -8,7 +8,6 @@ import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
 import { HomeFavRec } from '../common/Types'
 import { AppSettings } from '../common/Settings'
-import { UiInsets } from '../common/Immersive'
 import { ACCELERATE_DECELERATE_CURVE, dialogTransition, BEZIER_0202_CURVE } from '../common/Transitions'
 import { isUrlLike, normalizeUrl } from '../common/SearchEngines'
 import {
@@ -89,14 +88,14 @@ export struct HomePage {
   @Local atTop: boolean = true
   @Local scrollY: number = 0
   @Local showEditor: boolean = false
+  // e1.b3 高度状态：打开时按首行位置两段式更新（openFavManager）
+  @Local editorSheetHeightVp: number = 0
   // 长按收藏触点菜单
   @Local ctxMenuVisible: boolean = false
   @Local ctxEntries: CtxMenuEntry[] = []
   @Local ctxAnchorX: number = 0
   @Local ctxAnchorY: number = 0
   private ctxCandidates: CtxMenuEntry[] = []
-  // 「排序」(32)：主页内联拖拽排序模式
-  @Local sortMode: boolean = false
   // 「编辑」(14)：ma.h0 编辑对话框
   private editDialogId: number = -1
   private editingFavId: number = -1
@@ -105,7 +104,6 @@ export struct HomePage {
   @Local editIcon: string = ''
   @Local editNameShake: number = 0
   @Local editUrlShake: number = 0
-  private insets: UiInsets = UiInsets.getInstance()
   // 屏幕宽高（vp），用于按屏宽/屏高的媒体查询分档
   private screenW: number = 360
   private screenH: number = 780
@@ -316,7 +314,7 @@ export struct HomePage {
       }))
     }
     candidates.push(new CtxMenuEntry(32, $r('app.string.home_fav_sort'), (): void => {
-      this.sortMode = true
+      this.openFavManager()
     }))
     candidates.push(new CtxMenuEntry(14, $r('app.string.edit'), (): void => {
       this.openEditDialog(item)
@@ -820,32 +818,13 @@ export struct HomePage {
               }
               .margin({ left: 9, right: 9 })
               .onClick(() => {
-                if (this.sortMode) {
-                  return
-                }
                 this.tabStore.navigate(item.url)
               })
               // 长按收藏 → Z7 iC==1 触点菜单
               .priorityGesture(LongPressGesture({ repeat: false, duration: 500 }).onAction((event: GestureEvent) => {
-                if (this.sortMode) {
-                  return
-                }
                 this.openFavContextMenu(item, event)
               }))
           }, (item: HomeFavRec) => `${item.id}_${item.title}`)
-            // 排序模式：拖拽换位落库（ma.e1）
-            .onMove((from: number, to: number) => {
-              if (!this.sortMode) {
-                return
-              }
-              const moved = this.favs.splice(from, 1)[0]
-              this.favs.splice(to, 0, moved)
-              const ids: number[] = []
-              for (const fav of this.favs) {
-                ids.push(fav.id)
-              }
-              this.db.reorderHomeFavs(ids)
-            })
         }
         // 列数按屏宽动态，上限 540/(item+18)
         .columnsTemplate(this.favColumnsTemplate())
@@ -860,6 +839,8 @@ export struct HomePage {
         .margin({ top: 4 })
         // 每行高 = .box 上下 margin 8 + .title 高 f + .url margin-top 2 + .url 高 20
         .height(Math.ceil(this.favs.length / this.favColumns()) * (this.favHeight() + 30))
+        // q4.U4：首行 .box 顶部位置（windowOffset）由 openFavManager 读取
+        .id('homeFavGrid')
       }
 
       }
@@ -905,23 +886,6 @@ export struct HomePage {
         alpha: this.swipeIndicatorAlpha,
         centerY: this.swipeNavHeight / 2 - 30
       })
-      // 排序模式：底部「完成」退出（ma.e1 完成交互）
-      if (this.sortMode) {
-        Column() {
-          Blank()
-          Button($r('app.string.done'))
-            .height(40)
-            .padding({ left: 28, right: 28 })
-            .fontSize(14)
-            .backgroundColor($r('app.color.accent'))
-            .margin({ bottom: 24 })
-            .onClick(() => {
-              this.sortMode = false
-            })
-        }
-        .width('100%')
-        .height('100%')
-      }
       // 长按收藏触点菜单（q5.k.i0 形态，Z7 iC==1 条目）
       ContextMenuPopup({
         visible: this.ctxMenuVisible,
@@ -950,12 +914,16 @@ export struct HomePage {
     .backgroundColor(this.homeBackground())
     // 用户 CSS body/html/#content { background(-color)/opacity }：追加在默认背景之后
     .attributeModifier(this.rootCssModifier)
-    // 主页收藏管理底部弹层
+    // 主页收藏管理底部弹层（ma.e1）
     .bindSheet($$this.showEditor, this.HomeFavSheet(), {
-      // clamp(默认 导航栏+屏高/2, 下限 导航栏+168, 上限 导航栏+60%屏高)
-      height: this.editorSheetHeight(),
-      showClose: true,
-      dragBar: true,
+      // e1.b3：iMin 由 openFavManager 两段式计算（iD→iMin 动画）
+      height: this.editorSheetHeightVp,
+      showClose: false,
+      dragBar: false,
+      // scrim = color a8
+      maskColor: '#40808080',
+      // 圆角面板由 builder 根自绘（home_fav_sheet_bg + 上圆角 18dp）
+      backgroundColor: Color.Transparent,
       onDisappear: () => {
         this.reload()
       }
@@ -1045,10 +1013,56 @@ export struct HomePage {
   @Builder
   HomeFavSheet() {
     HomeFavEditor({
+      // f1.k()：主页首行收藏数
+      homeFirstRow: Math.min(this.favColumns(), this.favs.length),
       onClose: () => {
         this.showEditor = false
+      },
+      // favoriteChanged：管理页内保存/删除/撤销/拖拽即时刷新主页宫格
+      onFavsChanged: () => {
+        this.reload()
       }
     })
+  }
+
+  // ma.e1.b3 高度端口的打开入口（菜单 32「排序」）：
+  //   iD（bundle height）= vpH − 首行顶 + 54 + 4（q4.U4）；
+  //   无收藏/首行位置不可得 → iD = 54 + 屏高/2；
+  //   iMin = clamp(iD, 54+168, 54+60%屏高)；
+  //   iMin==iD 或 |Δ|>96 → 直接 iMin 打开；
+  //   否则先按 iD 打开、100ms 后 animateTo（时长 |Δ|/512×100+80、BEZIER_0202_CURVE）到 iMin。
+  private openFavManager(): void {
+    let iD: number
+    let firstRowTop = 0
+    try {
+      const gridRect = this.getUIContext().getComponentUtils().getRectangleById('homeFavGrid')
+      const rootRect = this.getUIContext().getComponentUtils().getRectangleById('homeRoot')
+      firstRowTop = px2vp(Number(gridRect.windowOffset.y) - Number(rootRect.windowOffset.y)) + px2vp(4)
+    } catch (error) {
+      firstRowTop = 0
+    }
+    if (this.favs.length === 0 || firstRowTop <= 0) {
+      iD = 54 + this.screenH / 2
+    } else {
+      iD = this.vpH - firstRowTop + 58
+    }
+    const iMin: number = Math.round(Math.min(Math.max(iD, 54 + 168), 54 + this.screenH * 3 / 5))
+    iD = Math.round(iD)
+    if (iMin === iD || Math.abs(iMin - iD) > 96) {
+      this.editorSheetHeightVp = iMin
+      this.showEditor = true
+      return
+    }
+    this.editorSheetHeightVp = iD
+    this.showEditor = true
+    setTimeout(() => {
+      this.getUIContext().animateTo({
+        duration: Math.abs(iMin - iD) / 512 * 100 + 80,
+        curve: BEZIER_0202_CURVE
+      }, () => {
+        this.editorSheetHeightVp = iMin
+      })
+    }, 100)
   }
 
   // triggerSearchBar()：
@@ -1275,15 +1289,6 @@ export struct HomePage {
       return 62
     }
     return '25%'
-  }
-
-  // 弹层高度 clamp(导航栏+屏高/2, 导航栏+168, 导航栏+60%屏高)
-  private editorSheetHeight(): number {
-    const nav = this.insets.bottom
-    const def = nav + this.screenH / 2
-    const lo = nav + 168
-    const hi = nav + this.screenH * 3 / 5
-    return Math.round(Math.min(Math.max(def, lo), hi))
   }
 
   private pillBorder(): BorderOptions {
