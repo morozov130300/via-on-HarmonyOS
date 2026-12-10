@@ -562,7 +562,9 @@ export struct TabWeb {
         .onLoadIntercept((event: OnLoadInterceptEvent) => {
           const url = event.data.getRequestUrl()
           if (event.data.isMainFrame()) {
-            Logger.info('WebNavigation', `intercept url=${url} current=${this.tab.url}`)
+            Logger.info('WebNavigation', `intercept url=${url} current=${this.tab.url} ` +
+              `redirect=${event.data.isRedirect()} gesture=${event.data.isRequestGesture()} ` +
+              `method=${event.data.getRequestMethod()}`)
           }
           if (event.data.isMainFrame() && isStrictHttp(url)) {
             this.applyBackForwardCache(this.tab.url)
@@ -619,7 +621,9 @@ export struct TabWeb {
           // 命中「需询问」时拦住本次加载；标签在前台才投递 Snackbar 请求，
           // 不在前台则只拦不弹。用户点「允许一次」后由 Index.applyRedirectAllowOnce
           // 重新 loadUrl，RedirectControl 据此放行这一次导航。
-          if (this.shouldAskRedirect(url, event.data.isMainFrame())) {
+          const isMainFrame = event.data.isMainFrame()
+          const isGesture = event.data.isRequestGesture()
+          if (this.shouldAskRedirect(url, isMainFrame, isGesture)) {
             Logger.info('WebNavigation', `intercept redirect confirmation url=${url} mainFrame=${event.data.isMainFrame()}`)
             if (this.canShowRedirectAsk()) {
               this.askRedirectNavigation(url)
@@ -1735,7 +1739,7 @@ export struct TabWeb {
   //   5. 同源键相等 → 放行；
   //   6. 否则 → 询问。
   // 「点击跳转」与「服务端 3xx」一视同仁进入本判定，不按手势短路。
-  private shouldAskRedirect(url: string, isMainFrame: boolean): boolean {
+  private shouldAskRedirect(url: string, isMainFrame: boolean, isGesture: boolean): boolean {
     if (!isMainFrame || url === '') {
       return false
     }
@@ -1747,6 +1751,11 @@ export struct TabWeb {
     if (!isStrictHttp(url) || !isStrictHttp(this.tab.url)) {
       return false
     }
+    const currentKey = siteKeyOf(this.tab.url)
+    const targetKey = siteKeyOf(url)
+    if (currentKey === '' || targetKey === '') {
+      return false
+    }
     // 4：该站点已允许重定向（站点三态覆盖全局）。
     // 查表键是 host（含子域、去端口），不是注册域；
     // 这里必须用 hostOf，不能复用 siteKeyOf。
@@ -1754,12 +1763,7 @@ export struct TabWeb {
       return false
     }
     // 5：同源键相等 → 放行（忽略大小写比较）
-    const currentKey = siteKeyOf(this.tab.url)
-    const targetKey = siteKeyOf(url)
-    if (currentKey !== '' && targetKey.toLowerCase() === currentKey.toLowerCase()) {
-      return false
-    }
-    return true
+    return targetKey.toLowerCase() !== currentKey.toLowerCase()
   }
 
   // 标签不在前台（非当前选中标签）时**拦截但不弹询问**——
