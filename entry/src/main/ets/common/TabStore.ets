@@ -556,6 +556,10 @@ export class TabStore {
     store.removeByIds(entryIds)
   }
 
+  // 标签重复：副本插到源标签之后并切前台。
+  // 原版 q4.a7→p8.i1(new r4.b(源.b()), true, 源位+1)：r4.b 状态恢复（激活时 R(bundle)
+  // 还原 WebView 状态）+ 切换到副本；ArkWeb 无 WebView 状态保存/恢复 API，
+  // 状态恢复不可达，以 initialUrl 按 URL 重载为等效降级，标题沿用源标签保存值。
   duplicateTab(index: number): void {
     if (index < 0 || index >= this.tabs.length) {
       return
@@ -563,9 +567,11 @@ export class TabStore {
     const src = this.tabs[index]
     const copy = new TabItem(this.nextTabId, src.incognito)
     this.nextTabId = this.nextTabId + 1
+    copy.initialUrl = src.url
     copy.url = src.url
     copy.title = src.title
     this.tabs.splice(index + 1, 0, copy)
+    this.currentIndex = index + 1
   }
 
   switchTo(index: number): void {

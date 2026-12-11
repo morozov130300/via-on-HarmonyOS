@@ -112,15 +112,20 @@ export struct HomeFavEditor {
       // a6.h snackbar：BOTTOM|CENTER_HORIZONTAL，margin l/r16 top16 bottom120、时长 3500ms（带动作）
       if (this.snackbarVisible) {
         Row() {
+          // h.g：msg 14sp、maxWidth 360、T(1,14) padV14 + N(1,4) padH4
           Text(this.snackbarMsg)
             .fontSize(14)
             .fontColor($r('app.color.home_fav_snackbar_text'))
+            .padding({ left: 4, right: 4, top: 14, bottom: 14 })
             .constraintSize({ maxWidth: 360 })
             .layoutWeight(1)
+          // h.c：动作 minW/maxW 56/200、14sp accent 粗体、setAllCaps、F(1,8) 四边 8dp
           Text($r('app.string.undo'))
             .fontSize(14)
             .fontColor($r('app.color.accent'))
             .fontWeight(FontWeight.Bold)
+            .textCase(TextCase.UpperCase)
+            .padding(8)
             .textAlign(TextAlign.Center)
             .constraintSize({ minWidth: 56, maxWidth: 200 })
             .onClick(() => {
@@ -140,8 +145,9 @@ export struct HomeFavEditor {
     .borderRadius({ topLeft: 18, topRight: 18 })
   }
 
-  // v0 管理页：标题「管理收藏」16sp 粗体 fg（marginStart 48 + 居中）、
-  // 「完成」14sp 主题色 ALIGN_PARENT_END padH16（高拉齐标题 48dp），点击 → f1.j(true) 关弹层
+  // v0 管理页（A1）：标题 wrap×48dp（dimen g）CENTER_HORIZONTAL（h(9)），Z2 置字 16sp 粗体
+  // fg、r3.r 单行 END 省略；完成 h(8)=ALIGN_PARENT_END + g(144) 上下对齐标题、N(1,16) padH16，
+  // W2 置字 14sp attr a8=accent、r3.r，点击 → f1.j(true) 关弹层
   @Builder
   ManagePage() {
     Column() {
@@ -152,23 +158,22 @@ export struct HomeFavEditor {
           .fontColor($r('app.color.fg'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
           .height(48)
-          .textAlign(TextAlign.Center)
-          .margin({ left: 48, right: 48 })
         Row() {
           Text($r('app.string.done'))
             .fontSize(14)
             .fontColor($r('app.color.accent'))
             .padding({ left: 16, right: 16 })
-            .height(48)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .onClick(() => {
+              this.onClose()
+            })
         }
         .width('100%')
         .height(48)
+        .alignItems(VerticalAlign.Center)
         .justifyContent(FlexAlign.End)
-        .onClick(() => {
-          this.onClose()
-        })
       }
       .width('100%')
       .height(48)
@@ -218,14 +223,15 @@ export struct HomeFavEditor {
     .height('100%')
   }
 
-  // o 编辑页（layout s.xml）：by 返回 48dp pad13 → 回管理页；fk 标题 style a0（16sp 粗体 fg）；
-  // ew 完成 style x（14sp @color/p、minWidth56）→ m3()；c6 预览 42dp + c0 × 徽标；
-  // b1/b2 输入 style z（14sp fg、hint ae、drawable/x 描边、padV8、单行）
+  // o 编辑页（layout s.xml）：by 返回 48dp pad13 → 回管理页；
+  // fk 标题 toRightOf(by)/toLeftOf(ew)（style a0→a7：16sp 粗体 fg 单行省略，s.xml 覆盖 pad/margin=0）；
+  // ew 完成 style x（@dimen/a_=14sp、@color/p 固定色、minWidth56）alignParentEnd 上下对齐 fk → m3()；
+  // c6 预览 42dp + c0 × 徽标；b1/b2 输入 style z→a1（14sp fg、hint ae、bg drawable/x、padV8、单行）
   @Builder
   EditPage() {
     Column() {
-      Stack() {
-        // by：返回 48dp pad13（dimen e=13dp），src b0、tint attr a_
+      Row() {
+        // by：返回 48dp（dimen g）pad13（dimen e），src b0、tint attr a_
         ViaIcon({
           icon: $r('app.media.uia_ic_back'),
           iconSize: 22,
@@ -244,27 +250,22 @@ export struct HomeFavEditor {
           .fontColor($r('app.color.fg'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
           .height(48)
           .textAlign(TextAlign.Center)
-          .margin({ left: 56, right: 72 })
-        // ew：完成 minWidth56、14sp #6f8de1（style x 无夜间覆盖）
-        Row() {
-          Text($r('app.string.done'))
-            .fontSize(14)
-            .fontColor('#6F8DE1')
-            .constraintSize({ minWidth: 56 })
-            .textAlign(TextAlign.Center)
-            .onClick(() => {
-              this.saveEdit()
-            })
-        }
-        .width('100%')
-        .height(48)
-        .justifyContent(FlexAlign.End)
+          .layoutWeight(1)
+        // ew：完成 style x（minWidth56、gravity center、14sp @color/p 无夜间覆盖）
+        Text($r('app.string.done'))
+          .fontSize(14)
+          .fontColor('#6F8DE1')
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minWidth: 56 })
+          .onClick(() => {
+            this.saveEdit()
+          })
       }
       .width('100%')
       .height(48)
+      .alignItems(VerticalAlign.Center)
 
       Row() {
         // c6：预览 42dp（文字模式 bit21 整块隐藏，b1/b2 变全宽）
@@ -329,15 +330,16 @@ export struct HomeFavEditor {
           }))
         }
         Column() {
-          // b1：标题输入（hint kq 标题、actionNext）
+          // b1：标题输入（hint kq 标题、actionNext）。style z→a1：14sp fg、padV8、单行；
+          // bg drawable/x：item 负 inset −2dp 裁掉上/左/右描边 → 仅剩底部 1dp @color/o 下划线
           TextInput({ text: this.editName, placeholder: $r('app.string.home_fav_title_hint') })
             .fontSize(14)
             .fontColor($r('app.color.fg'))
             .placeholderColor($r('app.color.dialog_hint'))
-            .height(40)
+            .height(36)
             .backgroundColor(Color.Transparent)
-            .border({ width: 1, color: '#30808080' })
-            .padding({ left: 8, right: 8 })
+            .border({ width: { bottom: 1 }, color: { bottom: '#30808080' } })
+            .padding({ left: 0, right: 0, top: 8, bottom: 8 })
             .margin({ left: 16, right: 16, bottom: 16 })
             .enterKeyType(EnterKeyType.Next)
             .translate({ x: this.nameShake })
@@ -349,10 +351,10 @@ export struct HomeFavEditor {
             .fontSize(14)
             .fontColor($r('app.color.fg'))
             .placeholderColor($r('app.color.dialog_hint'))
-            .height(40)
+            .height(36)
             .backgroundColor(Color.Transparent)
-            .border({ width: 1, color: '#30808080' })
-            .padding({ left: 8, right: 8 })
+            .border({ width: { bottom: 1 }, color: { bottom: '#30808080' } })
+            .padding({ left: 0, right: 0, top: 8, bottom: 8 })
             .margin({ left: 16, right: 16, bottom: 16 })
             .enterKeyType(EnterKeyType.Done)
             .translate({ x: this.urlShake })
@@ -361,7 +363,6 @@ export struct HomeFavEditor {
             })
         }
         .layoutWeight(1)
-        .margin({ top: 8 })
       }
       .width('100%')
       .alignItems(VerticalAlign.Top)
@@ -552,13 +553,13 @@ export struct HomeFavEditor {
     }
   }
 
-  // v0.j3：unit = 图标宽 + 18；cap = 540/unit 下限；透明模式无惩罚、多彩 +1 列门槛；
-  // fit = cap 递减首个 screenW ≥ (n+penalty)×unit；cols = max(fit, f1.k())
+  // v0.j3：unit = 图标宽 + 18；cap = 540/unit；透明模式无惩罚、多彩 +1 列门槛；
+  // fit 初值 cap/2（j3 兜底 i12 = iH/2），循环 cap 递减首个 screenW ≥ (n+penalty)×unit；cols = max(fit, f1.k())
   private manageColumns(): number {
     const unit = this.favSize() + 18
     const cap = Math.floor(540 / unit)
     const penalty = this.transparentBg() ? 0 : 1
-    let fit = 0
+    let fit = Math.floor(cap / 2)
     for (let i = cap; i >= 0; i--) {
       if (this.screenW >= (i + penalty) * unit) {
         fit = i
@@ -608,9 +609,9 @@ export struct HomeFavEditor {
     return 42 / 2 * (this.settings.homeFavCorner / 100)
   }
 
-  // w3.p 占位 radius = corner% × 2（渲染钳到 42dp 盒一半）
+  // o.W2/Z2：占位 GradientDrawable cornerRadius = iC×2 = corner% × 42，渲染钳到 42dp 盒一半
   private placeholderRadius(): number {
-    return Math.min(this.settings.homeFavCorner * 2, 21)
+    return Math.min(42 * (this.settings.homeFavCorner / 100), 21)
   }
 
   private showFavicon(): boolean {

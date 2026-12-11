@@ -686,6 +686,10 @@ export struct TabPanel {
           if (single !== null) {
             // 撤销恢复后从恢复库移除条目
             this.tabStore.newTabAt(single.url, false)
+            // 原版单撤销恢复带保存标题（ka.g/r4.b 携带 TITLE），
+            // 新页落定前沿用，丢弃 about:blank 初始文档污染值
+            const restored = this.tabStore.current()
+            restored.title = single.title === 'about:blank' ? '' : single.title
             ClosedTabsStore.getInstance().removeByIds([single.entryId])
             return
           }
