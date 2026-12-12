@@ -54,6 +54,21 @@ function stateIsActive(state: number): boolean {
   return state > 0 && state < 100 && state !== DL_STATE_PAUSED
 }
 
+function stateIsDownloading(state: number): boolean {
+  return state === 92
+}
+
+function progressWidthOf(item: DownloadRec): string {
+  if (!stateIsDownloading(item.state)) {
+    return '0%'
+  }
+  if (item.size <= 0) {
+    return '100%'
+  }
+  const ratio = Math.max(0, Math.min(1, item.received / item.size))
+  return `${Math.floor(ratio * 1000) / 10}%`
+}
+
 // 按扩展名 + MIME 判定分类（1 音频 2 视频 3 安装包 5 压缩包 6 文档 7 图片 8 其它）
 function categoryOf(item: DownloadRec): number {
   const name = baseNameOf(item.path).toLowerCase()
@@ -1157,7 +1172,7 @@ export struct DownloadPage {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .margin({ top: 4, bottom: 2 })
           .width('100%')
-        if (stateIsActive(item.state)) {
+        if (stateIsDownloading(item.state)) {
           // 仅活跃态显示，千分进度；渐变 [#5B73B5 → #6F8DE1]，底色 #30808080
           Stack({ alignContent: Alignment.Start }) {
             Row()
@@ -1166,7 +1181,7 @@ export struct DownloadPage {
               .borderRadius(2)
               .backgroundColor($r('app.color.divider'))
             Row()
-              .width(`${item.size > 0 ? Math.floor(item.received * 1000 / item.size) / 10 : 100}%`)
+              .width(progressWidthOf(item))
               .height(2)
               .borderRadius(2)
               .linearGradient({

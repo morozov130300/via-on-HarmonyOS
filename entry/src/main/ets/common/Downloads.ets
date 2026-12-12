@@ -36,6 +36,8 @@ export class DownloadCoordinator {
       return
     }
     this.appContext = context
+    DownloadEngine.getInstance().init(context)
+    DownloadNotifier.getInstance().init(context)
     this.saveDir = `${context.filesDir}/Download`
     try {
       if (!fileIo.accessSync(this.saveDir)) {
