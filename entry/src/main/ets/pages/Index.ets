@@ -3370,12 +3370,11 @@ struct Index {
         DownloadConfirmOverlay({
           info: this.downloadConfirm,
           onStarted: () => {
-            // 「查看」打开下载页
             const ctx = this.getUIContext().getHostContext()
             if (ctx !== undefined) {
               this.showSnackbar(
-                ctx.resourceManager.getStringSync($r('app.string.download_started').id),
-                ctx.resourceManager.getStringSync($r('app.string.view_action').id),
+                '正在开始下载…',
+                '查看',
                 (): void => {
                   this.openPage('downloads')
                 }
@@ -3433,13 +3432,14 @@ struct Index {
               .constraintSize({ maxWidth: 360 })
               .layoutWeight(1)
             if (this.snackbarActionText !== '') {
-              Text(this.snackbarActionText)
-                .fontSize(14)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.accent'))
-                .constraintSize({ minWidth: 56, maxWidth: 200 })
-                .padding({ left: 8, right: 0 })
-                .textAlign(TextAlign.Center)
+            Text(this.snackbarActionText)
+              .fontSize(14)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.accent'))
+              .constraintSize({ minWidth: 56, maxWidth: 200 })
+              .padding({ left: 8, right: 0 })
+              .textAlign(TextAlign.Center)
+              .textCase(TextCase.UpperCase)
                 .backgroundColor(this.snackbarActionPressed ? '#30808080' : Color.Transparent)
                 .borderRadius(18)
                 .onTouch((event: TouchEvent) => {
@@ -3465,12 +3465,12 @@ struct Index {
                 })
             }
           }
-          .width('auto')
-          .constraintSize({ maxWidth: '100%' })
-          .padding({ left: 16, right: 16 })
-          .backgroundColor('#CC1E1E1E')
-          .borderRadius(30)
-          .margin({ bottom: 120 + this.effectiveInsetBottom() })
+        .width('auto')
+        .constraintSize({ maxWidth: 360 })
+        .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+        .backgroundColor('#CC1E1E1E')
+        .borderRadius(16)
+        .margin({ left: 16, right: 16, bottom: 120 + this.effectiveInsetBottom() })
           // Snackbar 进场 alpha 0→1 与 translationY 20→0 同播，180ms 减速插值
           .transition(TransitionEffect.OPACITY.animation({ duration: 180, curve: DECELERATE_CURVE })
             .combine(TransitionEffect.translate({ y: 20 })

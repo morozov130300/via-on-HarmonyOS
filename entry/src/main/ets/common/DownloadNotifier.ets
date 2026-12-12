@@ -50,21 +50,21 @@ export function dlSizeText(bytes: number): string {
 }
 
 // DownloadTaskViewDelegate.r()：剩余时间（秒→分→时，超界 "-"）
-export function dlRemainingText(rec: DownloadRec): ResourceStr {
+export function dlRemainingText(rec: DownloadRec): string {
   if (rec.size <= 0 || rec.speed <= 0) {
     return '-'
   }
   const secs = Math.trunc((rec.size - rec.received) / rec.speed)
   if (secs <= 60) {
-    return $r('app.plural.secs_left', secs)
+    return `剩余 ${secs} 秒`
   }
   const mins = Math.trunc(secs / 60)
   if (mins <= 120) {
-    return $r('app.plural.mins_left', mins)
+    return `剩余 ${mins} 分钟`
   }
   const hours = Math.trunc(mins / 60)
   if (hours <= 12) {
-    return $r('app.plural.hours_left', hours)
+    return `剩余 ${hours} 小时`
   }
   return '-'
 }
