@@ -296,17 +296,24 @@ export struct SettingsAboutPage {
   private copyEmail(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const want: Want = {
-      action: 'ohos.want.action.sendData',
-      uri: `mailto:${CONTACT_EMAIL}`,
-      type: 'text/plain'
+      action: 'ohos.want.action.sendToData',
+      uri: `mailto:${CONTACT_EMAIL}`
     }
-    context.startAbility(want).catch(() => {
-      const data = pasteboard.createData('text/plain', CONTACT_EMAIL)
-      pasteboard.getSystemPasteboard().setData(data).then(() => {
-        showViaToastOptions(this.getUIContext(), { message: $r('app.string.email_copied')})
-      }).catch(() => {
-        console.error('copy email failed')
+    try {
+      context.startAbility(want).catch(() => {
+        this.copyEmailToPasteboard()
       })
+    } catch (error) {
+      this.copyEmailToPasteboard()
+    }
+  }
+
+  private copyEmailToPasteboard(): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, CONTACT_EMAIL)
+    pasteboard.getSystemPasteboard().setData(data).then(() => {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.email_copied') })
+    }).catch(() => {
+      console.error('copy email failed')
     })
   }
 

@@ -1,4 +1,5 @@
 /node_modules
+/.env
 /oh_modules
 /.idea
 /.hvigor
