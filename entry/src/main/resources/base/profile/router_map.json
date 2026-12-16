@@ -1,0 +1,299 @@
+{
+  "routerMap": [
+    {
+      "name": "bookmarks",
+      "pageSourceFile": "src/main/ets/view/RecordContainerPage.ets",
+      "buildFunction": "BookmarkPageBuilder"
+    },
+    {
+      "name": "history",
+      "pageSourceFile": "src/main/ets/view/RecordContainerPage.ets",
+      "buildFunction": "HistoryPageBuilder"
+    },
+    {
+      "name": "downloads",
+      "pageSourceFile": "src/main/ets/view/DownloadPage.ets",
+      "buildFunction": "DownloadPageBuilder"
+    },
+    {
+      "name": "pdfViewer",
+      "pageSourceFile": "src/main/ets/view/PdfViewerPage.ets",
+      "buildFunction": "PdfViewerPageBuilder"
+    },
+    {
+      "name": "settings",
+      "pageSourceFile": "src/main/ets/view/SettingsPage.ets",
+      "buildFunction": "SettingsPageBuilder"
+    },
+    {
+      "name": "settingsGeneral",
+      "pageSourceFile": "src/main/ets/view/SettingsGeneralPage.ets",
+      "buildFunction": "SettingsGeneralPageBuilder"
+    },
+    {
+      "name": "settingsCustom",
+      "pageSourceFile": "src/main/ets/view/SettingsCustomPage.ets",
+      "buildFunction": "SettingsCustomPageBuilder"
+    },
+    {
+      "name": "settingsPrivacy",
+      "pageSourceFile": "src/main/ets/view/SettingsPrivacyPage.ets",
+      "buildFunction": "SettingsPrivacyPageBuilder"
+    },
+    {
+      "name": "settingsAdvanced",
+      "pageSourceFile": "src/main/ets/view/SettingsAdvancedPage.ets",
+      "buildFunction": "SettingsAdvancedPageBuilder"
+    },
+    {
+      "name": "settingsScript",
+      "pageSourceFile": "src/main/ets/view/SettingsScriptPage.ets",
+      "buildFunction": "SettingsScriptPageBuilder"
+    },
+    {
+      "name": "settingsProxy",
+      "pageSourceFile": "src/main/ets/view/SettingsProxyPage.ets",
+      "buildFunction": "SettingsProxyPageBuilder"
+    },
+    {
+      "name": "settingsExperimental",
+      "pageSourceFile": "src/main/ets/view/SettingsExperimentalPage.ets",
+      "buildFunction": "SettingsExperimentalPageBuilder"
+    },
+    {
+      "name": "settingsAbout",
+      "pageSourceFile": "src/main/ets/view/SettingsAboutPage.ets",
+      "buildFunction": "SettingsAboutPageBuilder"
+    },
+    {
+      "name": "siteSettings",
+      "pageSourceFile": "src/main/ets/view/SiteSettingsPage.ets",
+      "buildFunction": "SiteSettingsPageBuilder"
+    },
+    {
+      "name": "rules",
+      "pageSourceFile": "src/main/ets/view/RulesPage.ets",
+      "buildFunction": "RulesPageBuilder"
+    },
+    {
+      "name": "userScripts",
+      "pageSourceFile": "src/main/ets/view/UserScriptsPage.ets",
+      "buildFunction": "UserScriptsPageBuilder"
+    },
+    {
+      "name": "webScripts",
+      "pageSourceFile": "src/main/ets/view/WebScriptsPage.ets",
+      "buildFunction": "WebScriptsPageBuilder"
+    },
+    {
+      "name": "offlinePage",
+      "pageSourceFile": "src/main/ets/view/RecordContainerPage.ets",
+      "buildFunction": "OfflinePageBuilder"
+    },
+    {
+      "name": "netLog",
+      "pageSourceFile": "src/main/ets/view/NetLogPage.ets",
+      "buildFunction": "NetLogPageBuilder"
+    },
+    {
+      "name": "menuCustom",
+      "pageSourceFile": "src/main/ets/view/SettingsMenuPage.ets",
+      "buildFunction": "SettingsMenuPageBuilder"
+    },
+    {
+      "name": "toolbarCustom",
+      "pageSourceFile": "src/main/ets/view/SettingsToolbarPage.ets",
+      "buildFunction": "SettingsToolbarPageBuilder"
+    },
+    {
+      "name": "settingsNight",
+      "pageSourceFile": "src/main/ets/view/SettingsNightPage.ets",
+      "buildFunction": "SettingsNightPageBuilder"
+    },
+    {
+      "name": "settingsReader",
+      "pageSourceFile": "src/main/ets/view/SettingsReaderPage.ets",
+      "buildFunction": "SettingsReaderPageBuilder"
+    },
+    {
+      "name": "readerCss",
+      "pageSourceFile": "src/main/ets/view/ReaderCssPage.ets",
+      "buildFunction": "ReaderCssPageBuilder"
+    },
+    {
+      "name": "homeCss",
+      "pageSourceFile": "src/main/ets/view/HomeCssPage.ets",
+      "buildFunction": "HomeCssPageBuilder"
+    },
+    {
+      "name": "longPressCustom",
+      "pageSourceFile": "src/main/ets/view/SettingsLongPressPage.ets",
+      "buildFunction": "SettingsLongPressPageBuilder"
+    },
+    {
+      "name": "aiSettings",
+      "pageSourceFile": "src/main/ets/view/SettingsAiPage.ets",
+      "buildFunction": "SettingsAiPageBuilder"
+    },
+    {
+      "name": "aiPrompts",
+      "pageSourceFile": "src/main/ets/view/SettingsAiPromptsPage.ets",
+      "buildFunction": "SettingsAiPromptsPageBuilder"
+    },
+    {
+      "name": "aiPromptEdit",
+      "pageSourceFile": "src/main/ets/view/SettingsAiPromptEditPage.ets",
+      "buildFunction": "SettingsAiPromptEditPageBuilder"
+    },
+    {
+      "name": "aiProviders",
+      "pageSourceFile": "src/main/ets/view/SettingsAiProvidersPage.ets",
+      "buildFunction": "SettingsAiProvidersPageBuilder"
+    },
+    {
+      "name": "aiProviderEdit",
+      "pageSourceFile": "src/main/ets/view/SettingsAiProviderEditPage.ets",
+      "buildFunction": "SettingsAiProviderEditPageBuilder"
+    },
+    {
+      "name": "settingsSearch",
+      "pageSourceFile": "src/main/ets/view/SettingsSearchPage.ets",
+      "buildFunction": "SettingsSearchPageBuilder"
+    },
+    {
+      "name": "settingsSearchToolbar",
+      "pageSourceFile": "src/main/ets/view/SettingsSearchToolbarPage.ets",
+      "buildFunction": "SettingsSearchToolbarPageBuilder"
+    },
+    {
+      "name": "licensePage",
+      "pageSourceFile": "src/main/ets/view/LicensePage.ets",
+      "buildFunction": "LicensePageBuilder"
+    },
+    {
+      "name": "syncPage",
+      "pageSourceFile": "src/main/ets/view/SyncPage.ets",
+      "buildFunction": "SyncPageBuilder"
+    },
+    {
+      "name": "uaPage",
+      "pageSourceFile": "src/main/ets/view/UaPage.ets",
+      "buildFunction": "UaPageBuilder"
+    },
+    {
+      "name": "uaEditPage",
+      "pageSourceFile": "src/main/ets/view/UaEditPage.ets",
+      "buildFunction": "UaEditPageBuilder"
+    },
+    {
+      "name": "settingsGesture",
+      "pageSourceFile": "src/main/ets/view/SettingsGesturePage.ets",
+      "buildFunction": "SettingsGesturePageBuilder"
+    },
+    {
+      "name": "keyboardShortcuts",
+      "pageSourceFile": "src/main/ets/view/KeyboardShortcutsPage.ets",
+      "buildFunction": "KeyboardShortcutsPageBuilder"
+    },
+    {
+      "name": "fontPage",
+      "pageSourceFile": "src/main/ets/view/FontPage.ets",
+      "buildFunction": "FontPageBuilder"
+    },
+    {
+      "name": "skinPage",
+      "pageSourceFile": "src/main/ets/view/SkinPage.ets",
+      "buildFunction": "SkinPageBuilder"
+    },
+    {
+      "name": "settingsAdBlock",
+      "pageSourceFile": "src/main/ets/view/SettingsAdBlockPage.ets",
+      "buildFunction": "SettingsAdBlockPageBuilder"
+    },
+    {
+      "name": "ruleSub",
+      "pageSourceFile": "src/main/ets/view/SettingsRuleSubPage.ets",
+      "buildFunction": "SettingsRuleSubPageBuilder"
+    },
+    {
+      "name": "siteAll",
+      "pageSourceFile": "src/main/ets/view/SiteSubPages.ets",
+      "buildFunction": "SiteAllPageBuilder"
+    },
+    {
+      "name": "fontSettings",
+      "pageSourceFile": "src/main/ets/view/SiteSubPages.ets",
+      "buildFunction": "FontSizePageBuilder"
+    },
+    {
+      "name": "permissionPage",
+      "pageSourceFile": "src/main/ets/view/SiteSubPages.ets",
+      "buildFunction": "PermissionPageBuilder"
+    },
+    {
+      "name": "cookiesSetting",
+      "pageSourceFile": "src/main/ets/view/SiteSubPages.ets",
+      "buildFunction": "CookiesSettingPageBuilder"
+    },
+    {
+      "name": "popupSetting",
+      "pageSourceFile": "src/main/ets/view/SiteSubPages.ets",
+      "buildFunction": "PopupSettingPageBuilder"
+    },
+    {
+      "name": "adBlockException",
+      "pageSourceFile": "src/main/ets/view/SiteSubPages.ets",
+      "buildFunction": "AdBlockExceptionPageBuilder"
+    },
+    {
+      "name": "siteDetail",
+      "pageSourceFile": "src/main/ets/view/SiteConfPages.ets",
+      "buildFunction": "SiteConfDetailPageBuilder"
+    },
+    {
+      "name": "desktopMode",
+      "pageSourceFile": "src/main/ets/view/SiteConfPages.ets",
+      "buildFunction": "DesktopModePageBuilder"
+    },
+    {
+      "name": "uaException",
+      "pageSourceFile": "src/main/ets/view/SiteConfPages.ets",
+      "buildFunction": "UaExceptionPageBuilder"
+    },
+    {
+      "name": "imageSetting",
+      "pageSourceFile": "src/main/ets/view/SiteConfPages.ets",
+      "buildFunction": "ImageSettingPageBuilder"
+    },
+    {
+      "name": "jsSetting",
+      "pageSourceFile": "src/main/ets/view/SiteConfPages.ets",
+      "buildFunction": "JavaScriptSettingPageBuilder"
+    },
+    {
+      "name": "sslWhitelist",
+      "pageSourceFile": "src/main/ets/view/SslWhitelistPage.ets",
+      "buildFunction": "SslWhitelistPageBuilder"
+    },
+    {
+      "name": "closedTabs",
+      "pageSourceFile": "src/main/ets/view/ClosedTabsPage.ets",
+      "buildFunction": "ClosedTabsPageBuilder"
+    },
+    {
+      "name": "catalog",
+      "pageSourceFile": "src/main/ets/view/CatalogPage.ets",
+      "buildFunction": "CatalogPageBuilder"
+    },
+    {
+      "name": "closedTabsMore",
+      "pageSourceFile": "src/main/ets/view/ClosedTabsMorePage.ets",
+      "buildFunction": "ClosedTabsMorePageBuilder"
+    },
+    {
+      "name": "rulePreview",
+      "pageSourceFile": "src/main/ets/view/RulePreviewPage.ets",
+      "buildFunction": "RulePreviewPageBuilder"
+    }
+  ]
+}

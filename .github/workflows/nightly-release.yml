@@ -1,0 +1,105 @@
+name: Nightly Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  nightly-release:
+    if: github.repository == 'morozov130300/via-on-HarmonyOS'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect new build artifacts
+        id: detect
+        env:
+          AFTER_SHA: ${{ github.event.after }}
+        run: |
+          versionName=$(grep -oP '"versionName"\s*:\s*"\K[^"]+' AppScope/app.json5)
+          versionCode=$(grep -oP '"versionCode"\s*:\s*\K[0-9]+' AppScope/app.json5)
+          tag="v${versionName}-nightly-build"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git rev-parse --verify --quiet "refs/tags/$tag"; then
+            base=$(git rev-parse "refs/tags/$tag^{commit}")
+          else
+            base=$(git rev-list --max-parents=0 "$AFTER_SHA")
+          fi
+          # 正文留空的 Release 会在页面回退展示 tag commit 的完整 message（含同步溯源行），只取主题行作为发布说明
+          echo "subject=$(git log -1 --format=%s "$AFTER_SHA")" >> "$GITHUB_OUTPUT"
+          echo "tagSubject=$(git log -1 --format=%s "$base")" >> "$GITHUB_OUTPUT"
+          mapfile -t apps < <(git diff --name-only --diff-filter=ACMR "$base" "$AFTER_SHA" -- '*.app' '*.hap')
+          if [ ${#apps[@]} -eq 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 本次推送中有变动的 .app/.hap 全部上传，一个不落
+          files=""
+          for app in "${apps[@]}"; do
+            if [ -n "$files" ]; then files+=$'\n'; fi
+            files+="$app"
+          done
+          echo "apps<<EOF" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$files" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "versionName=$versionName" >> "$GITHUB_OUTPUT"
+          echo "name=${versionName} (${versionCode}) nightly-build" >> "$GITHUB_OUTPUT"
+
+      # 无新产物时给已有 Release 补发布说明，清掉页面回退展示的同步溯源行
+      - name: Backfill release notes
+        if: steps.detect.outputs.skip == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.detect.outputs.tag }}
+          NOTES: ${{ steps.detect.outputs.tagSubject }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            exit 0
+          fi
+          body=$(gh release view "$TAG" --json body --jq '.body // ""')
+          if [ -z "$body" ]; then
+            gh release edit "$TAG" --notes "$NOTES"
+          fi
+
+      - name: Delete previous prerelease
+        if: steps.detect.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.detect.outputs.tag }}
+          VERSION_NAME: ${{ steps.detect.outputs.versionName }}
+        run: |
+          set -euo pipefail
+
+          for tag in "v${VERSION_NAME}-nightly" "$TAG"; do
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release delete "$tag" --yes --cleanup-tag || {
+                echo "Failed to delete existing release and tag: $tag" >&2
+                exit 1
+              }
+            else
+              git push origin ":refs/tags/$tag" || {
+                echo "Failed to delete stale tag: $tag" >&2
+                exit 1
+              }
+            fi
+            git tag -d "$tag" 2>/dev/null || true
+          done
+
+      - name: Create prerelease
+        if: steps.detect.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.detect.outputs.tag }}
+          name: ${{ steps.detect.outputs.name }}
+          body: ${{ steps.detect.outputs.subject }}
+          prerelease: true
+          files: ${{ steps.detect.outputs.apps }}

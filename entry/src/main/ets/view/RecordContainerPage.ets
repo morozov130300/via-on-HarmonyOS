@@ -1,0 +1,326 @@
+import { AppBar } from '../components/AppBar'
+import { ViaIcon } from '../components/ViaIcon'
+import { UiInsets } from '../common/Immersive'
+import { buildNavSlide } from './PageTransitions'
+import { RecordBackController } from './RecordTypes'
+import { BookmarkPage } from './BookmarkPage'
+import { HistoryPage } from './HistoryPage'
+import { OfflinePage } from './OfflinePage'
+import { SWIPE_BACK_DIM, SwipeBackGesture, VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+
+// 记录容器页（RecordContainerFragment）：
+// 所有「打开记录」入口（主页 logo、工具栏7/8、菜单书签/历史/离线、
+// v://bookmarks、v://history）都进这一页，仅默认标签不同
+// （1=书签 2=历史 3=离线页面）。
+//
+// 结构（竖直 LinearLayout，从状态栏下直接起）：
+//   滑动返回容器
+//   └ LinearLayout(vertical)
+//     ├ 顶栏（54dp：返回键 + 三个标签；底部 2px 分割线）
+//     └ ViewPager2（三 Fragment：书签 / 历史 / 离线页面）
+//
+// 顶栏：
+//   · 返回键 contentDescription「向上导航」，点击 = 容器返回
+//   · 底部 2px 分割线
+// 标签名称：1→书签 / 2→历史 / 3→离线页面
+// 返回拦截：当前子页拦截（多选退出/清搜索/回上级文件夹）则不弹，
+// 否则弹出容器。子页按标签位经 RecordBackController 注入。
+// 本端路由：'bookmarks'/'history'/'offlinePage' 三个路由名都落到本页（router_map），
+// 默认标签由路由名决定。
+//
+// 滑动返回（手势本体见 common/SwipeBackGesture.ets）：
+//   · 手势闸门：setGestureEnabled(可滑 && currentItem == 0)
+//     —— 只有停在第一页（书签）时整屏右滑才起返回，其余页右滑归 ViewPager 翻页。
+//   · 拖动中内容页 translateX = progress × 宽，露出区蒙层 α = 64/255 × (1 - progress)
+//   · 抬手提交 = 内容归零 + 容器 pop（转场右移 100%）
+
+class RecordTabSpec {
+  // page 值（1=书签 2=历史 3=离线页面）
+  page: number
+  label: ResourceStr
+
+  constructor(page: number, label: ResourceStr) {
+    this.page = page
+    this.label = label
+  }
+}
+
+// 三个标签名（书签 / 历史 / 离线页面）
+const RECORD_TABS: RecordTabSpec[] = [
+  new RecordTabSpec(1, $r('app.string.bookmarks')),
+  new RecordTabSpec(2, $r('app.string.history')),
+  new RecordTabSpec(3, $r('app.string.offline_page'))
+]
+
+// 路由名 → page 值（决定默认标签）
+function defaultPageOfRoute(route: string): number {
+  if (route === 'history') {
+    return 2
+  }
+  if (route === 'offlinePage') {
+    return 3
+  }
+  return 1
+}
+
+@ComponentV2
+export struct RecordContainerPage {
+  private navPathStack: NavPathStack = new NavPathStack()
+  private backController: RecordBackController = new RecordBackController()
+  private tabsController: TabsController = new TabsController()
+  private insets: UiInsets = UiInsets.getInstance()
+  // 左右推入转场：本页横向偏移由转场 delegate 驱动
+  @Local slideOffset: string = '0'
+  // 路由名（onReady 读出），决定默认标签
+  @Local routeName: string = 'bookmarks'
+  // v://bookmarks 深链的文件夹定位参数（经 @Param 透传 BookmarkPage）
+  @Local folderParamId: number = 0
+  @Local folderParamName: string = ''
+  // TabLayout 当前选中索引
+  @Local currentIndex: number = 0
+  // Tabs 初始索引（onReady 在 build 前不可用，用 @Local 承接）
+  @Local initialIndex: number = 0
+  // 滑动返回：内容页拖动位移（vp）与露出区蒙层不透明度
+  @Local dragOffset: number = 0
+  @Local dimAlpha: number = 0
+  private swipeBack: SwipeBackGesture = new SwipeBackGesture()
+  private contentWidth: number = 0
+
+  // 顶栏返回键：contentDescription「向上导航」，点击 = 容器返回
+  private handleBack(): void {
+    if (this.backController.handle()) {
+      return
+    }
+    this.navPathStack.pop()
+  }
+
+  // 滑动返回拖动回调：progress = |x| / 宽
+  private onSwipeMove(offsetX: number, offsetY: number): void {
+    // 只有停在第一页时父容器才接手势（否则右滑是 ViewPager 回翻）
+    if (this.currentIndex !== 0) {
+      return
+    }
+    const progress: number = this.swipeBack.onMove(offsetX, offsetY)
+    if (progress < 0) {
+      return
+    }
+    this.dragOffset = progress * this.contentWidth
+    this.dimAlpha = SWIPE_BACK_DIM * (1 - progress)
+  }
+
+  // d0.c.l 抬手：提交 = 内容归零 + pop（d0.b.e()）；否则按 d 的结算时长回弹
+  private onSwipeEnd(velocityX: number, velocityY: number): void {
+    if (this.currentIndex !== 0) {
+      return
+    }
+    const commit: boolean = this.swipeBack.onUp(velocityX, velocityY)
+    const duration: number = this.swipeBack.settleDuration(commit, velocityX)
+    if (commit) {
+      // 先把视差位移归零，随后 pop 由转场把整页右移 100%
+      this.dragOffset = 0
+      this.dimAlpha = 0
+      this.navPathStack.pop()
+      return
+    }
+    if (this.dragOffset !== 0) {
+      this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+        this.dragOffset = 0
+        this.dimAlpha = 0
+      })
+    }
+  }
+
+  // 取消：同样回弹
+  private onSwipeCancel(): void {
+    const duration: number = this.swipeBack.settleDuration(false, 0)
+    this.swipeBack.onCancel()
+    this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+      this.dragOffset = 0
+      this.dimAlpha = 0
+    })
+  }
+
+  build() {
+    NavDestination() {
+      Stack({ alignContent: Alignment.TopStart }) {
+        // 露出区蒙层（dim 上限 64/255，随 progress 反比淡出）
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(Color.Black)
+          .opacity(this.dimAlpha)
+          .hitTestBehavior(HitTestMode.None)
+
+        Column() {
+          Blank()
+            .width('100%')
+            .height(this.insets.top)
+          // 返回键与三个标签共用同一行，标签紧接返回键排列。
+          Row() {
+            Stack({ alignContent: Alignment.Center }) {
+              ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
+            }
+              .width(48)
+              .height(54)
+              .padding({ left: 13, right: 13 })
+              .accessibilityText($r('app.string.orig_o1'))
+              .onClick(() => {
+                this.handleBack()
+              })
+            ForEach(RECORD_TABS, (tab: RecordTabSpec, idx: number) => {
+              Text(tab.label)
+                .fontSize(14)
+                .fontColor(idx === this.currentIndex ? $r('app.color.fg') : $r('app.color.fg_tertiary'))
+                .fontWeight(FontWeight.Medium)
+                .maxLines(1)
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+                .onClick(() => {
+                  this.tabsController.changeIndex(idx)
+                })
+            }, (tab: RecordTabSpec) => `tab${tab.page}`)
+            Blank()
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .height(54)
+          Divider()
+            .vertical(false)
+            .strokeWidth(2)
+            .color($r('app.color.appbar_divider'))
+
+          // ===== ViewPager2（可横滑）=====
+          Tabs({ index: this.initialIndex, controller: this.tabsController }) {
+            TabContent() {
+              BookmarkPage({
+                backController: this.backController,
+                folderParamId: this.folderParamId,
+                folderParamName: this.folderParamName,
+                onRequestPop: (): void => {
+                  this.navPathStack.pop()
+                }
+              })
+            }
+            TabContent() {
+              HistoryPage({
+                backController: this.backController,
+                onRequestPop: (): void => {
+                  this.navPathStack.pop()
+                }
+              })
+            }
+            TabContent() {
+              OfflinePage({
+                backController: this.backController,
+                onRequestPop: (): void => {
+                  this.navPathStack.pop()
+                }
+              })
+            }
+          }
+          .scrollable(true)
+          .animationDuration(0)
+          .barHeight(0)
+          .onChange((index: number) => {
+            // ViewPager 落定页 → 文字选中态
+            this.currentIndex = index
+            this.backController.activeIndex = index
+          })
+          .layoutWeight(1)
+          .width('100%')
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor($r('app.color.page_bg'))
+        .translate({ x: this.dragOffset })
+        .onAreaChange((_old: Area, area: Area) => {
+          this.contentWidth = Number(area.width)
+          this.swipeBack.setWidth(this.contentWidth)
+        })
+      }
+      .width('100%')
+      .height('100%')
+      // 滑动返回容器挂在内容页外层：整屏可起手，只接右滑
+      // parallelGesture 与 ViewPager2 横滑并存，方向闸门由 currentIndex 承担
+      .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
+        .onActionStart(() => {
+          this.swipeBack.onDown()
+        })
+        .onActionUpdate((event: GestureEvent) => {
+          this.onSwipeMove(event.offsetX, event.offsetY)
+        })
+        .onActionEnd((event: GestureEvent) => {
+          this.onSwipeEnd(event.velocityX, event.velocityY)
+        })
+        .onActionCancel(() => {
+          this.onSwipeCancel()
+        }))
+    }
+    .hideTitleBar(true)
+    .backgroundColor($r('app.color.page_bg'))
+    .translate({ x: this.slideOffset })
+    .customTransition((operation: NavigationOperation, isEnter: boolean):
+      Array<NavDestinationTransition> | undefined => {
+      return buildNavSlide(operation, isEnter, (value: string): void => {
+        this.slideOffset = value
+      })
+    })
+    .onReady((ctx: NavDestinationContext) => {
+      this.navPathStack = ctx.pathStack
+      // 子页 pushPage（closedTabs / pdfViewer）复用容器的路由栈
+      this.backController.navPathStack = ctx.pathStack
+      this.routeName = ctx.pathInfo.name
+      // 默认标签 → 初始页索引（无动画）
+      this.initialIndex = this.pageToIndex(defaultPageOfRoute(this.routeName))
+      this.currentIndex = this.initialIndex
+      this.backController.activeIndex = this.initialIndex
+      // v://bookmarks 深链的文件夹参数
+      const rawParam: string | object | undefined = ctx.pathStack.getParamByName(this.routeName)
+      if (typeof rawParam === 'string' && rawParam !== '') {
+        try {
+          const obj = JSON.parse(rawParam) as Record<string, string>
+          const folderRaw = obj['folder'] ?? ''
+          if (folderRaw !== '' && !Number.isNaN(Number(folderRaw))) {
+            this.folderParamId = Number(folderRaw)
+            this.folderParamName = obj['folderName'] ?? ''
+          }
+        } catch (error) {
+          console.error('read record container param failed')
+        }
+      }
+    })
+    .onWillDisappear(() => {
+      AppBar.maybeHide(this)
+    })
+    .onBackPressed(() => {
+      // 当前子页已消费返回（多选/搜索/文件夹层级）→ true 吞掉本次返回
+      // 不弹容器；未消费 → false 交回系统默认 pop 弹出容器
+      return this.backController.handle()
+    })
+  }
+
+  private pageToIndex(page: number): number {
+    if (page === 2) {
+      return 1
+    }
+    if (page === 3) {
+      return 2
+    }
+    return 0
+  }
+}
+
+// 三路由共用（router_map name → 默认标签由 onReady 的 ctx.name 决定）
+@Builder
+export function BookmarkPageBuilder() {
+  RecordContainerPage()
+}
+
+@Builder
+export function HistoryPageBuilder() {
+  RecordContainerPage()
+}
+
+@Builder
+export function OfflinePageBuilder() {
+  RecordContainerPage()
+}

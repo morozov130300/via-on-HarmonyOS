@@ -1,0 +1,246 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "routerMap": "$profile:router_map",
+        // 拉起外部应用前解析目标应用；鸿蒙对应
+    // bundleManager.canOpenLink（深链接可达性判定），scheme 必须先在 querySchemes 声明
+        // API 26 上限 50。canOpenLink=false 时静默吞掉；
+    // 未收录的 scheme 仍照常尝试拉起（17700056 放行）。tel/sms/mailto 走专用 API 一并声明备查。
+    "querySchemes": [
+      "tel", "sms", "mailto", "magnet",
+      "weixin", "alipay", "alipays", "tbopen", "taobao", "tmall", "openapp.jdmobile", "jdopen",
+      "mqq", "mqqapi", "wtloginmqq", "mqqwallet", "weibo", "bilibili", "baidubox", "baiduboxapp",
+      "baiduboxlite", "bdnetdisk", "baidumap", "bdapplication", "amapuri", "iosamap", "androidamap",
+      "qqmap", "xhsdiscover", "snssdk1118", "snssdk32", "snssdk1233", "imeituan", "meituanwaimai",
+      "dianping", "eleme", "dingtalk", "thunder", "qqdl", "flashget", "via", "uia"
+    ],
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO"
+      },
+      {
+        "name": "ohos.permission.PRINT"
+      },
+      {
+        "name": "ohos.permission.CAMERA",
+        "reason": "$string:perm_camera_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:perm_microphone_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
+        "name": "ohos.permission.APPROXIMATELY_LOCATION",
+        "reason": "$string:perm_location_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
+        "name": "ohos.permission.READ_PASTEBOARD",
+        "reason": "$string:read_pasteboard_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.DISTRIBUTED_DATASYNC",
+        "reason": "$string:perm_distributed_datasync_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
+      },
+      {
+        "name": "ohos.permission.NFC_TAG"
+      },
+      {
+        // 网络信息访问权限映射为 GET_WIFI_INFO。
+        "name": "ohos.permission.GET_WIFI_INFO"
+      },
+      {
+        // 生物识别权限映射为 ACCESS_BIOMETRIC。
+        "name": "ohos.permission.ACCESS_BIOMETRIC"
+      },
+      {
+        // 通知权限映射为 PUBLISH_AGENT_REMINDER。
+        "name": "ohos.permission.PUBLISH_AGENT_REMINDER"
+      },
+      {
+        // 凭据来源权限映射为 ACCESS_CERT_MANAGER。
+        "name": "ohos.permission.ACCESS_CERT_MANAGER"
+      },
+      {
+        // 设置读取和应用查询能力映射为 GET_BUNDLE_INFO。
+        "name": "ohos.permission.GET_BUNDLE_INFO"
+      },
+      {
+        // 按 Want 解析目标应用名 →
+        // 鸿蒙等价 bundleManager.getAbilityInfo(uri)（API 20，GET_ABILITY_INFO，官方）
+        "name": "ohos.permission.GET_ABILITY_INFO"
+      },
+      {
+        // 下载目录持久化授权（fileShare.persistPermission/activatePermission）
+        "name": "ohos.permission.FILE_ACCESS_PERSIST"
+      },
+      {
+        // v7.5.0 对齐（用户保存图片写入系统相册）：photoAccessHelper 写媒体受限权限，
+        // 调试期 ACL 授权、上架需审批（ACL autoGrants 同步 build-profile.json5 debug）
+        "name": "ohos.permission.WRITE_IMAGEVIDEO",
+        "reason": "$string:perm_write_imagevideo_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      }
+    ],
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+            // 主 Activity 跟随系统屏幕方向。
+        // → auto_rotation_restricted：四向跟随传感器、受控制中心旋转锁控制，与安卓默认行为 1:1。
+        // 配置层声明是根治：真机实测（X7，10:46 WMSRotation 日志）运行时 setPreferredOrientation
+        // 未生效（系统读到 requestOrientation:1 竖屏），窗口创建时直接带对方向请求。
+        // 设置页「竖屏/横屏」档仍由运行时 setPreferredOrientation 覆盖（Settings.applyOrientationSetting）。
+        "orientation": "auto_rotation_restricted",
+        "exported": true,
+        "launchType": "singleton",
+        "backgroundModes": [
+          "audioPlayback"
+        ],
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "ohos.want.action.home"
+            ]
+          },
+          {
+            "entities": [
+              "entity.system.browsable"
+            ],
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              { "scheme": "http" },
+              { "scheme": "https" },
+              { "scheme": "uia" },
+              { "scheme": "inline" },
+              { "scheme": "file" },
+              { "scheme": "content" },
+              { "scheme": "via" },
+              { "type": "video/*" },
+              { "type": "*/*" },
+              { "type": "text/html" },
+              { "type": "text/plain" },
+              { "type": "application/xhtml+xml" },
+              { "type": "application/vnd.wap.xhtml+xml" },
+              { "type": "multipart/related" }
+            ]
+          },
+          {
+            // ACTION_SEND，mimeType=text/plain。
+            // 鸿蒙 Share Kit 按 utd 匹配目标应用，不认 type/maxFileSupported=0（=不支持该类分享），
+            // 故此处按官方规范声明 utd：general.text 已覆盖 general.plain-text / general.hyperlink /
+            // general.html 接收 text/plain 的文本和链接分享。
+            "entities": [
+              "entity.system.browsable"
+            ],
+            "actions": [
+              "ohos.want.action.sendData"
+            ],
+            "uris": [
+              { "scheme": "file", "utd": "general.text", "maxFileSupported": 1 }
+            ]
+          },
+          {
+            // WEB_SEARCH / SEND / PROCESS_TEXT 入口（官方 wantConstant：
+            // ACTION_SEARCH=ohos.want.action.search、ACTION_SEND=sendData；PROCESS_TEXT 无对应 action，由 viewData 承接）
+            "actions": [
+              "ohos.want.action.search",
+              "ohos.want.action.sendData",
+              "ohos.want.action.viewData"
+            ],
+            "entities": [
+              "entity.system.default",
+              "entity.system.browsable"
+            ],
+            "uris": [
+              { "type": "text/plain" }
+            ]
+          },
+          {
+            // NDEF_DISCOVERED（http/https/uia）：NFC 碰一碰打开网址。
+            // actions 必须为 "ohos.nfc.tag.action.TAG_FOUND"，后台匹配 NDEF 技术类型标签
+            "actions": [
+              "ohos.nfc.tag.action.TAG_FOUND"
+            ],
+            "uris": [
+              { "type": "tag-tech/Ndef" }
+            ]
+          }
+        ],
+        "metadata": [
+          {
+            "name": "ohos.ability.shortcuts",
+            "resource": "$profile:shortcuts_config"
+          }
+        ]
+      }
+    ],
+    "extensionAbilities": [
+      {
+        // 搜索小组件和透明搜索小组件 receiver。
+        // （meta-data android.appwidget.provider @xml/h、@xml/i）；鸿蒙 Form Kit 一个 form 扩展
+        // 承载两张卡片（form_config.json forms: searchWidget/transparentSearchWidget）
+        "name": "SearchFormAbility",
+        "srcEntry": "./ets/entryformability/SearchFormAbility.ets",
+        "label": "$string:search_widget_name",
+        "description": "$string:search_widget_desc",
+        "type": "form",
+        "exported": true,
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      },
+      {
+        "name": "EntryBackupAbility",
+        "srcEntry": "./ets/entrybackupability/EntryBackupAbility.ets",
+        "type": "backup",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.backup",
+            "resource": "$profile:backup_config"
+          }
+        ],
+      }
+    ]
+  }
+}

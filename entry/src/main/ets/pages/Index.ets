@@ -1,0 +1,4586 @@
+import { showViaToastOptions } from '../components/ViaToast'
+import { TabItem, RuleSubEntry, BookmarkFolderRec } from '../common/Types'
+import { maybeAutoWebDavSync } from '../common/BookmarkSync'
+import { showViaConfirm } from '../components/ViaConfirmDialog'
+import { UiaDialogButton } from '../components/UiaDialogButton'
+import { AppSettings, SavedTab, applyOrientationSetting } from '../common/Settings'
+import { ensureBuiltinTranslateScript } from '../common/BuiltinScripts'
+import { LogFileService } from '../common/LogFileService'
+import Logger from '../common/Logger'
+import { AdBlocker } from '../common/AdBlock'
+import { RuleSubManager } from '../common/RuleSubscriptions'
+import { BrowserDb } from '../common/Database'
+import { TabStore, OPEN_BOOKMARKS_EVENT_ID, PRELOAD_TAB_EVENT_ID } from '../common/TabStore'
+import { DownloadCoordinator, DOWNLOAD_CONFIRM_EVENT_ID } from '../common/Downloads'
+import { guessFileName, extOfMime, freshWebCookie, headerValue, parseLong, sniffDataUrlMime, dataUrlSizeEstimate, dataUrlRandomName } from '../common/DownloadEngine'
+import { dlSizeText } from '../common/DownloadNotifier'
+import { http } from '@kit.NetworkKit'
+import { BlobDownloader, blobToastText, BLOB_TOAST_EVENT_ID } from '../common/BlobDownloader'
+import { RedirectControl } from '../common/RedirectControl'
+import { TabWeb } from '../components/TabWeb'
+import { HomePage } from '../components/HomePage'
+import { parseHomeCss } from '../common/HomeCss'
+import { AddressBar } from '../components/AddressBar'
+import { Toolbar, toolbarBackgroundColor } from '../components/Toolbar'
+import { SearchOverlay } from '../components/SearchOverlay'
+import { SearchToolbar } from '../components/SearchToolbar'
+import { TabPanel } from '../components/TabPanel'
+import { AppBarHeader } from '../components/AppBar'
+import { MenuSheet } from '../components/MenuSheet'
+import { showViaToast } from '../components/ViaToast'
+import { OpenHarmonyQrScanner } from '../components/OpenHarmonyQrScanner'
+import { TranslateMenuDialog, openTranslateMenu } from '../components/TranslateMenu'
+import { buildAutoPageTranslateJs } from '../common/TranslateInject'
+import { FindBar } from '../components/FindBar'
+import { BookmarkPickerDialog } from '../components/BookmarkPickerDialog'
+import { Reader, READER_THEME_COLORS } from '../common/Reader'
+import { ViewSource } from '../common/ViewSource'
+import { ReadAloudController, ReadAloudTask, ReadAloudListener, sentencesFromJson } from '../common/ReadAloud'
+import { ReadAloudEngine } from '../common/Tts'
+import { ReadAloudPanel } from '../components/ReadAloudPanel'
+import { ReadAloudFloat } from '../components/ReadAloudFloat'
+import { TranslatePanel, TranslateState } from '../components/TranslatePanel'
+import { FreeSelectPanel } from '../components/FreeSelectPanel'
+import { freeSelectArmJs } from '../common/FreeSelect'
+import { AiPanel } from '../components/AiPanel'
+import { CopilotStore, AiAttachment } from '../common/CopilotStore'
+import { MediaListPage } from '../components/MediaListPage'
+import { VideoPlayerOverlay, VideoOverlayState } from '../components/VideoPlayerOverlay'
+import { systemShare } from '@kit.ShareKit'
+import { uniformTypeDescriptor as utd, preferences } from '@kit.ArkData'
+import { common } from '@kit.AbilityKit'
+import { webview } from '@kit.ArkWeb'
+import { window, mediaquery, display } from '@kit.ArkUI'
+import { fileIo } from '@kit.CoreFileKit'
+import { BusinessError, emitter, pasteboard } from '@kit.BasicServicesKit'
+import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit'
+import { util } from '@kit.ArkTS'
+import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, extractUrlsFromText } from '../common/SearchEngines'
+import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
+import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
+import { dispatchAppLaunch } from '../components/AppLaunch'
+import { RemoteConfig } from '../common/RemoteConfig'
+import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
+import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
+import { ThemeColorCache } from '../common/ThemeColorCache'
+import { computeDialogWidthVp } from '../components/ViaDialogCard'
+import { ViaListDialog } from '../components/ViaListDialog'
+import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
+import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
+import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_PARALLAX_RATIO } from '../view/PageTransitions'
+
+const EXIT_INTERVAL: number = 1500
+const PROGRESS_GRADIENT: LinearGradient = {
+  angle: 90,
+  colors: [['#59C2E5', 0], ['#A687E0', 1]]
+}
+const EXTERNAL_LINK_EVENT_ID = 10002
+const OPEN_DOWNLOADS_EVENT_ID = 10003
+// 双击返回显式退出；退出清除仅在显式退出时执行
+const EXIT_CLEAR_EVENT_ID = 10005
+// 抽取正文 innerText（阅读模式覆盖层；类名统一 uia-reader-body）
+const READ_ALOUD_EXTRACT_JS: string =
+  '(function(){try{var e=document.getElementsByClassName("uia-reader-body"),n=e.length>0?e[0].innerText:document.body.innerText;return JSON.stringify(n.split("\\n"))}catch(e){}})()'
+// 保存网页降级序列化：canvas 转 img data URL（跨域污染 catch 跳过）+ outerHTML
+const SAVE_PAGE_SERIALIZE_JS: string =
+  '(function(){try{var cs=document.querySelectorAll("canvas");' +
+  'for(var i=0;i<cs.length;i++){var c=cs[i];try{var d=c.toDataURL("image/png");' +
+  'if(d&&d.length>0){var img=document.createElement("img");img.src=d;' +
+  'img.width=c.width;img.height=c.height;img.style.cssText=c.style.cssText;' +
+  'c.parentNode.replaceChild(img,c)}}catch(e){}}}catch(e){}' +
+  'return document.documentElement.outerHTML})()'
+
+// 文件名清洗：trim、[/\:*?"<>|]→'-'、UTF-8 ≤200 字节
+function sanitizeFileName(raw: string): string {
+  const trimmed = raw.trim()
+  if (trimmed === '') {
+    return ''
+  }
+  let cleaned = trimmed.replace(/[/\\:*?"<>|]/g, '-')
+  const encoder = new util.TextEncoder()
+  if (encoder.encodeInto(cleaned).length > 200) {
+    let lo = 0
+    let hi = cleaned.length
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2)
+      if (encoder.encodeInto(cleaned.substring(0, mid)).length <= 200) {
+        lo = mid
+      } else {
+        hi = mid - 1
+      }
+    }
+    cleaned = cleaned.substring(0, lo)
+  }
+  return cleaned
+}
+
+// 应用布局：0=传统 1=工具栏在上 2=工具栏在下 3=双行
+const LAYOUT_TRADITIONAL: number = 0
+const LAYOUT_TOOLBAR_TOP: number = 1
+const LAYOUT_TOOLBAR_BOTTOM: number = 2
+const LAYOUT_DOUBLE: number = 3
+// 配色过渡动画时长（ms）
+const COLOR_ANIM_DURATION: number = 240
+
+// 隐藏进度的载体：@Trace 保证每帧进度写入只更新
+// 读取该属性的位移节点（顶栏/底栏/网页视口），Index 整树不随帧重建。
+@ObservedV2
+class ToolbarAnimState {
+  @Trace progress: number = 0
+}
+
+@Entry
+@ComponentV2
+struct Index {
+  // @Local 仅为让 @Monitor('settings.xxx') 的监听根成为合法状态变量
+  // （官方约束：未被 @Local/@Param/@Provider/@Consumer/@Computed 装饰的变量无法被 @Monitor 监听）；
+  // 仍持有 AppSettings 单例引用，不新建实例，初始化时机不变。
+  @Local settings: AppSettings = AppSettings.getInstance()
+  // 反映系统栏当前是否可见：@Local 让 effectiveInset* 与布局同步刷新。
+  @Local systemBarsVisible: boolean = true
+  private systemBarsHiddenByToolbar: boolean = false
+  // 工具栏当前背景色的动画值（240ms 渐变驱动）。
+  // 空串 = 未初始化（首次直接落值不动画）。
+  @Local animatedToolbarBg: string = ''
+  // 同上：@Monitor('tabStore.currentIndex') 的监听根需为状态变量
+  @Local tabStore: TabStore = TabStore.getInstance()
+  private db: BrowserDb = BrowserDb.getInstance()
+  private downloads: DownloadCoordinator = DownloadCoordinator.getInstance()
+  private mainNavStack: NavPathStack = new NavPathStack()
+  // 主标签容器控制器：后台新开标签经 preloadItems 强制构建 TabContent
+  // （Tabs/TabContent 懒构建，不构建则 Web 不挂载、页面不加载、标题不刷新）
+  private tabsController: TabsController = new TabsController()
+  // 主页内容视差位移（vp）：隐藏时从 0→-30%，显示时从 -30%→0，
+  // 由 setInterception.willShow 与页面转场同帧驱动（见 aboutToAppear）
+  @Local homeParallaxX: number = 0
+  // 主页内容是否参与渲染：页面常驻栈内时停渲染，
+  // 返回前先恢复——避免「设置背景」等透明页透出停在 -30% 处的主页
+  @Local homeContentVisible: boolean = true
+  // 主页实测宽（vp）：-30% 视差换算基准（onAreaChange 回写）
+  private homeWidthVp: number = 0
+  // 视差代数：防上一次 push 的 onFinish 在快速往返时误停主页渲染
+  private homeParallaxGen: number = 0
+  @Local ready: boolean = false
+  @Local showSearch: boolean = false
+  @Local searchInitialText: string = ''
+  @Local showTabPanel: boolean = false
+  @Local showMenu: boolean = false
+  @Local showOpenHarmonyScanner: boolean = false
+  @Local showFindBar: boolean = false
+
+  @Local showAi: boolean = false
+  // b9/g 面板呈现参数（ba() 时计算）：附件、绑定线程、宽高
+  @Local aiAttachment: AiAttachment | null = null
+  @Local aiInitThreadId: string = ''
+  @Local aiPanelHeightVp: number = 0
+  @Local aiPanelWidthVp: number = 0
+  // e0 面板返回键处理（registerBack 注册）
+  private aiBackHandler: (() => boolean) | null = null
+  @Local showMediaList: boolean = false
+  @Local mediaList: string[] = []
+  @Local exitHintTime: number = 0
+  // 游戏模式双击返回退出计时
+  @Local gameModeBackTime: number = 0
+  // 下载确认弹层
+  @Local downloadConfirm: PendingDownloadUi | null = null
+  // 保存网页弹窗：标题/输入/保存为 PDF 复选框
+  private savePageDialogActive: boolean = false
+  private savePageDialogId: number = -1
+  // 朗读：悬浮控件/面板/Snackbar
+  private readAloudController: ReadAloudController = ReadAloudController.getInstance()
+  @Local showReadAloudPanel: boolean = false
+  @Local readAloudFloatVisible: boolean = false
+  @Local readAloudPlaying: boolean = false
+  private readAloudTaskId: string | null = null
+  private readAloudListener: ReadAloudListener = (task: ReadAloudTask) => {
+    this.onReadAloudTaskChanged(task)
+  }
+  @Local snackbarText: string = ''
+  @Local snackbarActionText: string = ''
+  @Local snackbarActionPressed: boolean = false
+  private snackbarCallback: (() => void) | null = null
+  private snackbarTimer: number = -1
+  // 全屏视频播放器
+  videoOverlay: VideoOverlayState = VideoOverlayState.getInstance()
+  private insets: UiInsets = UiInsets.getInstance()
+  @Local isLandscape: boolean = false
+  private landscapeListener: mediaquery.MediaQueryListener | null = null
+  // 设备物理方向（display 的 orientation），仅用于布局映射：
+  //   横屏时布局 0→1、3→2。取系统物理方向，不取窗口宽高比；
+  //   鸿蒙 PC/平板宽窗口的 mediaquery (orientation:landscape) 恒为真，会误把「传统」改成布局1。
+  // 故单独用 display.Display.orientation 物理枚举判定（display.d.ts:929-966）。
+  @Local physicalLandscape: boolean = false
+  private displayChangeCallback: (id: number) => void = (id: number): void => {
+    this.refreshPhysicalOrientation()
+    // 方向变化即重算布局：面板类（菜单/标签/查找条）
+    // 的 N8() 宽与贴边距依赖窗口短边，旋转后必须重新发布，否则横屏残留竖屏尺寸。
+    this.publishMenuMetrics()
+  }
+  // 折叠屏电脑模式三开关（实验页，仅可折叠设备注册）：
+  // 「展开后打开」展开置全局电脑模式、「合上后关闭」合上关闭全局电脑模式，
+  // 默认当前页不重载（后续页面 onPageBegin→applyUa 自动按新模式 UA 发请求）；
+  // 「立即应用」开启时当前页在模式切换后立即刷新应用新模式
+  private foldStatusCallback: (status: display.FoldStatus) => void = (status: display.FoldStatus): void => {
+    const s = this.settings
+    let changed = false
+    if (status === display.FoldStatus.FOLD_STATUS_EXPANDED) {
+      if (s.foldAutoPcMode && s.desktopAllSites !== 1) {
+        s.setDesktopAllSites(1)
+        changed = true
+      }
+    } else if (status === display.FoldStatus.FOLD_STATUS_FOLDED) {
+      if (s.foldAutoClosePcMode && s.desktopAllSites === 1) {
+        s.setDesktopAllSites(0)
+        changed = true
+      }
+    }
+    if (changed && s.foldPcModeCurrentPage) {
+      try {
+        const tab = this.tabStore.current()
+        if (!tab.isHomePage()) {
+          tab.controller.refresh()
+        }
+      } catch (error) {
+        console.error('refresh after fold pc mode change failed')
+      }
+    }
+  }
+  // ============ 自动隐藏操作栏（fullscreenmode 三态 + 竖滑手势） ============
+  // 隐藏进度，0=显示 1=隐藏；
+  // 顶栏 ty=-p*h、底栏 ty=+p*h、网页容器 ty=h*(1-p)（工具栏在上时）。
+  // 每帧仅更新位移量；此处用 @ObservedV2/@Trace 细粒度状态对齐：
+  // 进度每帧变化只刷新绑定它的三个位移节点，不触发整页重建（掉帧根因）。
+  toolbarAnim: ToolbarAnimState = new ToolbarAnimState()
+  // 工具栏显示态
+  private toolbarShown: boolean = true
+  // 动画期间防重入
+  private toolbarAnimRunning: boolean = false
+  // 点击隐藏（模式2）的 FAB
+  @Local fabVisible: boolean = false
+  @Local fabAlpha: number = 0
+  @Local fabOffsetX: number = 0
+  @Local fabOffsetY: number = 0
+  @Local fabAlignLeft: boolean = false
+  @Local fabAlignRight: boolean = true
+  @Local fabAlignTop: boolean = false
+  @Local fabAlignBottom: boolean = true
+  // FAB 对齐：既非 LEFT 也非 RIGHT → 水平居中；非 BOTTOM → 垂直居中
+  @Local fabCenterH: boolean = false
+  @Local fabCenterV: boolean = false
+  @Local fabMargin: number = 36
+  @Local fabSize: number = 42
+  private fabShown: boolean = false
+  private fabDragBaseX: number = 0
+  private fabDragBaseY: number = 0
+  @Local fabFreeDrag: boolean = false
+  // 竖滑手势状态机（slop 用 8vp≈系统 touchSlop）
+  private autoHideGesture: AutoHideGesture = new AutoHideGesture(vp2px(8))
+  // 位移基准 = 实测栏高；由 onAreaChange 回填
+  @Local topBarHeightVp: number = 0
+  @Local bottomBarHeightVp: number = 0
+  // 宿主实现（对象字面量需显式类型，拆为独立类避免 arkts-no-untyped-obj-literals）
+  private autoHideHost: IndexAutoHideHost = new IndexAutoHideHost(this)
+  // 音量键翻页：开启时消费音量上/下键滚动网页
+  private volumeKeyConsumed: boolean = false
+  private volumeUpFunc: (event: InputKeyEvent) => void = () => {
+  }
+  private volumeDownFunc: (event: InputKeyEvent) => void = () => {
+  }
+
+  @Monitor('settings.volumePageFlip')
+  onVolumePageFlipChange(): void {
+    this.syncVolumeKeyConsumers()
+  }
+
+  // 设置变更（显示状态栏 / 全屏开关）时按当前两栏状态重算系统栏显隐
+  @Monitor('settings.showStatusBar', 'settings.fullScreen')
+  onSystemBarSettingChange(): void {
+    const baseVisible = this.settings.showStatusBar && !this.settings.fullScreen
+    this.applySystemBarsVisible(baseVisible && !this.systemBarsHiddenByToolbar)
+  }
+
+  // 夜间态切换时同步系统栏内容明暗
+  @Monitor('settings.nightMode2')
+  onNightModeChange(): void {
+    this.syncSystemBarContentColor()
+  }
+
+  // 系统栏内容明暗同步：
+  // 系统栏内容明暗跟随「工具栏当前实际背景」的亮度，
+  // 非只跟随夜间开关。theme-color 自适应到深色网页、主页深色自设背景时必须切白色内容，
+  // 否则黑字叠深底 → 状态栏时间/电量隐形。
+  // darkContent 的取色口径与 Toolbar.toolbarAccent 完全一致（toolbarBackgroundColor +
+  // resolveColorHex），保证「工具栏图标变白」与「状态栏文字变白」永远同帧。
+  private syncSystemBarContentColor(): void {
+    const win = AppStorage.get<window.Window>('mainWindow')
+    if (win === undefined) {
+      return
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
+    applySystemBarContentColor(win, systemBarDarkContent(this.tabStore.current(), this.settings, ctx))
+    // 配色变化触发 240ms 渐变
+    this.runToolbarColorAnimation()
+  }
+
+  // 网页 theme-color 落定即刷新配色。
+  // @Monitor 路径不支持方法调用（tabStore.current().themeColor 非法），
+  // 由 TabWeb syncThemeColor 落定后经 onPageThemeColor 回调宿主。
+  onTabThemeColorSettled(): void {
+    this.syncSystemBarContentColor()
+  }
+
+  // 背景色变化时 240ms 渐变到新色；颜色没变则瞬切。本端用
+  // animateTo 驱动 @Local 动画色，底栏容器与工具栏背景统一从这里取值。
+  private runToolbarColorAnimation(): void {
+    const tab = this.tabStore.current()
+    if (tab === undefined) {
+      return
+    }
+    const targetHex = resolveColorHex(toolbarBackgroundColor(tab, this.settings),
+      this.getUIContext().getHostContext() as common.UIAbilityContext)
+    if (targetHex === this.animatedToolbarBg) {
+      return
+    }
+    // animateTo 闭包内改 @Local 状态即按 duration 补间（隐式动画），ArgbEvaluator 等价
+    this.getUIContext().animateTo({ duration: COLOR_ANIM_DURATION, curve: Curve.Linear }, () => {
+      this.animatedToolbarBg = targetHex
+    })
+  }
+
+  // 切标签后系统栏跟随新标签的工具栏背景
+  @Monitor('tabStore.currentIndex')
+  onCurrentTabChange(): void {
+    this.syncSystemBarContentColor()
+  }
+
+  // theme-color 开关/主页背景变化都会改变工具栏实际底色，系统栏跟随
+  @Monitor('settings.toolbarColorAdapt', 'settings.homeBgColor')
+  onToolbarBgSettingChange(): void {
+    this.syncSystemBarContentColor()
+  }
+
+  private syncVolumeKeyConsumers(): void {
+    if (this.settings.volumePageFlip && !this.volumeKeyConsumed) {
+      try {
+        const up: inputConsumer.KeyPressedConfig = {
+          key: KeyCode.KEYCODE_VOLUME_UP,
+          action: 1,
+          isRepeat: false
+        }
+        const down: inputConsumer.KeyPressedConfig = {
+          key: KeyCode.KEYCODE_VOLUME_DOWN,
+          action: 1,
+          isRepeat: false
+        }
+        this.volumeUpFunc = (_event: InputKeyEvent) => {
+          this.scrollCurrentPage(-1)
+        }
+        this.volumeDownFunc = (_event: InputKeyEvent) => {
+          this.scrollCurrentPage(1)
+        }
+        inputConsumer.on('keyPressed', up, this.volumeUpFunc)
+        inputConsumer.on('keyPressed', down, this.volumeDownFunc)
+        this.volumeKeyConsumed = true
+      } catch (error) {
+        console.error('subscribe volume key failed')
+      }
+    } else if (!this.settings.volumePageFlip && this.volumeKeyConsumed) {
+      try {
+        inputConsumer.off('keyPressed', this.volumeUpFunc)
+        inputConsumer.off('keyPressed', this.volumeDownFunc)
+      } catch (error) {
+        console.error('unsubscribe volume key failed')
+      }
+      this.volumeKeyConsumed = false
+    }
+  }
+
+  // 音量键翻页：按一屏高度滚动当前网页
+  private scrollCurrentPage(direction: number): void {
+    const tab = this.tabStore.current()
+    if (tab.isHomePage()) {
+      return
+    }
+    try {
+      tab.controller.runJavaScript(`window.scrollBy(0, ${direction} * window.innerHeight * 0.8)`)
+    } catch (error) {
+      console.error('volume page flip failed')
+    }
+  }
+
+  aboutToAppear(): void {
+    this.bootstrap()
+    // 主页内容转场钩子：打开设置、书签等二级页时，浏览器内容作为被隐藏的旧页
+    // 整体做 exit 位移 0→-30%（anim/g，220ms），返回时 popEnter -30%→0（anim/h）。
+    // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
+    // 故经 setInterception.willShow（转场前回调）驱动 homeParallaxX；
+    // 时长/曲线与 buildNavSlide 完全一致（220ms + Curve.EaseInOut）保证同速。
+    this.mainNavStack.setInterception({
+      willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
+        operation: NavigationOperation, isAnimated: boolean): void => {
+        if (to === 'navBar' && operation === NavigationOperation.POP) {
+          // 返回主页：先恢复渲染（此刻仍处 -30%、被退出页覆盖不可见），再随转场回位
+          this.homeContentVisible = true
+          this.homeParallaxGen++
+          if (isAnimated) {
+            this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: Curve.EaseInOut }, () => {
+              this.homeParallaxX = 0
+            })
+          } else {
+            this.homeParallaxX = 0
+          }
+        } else if (from === 'navBar' && operation === NavigationOperation.PUSH) {
+          // 离开主页：主页整体左移让位，转场结束后停渲染（代数守卫防快速往返误隐）
+          this.homeParallaxGen++
+          if (isAnimated) {
+            const gen: number = this.homeParallaxGen
+            this.getUIContext().animateTo({
+              duration: NAV_SLIDE_DURATION_MS,
+              curve: Curve.EaseInOut,
+              onFinish: (): void => {
+                if (gen === this.homeParallaxGen) {
+                  this.homeContentVisible = false
+                }
+              }
+            }, () => {
+              this.homeParallaxX = -this.homeWidthVp * NAV_SLIDE_PARALLAX_RATIO
+            })
+          } else {
+            this.homeParallaxX = -this.homeWidthVp * NAV_SLIDE_PARALLAX_RATIO
+            this.homeContentVisible = false
+          }
+        }
+      }
+    })
+    // 竖滑手势状态机绑定宿主
+    this.autoHideGesture.bind(this.autoHideHost)
+    // 横屏时布局 0→1、3→2
+    this.landscapeListener = this.getUIContext().getMediaQuery()
+      .matchMediaSync('(orientation: landscape)')
+    this.landscapeListener.on('change', (result: mediaquery.MediaQueryResult) => {
+      this.isLandscape = result.matches
+      // 窗口宽高比变化即重算面板尺寸（N8() 依赖窗口短边；PC/平板分屏拖拽也走这里）
+      this.publishMenuMetrics()
+    })
+    this.isLandscape = this.landscapeListener.matches
+    // 设备物理方向初值 + 旋转订阅（display.on('change') 在方向变化时回调）
+    this.refreshPhysicalOrientation()
+    try {
+      display.on('change', this.displayChangeCallback)
+    } catch (error) {
+      console.error(`display.on change failed: ${error}`)
+    }
+    // 可折叠设备才注册折叠状态监听（foldStatusChange 仅折叠屏有意义）
+    let foldable = false
+    try {
+      foldable = display.isFoldable()
+    } catch (error) {
+      console.error(`display.isFoldable failed: ${error}`)
+    }
+    if (foldable) {
+      try {
+        display.on('foldStatusChange', this.foldStatusCallback)
+      } catch (error) {
+        console.error(`display.on foldStatusChange failed: ${error}`)
+      }
+    }
+    emitter.on({ eventId: EXTERNAL_LINK_EVENT_ID }, (event: emitter.EventData) => {
+      const data = event.data as Record<string, Object>
+      const linkUrl = data['linkUrl']
+      const external = data['external']
+      if (typeof linkUrl === 'string' && linkUrl !== '') {
+        // 分享文本走 URL 判定/搜索，不走外链确认
+        if (data['sharedText'] === true) {
+          // EntryAbility 侧同时写了 AppStorage 兜底（getSharedData 异步，可能在订阅前完成），
+          // 这里立即消费并清空，避免 bootstrap 末尾再重复打开一次
+          AppStorage.setOrCreate('uia_launch_url', '')
+          AppStorage.setOrCreate('uia_launch_external', false)
+          AppStorage.setOrCreate('uia_shared_text', false)
+          this.openReceivedText(linkUrl)
+          return
+        }
+        this.openExternalLink(linkUrl, external !== false)
+      }
+    })
+    // 热启动 uia:// 内部命令（EntryAbility.onNewWant → AppStorage 'uia_internal_cmd'）
+    emitter.on({ eventId: UIA_CMD_EVENT_ID }, () => {
+      this.handleInternalCmd()
+    })
+    // 跨源重定向需询问时，TabWeb 拦住导航并投递请求，
+    // 宿主层用 Snackbar 呈现「允许页面重定向到 %s 吗？」+「允许一次」。
+    // 点击动作：放行该次并 loadUrl 目标。
+    emitter.on({ eventId: UIA_REDIRECT_EVENT_ID }, () => {
+      const raw = AppStorage.get<string>('uia_redirect_request')
+      if (typeof raw !== 'string' || raw === '') {
+        return
+      }
+      let req: Record<string, Object>
+      try {
+        req = JSON.parse(raw) as Record<string, Object>
+      } catch (error) {
+        return
+      }
+      const tabId = req['tabId']
+      const targetUrl = req['url']
+      const message = req['message']
+      const actionText = req['action']
+      if (typeof tabId !== 'number' || typeof targetUrl !== 'string' ||
+        typeof message !== 'string' || typeof actionText !== 'string') {
+        return
+      }
+      this.showSnackbar(message, actionText, (): void => {
+        // 点击即消费：先清掉请求再放行，避免重复点击复用陈旧目标
+        AppStorage.delete('uia_redirect_request')
+        this.applyRedirectAllowOnce(tabId, targetUrl)
+      })
+    })
+    // 站点设定页带 changed&1 返回时——
+    //   1. 清该 WebView 的站点配置缓存标记 → ArkWeb 无此标记，
+    //      但 .javaScriptAccess/.imageAccess/.textZoomRatio 等均为响应式属性，settings 变更即重建；
+    //   2. 重新应用站点设置（UA 由 onLoadIntercept/onPageBegin 的 applyUa 重设）；
+    //   3. reload() 让新设置立刻生效。
+    emitter.on({ eventId: UIA_SITE_CONF_CHANGED_EVENT_ID }, () => {
+      const tabs = this.tabStore.tabs
+      for (let i = 0; i < tabs.length; i++) {
+        if (tabs[i].isHomePage()) {
+          continue
+        }
+        try {
+          tabs[i].controller.refresh()
+        } catch (error) {
+          console.error('reload after site conf change failed')
+        }
+      }
+    })
+    emitter.on({ eventId: DOWNLOAD_CONFIRM_EVENT_ID }, (event: emitter.EventData) => {
+      const data = event.data as Record<string, Object>
+      const kind = data['kind']
+      const guid = data['guid']
+      const url = data['url']
+      const fileName = data['fileName']
+      const size = data['size']
+      const sourceTabId = data['sourceTabId']
+      const mime = data['mime']
+      if (typeof url !== 'string' || typeof fileName !== 'string') {
+        return
+      }
+      let sourceTab: TabItem | null = null
+      if (typeof sourceTabId === 'number') {
+        const tabs = this.tabStore.tabs
+        for (let i = 0; i < tabs.length; i++) {
+          if (tabs[i].id === sourceTabId) {
+            sourceTab = tabs[i]
+            break
+          }
+        }
+      }
+      if (sourceTab === null && kind === 'web') {
+        sourceTab = this.tabStore.current()
+      }
+      let pageUa = ''
+      if (sourceTab !== null) {
+        try {
+          pageUa = sourceTab.controller.getUserAgent()
+        } catch (error) {
+          pageUa = ''
+        }
+      }
+      // UA 仅 web 类透传；HEAD 请求不带 UA。
+      this.downloadConfirm = new PendingDownloadUi(
+        kind === 'blob' ? 'blob' : (kind === 'url' ? 'url' : 'web'),
+        typeof guid === 'string' ? guid : '',
+        url,
+        fileName,
+        typeof size === 'number' ? size : 0,
+        sourceTab === null ? '' : sourceTab.url,
+        kind === 'web' ? pageUa : '',
+        sourceTab === null ? -1 : sourceTab.id,
+        typeof mime === 'string' ? mime : ''
+      )
+      // 下载接管时来源标签进入下载地址的普通页状态：
+      // 页面空白渲染、地址栏/标题为下载地址、右上角刷新、非主页态。
+      // 标签已落在下载地址时（页面回调已同步）跳过。
+      if (kind === 'web' && sourceTab !== null && sourceTab.url !== url) {
+        sourceTab.url = url
+        sourceTab.title = url
+        sourceTab.loading = false
+        sourceTab.progress = 100
+        sourceTab.isError = false
+      }
+    })
+    // 主页模式=书签：新标签打开书签页
+    emitter.on({ eventId: OPEN_BOOKMARKS_EVENT_ID }, () => {
+      this.openPage('bookmarks')
+    })
+    // 后台新开标签：TabStore 发来预构建请求，强制构建该 TabContent，
+    // 让 Web 挂载并后台加载，
+    // 页面标题经 @Trace 实时刷新页签面板行。
+    emitter.on({ eventId: PRELOAD_TAB_EVENT_ID }, (event: emitter.EventData) => {
+      const data = event.data as Record<string, Object>
+      const tabId = data['tabId']
+      if (typeof tabId !== 'number') {
+        return
+      }
+      this.preloadTabById(tabId, 0)
+    })
+    // blob 传输 toast（开始/错误码 B00-B07）
+    emitter.on({ eventId: BLOB_TOAST_EVENT_ID }, (event: emitter.EventData) => {
+      const data = event.data as Record<string, Object>
+      const key = data['key']
+      const code = data['code']
+      if (typeof key !== 'string') {
+        return
+      }
+      const context = this.getUIContext().getHostContext()
+      if (context === undefined) {
+        return
+      }
+      showViaToastOptions(this.getUIContext(), {
+        message: blobToastText(context as common.UIAbilityContext, key, typeof code === 'number' ? code : -1)})
+    })
+    // 下载通知点击：打开下载页
+    emitter.on({ eventId: OPEN_DOWNLOADS_EVENT_ID }, () => {
+      this.openPage('downloads')
+    })
+    // 朗读任务监听
+    this.readAloudController.addListener(this.readAloudListener)
+  }
+
+  aboutToDisappear(): void {
+    if (this.landscapeListener !== null) {
+      this.landscapeListener.off('change')
+      this.landscapeListener = null
+    }
+    try {
+      display.off('change', this.displayChangeCallback)
+    } catch (error) {
+      console.error(`display.off change failed: ${error}`)
+    }
+    try {
+      display.off('foldStatusChange', this.foldStatusCallback)
+    } catch (error) {
+      console.error(`display.off foldStatusChange failed: ${error}`)
+    }
+    this.readAloudController.removeListener(this.readAloudListener)
+    ReadAloudEngine.getInstance().shutdown()
+    this.syncVolumeKeyConsumers()
+    this.tabStore.snapshot(this.settings)
+    this.settings.persistAdBlockTotal()
+  }
+
+  // v:// 内部命令全量分发（深链/Trampoline 入口）
+  // 打开书签快捷选择对话框（菜单长按书签 / 工具栏动作 30）。
+  // 与「书签管理页」不同：这是从当前页快速挑一个书签在新标签打开的对话框。
+  @Local showBookmarkPicker: boolean = false
+
+  private openBookmarkDialog(): void {
+    this.showBookmarkPicker = true
+  }
+
+  // 书签对话框选中后的落地：
+  // 无当前标签才新开；否则由当前标签加载。
+  // 即**当前标签存在时用当前标签打开**，不是新标签。
+  private navigateFromBookmarkPicker(url: string): void {
+    if (url === '') {
+      return
+    }
+    const current: TabItem = this.tabStore.current()
+    if (current === null || current === undefined) {
+      this.tabStore.newTabAt(url, false)
+      return
+    }
+    this.tabStore.navigate(url)
+  }
+
+  // 点击地址栏左图标前，若当前有面板/内部页面栈非空，
+  // 先关面板并 return true 拦截本次点击。
+  // 弹层优先级直接复用现有 onBackPress 的处理顺序。
+  private closeTopPanelsForLeftIcon(): boolean {
+    if (this.showMenu) {
+      this.showMenu = false
+      return true
+    }
+    if (this.showTabPanel) {
+      this.showTabPanel = false
+      return true
+    }
+    if (this.showSearch) {
+      this.showSearch = false
+      return true
+    }
+    if (this.showAi) {
+      if (this.aiBackHandler !== null) {
+        this.aiBackHandler()
+      } else {
+        this.showAi = false
+      }
+      return true
+    }
+    if (this.showMediaList) {
+      this.showMediaList = false
+      return true
+    }
+    if (this.showBookmarkPicker) {
+      this.showBookmarkPicker = false
+      return true
+    }
+    if (this.showFindBar) {
+      this.showFindBar = false
+      try {
+        this.tabStore.current().controller.clearMatches()
+      } catch (error) {
+      }
+      return true
+    }
+    return false
+  }
+
+  private handleInternalCmd(): void {
+    const raw = AppStorage.get<string>('uia_internal_cmd') ?? ''
+    if (raw === '') {
+      return
+    }
+    AppStorage.setOrCreate('uia_internal_cmd', '')
+    const cmd = parseUiaDeepLink(raw)
+    if (cmd === null) {
+      return
+    }
+    switch (cmd.kind) {
+      // v://bookmarks[/?folder=&folderName=] → 书签页；folder 有值时进对应文件夹
+      case UiaCmdKind.BOOKMARKS:
+        if (cmd.folder !== '' && !Number.isNaN(Number(cmd.folder))) {
+          this.openBookmarksAtFolder(Number(cmd.folder), cmd.folderName)
+        } else {
+          this.openPage('bookmarks')
+        }
+        break
+      // v://history → 历史页
+      case UiaCmdKind.HISTORY:
+        this.openPage('history')
+        break
+      // v://downloader → 下载页
+      case UiaCmdKind.DOWNLOADER:
+        this.openPage('downloads')
+        break
+      // v://skins → 皮肤页
+      case UiaCmdKind.SKINS:
+        this.openPage('skinPage')
+        break
+      // v://log：网络日志页（空记录守卫）
+      case UiaCmdKind.LOG:
+        if (this.tabStore.current().networkLogs.length === 0) {
+          showViaToastOptions(this.getUIContext(), {
+            message: $r('app.string.net_log_empty')})
+          break
+        }
+        this.mainNavStack.pushPathByName('netLog', '', true)
+        break
+      // v://offline：离线页面
+      case UiaCmdKind.OFFLINE:
+        this.openPage('offlinePage')
+        break
+      // v://about：关于
+      case UiaCmdKind.ABOUT:
+        this.openPage('settingsAbout')
+        break
+      // v://home：回主页
+      case UiaCmdKind.HOME:
+        if (!this.tabStore.current().isHomePage()) {
+          this.tabStore.gotoHome()
+        } else {
+          // 主页已显示时同样恢复操作栏
+          this.showToolbarsForPage()
+        }
+        break
+      // v://search：空 q 打开搜索；带 q 默认引擎搜索
+      case UiaCmdKind.SEARCH:
+        if (cmd.query === '') {
+          this.searchInitialText = ''
+          this.showSearch = true
+        } else {
+          this.tabStore.navigate(
+            buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), cmd.query))
+        }
+        break
+      // v://readaloud：朗读当前页
+      case UiaCmdKind.READ_ALOUD:
+        this.startReadAloud()
+        break
+      // history:// → 历史页
+      case UiaCmdKind.HISTORY_URI:
+        this.openPage('history')
+        break
+      // folder://X：按名称定位书签文件夹后进入（找不到落根目录）
+      case UiaCmdKind.FOLDER: {
+        let folderId = 0
+        let folderTitle = ''
+        try {
+          folderTitle = decodeURIComponent(cmd.url)
+        } catch (error) {
+          folderTitle = cmd.url
+        }
+        if (folderTitle !== '') {
+          BrowserDb.getInstance().listAllBookmarkFolders().then((folders: BookmarkFolderRec[]) => {
+            for (let i = 0; i < folders.length; i++) {
+              if (folders[i].title === folderTitle) {
+                this.openBookmarksAtFolder(folders[i].id, folders[i].title)
+                return
+              }
+            }
+            this.openPage('bookmarks')
+          }).catch(() => {
+            this.openPage('bookmarks')
+          })
+        } else {
+          this.openPage('bookmarks')
+        }
+        break
+      }
+      // 拦截页 / 错误页「继续」跳转。两条分支守卫不同：
+      //  · blocker/jump：严格 http:// 或 https:// 前缀才打开。
+      //  · error/jump：非空且非 javascript: 才打开（**明确阻止**脚本注入）。
+      // 早期实现无条件 navigate，既能被 javascript: 注入（error/jump），
+      // 也不符合「非 http(s) 不跳」的守卫要求。
+      case UiaCmdKind.BLOCKER_JUMP:
+      case UiaCmdKind.ERROR_JUMP: {
+        // DeepLink 解析层已按各自守卫过滤（isStrictHttp / isJavaScriptUrl），
+        // 此处再兜一层，避免将来有人绕过 parseUiaDeepLink 直接构造 cmd
+        const jumpUrl: string = cmd.url
+        if (jumpUrl === '' || isJavaScriptUrl(jumpUrl)) {
+          break
+        }
+        if (cmd.kind === UiaCmdKind.BLOCKER_JUMP && !isStrictHttp(jumpUrl)) {
+          break
+        }
+        this.tabStore.navigate(jumpUrl)
+        break
+      }
+      // v://scanner → 扫码（与菜单「扫描二维码」同一管线）
+      case UiaCmdKind.SCANNER:
+        this.startScan()
+        break
+      // v://translator/translate?text= → 翻译文本弹窗
+      case UiaCmdKind.TRANSLATE_TEXT:
+        TranslateState.getInstance().open(cmd.text)
+        break
+      // v://tabs/restore?ids=&selected= → 按 id 恢复标签并选中
+      case UiaCmdKind.TABS_RESTORE:
+        this.tabStore.restoreByIds(cmd.ids, cmd.selected)
+        break
+      // v:// 未知命令 → 站点目录页（6 入口）
+      case UiaCmdKind.CATALOG:
+        this.openPage('catalog')
+        break
+      // thunder:// / qqdl:// / flashget:// → 解出直链后走下载管线
+      case UiaCmdKind.SCHEME_DOWNLOAD: {
+        const link: string = cmd.url
+        if (link !== '') {
+          let pageUa = ''
+          try {
+            pageUa = this.tabStore.current().controller.getUserAgent()
+          } catch (error) {
+            pageUa = ''
+          }
+          const sourceTab = this.tabStore.current()
+          this.downloads.requestUrlDownload(link, sourceTab.url, pageUa, '', sourceTab.id)
+        }
+        break
+      }
+      // baidubox:// 系列 → 直接消费（什么都不做）；
+      // thunder/qqdl/flashget 解出空直链时同样已消费
+      case UiaCmdKind.SCHEME_IGNORED:
+        break
+      // file:// 且扩展名 pdf → 内置 PDF 查看器
+      // PdfViewerPage 的 param 是沙箱文件路径（同 TabWeb.openPdfPreview 的
+      // 「去 file:// 前缀 + decodeURIComponent」换算），不是 URI
+      case UiaCmdKind.SCHEME_PDF: {
+        let pdfPath: string = cmd.url.substring('file://'.length)
+        try {
+          pdfPath = decodeURIComponent(pdfPath)
+        } catch (error) {
+          pdfPath = cmd.url.substring('file://'.length)
+        }
+        if (pdfPath !== '') {
+          this.mainNavStack.pushPathByName('pdfViewer', pdfPath, true)
+        }
+        break
+      }
+      default:
+        break
+    }
+  }
+
+  // restoreclosedtabs=2：启动时优先询问是否恢复未关闭标签
+  private askPendingRestore(): void {
+    const pending = AppStorage.get<string>('uia_pending_restore_tabs') ?? ''
+    if (pending === '') {
+      return
+    }
+    const activeIndex = AppStorage.get<number>('uia_pending_restore_index') ?? 0
+    showViaConfirm(this.getUIContext(), {
+      message: $r('app.string.restore_session_ask'),
+      primaryButton: {
+        value: $r('app.string.cancel'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.restore_btn'),
+        action: () => {
+          try {
+            const saved = JSON.parse(pending) as SavedTab[]
+            this.tabStore.restoreSaved(saved, activeIndex)
+          } catch (error) {
+            console.error(`restore pending tabs failed: ${error instanceof Error ? error.message : String(error)}`)
+          } finally {
+            AppStorage.setOrCreate('uia_pending_restore_tabs', '')
+            AppStorage.setOrCreate('uia_pending_restore_index', 0)
+          }
+        }
+      },
+      cancel: () => {
+      },
+      autoCancel: false
+    })
+  }
+
+  private async bootstrap(): Promise<void> {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      console.error('host context unavailable')
+      return
+    }
+    await this.settings.init(context)
+    // 确保内置整页翻译脚本存在（id -101）
+    ensureBuiltinTranslateScript(context as common.UIAbilityContext, this.settings)
+    // 日志文件服务：开关状态读自 AppSettings，注入 Logger 的写盘 sink 与详细日志判定
+    LogFileService.getInstance().init(context as common.UIAbilityContext)
+    Logger.setFileSink((level: string, tag: string, message: string): void => {
+      LogFileService.getInstance().append(level, tag, message)
+    })
+    Logger.setVerboseGate((): boolean => LogFileService.getInstance().isVerbose())
+    this.syncVolumeKeyConsumers()
+    this.setupImmersiveWindow()
+    // 点击隐藏模式下初始化工具栏
+    this.initFabPosition()
+    applyOrientationSetting(context)
+    this.db.init(context).catch((error: BusinessError) => {
+      console.error(`database initialization failed: ${error.message}`)
+    })
+    CopilotStore.getInstance().init(context).catch((error: BusinessError) => {
+      console.error(`copilot initialization failed: ${error.message}`)
+    })
+    this.downloads.register(context)
+    // blob: 下载分片接收通道
+    BlobDownloader.getInstance().register(context as common.UIAbilityContext)
+    const adBlocker = AdBlocker.getInstance()
+    adBlocker.init(this.settings)
+    try {
+      const rawRules = await context.resourceManager.getRawFileContent('simple.txt')
+      const decoder = util.TextDecoder.create('utf-8')
+      adBlocker.setBuiltinRules(decoder.decodeToString(rawRules).split('\n'))
+    } catch (error) {
+      console.error(`load builtin ad rules failed: ${error instanceof Error ? error.message : String(error)}`)
+      adBlocker.setBuiltinRules([])
+    }
+    await this.tabStore.init(this.settings)
+    this.handleInternalCmd()
+    this.askPendingRestore()
+    if (AppStorage.get<boolean>('uia_open_downloads') === true) {
+      AppStorage.setOrCreate('uia_open_downloads', false)
+      this.openPage('downloads')
+    }
+    this.ready = true
+    this.loadPostStartupServices(context, adBlocker)
+    const launchUrl = AppStorage.get<string>('uia_launch_url') ?? ''
+    if (launchUrl !== '') {
+      AppStorage.setOrCreate('uia_launch_url', '')
+      const launchExternal = AppStorage.get<boolean>('uia_launch_external') ?? false
+      AppStorage.setOrCreate('uia_launch_external', false)
+      const launchSharedText = AppStorage.get<boolean>('uia_shared_text') ?? false
+      AppStorage.setOrCreate('uia_shared_text', false)
+      if (launchSharedText) {
+        this.openReceivedText(launchUrl)
+      } else {
+        this.openExternalLink(launchUrl, launchExternal)
+      }
+    }
+  }
+
+  private loadPostStartupServices(context: common.Context, adBlocker: AdBlocker): void {
+    // WebDAV 自动同步（开关开启时启动静默 SYNC）
+    maybeAutoWebDavSync()
+    CopilotStore.getInstance().init(context).catch((error: BusinessError) => {
+      console.error(`copilot initialization failed: ${error.message}`)
+    })
+    this.loadSubscriptionRules(context, adBlocker).catch((error: BusinessError) => {
+      console.error(`load subscription rules failed: ${error.message}`)
+    })
+  }
+
+  private async loadSubscriptionRules(context: common.Context, adBlocker: AdBlocker): Promise<void> {
+    const manager = RuleSubManager.getInstance()
+    await manager.loadEnabledInto(context, this.settings.ruleSubscriptions, adBlocker)
+    const updated = await manager.maybeAutoUpdate(
+      context, this.settings.ruleSubscriptions, this.settings.ruleAutoUpdate)
+    if (updated === null) {
+      return
+    }
+    for (let i = 0; i < updated.length; i++) {
+      this.settings.updateRuleSubEntry(updated[i].key, updated[i].ruleCount, updated[i].lastUpdate)
+    }
+    await manager.loadEnabledInto(context, this.settings.ruleSubscriptions, adBlocker)
+  }
+
+  // 接收分享文本的入口：
+  //   1) 严格 URL 且非 javascript: → 直开；javascript: → 按引擎搜索；
+  //   2) 否则从文本中抽 URL：0 条 → 按引擎搜索；1 条 → 直开该条；
+  //      多条 → 弹选择框（标题「提示」+ 正文原文 + 逐条 + 「打开全部」）。
+  // 直开：严格 http(s) 且已有同 URL 标签时切过去，不重复开。
+  private openReceivedText(text: string): void {
+    const trimmed = text.trim()
+    if (trimmed === '') {
+      return
+    }
+    if (isUrlLike(trimmed)) {
+      if (isJavaScriptUrl(trimmed)) {
+        this.navigateBySearch(trimmed)
+        return
+      }
+      this.openIncomingUrl(trimmed)
+      return
+    }
+    const found = extractUrlsFromText(trimmed)
+    if (found.length === 0) {
+      this.navigateBySearch(trimmed)
+      return
+    }
+    if (found.length === 1) {
+      this.openIncomingUrl(found[0])
+      return
+    }
+    this.showIncomingUrlChooser(trimmed, found)
+  }
+
+  private navigateBySearch(query: string): void {
+    this.tabStore.navigate(
+      buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), query))
+  }
+
+  // 严格 http(s) 且已有同 URL 标签 → 切换；否则新开标签。
+  // 其余 scheme（file:/data:/about: 等）不比重复，直接新开。
+  private openIncomingUrl(url: string): void {
+    if (isStrictHttp(url)) {
+      const index = this.tabStore.indexOfUrl(url)
+      if (index >= 0) {
+        this.tabStore.switchTo(index)
+        return
+      }
+    }
+    this.openExternalLink(url, false)
+  }
+
+  // 多条 URL 选择框。
+  // 标题「提示」，正文为原文；点单条 = 后台新标签（留在弹窗继续挑）；
+  // 确定钮「打开全部」= 逐条新标签、最后一条前台。
+  private showIncomingUrlChooser(text: string, urls: string[]): void {
+    const sheets: SheetInfo[] = []
+    for (let i = 0; i < urls.length; i++) {
+      const url = urls[i]
+      sheets.push({
+        title: url,
+        action: (): void => {
+          this.openIncomingUrlInNewTab(url, true)
+        }
+      })
+    }
+    sheets.push({
+      title: $r('app.string.orig_oy'),
+      action: (): void => {
+        for (let i = 0; i < urls.length; i++) {
+          this.openIncomingUrlInNewTab(urls[i], i < urls.length - 1)
+        }
+      }
+    })
+    this.getUIContext().showActionSheet({
+      title: '提示',
+      message: text,
+      sheets: sheets
+    })
+  }
+
+  // 新标签打开；background=true 时不切前台（用户可继续在弹窗里挑下一条）
+  private openIncomingUrlInNewTab(url: string, background: boolean): void {
+    this.tabStore.newTabAt(url, background)
+  }
+
+  // 后台标签预构建：按标签 id 定位（事件发出到处理之间索引可能因关闭/插入漂移）。
+  // preloadItems 要求子节点已提交进 Tabs：TabContent 由 ForEach 异步提交，
+  // 过早调用报 401 无效索引，按 50ms 退避重试；标签已被关掉则停。
+  private preloadTabById(tabId: number, attempt: number): void {
+    const tabs = this.tabStore.tabs
+    let index = -1
+    for (let i = 0; i < tabs.length; i++) {
+      if (tabs[i].id === tabId) {
+        index = i
+        break
+      }
+    }
+    if (index < 0) {
+      return
+    }
+    try {
+      this.tabsController.preloadItems([index]).then(() => {
+      }).catch((error: BusinessError) => {
+        this.retryPreloadTab(tabId, attempt, error)
+      })
+    } catch (error) {
+      this.retryPreloadTab(tabId, attempt, error as BusinessError)
+    }
+  }
+
+  private retryPreloadTab(tabId: number, attempt: number, error: BusinessError): void {
+    if (attempt >= 10) {
+      console.error(`preload tab ${tabId} failed: ${error.code} ${error.message}`)
+      return
+    }
+    setTimeout(() => {
+      this.preloadTabById(tabId, attempt + 1)
+    }, 50)
+  }
+
+  // 外部链接先过内部命令分发器：先判 v:// 内部命令，
+  // 不匹配再走特殊 scheme（thunder/qqdl/flashget 下载、baidubox 忽略、
+  // file://*.pdf 内置查看器），最后才交给系统拉起。
+  // 因此外部入口必须先尝试 parseUiaDeepLink，命中即按命令处理，未命中才开标签。
+  private openExternalLink(url: string, external: boolean): void {
+    const cmd = parseUiaDeepLink(url)
+    if (cmd === null) {
+      // 非 v://、非特殊 scheme：mailto/tel/sms/magnet/
+      // intent:///自定义 scheme 按档位拉起外部应用，其余（http(s) 等）才开标签
+      const launch = parseAppLaunch(url)
+      if (launch !== null) {
+        dispatchAppLaunch(this.getUIContext(), this.settings, launch, this.tabStore.current().url)
+        return
+      }
+      this.tabStore.navigate(url)
+      return
+    }
+    if (cmd.kind === UiaCmdKind.SCHEME_DOWNLOAD) {
+      let pageUa = ''
+      try {
+        pageUa = this.tabStore.current().controller.getUserAgent()
+      } catch (error) {
+        pageUa = ''
+      }
+      const sourceTab = this.tabStore.current()
+      this.downloads.requestUrlDownload(cmd.url, '', pageUa, '', sourceTab.id)
+      return
+    }
+    if (cmd.kind === UiaCmdKind.SCHEME_IGNORED) {
+      return
+    }
+    if (cmd.kind === UiaCmdKind.SCHEME_PDF) {
+      this.openPdfViewer(cmd.url)
+      return
+    }
+    // 其余 v:// 内部命令（含未知 → CATALOG、NONE → 无动作）统一交给同一分发器，
+    // 绝不再把 v://xxx 当网页 URL 塞进标签
+    AppStorage.setOrCreate('uia_internal_cmd', url)
+    this.handleInternalCmd()
+  }
+
+  // file:// 且扩展名 pdf → 内置 PDF 查看器。
+  // PdfViewerPage 的 param 是沙箱文件路径（与 TabWeb.openPdfPreview 同口径换算），不是 URI。
+  private openPdfViewer(fileUri: string): void {
+    let pdfPath: string = fileUri.substring('file://'.length)
+    try {
+      pdfPath = decodeURIComponent(pdfPath)
+    } catch (error) {
+      pdfPath = fileUri.substring('file://'.length)
+    }
+    if (pdfPath !== '') {
+      this.mainNavStack.pushPathByName('pdfViewer', pdfPath, true)
+    }
+  }
+
+  private setupImmersiveWindow(): void {
+    const win = AppStorage.get<window.Window>('mainWindow')
+    if (win === undefined) {
+      return
+    }
+    // 窗口背景色同步页面底色：旋转空帧不露白（详见 applyWindowBackgroundColor 注释）。
+    // 夜间切换走 settings.addNightListener 统一刷新。
+    applyWindowBackgroundColor(win)
+    // 基础值由设置决定；若此刻两栏已收起，则按拍板联动一并隐藏
+    const baseVisible = this.settings.showStatusBar && !this.settings.fullScreen
+    this.applySystemBarsVisible(baseVisible && !this.systemBarsHiddenByToolbar)
+    // 系统栏内容明暗跟随工具栏实际背景亮度（夜间态强制白）
+    this.syncSystemBarContentColor()
+    this.insets.refresh(win)
+    // 三键导航贴侧避让：观察 float_navigation_info，旋转（avoidAreaChange）时重跑 adapt 兜底
+    const adaptThreeKey = watchThreeKeyNavigation(win)
+    try {
+      win.on('avoidAreaChange', () => {
+        this.insets.refresh(win)
+        adaptThreeKey()
+      })
+    } catch (error) {
+      console.error('watch avoidAreaChange failed')
+    }
+    // 夜间切换后窗口背景随 colorMode 重新解析（page_bg base/dark 两套）
+    this.settings.addNightListener(() => {
+      applyWindowBackgroundColor(win)
+      // 夜间态变化同帧刷新系统栏内容明暗
+      this.syncSystemBarContentColor()
+    })
+  }
+
+  // 系统栏显隐统一入口（状态栏+导航栏整体切换）。仅当期望值变化时才调用窗口接口。
+  private applySystemBarsVisible(visible: boolean): void {
+    if (visible === this.systemBarsVisible) {
+      return
+    }
+    this.systemBarsVisible = visible
+    const win = AppStorage.get<window.Window>('mainWindow')
+    if (win === undefined) {
+      return
+    }
+    applyStatusBarVisible(win, visible)
+  }
+
+  // 工具栏显隐不联动系统状态栏；按状态栏设置与全屏状态独立控制。
+  private syncSystemBarsForToolbar(_hidden: boolean): void {
+    this.systemBarsHiddenByToolbar = false
+    const visible = this.settings.showStatusBar && !this.settings.fullScreen
+    this.applySystemBarsVisible(visible)
+  }
+
+  onBackPress(): boolean {
+    // 全屏视频时先退出全屏播放
+    if (this.videoOverlay.active) {
+      this.videoOverlay.requestExit()
+      return true
+    }
+    // 翻译面板先关闭
+    if (TranslateState.getInstance().visible) {
+      TranslateState.getInstance().close()
+      return true
+    }
+    if (this.showMediaList) {
+      this.showMediaList = false
+      return true
+    }
+    if (this.showSearch) {
+      this.showSearch = false
+      return true
+    }
+    if (this.showAi) {
+      // AI 面板优先交给自己的返回键处理（panelBack）
+      if (this.aiBackHandler !== null) {
+        this.aiBackHandler()
+      } else {
+        this.showAi = false
+      }
+      return true
+    }
+    if (this.showMenu) {
+      this.showMenu = false
+      return true
+    }
+    if (this.showTabPanel) {
+      this.showTabPanel = false
+      return true
+    }
+    if (this.showFindBar) {
+      this.showFindBar = false
+      try {
+        this.tabStore.current().controller.clearMatches()
+      } catch (error) {
+        console.error('clearMatches failed')
+      }
+      return true
+    }
+    // 下载确认层：返回时取消并清理登记。
+    if (this.downloadConfirm !== null) {
+      const info = this.downloadConfirm
+      if (info.kind === 'web') {
+        this.downloads.cancelPendingDownload(info.guid)
+      } else if (info.kind === 'blob') {
+        // blob 确认前无传输态
+      } else {
+        this.downloads.cancelPendingUrlDownload(info.guid)
+      }
+      this.downloadConfirm = null
+      return true
+    }
+    // 游戏模式：1500ms 内双击退出，首次提示「再按一次返回键退出游戏模式」，第二次关闭
+    if (this.settings.gameMode) {
+      const now = Date.now()
+      if (now - this.gameModeBackTime < 1500) {
+        this.gameModeBackTime = 0
+        this.settings.setGameMode(false)
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.game_mode_toast_off'), duration: 1500 })
+        // 退出游戏模式时隐藏操作栏（模式2）
+        this.hideToolbarsForPage()
+      } else {
+        this.gameModeBackTime = now
+        showViaToast(this.getUIContext(), $r('app.string.press_back_again_exit_game_mode'),
+          $r('app.media.uia_menu_game_mode'))
+      }
+      return true
+    }
+    const tab = this.tabStore.current()
+    // 隐身会话：可后退则后退，多标签关当前标签，否则结束会话
+    if (this.tabStore.sessionIncognito && tab.incognito) {
+      if (this.tabStore.canGoBack(tab)) {
+        this.tabStore.goBack(tab)
+        return true
+      }
+      if (this.tabStore.tabs.length > 1) {
+        this.tabStore.closeTab(this.tabStore.currentIndex)
+        return true
+      }
+      this.tabStore.exitIncognitoSession(false)
+      return true
+    }
+    if (!tab.isHomePage()) {
+      // 非主页：可后退则后退（加载中先 stop）；
+      // 不可后退且非主页 → 关闭当前标签
+      this.tabStore.goBack(tab)
+      return true
+    }
+    // 主页且多标签 → 关当前标签
+    if (this.tabStore.tabs.length > 1) {
+      this.tabStore.closeTab(this.tabStore.currentIndex)
+      return true
+    }
+    const now = Date.now()
+    if (now - this.exitHintTime < EXIT_INTERVAL) {
+      // 双击返回显式退出 → 执行退出清除
+      emitter.emit({ eventId: EXIT_CLEAR_EVENT_ID }, { data: {} })
+      return false
+    }
+    this.exitHintTime = now
+    showViaToast(this.getUIContext(), $r('app.string.press_back_again_exit'), $r('app.media.uia_ic_exit'))
+    return true
+  }
+
+  // ===== PC 键盘快捷键 =====
+
+  // 宿主按键分发入口（onInterceptKeyEvent / onKeyEvent 双通道共用）
+  private handlePcKey(event: KeyEvent): boolean {
+    if (event.type !== KeyType.Down) {
+      return false
+    }
+    const ctrl = this.pcModifierDown(event, 'Ctrl')
+    const alt = this.pcModifierDown(event, 'Alt')
+    const shift = this.pcModifierDown(event, 'Shift')
+    return this.dispatchPcKey(event.keyCode, ctrl, alt, shift)
+  }
+
+  // KeyEvent.getModifierKeyState（API 12）：查询 Ctrl/Alt/Shift 按下态
+  private pcModifierDown(event: KeyEvent, modifier: string): boolean {
+    try {
+      if (event.getModifierKeyState !== undefined) {
+        return event.getModifierKeyState([modifier])
+      }
+    } catch (error) {
+      console.error('getModifierKeyState failed')
+    }
+    return false
+  }
+
+  // 无弹层（无 Fragment 栈）才进入快捷键主流程
+  private pcOverlayOpen(): boolean {
+    return this.showMenu || this.showSearch || this.showTabPanel || this.showFindBar || this.showAi ||
+      this.showMediaList || this.downloadConfirm !== null || this.showReadAloudPanel ||
+      TranslateState.getInstance().visible
+  }
+
+  // 主场景：无弹层且未进入设置等二级页
+  private pcMainScene(): boolean {
+    return !this.pcOverlayOpen() && this.mainNavStack.size() === 0
+  }
+
+  // 弹层分支：仅 ESC（keyCode 111）关闭顶层弹层，其余按键放行
+  private pcEscape(): void {
+    if (this.pcOverlayOpen()) {
+      this.pcCloseTopOverlay()
+    }
+    // ESC：无弹层时消费、无动作
+  }
+
+  // 关闭顶层弹层（顺序与 onBackPress 一致）
+  private pcCloseTopOverlay(): void {
+    // 翻译面板：栈顶，最先关闭
+    if (TranslateState.getInstance().visible) {
+      TranslateState.getInstance().close()
+      return
+    }
+    if (this.showMediaList) {
+      this.showMediaList = false
+      return
+    }
+    if (this.showSearch) {
+      this.showSearch = false
+      return
+    }
+    if (this.showAi) {
+      if (this.aiBackHandler !== null) {
+        this.aiBackHandler()
+      } else {
+        this.showAi = false
+      }
+      return
+    }
+    if (this.showMenu) {
+      this.showMenu = false
+      return
+    }
+    if (this.showTabPanel) {
+      this.showTabPanel = false
+      return
+    }
+    if (this.showFindBar) {
+      this.showFindBar = false
+      try {
+        this.tabStore.current().controller.clearMatches()
+      } catch (error) {
+        console.error('clearMatches failed')
+      }
+      return
+    }
+    if (this.downloadConfirm !== null) {
+      const info = this.downloadConfirm
+      if (info.kind === 'web') {
+        this.downloads.cancelPendingDownload(info.guid)
+        } else if (info.kind === 'blob') {
+          // blob 确认前无传输态
+        } else {
+          this.downloads.cancelPendingUrlDownload(info.guid)
+        }
+      this.downloadConfirm = null
+      return
+    }
+    if (this.showReadAloudPanel) {
+      this.showReadAloudPanel = false
+    }
+  }
+
+  // 主场景 keyCode → 动作一一对应（Ctrl/Alt/F 系全量分支）
+  private dispatchPcKey(keyCode: number, ctrl: boolean, alt: boolean, shift: boolean): boolean {
+    if (keyCode === KeyCode.KEYCODE_ESCAPE) {
+      this.pcEscape()
+      return true
+    }
+    if (this.pcOverlayOpen() || this.mainNavStack.size() > 0) {
+      return false
+    }
+    if (keyCode === KeyCode.KEYCODE_HOME) {
+      // Alt+Home → 回主页
+      if (alt) {
+        this.pcGotoHome()
+        return true
+      }
+      return false
+    }
+    if (keyCode === KeyCode.KEYCODE_DPAD_LEFT) {
+      // Alt+← → 网页后退
+      if (alt) {
+        this.pcBackward()
+        return true
+      }
+      return false
+    }
+    if (keyCode === KeyCode.KEYCODE_DPAD_RIGHT) {
+      // Alt+→ → 网页前进
+      if (alt) {
+        this.pcForward()
+        return true
+      }
+      return false
+    }
+    if (keyCode === KeyCode.KEYCODE_TAB) {
+      // Ctrl+Tab → 下一个标签；Ctrl+Shift+Tab → 上一个标签
+      if (ctrl) {
+        if (shift) {
+          this.pcSwitchTab(-1)
+        } else {
+          this.pcSwitchTab(1)
+        }
+        return true
+      }
+      return false
+    }
+    if (keyCode === KeyCode.KEYCODE_MENU) {
+      // 菜单键 → 打开菜单
+      this.pcMenu()
+      return true
+    }
+    if (keyCode === KeyCode.KEYCODE_SEARCH) {
+      // 搜索键 → 聚焦地址栏
+      this.pcFocusAddress()
+      return true
+    }
+    if (keyCode === KeyCode.KEYCODE_F5) {
+      // F5 → 刷新
+      this.pcRefresh()
+      return true
+    }
+    if (keyCode === KeyCode.KEYCODE_PAGE_UP) {
+      // 上翻页
+      this.pcPageUp()
+      return true
+    }
+    if (keyCode === KeyCode.KEYCODE_PAGE_DOWN) {
+      // 下翻页
+      this.pcPageDown()
+      return true
+    }
+    if (ctrl) {
+      if (keyCode === KeyCode.KEYCODE_T) {
+        // Ctrl+T → 新建标签并聚焦地址
+        this.pcNewTab()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_U) {
+        // Ctrl+U → 查看源码
+        this.pcSource()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_W) {
+        // Ctrl+W → 关闭标签
+        this.pcCloseTab()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_B) {
+        // Ctrl+Shift+B → 书签
+        if (shift) {
+          this.pcBookmarks()
+          return true
+        }
+        return false
+      }
+      if (keyCode === KeyCode.KEYCODE_L) {
+        // Ctrl+L → 输入网址
+        this.pcFocusAddress()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_R) {
+        // Ctrl+R → 刷新
+        this.pcRefresh()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_D) {
+        // Ctrl+D → 添加书签
+        this.pcAddBookmark()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_F) {
+        // Ctrl+F → 页内查找
+        this.pcFind()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_G) {
+        // Ctrl+G → 查找下一个；+Shift → 上一个
+        if (shift) {
+          this.pcFindPrev()
+        } else {
+          this.pcFindNext()
+        }
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_H) {
+        // Ctrl+H → 历史
+        this.pcHistory()
+        return true
+      }
+      if (keyCode === KeyCode.KEYCODE_0) {
+        // Ctrl+0 → 切换到最后一个标签
+        this.pcTabDigit(0)
+        return true
+      }
+      if (keyCode >= KeyCode.KEYCODE_1 && keyCode <= KeyCode.KEYCODE_9) {
+        // Ctrl+1..9 → 切换到第 N 个标签
+        this.pcTabDigit(keyCode - KeyCode.KEYCODE_1 + 1)
+        return true
+      }
+      return false
+    }
+    if (alt && keyCode === KeyCode.KEYCODE_F) {
+      // Alt+F → 菜单
+      this.pcMenu()
+      return true
+    }
+    return false
+  }
+
+  // 新建前台标签（隐身会话内为隐身标签）并打开地址输入
+  private pcNewTab(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.tabStore.newTab(this.tabStore.sessionIncognito)
+    this.searchInitialText = ''
+    this.showSearch = true
+  }
+
+  // 关闭当前标签
+  private pcCloseTab(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.tabStore.closeTab(this.tabStore.currentIndex)
+  }
+
+  // 上/下一个标签（越界回绕）
+  private pcSwitchTab(delta: number): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    const count = this.tabStore.tabs.length
+    if (count === 0) {
+      return
+    }
+    let target = this.tabStore.currentIndex + delta
+    if (target < 0) {
+      target = count - 1
+    } else if (target >= count) {
+      target = 0
+    }
+    this.tabStore.switchTo(target)
+  }
+
+  // 网页后退（可退则退+stop，退到底非主页关标签，实时查询）
+  private pcBackward(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.tabStore.goBack(this.tabStore.current())
+  }
+
+  // 网页前进（可前进前进+stop，不可前进重开最近关闭标签）
+  private pcForward(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.tabStore.goForward(this.tabStore.current())
+  }
+
+  // 打开菜单（先发布菜单定位参数供 MenuSheet 取用）
+  private pcMenu(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.publishMenuMetrics()
+    this.showMenu = true
+  }
+
+  // 书签页
+  private pcBookmarks(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.openPage('bookmarks')
+  }
+
+  // 历史页
+  private pcHistory(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.openPage('history')
+  }
+
+  // 页内查找（弹层打开则先关闭再开查找）
+  private pcFind(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.showFindBar = true
+  }
+
+  // 聚焦地址栏（带入当前网址/剪贴板语义同地址栏点击）
+  private pcFocusAddress(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.searchInitialText = this.addressTapInitialText()
+    this.showSearch = true
+  }
+
+  // 刷新当前网页
+  private pcRefresh(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    const tab = this.tabStore.current()
+    if (tab.isHomePage()) {
+      return
+    }
+    try {
+      tab.controller.refresh()
+    } catch (error) {
+      console.error('refresh failed')
+    }
+  }
+
+  // 查看源码（复用工具栏命令实现）
+  private pcSource(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.handleToolbarCommand('viewSource')
+  }
+
+  // 添加书签（复用工具栏命令实现）
+  private pcAddBookmark(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.handleToolbarCommand('addBookmark')
+  }
+
+  // 查找下一个
+  private pcFindNext(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    try {
+      this.tabStore.current().controller.searchNext(true)
+    } catch (error) {
+      console.error('searchNext failed')
+    }
+  }
+
+  // 查找上一个
+  private pcFindPrev(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    try {
+      this.tabStore.current().controller.searchNext(false)
+    } catch (error) {
+      console.error('searchNext failed')
+    }
+  }
+
+  // 回主页（已在主页则不动作）
+  private pcGotoHome(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    if (!this.tabStore.current().isHomePage()) {
+      this.tabStore.gotoHome()
+    }
+  }
+
+  // 上翻页（0.8 屏动画滚动）
+  private pcPageUp(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.scrollCurrentPage(-1)
+  }
+
+  // 下翻页
+  private pcPageDown(): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    this.scrollCurrentPage(1)
+  }
+
+  // Ctrl+数字切换标签（0=最后一个）
+  private pcTabDigit(digit: number): void {
+    if (!this.pcMainScene()) {
+      return
+    }
+    const count = this.tabStore.tabs.length
+    if (count === 0) {
+      return
+    }
+    const target = digit === 0 ? count - 1 : digit - 1
+    if (target < count) {
+      this.tabStore.switchTo(target)
+    }
+  }
+
+  // 剪贴板文本经 AppStorage 传递后带入搜索输入框
+  private addressTapInitialText(): string {
+    const paste = AppStorage.get<string>('uia_paste_url') ?? ''
+    if (paste !== '') {
+      AppStorage.setOrCreate('uia_paste_url', '')
+      return paste
+    }
+    const tab = this.tabStore.current()
+    return tab.isHomePage() ? '' : tab.url
+  }
+
+  // ============ 菜单窗口尺寸（供 MenuSheet 取用） ============
+  // 菜单宽度 = min(容器短边, 上限)；贴边距布局 1 取 48、其余 80；gravity=LEFT|TOP。
+  // 大屏（screenLayout LARGE/XLARGE 且对角线 >= 7 英寸）且非布局 0 时：
+  //   宽 = min(短边 - 96dp, 384dp)。
+  // 鸿蒙侧等价判据：窗口短边 vp >= 600（ViaDialogCard 同口径的大屏分界）。
+  private largeScreenByShortSide(): boolean {
+    const shortVp: number = this.windowShortSideVp()
+    return shortVp >= 600
+  }
+
+  // 应用窗口短边（vp）：分屏/悬浮窗时需要窗口尺寸而非物理屏，
+  // 与 computeDialogWidthVp 同口径（AppStorage 的 mainWindow → windowRect，失败退物理屏）
+  private windowShortSideVp(): number {
+    try {
+      let wPx: number = 0
+      let hPx: number = 0
+      const win = AppStorage.get<window.Window>('mainWindow')
+      if (win) {
+        const rect = win.getWindowProperties().windowRect
+        wPx = rect.width
+        hPx = rect.height
+      }
+      if (wPx <= 0 || hPx <= 0) {
+        const d = display.getDefaultDisplaySync()
+        wPx = d.width
+        hPx = d.height
+      }
+      const density: number = display.getDefaultDisplaySync().densityPixels
+      if (density <= 0 || wPx <= 0) {
+        return 360
+      }
+      const wVp: number = wPx / density
+      const hVp: number = hPx / density
+      return Math.min(wVp, hVp)
+    } catch (error) {
+      return 360
+    }
+  }
+
+  // 应用窗口宽（vp）：查找条等贴右面板的右缘定位基准
+  private windowWidthVp(): number {
+    try {
+      let wPx: number = 0
+      const win = AppStorage.get<window.Window>('mainWindow')
+      if (win) {
+        wPx = win.getWindowProperties().windowRect.width
+      }
+      if (wPx <= 0) {
+        wPx = display.getDefaultDisplaySync().width
+      }
+      const density: number = display.getDefaultDisplaySync().densityPixels
+      return density > 0 && wPx > 0 ? wPx / density : 360
+    } catch (error) {
+      return 360
+    }
+  }
+
+  // 应用窗口高（vp）：菜单根高度基准（'uia_menu_root_height_vp' 发布源）
+  private windowHeightVp(): number {
+    try {
+      let hPx: number = 0
+      const win = AppStorage.get<window.Window>('mainWindow')
+      if (win) {
+        hPx = win.getWindowProperties().windowRect.height
+      }
+      if (hPx <= 0) {
+        hPx = display.getDefaultDisplaySync().height
+      }
+      const density: number = display.getDefaultDisplaySync().densityPixels
+      return density > 0 && hPx > 0 ? hPx / density : 800
+    } catch (error) {
+      return 800
+    }
+  }
+
+  // 菜单可用边长
+  menuAvailableSizeVp(): number {
+    const shortVp: number = this.windowShortSideVp()
+    if (!this.largeScreenByShortSide() || this.effectiveLayout() === LAYOUT_TRADITIONAL) {
+      return shortVp
+    }
+    return Math.min(shortVp - 96, 384)
+  }
+
+  // 贴顶/贴底参数：布局 1 取 48、其余 80 —— 仅决定弹窗贴顶/贴底，不产生任何边距。
+  menuSideGapVp(): number {
+    return this.effectiveLayout() === LAYOUT_TOOLBAR_TOP ? 48 : 80
+  }
+
+  // 打开菜单前把尺寸参数发布给 MenuSheet（MenuSheet 不在本域，取用端由主控接线）：
+  //   AppStorage 'uia_menu_size_vp'     : number  菜单可用边长
+  //   AppStorage 'uia_menu_side_gap_vp' : number  贴边距
+  //   AppStorage 'uia_menu_layout'      : number  有效布局（0/1/2/3）
+  private publishMenuMetrics(): void {
+    AppStorage.setOrCreate('uia_menu_root_height_vp', this.windowHeightVp())
+    AppStorage.setOrCreate('uia_menu_size_vp', this.menuAvailableSizeVp())
+    AppStorage.setOrCreate('uia_menu_side_gap_vp', this.menuSideGapVp())
+    AppStorage.setOrCreate('uia_menu_layout', this.effectiveLayout())
+    // 标签面板由 BELOW(顶栏)/ABOVE(底栏) 规则夹住：
+    // 面板贴的是内容区上下沿而非屏幕边缘，故一并发布实测栏高。
+    AppStorage.setOrCreate('uia_top_bar_height_vp', this.topBarHeightVp)
+    AppStorage.setOrCreate('uia_bottom_bar_height_vp', this.bottomBarHeightVp)
+  }
+
+  // 底栏容器背景取动画值 animatedToolbarBg（ArgbEvaluator 渐变）；
+  // 未初始化（空串）回退直接计算值 —— 首帧不起动画。
+  private animatedOrComputedBg(): ResourceColor {
+    // 透明分支直接返回透明色、不起 240ms 动画
+    if (this.barBgThrough()) {
+      return Color.Transparent
+    }
+    if (this.animatedToolbarBg !== '') {
+      return this.animatedToolbarBg
+    }
+    return toolbarBackgroundColor(this.tabStore.current(), this.settings)
+  }
+
+  // 主页有自定义背景图（bginfo bit7）时底栏容器/搜索工具栏背景全透明，壁纸透出；顶栏容器同口径。
+  private barBgThrough(): boolean {
+    return homeWallpaperThrough(this.tabStore.current(), this.settings)
+  }
+
+  private bottomBg(): ResourceColor {
+    // 主页背景图透出时顶栏容器同底栏一样全透明
+    if (this.barBgThrough()) {
+      return Color.Transparent
+    }
+    // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
+    if (this.tabStore.current().isHomePage() && !this.tabStore.current().pendingWindow
+      && this.settings.homeBgColor !== '') {
+      // 自设背景色经夜间黑滤镜后用于工具栏
+      return this.settings.nightBlend(this.settings.homeBgColor)
+    }
+    return $r('app.color.home_bg')
+  }
+
+  // 工具栏当前背景色：仅 theme-color 适配生效（背景为 hex 自定义色）时
+  // 返回该色，否则空串。夜间强制默认色。
+  private toolbarCustomBg(): string {
+    if (this.settings.isNightActive()) {
+      return ''
+    }
+    const bg = toolbarBackgroundColor(this.tabStore.current(), this.settings)
+    return typeof bg === 'string' ? bg : ''
+  }
+
+  // 设备物理方向。
+  // display.Orientation: PORTRAIT=0 / LANDSCAPE=1 / PORTRAIT_INVERTED=2 / LANDSCAPE_INVERTED=3
+  // 仅 LANDSCAPE(1) 与 LANDSCAPE_INVERTED(3) 为横屏；PC/平板未旋转时是 PORTRAIT，不触发映射。
+  private refreshPhysicalOrientation(): void {
+    try {
+      const o = display.getDefaultDisplaySync().orientation
+      this.physicalLandscape = o === display.Orientation.LANDSCAPE
+        || o === display.Orientation.LANDSCAPE_INVERTED
+    } catch (error) {
+      this.physicalLandscape = false
+    }
+  }
+
+  // 横屏时布局 0→1、3→2（判据为设备物理方向）。
+  // ★ 用户拍板的偏离项（2026-11-12，见 AGENTS.md 豁免项 0）：传统布局(0) 禁止做横屏映射。
+  //   PC/平板屏幕物理上恒为横向，display.Orientation 永远是 LANDSCAPE，若照映射，
+  //   用户选「传统布局」会被静默改写成布局1（地址栏与按钮挤成一行、整条贴顶），设置等于失效。
+  private effectiveLayout(): number {
+    const layout = this.settings.appLayout
+    if (layout === LAYOUT_TRADITIONAL) {
+      return LAYOUT_TRADITIONAL
+    }
+    if (!this.physicalLandscape) {
+      return layout
+    }
+    if (layout === LAYOUT_DOUBLE) {
+      return LAYOUT_TOOLBAR_BOTTOM
+    }
+    return layout
+  }
+
+  // ==================== 自动隐藏操作栏 ====================
+  // 总开关：fullscreenmode（默认 0）
+  //   0=总是显示、1=滑动隐藏/显示、2=点击隐藏/显示
+  // 仅布局 1/2（工具栏上/下）支持自动隐藏；传统(0)/双行(3)恒显。
+  // 语义：
+  //   隐藏进度：0=显示 1=隐藏（初始 0.0）；顶栏 ty=-p*h、底栏 ty=+p*h、
+  //   网页容器 ty=h*(1-p)（工具栏在上时贴顶）。
+  //   显示态（初始 true）。显示（FAB 点击/回主页/退出游戏模式）；隐藏（模式2）。
+
+  // 滑动手势触发条件：模式 1，或模式 2 且进度<1；且非全屏视频、非游戏模式、无弹层
+  private canAutoHideGesture(): boolean {
+    const mode = this.settings.toolbarAutoHide
+    if (mode !== 1 && !(mode === 2 && this.toolbarAnim.progress < 1)) {
+      return false
+    }
+    if (this.settings.gameMode || this.videoOverlay.active) {
+      return false
+    }
+    if (this.showSearch || this.showMenu || this.showTabPanel || this.showAi || this.showFindBar) {
+      return false
+    }
+    return true
+  }
+
+  // 拖动开始：取消进行中的动画
+  private onToolbarDragStart(): void {
+    this.toolbarAnimRunning = false
+  }
+
+  // —— IndexAutoHideHost 桥接（类在文件底部，需要跨 struct 访问）——
+  autoHideIsHidden(): boolean {
+    // 宿主接口 isHidden 语义 = !显示态
+    return !this.toolbarShown
+  }
+
+  autoHideOnDragStart(): void {
+    this.onToolbarDragStart()
+  }
+
+  autoHideOnProgress(f: number): void {
+    this.applyToolbarProgress(f)
+  }
+
+  autoHideOnSettle(show: boolean): void {
+    this.setToolbarsShownAnimated(show)
+  }
+
+  autoHideOnCommitImmediate(show: boolean): void {
+    this.setToolbarsShownImmediate(show)
+  }
+
+  autoHideCanGesture(): boolean {
+    return this.canAutoHideGesture()
+  }
+
+  autoHideExtentPx(): number {
+    return this.getUIContext().vp2px(this.autoHideExtentVp())
+  }
+
+  autoHideProgress(): number {
+    return this.toolbarAnim.progress
+  }
+
+  autoHideSwipeModeOnly(): boolean {
+    return this.settings.toolbarAutoHide === 1
+  }
+
+  // 隐藏进度钳制到 [0,1]；顶栏 ty=-p*h、底栏 ty=+p*h
+  private applyToolbarProgress(f: number): void {
+    this.toolbarAnim.progress = Math.max(0, Math.min(1, f))
+  }
+
+  // 动画到目标进度（ValueAnimator 当前进度→目标），
+  //   时长 = |目标-当前| * 180ms，插值器 PathInterpolator(0.2,0.2,0.8,0.8)，
+  //   结束落定可见性
+  private setToolbarsShownAnimated(show: boolean): void {
+    const target = show ? 0 : 1
+    if (Math.abs(this.toolbarAnim.progress - target) < 0.001) {
+      this.finishToolbarsState(show)
+      return
+    }
+    this.toolbarAnimRunning = true
+    this.getUIContext().animateTo({
+      duration: Math.max(1, Math.round(Math.abs(target - this.toolbarAnim.progress) * 180)),
+      curve: BEZIER_0202_CURVE,
+      onFinish: (): void => {
+        this.toolbarAnimRunning = false
+        this.finishToolbarsState(show)
+      }
+    }, () => {
+      this.toolbarAnim.progress = target
+    })
+  }
+
+  // 落定位移；显示恢复可见，隐藏后隐藏；显示态落定。FAB 联动：显示→隐藏 FAB，隐藏→浮现 FAB
+  private finishToolbarsState(show: boolean): void {
+    this.toolbarAnim.progress = show ? 0 : 1
+    this.toolbarShown = show
+    // 用户拍板联动（刻意偏离）：两栏收起→隐藏系统栏，恢复→还原，
+    // 避免网页铺满后与常显状态栏重叠。
+    this.syncSystemBarsForToolbar(!show)
+    if (show) {
+      this.hideFab()
+    } else {
+      this.maybeShowFab()
+    }
+  }
+
+  // 拖动中越界：立即落定，无动画
+  private setToolbarsShownImmediate(show: boolean): void {
+    this.toolbarAnimRunning = false
+    this.finishToolbarsState(show)
+  }
+
+  // 显示工具栏。
+  //   调用点：FAB 点击、主页动作、退出游戏模式
+  showToolbarsForPage(): void {
+    if (this.settings.toolbarAutoHide === 0) {
+      return
+    }
+    if (!this.toolbarShown || this.toolbarAnim.progress > 0) {
+      this.setToolbarsShownAnimated(true)
+    }
+  }
+
+  // 隐藏工具栏。
+  //   调用点：游戏模式开启。页面加载/标题落定不触发隐藏——只做 FAB 保活。
+  hideToolbarsForPage(): void {
+    if (this.settings.toolbarAutoHide === 0) {
+      return
+    }
+    if (this.toolbarShown || this.toolbarAnim.progress < 1) {
+      this.setToolbarsShownAnimated(false)
+    }
+  }
+
+  // 隐藏落定后浮现 FAB——
+  //   闸：游戏模式/已显/非点击模式/工具栏已显示 直接返回；
+  //   首次创建（尺寸 42dp、内边距 10dp、白圆背景），随后
+  //   alpha 0→1 / translation 32dp→0，160ms（减速插值器）
+  private maybeShowFab(): void {
+    if (this.settings.toolbarAutoHide !== 2 || this.settings.gameMode
+      || this.fabShown || this.toolbarShown) {
+      return
+    }
+    this.fabShown = true
+    this.fabVisible = true
+    this.getUIContext().animateTo({ duration: 160, curve: DECELERATE_CURVE }, () => {
+      this.fabAlpha = 1
+      this.fabOffsetX = 0
+      this.fabOffsetY = 0
+    })
+  }
+
+  // 悬浮球常驻开关——开启时非主页始终显示（点击显示工具栏、四向动作、长按拖动吸附）
+  private fabBallActive(): boolean {
+    return this.settings.fabEnabled && !this.settings.gameMode
+      && !this.tabStore.current().isHomePage()
+  }
+
+  // 显示工具栏时 FAB 淡出（alpha→0 位移-32dp 160ms 后隐藏）
+  private hideFab(): void {
+    if (!this.fabShown) {
+      return
+    }
+    this.fabShown = false
+    this.getUIContext().animateTo({
+      duration: 160,
+      curve: DECELERATE_CURVE,
+      onFinish: (): void => {
+        this.fabVisible = false
+      }
+    }, () => {
+      this.fabAlpha = 0
+      this.fabOffsetX = -this.getUIContext().vp2px(32)
+      this.fabOffsetY = -this.getUIContext().vp2px(32)
+    })
+  }
+
+  // FAB 点击（未拖动、<300ms）→ 显示工具栏
+  private onFabTap(): void {
+    this.showToolbarsForPage()
+  }
+
+  // FAB 拖动松手按方向执行
+  // 五方向动作键（fab 键：fableftaction=12 后退 / fabrightaction=13 前进 /
+  // fabupaction=23 上翻页 / fabdownaction=1 刷新；1=左 2=右 4=上 8=下）
+  private onFabFling(dir: number): void {
+    let action = 0
+    if (dir === 1) {
+      action = this.settings.fableftaction
+    } else if (dir === 2) {
+      action = this.settings.fabrightaction
+    } else if (dir === 4) {
+      action = this.settings.fabupaction
+    } else if (dir === 8) {
+      action = this.settings.fabdownaction
+    }
+    if (action === 12) {
+      this.tabStore.goBack(this.tabStore.current())
+    } else if (action === 13) {
+      this.tabStore.goForward(this.tabStore.current())
+    } else if (action === 23) {
+      try {
+        this.tabStore.current().controller.runJavaScript('window.scrollBy(0, -window.innerHeight)')
+      } catch (error) {
+        console.error('fab page up failed')
+      }
+    } else if (action === 1) {
+      try {
+        this.tabStore.current().controller.refresh()
+      } catch (error) {
+        console.error('fab refresh failed')
+      }
+    }
+  }
+
+  // FAB 拖动方向判定（位移超 30dp 的方向位：1=左 2=右 4=上 8=下）
+  private fabDragDir(offsetX: number, offsetY: number): number {
+    if (Math.abs(offsetX) > 30) {
+      return offsetX <= 0 ? 1 : 2
+    }
+    if (Math.abs(offsetY) > 30) {
+      return offsetY <= 0 ? 4 : 8
+    }
+    return 0
+  }
+
+  // ============ FAB 触摸三段语义 ============
+  // DOWN：300ms 定时器进入自由拖动态（长按→自由拖动，alpha 0.5 + 震动）
+  // MOVE：自由拖动态 → 自由拖动 translation 跟手；否则单轴 0.75 增益限幅拖动，
+  //       拖出方向超 30dp 记方向位（1左/2右/4上/8下）并换图标
+  // UP：  自由拖动态 → 吸附九宫回位（位置持久化）；
+  //       拖出方向 → 动作键；<300ms 未动 → 显示工具栏
+  private fabLongPressTimer: number = -1
+  private fabTouchDownTime: number = 0
+  private fabTouchStartX: number = 0
+  private fabTouchStartY: number = 0
+  // 自由拖动基准（绝对坐标，vp）：DOWN 时由锚定基准换算
+  private fabAbsBaseX: number = 0
+  private fabAbsBaseY: number = 0
+
+  // 非长按态的单轴限幅拖动。返回 translation [x, y]（相对锚点位）
+  private fabClampedDrag(dx: number, dy: number): number[] {
+    // 方向锁：首次超 6dp 锁定横/竖
+    if (this.fabAxisLock === 0) {
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+        this.fabAxisLock = Math.abs(dx) > Math.abs(dy) ? 3 : 12
+      } else {
+        return [0, 0]
+      }
+    }
+    if ((this.fabAxisLock & 3) !== 0) {
+      // 单侧限位：贴左不允许负位移、贴右不允许正位移
+      const allowLeft = !this.fabAlignLeft
+      const allowRight = !this.fabAlignRight
+      const scaled = dx * 0.75
+      let tx = this.fabDragBaseX + scaled
+      if (!allowLeft) {
+        tx = Math.max(0, tx)
+      }
+      if (!allowRight) {
+        tx = Math.min(0, tx)
+      }
+      return [tx, 0]
+    }
+    const allowUp = !this.fabAlignTop
+    const allowDown = !this.fabAlignBottom
+    const scaledY = dy * 0.75
+    let ty = this.fabDragBaseY + scaledY
+    if (!allowUp) {
+      ty = Math.max(0, ty)
+    }
+    if (!allowDown) {
+      ty = Math.min(0, ty)
+    }
+    return [0, ty]
+  }
+
+  private fabAxisLock: number = 0
+
+  private handleFabTouch(action: number, x: number, y: number): void {
+    // action 0=down 1=up 2=move 3=cancel；x/y 为窗口坐标（windowX/windowY，vp），
+    // 不随 FAB 自身 translate 漂移，保证拖动增量稳定。
+    if (action === 0) {
+      this.fabTouchDownTime = Date.now()
+      this.fabTouchStartX = x
+      this.fabTouchStartY = y
+      this.fabLastTouchX = x
+      this.fabLastTouchY = y
+      this.fabAxisLock = 0
+      this.fabDragBaseX = 0
+      this.fabDragBaseY = 0
+      this.fabDirFlag = 0
+      this.fabFreeDrag = false
+      this.fabAlpha = 1
+      // 300ms 后进入自由拖动
+      this.fabLongPressTimer = setTimeout(() => {
+        this.fabFreeDrag = true
+        this.fabAlpha = 0.5
+      }, 300)
+      return
+    }
+    if (action === 2) {
+      const dx = x - this.fabTouchStartX
+      const dy = y - this.fabTouchStartY
+      if (this.fabFreeDrag) {
+        // 自由拖动：translation 跟手（无增益，直接累加 raw 差值）
+        this.fabOffsetX = this.fabOffsetX + (x - this.fabLastTouchX)
+        this.fabOffsetY = this.fabOffsetY + (y - this.fabLastTouchY)
+      } else {
+        const t = this.fabClampedDrag(dx, dy)
+        this.fabOffsetX = t[0]
+        this.fabOffsetY = t[1]
+        // 单轴位移超 30dp 记方向位
+        if (Math.abs(this.fabOffsetX) > 30) {
+          this.fabDirFlag = this.fabOffsetX <= 0 ? 1 : 2
+        } else if (Math.abs(this.fabOffsetY) > 30) {
+          this.fabDirFlag = this.fabOffsetY <= 0 ? 4 : 8
+        } else {
+          this.fabDirFlag = 0
+        }
+      }
+      this.fabLastTouchX = x
+      this.fabLastTouchY = y
+      return
+    }
+    // UP / CANCEL
+    if (this.fabLongPressTimer >= 0) {
+      clearTimeout(this.fabLongPressTimer)
+      this.fabLongPressTimer = -1
+    }
+    if (action === 3) {
+      // CANCEL：复位半透明态
+      this.fabFreeDrag = false
+      this.fabAlpha = 1
+      this.fabOffsetX = 0
+      this.fabOffsetY = 0
+      return
+    }
+    const elapsed = Date.now() - this.fabTouchDownTime
+    if (this.fabFreeDrag) {
+      // 长按自由拖动松手：吸附九宫 + fab(int) 持久化 + 回位
+      this.fabFreeDrag = false
+      this.fabAlpha = 1
+      this.snapFabToGrid()
+    } else if (this.fabDirFlag !== 0) {
+      // 快速拖出方向：b(dir) 执行五方向动作键，图标复位 c(0)
+      this.onFabFling(this.fabDirFlag)
+      this.fabDirFlag = 0
+      this.fabOffsetX = 0
+      this.fabOffsetY = 0
+    } else if (elapsed < 300) {
+      // 短按（<300ms、未拖动、未长按）→ 显示工具栏
+      this.onFabTap()
+      this.fabOffsetX = 0
+      this.fabOffsetY = 0
+    } else {
+      // 长按未拖动：回位
+      this.fabOffsetX = 0
+      this.fabOffsetY = 0
+    }
+  }
+
+  private fabLastTouchX: number = 0
+  private fabLastTouchY: number = 0
+  @Local fabDirFlag: number = 0
+
+  // 吸附：x 三分（左/中/右）、y 下 1/4 分界（上/中/下），
+  // 结果写回设置 fab(int)，位置按 Gravity 重排
+  private snapFabToGrid(): void {
+    // 取 FAB 中心点（把当前 translation 加到锚定基准上，换算为屏幕三分判定）
+    const parentW = this.fabParentW()
+    const parentH = this.fabParentH()
+    if (parentW <= 0 || parentH <= 0) {
+      this.fabOffsetX = 0
+      this.fabOffsetY = 0
+      return
+    }
+    const size = this.fabSize
+    const margin = this.fabMargin
+    // 当前中心（锚定基准 + translation）
+    const baseCenterX = this.fabAlignLeft ? margin + size / 2 : parentW - margin - size / 2
+    const baseCenterY = this.fabAlignTop ? margin + size / 2 : parentH - margin - size / 2
+    const cx = baseCenterX + this.fabOffsetX
+    const cy = baseCenterY + this.fabOffsetY
+    // 三分判定：x < w/3 → 左、x > 2w/3 → 右；y ≥ 3h/4-margin → 底、
+    // y ≥ h/2 → 中、否则顶。命中后写 fab(int)，按 Gravity 重排
+    let gravityX = 0
+    if (cx < parentW / 3) {
+      gravityX = 3
+    } else if (cx > parentW / 3 * 2) {
+      gravityX = 5
+    } else {
+      gravityX = 1
+    }
+    let gravityY = 0
+    if (cy >= parentH / 4 * 3 - margin) {
+      gravityY = 80
+    } else if (cy >= parentH / 2) {
+      gravityY = 16
+    } else {
+      gravityY = 16
+      // 顶部三分无独立重力（16=TOP），中带与顶带同落 TOP
+    }
+    const newGravity = gravityX | gravityY
+    this.settings.setFab(newGravity)
+    this.initFabPosition()
+    this.fabOffsetX = 0
+    this.fabOffsetY = 0
+  }
+
+  // 无自动隐藏时网页容器用贴顶/贴底规则夹在两栏之间。
+  // 布局 0/1：顶侧让位实测顶栏高；
+  // 布局 2/3（工具栏在下/双行）：顶栏高 0，网页顶边从状态栏下沿开始，
+  //   状态栏隐藏（菜单「全屏」或收起联动）时 insets 顶值归 0，网页顶到屏幕边。
+  // 游戏模式/全屏视频时双栏隐藏，两值均归零。
+  private webTopPadding(): number {
+    if (this.settings.gameMode || this.videoOverlay.active) {
+      return 0
+    }
+    const layout = this.effectiveLayout()
+    if (layout === LAYOUT_TRADITIONAL || layout === LAYOUT_TOOLBAR_TOP) {
+      return this.settings.toolbarAutoHide !== 0 ? 0 : this.topBarHeightVp
+    }
+    return this.effectiveInsetTop()
+  }
+
+  private webBottomPadding(): number {
+    if (this.settings.toolbarAutoHide !== 0
+      || this.settings.gameMode || this.videoOverlay.active) {
+      return 0
+    }
+    return this.bottomBarHeightVp
+  }
+
+  // 网页容器位移：工具栏隐藏进度驱动（仅自动隐藏模式生效）。
+  private webViewportTranslate(): number {
+    if (this.settings.toolbarAutoHide === 0
+      || this.settings.gameMode || this.videoOverlay.active
+      || this.effectiveLayout() === LAYOUT_TOOLBAR_BOTTOM
+      || this.effectiveLayout() === LAYOUT_DOUBLE) {
+      return 0
+    }
+    return this.topBarHeightVp * (1 - this.toolbarAnim.progress)
+  }
+
+  private fabParentW(): number {
+    const ctx = this.getUIContext().getHostContext()
+    if (ctx === undefined) {
+      return 0
+    }
+    const d = display.getDefaultDisplaySync()
+    return d.width / d.densityPixels
+  }
+
+  private fabParentH(): number {
+    const ctx = this.getUIContext().getHostContext()
+    if (ctx === undefined) {
+      return 0
+    }
+    const d = display.getDefaultDisplaySync()
+    return d.height / d.densityPixels
+  }
+
+  // 系统栏隐藏后 decor 不再为状态栏留白，顶栏自然贴屏幕顶端。
+  // 两种隐藏来源：菜单「全屏」设置，或用户拍板的「两栏收起联动」。
+  // 若系统栏已隐藏却仍按 insets 留白，就会出现顶部空白与网页重叠的观感。
+  private effectiveInsetTop(): number {
+    return (this.settings.fullScreen || !this.systemBarsVisible) ? 0 : this.insets.top
+  }
+
+  private effectiveInsetBottom(): number {
+    return (this.settings.fullScreen || !this.systemBarsVisible) ? 0 : this.insets.bottom
+  }
+
+  // 悬浮钮本体（42dp、内边距 10dp、白圆、图标五态）。
+  // 摆放由外层全屏容器 align 决定；本体内只做两件事：
+  //  默认态挂 36dp margin，拖动态用 translate 跟手位移。
+  @Builder
+  FabButton() {
+    Stack() {
+      Image(this.fabDirFlag === 0 ? $r('app.media.uia_ic_menu') : $r('app.media.uia_fab_arrow_back'))
+        .width(22)
+        .height(22)
+        .fillColor('#61000000')
+        .rotate({
+          angle: this.fabDirFlag === 2 ? 180 : (this.fabDirFlag === 4 ? 90 : (this.fabDirFlag === 8 ? -90 : 0))
+        })
+    }
+    .width(this.fabSize)
+    .height(this.fabSize)
+    .padding(10)
+    .borderRadius(this.fabSize / 2)
+    .backgroundColor('#FFFFFF')
+    .shadow({ radius: 12, color: 'rgba(0,0,0,0.26)', offsetY: 2 })
+    .opacity(this.fabAlpha)
+    .accessibilityText($r('app.string.orig_it'))
+    .margin({
+      left: this.fabFreeDrag ? 0 : (this.fabAlignLeft ? this.fabMargin : 0),
+      right: this.fabFreeDrag ? 0 : (this.fabAlignRight ? this.fabMargin : 0),
+      top: this.fabFreeDrag ? 0 : (this.fabAlignTop ? this.fabMargin : 0),
+      bottom: this.fabFreeDrag ? 0 : (this.fabAlignBottom ? this.fabMargin : 0)
+    })
+    // 拖动位移：相对原 gravity 位置的增量（窗口坐标算出的 offset）
+    .translate({ x: this.fabFreeDrag ? this.fabOffsetX : 0, y: this.fabFreeDrag ? this.fabOffsetY : 0 })
+    .onTouch((event: TouchEvent) => {
+      this.onFabTouchEvent(event)
+    })
+  }
+
+  private onFabTouchEvent(event: TouchEvent): void {
+    // 用窗口坐标（windowX/windowY，vp）：组件 translate/position 后局部 x/y
+    // 会随组件漂移形成反馈误差，窗口坐标恒定。
+    const t = event.touches[0]
+    const px = t.windowX
+    const py = t.windowY
+    if (event.type === TouchType.Down) {
+      // 由当前 gravity 摆放换算为绝对坐标（Ga 的 margin 36dp）
+      const w = this.fabParentW()
+      const h = this.fabParentH()
+      const size = this.fabSize
+      const m = this.fabMargin
+      if (this.fabCenterH) {
+        this.fabAbsBaseX = (w - size) / 2
+      } else if (this.fabAlignLeft) {
+        this.fabAbsBaseX = m
+      } else {
+        this.fabAbsBaseX = w - m - size
+      }
+      if (this.fabCenterV) {
+        this.fabAbsBaseY = (h - size) / 2
+      } else if (this.fabAlignTop) {
+        this.fabAbsBaseY = m
+      } else {
+        this.fabAbsBaseY = h - m - size
+      }
+      this.handleFabTouch(0, px, py)
+    } else if (event.type === TouchType.Move) {
+      this.handleFabTouch(2, px, py)
+    } else if (event.type === TouchType.Up) {
+      this.handleFabTouch(1, px, py)
+    } else if (event.type === TouchType.Cancel) {
+      this.handleFabTouch(3, px, py)
+    }
+  }
+
+  @Builder
+  TopBarArea() {
+    // 顶栏 translationY = -p * height（p=1 全隐藏）
+    if (this.effectiveLayout() === LAYOUT_TRADITIONAL) {
+      Column() {
+        AddressBar({
+          tab: this.tabStore.current(),
+          style: 'plain',
+          onAddressTap: () => {
+            // 主页地址栏保留，点击进搜索且不带文本
+            this.searchInitialText = this.addressTapInitialText()
+            this.showSearch = true
+          },
+          onOpenMedia: (urls: string[]) => {
+            this.mediaList = urls
+            this.showMediaList = true
+          },
+          onSiteInfo: () => {
+            this.openPage('siteSettings')
+          },
+          onScan: () => {
+            this.startScan()
+          },
+          // 面板打开时点左图标先关面板并拦截本次点击
+          onTryClosePanels: (): boolean => this.closeTopPanelsForLeftIcon()
+        })
+      }
+      // 标题栏上沿 = 状态栏下沿：padding 恰好一个状态栏高，既不重叠也无间隙
+      .padding({ top: this.effectiveInsetTop() })
+      .backgroundColor(this.bottomBg())
+      .translate({ y: -this.topBarTranslate() })
+      .onAreaChange((_old: Area, newArea: Area) => {
+        this.topBarHeightVp = Number(newArea.height)
+      })
+    } else if (this.effectiveLayout() === LAYOUT_TOOLBAR_TOP) {
+      Column() {
+        this.ChromeToolbar(true)
+      }
+      // 同上：padding = 状态栏高，标题栏贴状态栏下沿
+      .padding({ top: this.effectiveInsetTop() })
+      .backgroundColor(this.animatedOrComputedBg())
+      // 顶栏位移 = -p * height
+      .translate({ y: -this.topBarTranslate() })
+      .onAreaChange((_old: Area, newArea: Area) => {
+        this.topBarHeightVp = Number(newArea.height)
+      })
+    } else if (this.effectiveLayout() === LAYOUT_TOOLBAR_BOTTOM
+      || this.effectiveLayout() === LAYOUT_DOUBLE) {
+      // 顶栏高 0，顶部仅剩状态栏高度的色带：与底栏取同一动画底色
+      // （theme-color 适配渐变、壁纸贯穿时透明透出壁纸、默认色），
+      // 状态栏隐藏时高度随 insets 顶值归 0 自然消失。
+      // 纯视觉层：不拦截触摸、不参与栏高测量。
+      Column()
+        .width('100%')
+        .height(this.effectiveInsetTop())
+        .backgroundColor(this.animatedOrComputedBg())
+        .hitTestBehavior(HitTestMode.None)
+    }
+  }
+
+  // 顶栏位移量 = 隐藏进度 × 顶栏实测高（ty=-p*h）
+  private topBarTranslate(): number {
+    if (this.toolbarAnim.progress <= 0) {
+      return 0
+    }
+    const h = this.topBarHeightVp > 0 ? this.topBarHeightVp : (48 + this.effectiveInsetTop())
+    return h * this.toolbarAnim.progress
+  }
+
+  // 底栏位移量 = 隐藏进度 × 底栏实测高（ty=+p*h）
+  private bottomBarTranslate(): number {
+    if (this.toolbarAnim.progress <= 0) {
+      return 0
+    }
+    const h = this.bottomBarHeightVp > 0 ? this.bottomBarHeightVp : 48
+    return h * this.toolbarAnim.progress
+  }
+
+  // 竖滑宿主 barExtentPx()：vp 转 px 供手势状态机使用
+  private autoHideExtentVp(): number {
+    return Math.max(
+      this.topBarHeightVp > 0 ? this.topBarHeightVp : 48 + this.effectiveInsetTop(),
+      this.bottomBarHeightVp > 0 ? this.bottomBarHeightVp : 48)
+  }
+
+  @Builder
+  BottomBarArea() {
+    // 窗口全屏布局、系统导航栏透明，背景铺到导航条下，
+    // 仅交互组件用 insets.bottom 避让。故底栏容器自身必须有底色，
+    // 否则 padding 出来的导航条那一段没有背景（背景缺肉）。
+    // 搜索工具栏是独立子视图，贴底栏上沿
+    // 悬浮在网页之上、底栏正上方 —— 所有布局都在底部区域，不随顶栏收放。
+    if (this.effectiveLayout() === LAYOUT_TOOLBAR_TOP) {
+      Column() {
+        // 布局1：底栏高 0，搜索工具栏贴屏幕最底（工程在下方垫
+        // 导航条避让条，随之贴垫条顶）
+        SearchToolbar({
+          tab: this.tabStore.current(),
+          onOpenSettings: () => {
+            this.openPage('settingsSearch')
+          }
+        })
+      }
+      // 与底栏容器同帧的动画底色，不透出网页；此处与下方避让条取同一 animatedOrComputedBg
+      .backgroundColor(this.animatedOrComputedBg())
+      Column()
+        .height(6 + this.effectiveInsetBottom())
+        .backgroundColor(this.animatedOrComputedBg())
+    } else if (this.effectiveLayout() === LAYOUT_TOOLBAR_BOTTOM) {
+      Column() {
+        SearchToolbar({
+          tab: this.tabStore.current(),
+          onOpenSettings: () => {
+            this.openPage('settingsSearch')
+          }
+        })
+        this.ChromeToolbar(true)
+      }
+      .padding({ bottom: this.effectiveInsetBottom() })
+      .backgroundColor(this.animatedOrComputedBg())
+      // 底栏位移 = +p * height
+      .translate({ y: this.bottomBarTranslate() })
+      .onAreaChange((_old: Area, newArea: Area) => {
+        this.bottomBarHeightVp = Number(newArea.height)
+      })
+    } else if (this.effectiveLayout() === LAYOUT_DOUBLE) {
+      Column() {
+        SearchToolbar({
+          tab: this.tabStore.current(),
+          onOpenSettings: () => {
+            this.openPage('settingsSearch')
+          }
+        })
+        // 主页地址栏保留，点击进搜索不带文本
+        AddressBar({
+          tab: this.tabStore.current(),
+          style: 'pill',
+          onAddressTap: () => {
+            this.searchInitialText = this.addressTapInitialText()
+            this.showSearch = true
+          },
+          onOpenMedia: (urls: string[]) => {
+            this.mediaList = urls
+            this.showMediaList = true
+          },
+          onSiteInfo: () => {
+            this.openPage('siteSettings')
+          },
+          onScan: () => {
+            this.startScan()
+          },
+          // 面板打开时点左图标先关面板并拦截本次点击
+          onTryClosePanels: (): boolean => this.closeTopPanelsForLeftIcon()
+        })
+        this.ChromeToolbar(false)
+      }
+      .padding({ bottom: this.effectiveInsetBottom() })
+      .backgroundColor(this.animatedOrComputedBg())
+      // 双行布局：地址栏+工具栏整块，ty=+p*h
+      .translate({ y: this.bottomBarTranslate() })
+      .onAreaChange((_old: Area, newArea: Area) => {
+        this.bottomBarHeightVp = Number(newArea.height)
+      })
+    } else {
+      Column() {
+        SearchToolbar({
+          tab: this.tabStore.current(),
+          onOpenSettings: () => {
+            this.openPage('settingsSearch')
+          }
+        })
+        this.ChromeToolbar(false)
+      }
+      .padding({ bottom: this.effectiveInsetBottom() })
+      .backgroundColor(this.animatedOrComputedBg())
+      // 传统布局：工具栏在底栏容器（高 = tabbar 36dp + 工具栏
+      // 48dp），ty=+p*h —— 与顶栏地址栏同步收放
+      .translate({ y: this.bottomBarTranslate() })
+      .onAreaChange((_old: Area, newArea: Area) => {
+        this.bottomBarHeightVp = Number(newArea.height)
+      })
+    }
+  }
+
+  @Builder
+  ChromeToolbar(embedAddress: boolean) {
+    Toolbar({
+      tab: this.tabStore.current(),
+      embedAddress: embedAddress,
+      onTryCloseTabPanel: (): boolean => {
+        if (!this.showTabPanel) {
+          return false
+        }
+        this.showTabPanel = false
+        this.maybeShowFab()
+        return true
+      },
+      onOpenSearch: () => {
+        this.searchInitialText = this.tabStore.current().isHomePage() ? '' : this.tabStore.current().url
+        this.showSearch = true
+      },
+      onOpenBookmarks: () => {
+        this.openPage('bookmarks')
+      },
+      // 书签快捷选择对话框：工具栏动作 30 打开
+      onBookmarkDialog: () => {
+        this.openBookmarkDialog()
+      },
+      onOpenHistory: () => {
+        this.openPage('history')
+      },
+      onSiteInfoLong: () => {
+        this.openPage('siteSettings')
+      },
+      onBack: () => {
+        // 可后退则后退（加载中先 stop），否则非主页 → 关当前标签。
+        // 每次点击实时查询可后退态，不读页面开始/结束更新的缓存值。
+        this.tabStore.goBack(this.tabStore.current())
+      },
+      onForward: () => {
+        // 可前进则前进，否则重开最近关闭的标签
+        this.tabStore.goForward(this.tabStore.current())
+      },
+      onHome: () => {
+        if (!this.tabStore.current().isHomePage()) {
+          this.tabStore.gotoHome()
+        } else {
+          // 主页点击主页键 → 恢复操作栏
+          this.showToolbarsForPage()
+        }
+      },
+      onTabs: () => {
+        // 面板已开时再次点击为关闭
+        if (this.showTabPanel) {
+          this.showTabPanel = false
+          this.maybeShowFab()
+          return
+        }
+        // 打开标签面板前同样按可用宽高/gravity/max_height 计算窗口参数，
+        // 故与菜单一致先发布尺寸再挂载面板。
+        this.publishMenuMetrics()
+        this.showTabPanel = true
+      },
+      onMenu: () => {
+        // 菜单打开前按可用宽高与贴边距计算窗口参数
+        this.publishMenuMetrics()
+        this.showMenu = true
+      },
+      onAddressTap: () => {
+        this.searchInitialText = this.tabStore.current().isHomePage() ? '' : this.tabStore.current().url
+        this.showSearch = true
+      },
+      onOpenMedia: (urls: string[]) => {
+        this.mediaList = urls
+        this.showMediaList = true
+      },
+      // 动作中需要页面级能力的项
+      onCommand: (cmd: string) => {
+        this.handleToolbarCommand(cmd)
+      }
+    })
+  }
+
+  // FAB 位置 **只** 由 gravity 规则 + 四边 margin 决定，从不使用绝对坐标。
+  //   FAB 尺寸 42dp；四边 margin 36dp。
+  //   (gravity&3)==3 → 贴左；(gravity&5)==5 → 贴右；
+  //   否则水平居中 + 四边 margin
+  //   (gravity&80)==80 → 贴底；否则垂直居中
+  // 设置默认 fab=80 → 右下角。
+  private initFabPosition(): void {
+    const gravity = this.settings.fab
+    this.fabMargin = 36
+    this.fabSize = 42
+    const left = (gravity & 3) === 3
+    const right = (gravity & 5) === 5
+    const bottom = (gravity & 80) === 80
+    // 非 LEFT 且非 RIGHT 时是水平居中；非 BOTTOM 时垂直居中
+    this.fabAlignLeft = left
+    this.fabAlignRight = right
+    this.fabAlignTop = !bottom
+    this.fabAlignBottom = bottom
+    this.fabCenterH = !left && !right
+    this.fabCenterV = !bottom
+  }
+
+  // 页内翻译按搜索引擎分流——
+  //   引擎 id == -1（谷歌）→ element.js；否则 translate.js client.edge。
+  // 二者均先过网络 URL 判定（失败 toast），成功后 toast「稍等片刻…」。
+  private autoPageTranslate(): void {
+    const tab = this.tabStore.current()
+    if (!tab.url.startsWith('http://') && !tab.url.startsWith('https://')) {
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.mark_ad_http_only')})
+      return
+    }
+    try {
+      tab.controller.runJavaScript(buildAutoPageTranslateJs(this.settings.engineKey))
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.translate_wait')})
+    } catch (error) {
+      console.error('inject page translate failed')
+    }
+  }
+
+  // 关闭全部标签的居中确认框——确认后从末页往前逐个关闭全部标签。
+  private confirmCloseAllTabs(): void {
+    const count = this.tabStore.tabs.length
+    if (count <= 1) {
+      return
+    }
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.close_all_tabs_title'),
+      message: $r('app.string.close_all_tabs_message'),
+      primaryButton: {
+        value: $r('app.string.close_all_tabs_confirm'),
+        action: () => {
+          this.tabStore.closeAll()
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.cancel'),
+        action: () => {
+        }
+      },
+      cancel: () => {
+      }
+    })
+  }
+
+  private handleToolbarCommand(cmd: string): void {
+    const tab = this.tabStore.current()
+    switch (cmd) {
+      case 'addBookmark':
+        if (!tab.isHomePage() && tab.url !== '') {
+          this.db.addBookmark(tab.title, tab.url).then(() => {
+            showViaToastOptions(this.getUIContext(), { message: $r('app.string.bookmark_added') })
+          })
+        }
+        break
+      case 'find':
+        this.showFindBar = true
+        break
+      case 'findNext':
+        this.pcFindNext()
+        break
+      case 'findPrev':
+        this.pcFindPrev()
+        break
+      case 'inputUrl':
+        // 先恢复被自动隐藏的工具栏，再打开网址输入（带当前网址预填）。
+        this.showToolbarsForPage()
+        this.searchInitialText = this.tabStore.current().isHomePage() ? '' : this.tabStore.current().url
+        this.showSearch = true
+        break
+      case 'closeAllTabs':
+        // 确认框后才关闭全部
+        this.confirmCloseAllTabs()
+        break
+      case 'translate':
+        // 按当前搜索引擎分流页内翻译
+        //   （谷歌 element.js / 其余 translate.js client.edge），完成后 toast「稍等片刻…」
+        this.autoPageTranslate()
+        break
+      case 'savePage':
+        this.showSavePageDialog()
+        break
+      case 'viewSource': {
+        // URL 为空 → toast；否则落盘快照并插到当前标签之后
+        const sourceContext = this.getUIContext().getHostContext() as common.UIAbilityContext
+        if (sourceContext === undefined) {
+          break
+        }
+        const opened: boolean = ViewSource.open(sourceContext, tab, this.tabStore)
+        if (!opened) {
+          showViaToastOptions(this.getUIContext(), {
+            message: $r('app.string.view_source_http_only')})
+        }
+        break
+      }
+      case 'tts':
+        this.startReadAloud()
+        break
+      case 'reader':
+        this.toggleReader()
+        // 阅读模式触发地址栏左图标脉冲
+        emitter.emit({ eventId: 30001 })
+        break
+      case 'settings':
+        this.openPage('settingsGeneral')
+        break
+      case 'downloads':
+        this.openPage('downloads')
+        break
+      case 'ai':
+        this.openAi()
+        break
+      default:
+        break
+    }
+  }
+
+  build() {
+    // 根布局：全屏容器，网页铺满，
+    // 顶栏/底栏悬浮其上，用 translationY 收放 —— 网页不位移，隐藏时自然扩到全屏。
+    Stack() {
+      // 主页背景图由外壳全屏绘制，网页透明，
+      // 工具栏透明分支直接透出同一张图。
+      // 主页场景在此全屏画一次；HomePage 不再自绘（避免 cover 裁切不一致出现接缝）。
+      if (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
+        Image(this.homeBackgroundImageUrl())
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          // 标签面板弹出时壁纸一并 30px 模糊。
+          .blur(this.showTabPanel && this.settings.isBlurEffect() ? this.getUIContext().px2vp(30) : 0)
+          .hitTestBehavior(HitTestMode.None)
+        // 背景图不透明度遮罩随壁纸铺满全窗 —— 工具栏区域与视口统一，无色带接缝。
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(`#${this.homeBgOverlayAlpha()}000000`)
+          .hitTestBehavior(HitTestMode.None)
+      }
+      if (this.settings.isShowSettingsBackground()
+        && this.isSettingsStackActive()
+        && (this.settings.homeBgImage !== '' || this.homeCssBackgroundUrl() !== '')) {
+        Image(this.homeBackgroundImageUrl())
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .blur(this.settings.isShowSettingsBackground() && this.settings.isBlurEffect() ? 30 : 0)
+          .hitTestBehavior(HitTestMode.None)
+      }
+      Navigation(this.mainNavStack) {
+        Stack() {
+          if (this.ready) {
+          Tabs({ index: this.tabStore.currentIndex, controller: this.tabsController }) {
+            ForEach(this.tabStore.tabs, (tab: TabItem) => {
+              TabContent() {
+                Stack() {
+                  TabWeb({
+                    tab: tab,
+                    // Web 获焦时按键先经宿主处理
+                    onPcKey: (event: KeyEvent): boolean => this.handlePcKey(event),
+                    // 页面加载/标题落定时确保 FAB 在场
+                    onPageSettle: (): void => this.maybeShowFab(),
+                    // 网页 theme-color 落定 → 系统栏/工具栏配色刷新
+                    onPageThemeColor: (): void => this.onTabThemeColorSettled(),
+                    // 长按菜单「定制菜单」等条目跳转设置页
+                    onOpenPage: (page: string): void => {
+                      this.openPage(page)
+                    },
+                    // 触摸事件全量喂竖滑状态机（action 0=down 1=up 2=move 3=cancel）
+                    onAutoHideTouch: (action: number, x: number, y: number): void => {
+                      this.autoHideGesture.onTouch(action, x, y)
+                    }
+                  })
+                  // 主页是同一 WebView 的内部页，
+                  // 手势触点同样在 WebView 上——HomePage 覆盖层把手势回调透传给状态机。
+                  // 新建窗口标签目标页落定前不按主页呈现，
+                  // 故 pendingWindow 的空 URL 标签不放出覆盖层（否则跳转新站前闪主页）。
+                  // 空白页主页（homepageMode=2）不放覆盖层：
+                  // 呈现 about:blank 空白画布，标题走「空白页」而非主页。
+                  if (tab.isHomePage() && !tab.pendingWindow && this.settings.homepageMode !== 2) {
+                    HomePage({
+                      searchOpen: this.showSearch,
+                      onSearchTap: () => {
+                        this.searchInitialText = ''
+                        this.showSearch = true
+                      },
+                      onScanResult: (text: string) => {
+                        const target = resolveScanTarget(text, this.settings.engineKey,
+                          this.settings.activeEngineTemplate())
+                        if (target !== '') {
+                          this.tabStore.navigate(target)
+                        }
+                      },
+                      onLogoTap: () => {
+                        // logo 点击 → 打开书签管理页
+                        this.openPage('bookmarks')
+                      },
+                      onAutoHideTouch: (action: number, x: number, y: number): void => {
+                        this.autoHideGesture.onTouch(action, x, y)
+                      },
+                      // 工具栏隐藏时禁用主页下拉搜索
+                      gestureEnabledQuery: (): boolean => this.toolbarShown || this.fabVisible || this.fabBallActive(),
+                      // 长按收藏菜单「定制菜单」跳转设置页
+                      onOpenPage: (page: string): void => {
+                        this.openPage(page)
+                      }
+                    })
+                  }
+                }
+              }
+            }, (tab: TabItem) => tab.id.toString())
+          }
+          .scrollable(false)
+          .barHeight(0)
+          // 标签切换无滑动补间，
+          // 故将 Tabs 内置切换动画时长置 0，避免引入多余过渡。
+          .animationDuration(0)
+          .width('100%')
+          .height('100%')
+          // 网页容器视口不能与顶栏重叠，否则网页内 position:fixed 的常驻头部会被
+          // 浏览器地址栏盖住。
+          //  · 未开自动隐藏：网页容器夹在两栏之间 → padding 等价。
+          //  · 开自动隐藏：全屏布局，translationY=顶栏高×(1-p)：
+          //    显示态让出顶栏、隐藏态铺满。
+          // 游戏模式 / 全屏视频（双栏隐藏）时无栏可让位，内缩归零。
+          .padding({ top: this.webTopPadding(), bottom: this.webBottomPadding() })
+          .translate({ y: this.webViewportTranslate() })
+          // 标签面板弹出时网页层叠加 30px 模糊，
+          // 与压暗层 alpha 同帧（160ms）；关闭时撤掉。模糊半径 30f 为 px，故转 vp。
+          .blur(this.showTabPanel && this.settings.isBlurEffect() ? this.getUIContext().px2vp(30) : 0)
+
+          // 压暗层按结构放回 TabPanel 内部：
+          //   它和面板是同一父节点的兄弟（先加入 → 在面板下方），
+          //   放在 Index 会与面板分属两层，点击先被全屏的面板容器接管，够不到压暗层。
+
+          if (this.showTabPanel) {
+            TabPanel({
+              onClose: () => {
+                this.showTabPanel = false
+                this.maybeShowFab()
+              }
+            })
+              .transition(TransitionEffect.asymmetric(
+                TransitionEffect.OPACITY.animation({ duration: 160, curve: ACCELERATE_CURVE })
+                  .combine(TransitionEffect.translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
+                    ? -this.getUIContext().px2vp(120) : this.getUIContext().px2vp(120) })
+                    .animation({ duration: 160, curve: ACCELERATE_CURVE })),
+                TransitionEffect.OPACITY.animation({ duration: 160, curve: ACCELERATE_CURVE })
+                  .combine(TransitionEffect.translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
+                    ? -this.getUIContext().px2vp(120) : this.getUIContext().px2vp(120) })
+                    .animation({ duration: 160, curve: ACCELERATE_CURVE }))))
+          }
+
+          // 顶栏（贴顶）与底栏（贴底）是各自锚定边的兄弟视图——
+          // 用全屏包裹容器分别贴顶/贴底（不能靠 Stack 全局 alignContent，
+          // 传统布局两栏同现会叠到同一边）。
+          // 包裹容器自身 HitTestMode.None：空白区不拦截触摸、不阻塞子节点，
+          // 网页/主页照常收到手势与点击。
+          // 工具栏不再按栈深摘除：打开二级页时
+          // 随 fragment 一起 exit 位移/回位（主页 setInterception 视差），
+          // 页面常驻栈内时随主页一起停渲染。
+          if (!this.settings.gameMode && !this.videoOverlay.active) {
+            Column() {
+              this.TopBarArea()
+            }
+            .width('100%')
+            .height('100%')
+            .justifyContent(FlexAlign.Start)
+            .hitTestBehavior(HitTestMode.None)
+          }
+          if (!this.settings.gameMode && !this.videoOverlay.active) {
+            Column() {
+              this.BottomBarArea()
+            }
+            .width('100%')
+            .height('100%')
+            .justifyContent(FlexAlign.End)
+            .hitTestBehavior(HitTestMode.None)
+          }
+          }
+        }
+        .width('100%')
+        .height('100%')
+        // 主页内容视差位移 + 停渲染：与页面转场同帧（详见 aboutToAppear setInterception 注释）
+        .translate({ x: this.homeParallaxX })
+        .visibility(this.homeContentVisible ? Visibility.Visible : Visibility.None)
+        .onAreaChange((_old: Area, newArea: Area) => {
+          this.homeWidthVp = Number(newArea.width)
+          // 停渲染期间窗口尺寸变化（旋转/PC 拖拽）：同步视差起点，返回转场按新宽度回位
+          if (!this.homeContentVisible) {
+            this.homeParallaxX = -Number(newArea.width) * NAV_SLIDE_PARALLAX_RATIO
+          }
+        })
+      }
+      .width('100%')
+      .height('100%')
+      // 原版 edge-to-edge：网页视口从屏幕顶边开始，透明状态栏叠在网页上方。
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
+      .backgroundColor((this.settings.isShowSettingsBackground() && this.isSettingsStackActive())
+        || (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings))
+        ? Color.Transparent : $r('app.color.page_bg'))
+      .hideTitleBar(true)
+      .mode(NavigationMode.Stack)
+
+      // 全局唯一标题栏：由各 NavDestination 页面在 onReady/onWillAppear 时改写其内容
+      AppBarHeader({ transparentBackground: this.settings.isShowSettingsBackground()
+        && this.isSettingsStackActive() })
+        .position({ x: 0, y: 0 })
+
+      if (this.tabStore.current().loading) {
+        // 进度条：#59C2E5 → #A687E0 渐变，高 2dp
+        // 进度条显隐直接切换，
+        // 无窗口动画、无淡入淡出，故此处不加 transition。
+        // 进度条 translationY 同步 —— 顶栏隐藏时随顶栏上移出屏、
+        // 底栏隐藏时随底栏下移
+        Progress({ value: this.tabStore.current().progress, total: 100, type: ProgressType.Linear })
+          .width('100%')
+          .height(2)
+          .color(PROGRESS_GRADIENT)
+          .backgroundColor(Color.Transparent)
+          .position({ x: 0, y: this.effectiveInsetTop() })
+          // 进度条 translationY = p * height2：
+          //   顶栏有子视图（布局1）时 height2 = -顶栏高 → 随顶栏上移；
+          //   否则 height2 = 底栏高 → 随底栏下移。故布局 0/2/3 必须用底栏位移。
+          .translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
+            ? -this.topBarTranslate() : this.bottomBarTranslate() })
+      }
+
+      // 模式2（点击隐藏）隐藏后的悬浮钮——
+      // 尺寸 42dp、内边距 10dp、白圆底、阴影 12dp。
+      // 触摸三段：短按<300ms=显示工具栏；快拖出方向=五方向动作键；
+      // 长按 300ms（alpha 0.5）=自由拖动，松手吸附九宫并持久化 fab(int)。
+      // 摆放：默认态 **只用** align + 四边 margin 36dp，绝不用 position
+      // （position 传 undefined 会被当 0 → 飞到左上角，这就是之前「点不到」的原因）；
+      // 仅自由拖动态才切 position 绝对定位。
+      // 图标五态：默认菜单，拖出方向换箭头并旋转
+      // （左 0° / 右 180° / 上 90° / 下 -90°）。
+      if (this.fabVisible || this.fabBallActive()) {
+        // 定位完全由这个包裹容器承担：
+        // 拖动态容器全屏 + position 绝对；默认态容器全屏 + align 四象限，
+        // 内部 FAB 只挂 36dp margin。
+        // @Builder 返回 void 无法链式挂属性，故属性一律写在容器上。
+        Stack() {
+          this.FabButton()
+        }
+        .width('100%')
+        .height('100%')
+        .align(this.fabCenterH
+          ? (this.fabAlignBottom ? Alignment.Bottom : Alignment.Top)
+          : (this.fabAlignRight
+            ? (this.fabAlignBottom ? Alignment.BottomEnd : Alignment.TopEnd)
+            : (this.fabAlignBottom ? Alignment.BottomStart : Alignment.TopStart)))
+        .hitTestBehavior(this.fabFreeDrag ? HitTestMode.Default : HitTestMode.None)
+      }
+
+      if (this.showSearch) {
+        // 搜索面板：根容器本身就是压暗层
+        // （#40808080），点击空白处关闭。
+        // 输入行贴顶/贴底，全宽 edge-to-edge；
+        // 建议列表是独立兄弟视图，不是合并的卡片。
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor('#40808080')
+          // 进场淡入 240ms 线性、关闭时淡出 240ms 线性，底层内容全程不动。
+          // ArkUI 的 .transition(effect) 未用 asymmetric 时，同一 effect 同时作用于出现/消失，
+          // 且 fadeInTransition 的 OPACITY 在消失时自动反向为 1→0，故无需另写 asymmetric。
+          .transition(fadeInTransition())
+          .onClick(() => {
+            this.showSearch = false
+          })
+        Column() {
+          SearchOverlay({
+            initialText: this.searchInitialText,
+            // 布局 2/3 输入条贴底
+            barAtTop: this.effectiveLayout() !== LAYOUT_TOOLBAR_BOTTOM
+              && this.effectiveLayout() !== LAYOUT_DOUBLE,
+            // 工具栏当前背景色（theme-color 适配）；等于默认色时传空串，
+            // 面板据此反色并复用背景色
+            toolbarBg: this.toolbarCustomBg(),
+            nightActive: this.settings.isNightActive(),
+            themeEpoch: this.settings.colorEpoch,
+            onClose: () => {
+              this.showSearch = false
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(this.effectiveLayout() === LAYOUT_TOOLBAR_BOTTOM || this.effectiveLayout() === LAYOUT_DOUBLE
+          ? FlexAlign.End : FlexAlign.Start)
+        .padding(this.effectiveLayout() === LAYOUT_TOOLBAR_BOTTOM || this.effectiveLayout() === LAYOUT_DOUBLE
+          ? { bottom: this.effectiveInsetBottom() } : { top: this.effectiveInsetTop() })
+        // 空白区域点击穿透到下方压暗层（关闭）；面板自身 Default 拦截，避免点输入框时误关
+        .hitTestBehavior(HitTestMode.None)
+        // 同上：整块搜索面板随进场动画淡入（alpha 240ms 线性）
+        .transition(fadeInTransition())
+      }
+      if (this.showOpenHarmonyScanner) {
+        OpenHarmonyQrScanner({
+          context: this.getUIContext().getHostContext() as common.UIAbilityContext,
+          onResult: (scanned: string): void => {
+            this.showOpenHarmonyScanner = false
+            const target = resolveScanTarget(scanned, this.settings.engineKey,
+              this.settings.activeEngineTemplate())
+            if (target !== '') {
+              this.tabStore.navigate(target)
+            }
+          },
+          onClose: (): void => {
+            this.showOpenHarmonyScanner = false
+          }
+        })
+          .width('100%')
+          .height('100%')
+          .zIndex(40)
+      }
+      if (this.showMenu) {
+        MenuSheet({
+          onClose: () => {
+            this.showMenu = false
+          },
+          onOpenHarmonyScan: (): void => {
+            // 菜单已判定系统扫码不可用时直接弹自建取景器，不再绕回 startScan 重试一遍
+            this.showOpenHarmonyScanner = true
+          },
+          onOpenPage: (page: string) => {
+            this.showMenu = false
+            this.openPage(page)
+          },
+          onFindInPage: () => {
+            this.showFindBar = true
+          },
+          onFreeSelect: (): void => {
+            // 当前页进入自由复制模式
+            try {
+              this.tabStore.current().controller.runJavaScript(freeSelectArmJs()).catch(() => {
+              })
+            } catch (error) {
+              console.error('start free select failed')
+            }
+          },
+          onShare: () => {
+            this.shareCurrentPage()
+          },
+          onSavePage: () => {
+            this.showSavePageDialog()
+          },
+          onOpenMedia: (urls: string[]) => {
+            this.mediaList = urls
+            this.showMediaList = true
+          },
+          onOpenAi: () => {
+            this.openAi()
+          },
+          onOpenReader: () => {
+            this.toggleReader()
+          },
+          onReadAloud: () => {
+            this.startReadAloud()
+          },
+          // 菜单长按书签请求打开书签快捷选择对话框（承载在本页）
+          onOpenBookmarkDialog: () => {
+            this.openBookmarkDialog()
+          },
+          // 书签快捷选择对话框选中书签 → 由**当前标签**打开。
+          // 该回调已不使用（对话框承载统一收敛到 Index 的 showBookmarkPicker 块），
+          // 保留仅为 MenuSheet 侧接口完整性。
+          onOpenUrlInNewTab: (url: string) => {
+            this.navigateFromBookmarkPicker(url)
+          }
+        })
+      }
+      // 书签快捷选择对话框：工具栏动作 30 入口
+      if (this.showBookmarkPicker) {
+        Stack({ alignContent: Alignment.Center }) {
+          BookmarkPickerDialog({
+            onPickUrl: (url: string): void => {
+              this.showBookmarkPicker = false
+              this.navigateFromBookmarkPicker(url)
+            },
+            onDismiss: (): void => {
+              this.showBookmarkPicker = false
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor('rgba(0,0,0,0.4)')
+        .transition(dimTransition(240))
+        .onClick(() => {
+          this.showBookmarkPicker = false
+        })
+      }
+      if (this.showFindBar) {
+        // 查找条宽 = 菜单可用边长 —— 贴窗口底部、靠右缘。
+        // 竖屏全宽无差异；横屏宽受限且贴右（与菜单/标签面板同规格）。
+        Row() {
+          FindBar({
+            tab: this.tabStore.current(),
+            onClose: () => {
+              this.showFindBar = false
+            }
+          })
+        }
+        .width(this.menuAvailableSizeVp())
+        .alignItems(VerticalAlign.Center)
+        .position({
+          x: this.windowWidthVp() - this.menuAvailableSizeVp(),
+          y: this.windowHeightVp() - this.bottomBarHeightVp
+        })
+      }
+      if (this.showAi) {
+        // AI 面板：压暗 0.2。
+        // 竖屏贴底 → 上滑进场；横屏居中 → 下落进场。
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor('#33000000')
+          .transition(dimTransition(160))
+          .onClick(() => {
+            this.showAi = false
+          })
+        // 竖屏：底部面板，宽 MATCH 高 max/9*5；横屏：居中面板，宽 min(440dp, max/2) 高 MATCH
+        Column() {
+          AiPanel({
+            initAttachment: this.aiAttachment,
+            initThreadId: this.aiInitThreadId,
+            onClose: () => {
+              this.showAi = false
+            },
+            onOpenSettings: () => {
+              this.showAi = false
+              this.openPage('aiSettings')
+            },
+            registerBack: (handler: () => boolean) => {
+              this.aiBackHandler = handler
+            }
+          })
+            .width('100%')
+            .height('100%')
+            .backgroundColor($r('app.color.page_bg'))
+            .padding(this.isLandscape ? { top: this.effectiveInsetTop() } : { bottom: this.effectiveInsetBottom() })
+        }
+        .width(this.isLandscape ? this.aiPanelWidthVp : '100%')
+        .height(this.isLandscape ? '100%' : this.aiPanelHeightVp)
+        .justifyContent(this.isLandscape ? FlexAlign.Center : FlexAlign.End)
+        .alignItems(this.isLandscape ? HorizontalAlign.Center : HorizontalAlign.Start)
+        // 同窗口动画：竖屏底部上滑进；横屏居中下落进
+        .transition(this.isLandscape
+          ? menuTransitionTop(this.getUIContext())
+          : menuTransition(this.getUIContext()))
+        .onClick(() => {
+          this.showAi = false
+        })
+      }
+      if (this.showMediaList) {
+        MediaListPage({
+          mediaUrls: this.mediaList,
+          onClose: () => {
+            this.showMediaList = false
+          }
+        })
+      }
+      if (this.downloadConfirm !== null) {
+        DownloadConfirmOverlay({
+          info: this.downloadConfirm,
+          onStarted: () => {
+            const ctx = this.getUIContext().getHostContext()
+            if (ctx !== undefined) {
+              this.showSnackbar(
+                '正在开始下载…',
+                '查看',
+                (): void => {
+                  this.openPage('downloads')
+                }
+              )
+            }
+          },
+          onDone: () => {
+            const info = this.downloadConfirm
+            if (info !== null && info.kind === 'web') {
+              this.downloads.cancelPendingDownload(info.guid)
+            } else if (info !== null && info.kind === 'url') {
+              this.downloads.cancelPendingUrlDownload(info.guid)
+            }
+            this.downloadConfirm = null
+          }
+        })
+      }
+      // 朗读悬浮控件（贴左边缘、可纵向拖拽）
+      if (this.readAloudFloatVisible) {
+        ReadAloudFloat({
+          playing: this.readAloudPlaying,
+          onAction: (action: number) => {
+            this.onReadAloudAction(action)
+          }
+        })
+      }
+
+      // 朗读面板（min(4/5W,450)×min(4/5H,600) 弹窗）
+      if (this.showReadAloudPanel) {
+        ReadAloudPanel({
+          onClose: () => {
+            this.showReadAloudPanel = false
+          },
+          onSpeedChanged: (speed: number) => {
+            this.readAloudController.getEngine().setSpeed(speed)
+          }
+        })
+      }
+
+      // 划词翻译浮层
+      TranslatePanel()
+
+      // 翻译菜单弹窗（菜单长按/长按翻译键；CSP 回落时仅 3 项）
+      TranslateMenuDialog()
+
+      // 自由复制底部面板
+      FreeSelectPanel()
+
+      if (this.snackbarText !== '') {
+        Column() {
+          Row() {
+            Text(this.snackbarText)
+              .fontSize(14)
+              .fontColor('#FFFFFF')
+              .constraintSize({ maxWidth: 360 })
+              .layoutWeight(1)
+            if (this.snackbarActionText !== '') {
+            Text(this.snackbarActionText)
+              .fontSize(14)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.accent'))
+              .constraintSize({ minWidth: 56, maxWidth: 200 })
+              .padding({ left: 8, right: 0 })
+              .textAlign(TextAlign.Center)
+              .textCase(TextCase.UpperCase)
+                .backgroundColor(this.snackbarActionPressed ? '#30808080' : Color.Transparent)
+                .borderRadius(18)
+                .onTouch((event: TouchEvent) => {
+                  if (event.type === TouchType.Down) {
+                    this.snackbarActionPressed = true
+                  } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                    this.snackbarActionPressed = false
+                  }
+                  return false
+                })
+                .onClick(() => {
+                  const cb = this.snackbarCallback
+                  this.snackbarText = ''
+                  this.snackbarActionText = ''
+                  this.snackbarCallback = null
+                  if (this.snackbarTimer >= 0) {
+                    clearTimeout(this.snackbarTimer)
+                    this.snackbarTimer = -1
+                  }
+                  if (cb !== null) {
+                    cb()
+                  }
+                })
+            }
+          }
+        .width('auto')
+        .constraintSize({ maxWidth: 360 })
+        .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+        .backgroundColor('#CC1E1E1E')
+        .borderRadius(16)
+        .margin({ left: 16, right: 16, bottom: 120 + this.effectiveInsetBottom() })
+          // Snackbar 进场 alpha 0→1 与 translationY 20→0 同播，180ms 减速插值
+          .transition(TransitionEffect.OPACITY.animation({ duration: 180, curve: DECELERATE_CURVE })
+            .combine(TransitionEffect.translate({ y: 20 })
+              .animation({ duration: 180, curve: DECELERATE_CURVE })))
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.End)
+        .alignItems(HorizontalAlign.Center)
+        .hitTestBehavior(HitTestMode.Transparent)
+      }
+
+      // 自定义视图（全屏视频容器）：置于内容之上、整窗夜间滤镜之下
+      VideoPlayerOverlay()
+
+    }
+    .width('100%')
+    .height('100%')
+    // 横屏沉浸式下三键贴侧时整窗右侧避让（键区宽，其余形态为 0）
+    .padding({ right: this.insets.right })
+    // 无获焦组件时按键经根节点分发
+    .onKeyEvent((event: KeyEvent): boolean => this.handlePcKey(event))
+    // 快捷键组合键窗口级响应（Web 获焦/无获焦场景兜底，动作经 pc* 门控一致）
+    .keyboardShortcut('t', [ModifierKey.CTRL], (): void => this.pcNewTab())
+    .keyboardShortcut('w', [ModifierKey.CTRL], (): void => this.pcCloseTab())
+    .keyboardShortcut('l', [ModifierKey.CTRL], (): void => this.pcFocusAddress())
+    .keyboardShortcut('h', [ModifierKey.CTRL], (): void => this.pcHistory())
+    .keyboardShortcut('u', [ModifierKey.CTRL], (): void => this.pcSource())
+    .keyboardShortcut('d', [ModifierKey.CTRL], (): void => this.pcAddBookmark())
+    .keyboardShortcut('f', [ModifierKey.CTRL], (): void => this.pcFind())
+    .keyboardShortcut('f', [ModifierKey.ALT], (): void => this.pcMenu())
+    .keyboardShortcut('b', [ModifierKey.CTRL, ModifierKey.SHIFT], (): void => this.pcBookmarks())
+    .keyboardShortcut('r', [ModifierKey.CTRL], (): void => this.pcRefresh())
+    .keyboardShortcut('g', [ModifierKey.CTRL], (): void => this.pcFindNext())
+    .keyboardShortcut('g', [ModifierKey.CTRL, ModifierKey.SHIFT], (): void => this.pcFindPrev())
+    .keyboardShortcut(FunctionKey.F5, [], (): void => this.pcRefresh())
+    .keyboardShortcut(FunctionKey.ESC, [], (): void => this.pcEscape())
+    .keyboardShortcut('1', [ModifierKey.CTRL], (): void => this.pcTabDigit(1))
+    .keyboardShortcut('2', [ModifierKey.CTRL], (): void => this.pcTabDigit(2))
+    .keyboardShortcut('3', [ModifierKey.CTRL], (): void => this.pcTabDigit(3))
+    .keyboardShortcut('4', [ModifierKey.CTRL], (): void => this.pcTabDigit(4))
+    .keyboardShortcut('5', [ModifierKey.CTRL], (): void => this.pcTabDigit(5))
+    .keyboardShortcut('6', [ModifierKey.CTRL], (): void => this.pcTabDigit(6))
+    .keyboardShortcut('7', [ModifierKey.CTRL], (): void => this.pcTabDigit(7))
+    .keyboardShortcut('8', [ModifierKey.CTRL], (): void => this.pcTabDigit(8))
+    .keyboardShortcut('9', [ModifierKey.CTRL], (): void => this.pcTabDigit(9))
+    .keyboardShortcut('0', [ModifierKey.CTRL], (): void => this.pcTabDigit(0))
+  }
+
+  private windowFilterAlphaHex(): string {
+    // alpha = max(背景亮度>=192 ? 128 : 64, 不透明度%*255)
+    const dim = Math.round(this.settings.homeBgOpacity / 100 * 255)
+    const bgColor = this.settings.homeBgColor
+    let floorAlpha = 128
+    if (this.tabStore.current().isHomePage() && bgColor !== '' && bgColor.length >= 7) {
+      const r = parseInt(bgColor.substring(1, 3), 16)
+      const g = parseInt(bgColor.substring(3, 5), 16)
+      const b = parseInt(bgColor.substring(5, 7), 16)
+      floorAlpha = (r * 0.299 + g * 0.587 + b * 0.114) >= 192 ? 128 : 64
+    }
+    const alpha = Math.max(floorAlpha, dim)
+    const h = alpha.toString(16)
+    return h.length === 1 ? `0${h}` : h
+  }
+
+  // 阅读模式开关：注入到当前标签的 Web 组件内。
+  // 配色联动：进阅读 → 工具栏与系统栏整体切到阅读主题色并写缓存；
+  // 退出 → 清缓存 + 恢复默认配色。
+  private toggleReader(): void {
+    const tab = this.tabStore.current()
+    if (tab.isHomePage()) {
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.page_failed_load')})
+      return
+    }
+    Reader.isInReader(tab).then((inReader: boolean) => {
+      if (inReader) {
+        // 退出 → 清缓存 + 恢复默认配色
+        tab.readerActive = false
+        ThemeColorCache.getInstance().remove(tab.url)
+        tab.themeColor = ''
+        this.syncSystemBarContentColor()
+        return Reader.exitReader(tab)
+      }
+      // 进入阅读前远程配置命中 → 「不支持该网站」，不执行阅读检查
+      if (RemoteConfig.getInstance().isInWld(tab.url)) {
+        showViaToastOptions(this.getUIContext(), {
+          message: $r('app.string.site_not_supported')})
+        return
+      }
+      const themeColor = READER_THEME_COLORS[this.settings.readerTheme]
+      return Reader.injectReaderScripts(tab).then(() => {
+        return Reader.enterReader(tab, themeColor,
+          this.settings.readerFontSize, this.settings.readerCustomCss)
+      }).then((ok: boolean) => {
+        if (ok) {
+          tab.readerActive = true
+          // 注入主题 + 写主题色缓存 + 刷新系统栏/工具栏配色
+          // ARGB 0 → 白
+          const effective = themeColor === 0 ? '#FFFFFF' :
+            `#${(themeColor & 0xFFFFFF).toString(16).padStart(6, '0')}`
+          ThemeColorCache.getInstance().put(tab.url, effective)
+          tab.themeColor = effective
+          this.syncSystemBarContentColor()
+        } else {
+          showViaToastOptions(this.getUIContext(), {
+            message: $r('app.string.page_failed_load')})
+        }
+      })
+    }).catch(() => {
+      console.error('toggle reader failed')
+    })
+  }
+
+  private openPage(page: string): void {
+    if (page.startsWith('settings') && !this.isSettingsStackActive()) {
+      this.settings.refreshSettingsBackgroundVisible()
+    }
+    this.mainNavStack.pushPathByName(page, '', true)
+  }
+
+  private isSettingsStackActive(): boolean {
+    return this.mainNavStack.getAllPathName().some((name: string): boolean => name.startsWith('settings'))
+  }
+
+  private isSettingsRouteName(name: string): boolean {
+    return name.startsWith('settings') || name.startsWith('ai') ||
+      name === 'siteSettings' || name === 'rules' || name === 'userScripts' ||
+      name === 'webScripts' || name === 'menuCustom' || name === 'toolbarCustom' ||
+      name === 'longPressCustom' || name === 'uaPage' || name === 'uaEditPage' ||
+      name === 'fontPage' || name === 'syncPage' || name === 'licensePage' ||
+      name === 'readerCss' || name === 'homeCss' || name === 'keyboardShortcuts' ||
+      name === 'siteAll' || name === 'fontSettings' || name === 'permissionPage' ||
+      name === 'cookiesSetting' || name === 'popupSetting' || name === 'adBlockException' ||
+      name === 'siteDetail' || name === 'desktopMode' || name === 'uaException' ||
+      name === 'imageSetting' || name === 'jsSetting' || name === 'sslWhitelist'
+  }
+
+  private homeCssBackgroundUrl(): string {
+    return parseHomeCss(this.settings.customCss).urlValue(['body', 'html', '#content'])
+  }
+
+  private isBlurSupported(): boolean {
+    return true
+  }
+
+  private homeBackgroundImageUrl(): string {
+    const path = this.settings.homeBgImage !== '' ? this.settings.homeBgImage : this.homeCssBackgroundUrl()
+    return path.startsWith('file://') ? path : `file://${path}`
+  }
+
+  // 背景图遮罩 alpha：不透明度 0-100 → 00-FF（与 HomePage 同式）
+  private homeBgOverlayAlpha(): string {
+    const alpha = Math.round(this.settings.homeBgOpacity * 2.55)
+    return alpha.toString(16).padStart(2, '0')
+  }
+
+  // 书签页带文件夹参数（?folder= 数字 id / folder://X 名称）：
+  // param JSON 由 BookmarkPage onReady 读取
+  private openBookmarksAtFolder(folderId: number, folderName: string): void {
+    const param: Record<string, string> = new Object() as Record<string, string>
+    param['folder'] = String(folderId)
+    param['folderName'] = folderName
+    this.mainNavStack.pushPathByName('bookmarks', JSON.stringify(param), true)
+  }
+
+  // 扫码入口。系统 ScanKit 优先（手机走系统界面），能力缺失时回落自建取景器
+  private startScan(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    if (context === undefined) {
+      return
+    }
+    this.showMenu = false
+    scanWithSystem(context).then((attempt: ScanAttempt) => {
+      if (attempt.outcome === ScanOutcome.UNAVAILABLE) {
+        this.showOpenHarmonyScanner = true
+        return
+      }
+      // CANCELLED / EMPTY 都无需动作
+      const target = resolveScanTarget(attempt.text, this.settings.engineKey,
+        this.settings.activeEngineTemplate())
+      if (target !== '') {
+        this.tabStore.navigate(target)
+      }
+    })
+  }
+
+  // ===== 朗读 =====
+
+  // 朗读入口 —— JS 禁用提示 → 初始化控制器/引擎 → 稍等提示 → 抽取正文
+  private startReadAloud(): void {
+    const tab = this.tabStore.current()
+    // 全局 JS 开关可被网站级 JavaScript 设定覆盖（按 host 查询）
+    const jsEnabled = this.settings.siteJavaScriptEnabled(hostOf(tab.url))
+    if (!jsEnabled) {
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.read_aloud_js_disabled')})
+      return
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    if (context !== undefined) {
+      this.readAloudController.initService(context)
+    }
+    // 引擎语速
+    this.readAloudController.getEngine().setSpeed(this.settings.readAloudSpeed)
+    const state = this.readAloudController.getEngine().getState()
+    if (state !== 0 && state !== 1 && state !== 2) {
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.read_aloud_engine_failed')})
+      return
+    }
+    showViaToastOptions(this.getUIContext(), {
+      message: $r('app.string.read_aloud_wait')})
+    const taskId = `ra${Date.now()}${Math.floor(Math.random() * 100000)}`
+    const url = tab.url
+    const title = tab.title
+    try {
+      tab.controller.runJavaScript(READ_ALOUD_EXTRACT_JS, (error: BusinessError, result: string) => {
+        if (error) {
+          console.error(`read aloud extract failed: ${error.code}`)
+          showViaToastOptions(this.getUIContext(), {
+            message: $r('app.string.read_aloud_cannot')})
+          return
+        }
+        this.submitReadAloud(taskId, url, title, result)
+      })
+    } catch (error) {
+      console.error('runJavaScript read aloud failed')
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.read_aloud_cannot')})
+    }
+  }
+
+  // 切分句子 → 提交任务 → 播放 → Snackbar「开始朗读/查看」→ 显示悬浮控件
+  private submitReadAloud(taskId: string, url: string, title: string, json: string): void {
+    const sentences = sentencesFromJson(json)
+    if (sentences.length === 0) {
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.read_aloud_cannot')})
+      return
+    }
+    const task = new ReadAloudTask(taskId, url, title, sentences, 0)
+    const submitted = this.readAloudController.submit(task)
+    if (submitted === null) {
+      return
+    }
+    this.readAloudTaskId = submitted
+    this.readAloudController.commandPlay(submitted)
+    this.readAloudFloatVisible = true
+    this.readAloudPlaying = true
+    const ctx = this.getUIContext().getHostContext()
+    if (ctx !== undefined) {
+      this.showSnackbar(
+        ctx.resourceManager.getStringSync($r('app.string.read_aloud_started').id),
+        ctx.resourceManager.getStringSync($r('app.string.read_aloud_view').id),
+        () => {
+          this.showReadAloudPanel = true
+        }
+      )
+    }
+  }
+
+  // 任务变化 → 悬浮控件同步播放态
+  private onReadAloudTaskChanged(task: ReadAloudTask): void {
+    this.readAloudFloatVisible = true
+    this.readAloudPlaying = task.playing()
+  }
+
+  // 悬浮控件回调 1=播放 2=暂停 3=停止 4=面板
+  private onReadAloudAction(action: number): void {
+    if (action === 1) {
+      if (this.readAloudTaskId !== null) {
+        this.readAloudController.commandPlay(this.readAloudTaskId)
+      }
+    } else if (action === 2) {
+      if (this.readAloudTaskId !== null) {
+        this.readAloudController.commandPause(this.readAloudTaskId)
+      }
+    } else if (action === 3) {
+      this.readAloudController.commandStop()
+      this.readAloudTaskId = null
+      this.readAloudFloatVisible = false
+    } else if (action === 4) {
+      this.showReadAloudPanel = true
+    }
+  }
+
+  // 重定向放行在宿主层分派：
+  // 点击「允许一次」时当前标签 id 与询问时一致才放行并 loadUrl 目标
+  // （中途切换/关闭标签则放弃）；放行后由 RedirectControl 标记消费这一次重放。
+  private applyRedirectAllowOnce(tabId: number, targetUrl: string): void {
+    const tabs = this.tabStore.tabs
+    if (this.tabStore.currentIndex >= tabs.length) {
+      return
+    }
+    const current = tabs[this.tabStore.currentIndex]
+    if (current.id !== tabId) {
+      return
+    }
+    RedirectControl.getInstance().allow(targetUrl)
+    try {
+      current.controller.loadUrl(targetUrl)
+    } catch (error) {
+      console.error('allow redirect load failed')
+    }
+  }
+
+  private showSnackbar(text: string, actionText: string, onAction: (() => void) | null): void {
+    this.snackbarText = text
+    this.snackbarActionText = actionText
+    this.snackbarCallback = onAction
+    if (this.snackbarTimer >= 0) {
+      clearTimeout(this.snackbarTimer)
+    }
+    this.snackbarTimer = setTimeout(() => {
+      this.snackbarText = ''
+      this.snackbarActionText = ''
+      this.snackbarCallback = null
+      this.snackbarTimer = -1
+    }, actionText === '' ? 1600 : 3500)
+  }
+
+  // AI 入口 —— aibackend 空 → push AI 设置页；
+  // 否则当前标签为可脚本化网页时抽正文构造附件（带 urlThreadId 绑定）再开面板，否则无附件开面板
+  private openAi(): void {
+    if (this.settings.aiBackend === '') {
+      this.openPage('aiSettings')
+      return
+    }
+    const tab = this.tabStore.current()
+    this.aiBackHandler = null
+    this.aiAttachment = null
+    this.aiInitThreadId = ''
+    this.computeAiPanelSize()
+    const threadId = CopilotStore.getInstance().threadIdOfUrl(tab.url)
+    if (threadId !== null) {
+      this.aiInitThreadId = threadId
+    }
+    if (threadId !== null) {
+      this.showAi = true
+      return
+    }
+    const lowerUrl = tab.url.toLowerCase()
+    const scriptable = !tab.isHomePage() && this.settings.siteJavaScriptEnabled(hostOf(tab.url)) &&
+      (lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://'))
+    if (!scriptable) {
+      this.showAi = true
+      return
+    }
+    const url = tab.url
+    const title = tab.title
+    Reader.extractAiContextText(tab).then((text: string) => {
+      if (this.tabStore.current().id !== tab.id || this.showAi) {
+        return
+      }
+      const att = new AiAttachment()
+      att.url = url
+      att.title = title
+      att.content = text
+      this.aiAttachment = att
+      this.showAi = true
+    }).catch(() => {
+      if (this.tabStore.current().id === tab.id && !this.showAi) {
+        this.showAi = true
+      }
+    })
+  }
+
+  // 呈现规格：竖屏宽 MATCH 高 max(w,h)/9*5 底部；横屏宽 min(440dp, max/2) 高 MATCH 居中
+  private computeAiPanelSize(): void {
+    try {
+      const d = display.getDefaultDisplaySync()
+      const px2vpFn = this.getUIContext().px2vp
+      const maxVp = Math.max(px2vpFn(d.width), px2vpFn(d.height))
+      this.aiPanelHeightVp = maxVp / 9 * 5
+      this.aiPanelWidthVp = Math.min(440, maxVp / 2)
+    } catch (error) {
+      this.aiPanelHeightVp = 400
+      this.aiPanelWidthVp = 440
+    }
+  }
+
+  private shareCurrentPage(): void {
+    const tab = this.tabStore.current()
+    const title = tab.title.trim() !== '' ? tab.title : tab.url
+    const shareData: systemShare.SharedData = new systemShare.SharedData({
+      utd: utd.UniformDataType.HYPERLINK,
+      content: tab.url,
+      title: title,
+      description: tab.url
+    })
+    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    controller.show(context, {
+      selectionMode: systemShare.SelectionMode.SINGLE,
+      previewMode: systemShare.SharePreviewMode.DETAIL
+    }).catch((error: BusinessError) => {
+      console.error(`share failed: ${error.code} ${error.message}`)
+    })
+  }
+
+  // ===== 保存网页 =====
+
+  // 内部页提示，否则弹保存对话框（预填标题，空则 UUID 大写）
+  private async showSavePageDialog(): Promise<void> {
+    if (this.savePageDialogActive) {
+      return
+    }
+    const tab = this.tabStore.current()
+    if (tab.isHomePage() || tab.url === '') {
+      showViaToastOptions(this.getUIContext(), {
+        message: $r('app.string.mark_ad_http_only')})
+      return
+    }
+    const title = tab.title.trim()
+    const name = title !== '' ? title : util.generateRandomUUID(true).toUpperCase()
+    const ctx = this.getUIContext()
+    this.savePageDialogActive = true
+    let store: preferences.Preferences | undefined
+    let asPdf = false
+    try {
+      const context = ctx.getHostContext()
+      if (context !== undefined) {
+        store = await preferences.getPreferences(context, 'uia_settings')
+        asPdf = store.getSync('save_as_pdf', false) === true
+      }
+    } catch (error) {
+      console.error('load save_as_pdf failed')
+    }
+    try {
+      const baseWidth = this.windowShortSideVp() - 72
+      const isWideWindow = this.windowWidthVp() >= 600 || this.windowWidthVp() > this.windowHeightVp()
+      this.savePageDialogId = await ctx.getPromptAction().openCustomDialog({
+        width: isWideWindow && baseWidth > 480 ? 420 : baseWidth,
+        builder: (): void => {
+          this.SavePageDialogContent(name, asPdf, store)
+        },
+        isModal: true,
+        autoCancel: true,
+        alignment: DialogAlignment.Center,
+        backgroundColor: Color.Transparent,
+        maskColor: 'rgba(0,0,0,0.4)',
+        onDidDisappear: (): void => {
+          this.savePageDialogId = -1
+          this.savePageDialogActive = false
+        }
+      })
+    } catch (error) {
+      this.savePageDialogActive = false
+      console.error('open save page dialog failed')
+    }
+  }
+
+  @Builder
+  private SavePageDialogContent(name: string, asPdf: boolean, store: preferences.Preferences | undefined) {
+    SavePageDialog({
+      initialName: name,
+      asPdf: asPdf,
+      onCancel: (): void => {
+        this.closeSavePageDialog()
+      },
+      onConfirm: (value: string, pdf: boolean): void => {
+        if (!this.closeSavePageDialog() || value === '') {
+          return
+        }
+        if (pdf !== asPdf) {
+          this.persistSaveAsPdf(store, pdf)
+        }
+        this.applySavePage(value, pdf)
+      }
+    })
+  }
+
+  private closeSavePageDialog(): boolean {
+    if (this.savePageDialogId < 0) {
+      return false
+    }
+    this.getUIContext().getPromptAction().closeCustomDialog(this.savePageDialogId)
+    this.savePageDialogId = -1
+    return true
+  }
+
+  private persistSaveAsPdf(store: preferences.Preferences | undefined, value: boolean): void {
+    if (store === undefined) {
+      return
+    }
+    try {
+      store.putSync('save_as_pdf', value)
+      store.flush().catch((error: BusinessError) => {
+        console.error(`persist save_as_pdf failed: ${error.message}`)
+      })
+    } catch (error) {
+      console.error('persist save_as_pdf failed')
+    }
+  }
+
+  private applySavePage(title: string, asPdf: boolean): void {
+    const tab = this.tabStore.current()
+    let name = sanitizeFileName(title)
+    if (name === '') {
+      name = sanitizeFileName(tab.title) !== '' ? sanitizeFileName(tab.title) : hostOf(tab.url)
+    }
+    if (asPdf) {
+      this.savePageAsPdf(name)
+    } else {
+      this.savePageAsMht(name)
+    }
+  }
+
+  private ensureOfflineDir(): string {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const dir = `${context.filesDir}/offline`
+    if (!fileIo.accessSync(dir)) {
+      fileIo.mkdirSync(dir, true)
+    }
+    return dir
+  }
+
+  // name (n) 递增唯一化
+  private uniqueOfflineName(dir: string, name: string, ext: string): string {
+    let candidate = `${name}${ext}`
+    let n = 0
+    while (fileIo.accessSync(`${dir}/${candidate}`)) {
+      n++
+      candidate = `${name} (${n})${ext}`
+    }
+    return candidate
+  }
+
+  // 非 PDF 分支：saveWebArchive 存 .mht 单文件网页存档；
+  // ArkWeb 对应 WebviewController.storeWebArchive（autoName=false，baseName 为完整路径）
+  private savePageAsMht(name: string): void {
+    const tab = this.tabStore.current()
+    const dir = this.ensureOfflineDir()
+    const baseName = `${dir}/${this.uniqueOfflineName(dir, name, '.mht')}`
+    tab.controller.storeWebArchive(baseName, false).then((archivePath: string) => {
+      if (archivePath !== '' && fileIo.accessSync(archivePath)) {
+        this.showSavedSnackbar()
+      } else {
+        this.savePageAsHtmlFallback(name)
+      }
+    }).catch((error: BusinessError) => {
+      console.error(`store web archive failed: ${error.code}`)
+      this.savePageAsHtmlFallback(name)
+    })
+  }
+
+  // storeWebArchive 失败时降级：单文件 HTML（同步 JS 内联 canvas，跨域污染 catch 跳过；外部资源仍引用原 URL）
+  private savePageAsHtmlFallback(name: string): void {
+    const tab = this.tabStore.current()
+    const dir = this.ensureOfflineDir()
+    const path = `${dir}/${this.uniqueOfflineName(dir, name, '.html')}`
+    try {
+      tab.controller.runJavaScript(SAVE_PAGE_SERIALIZE_JS,
+        (error: BusinessError, result: string) => {
+          if (error) {
+            console.error(`serialize page failed: ${error.code}`)
+            return
+          }
+          try {
+            const file = fileIo.openSync(path,
+              fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+            fileIo.writeSync(file.fd, result)
+            fileIo.closeSync(file)
+            this.showSavedSnackbar()
+          } catch (ioError) {
+            console.error('write offline html failed')
+          }
+        })
+    } catch (error) {
+      console.error('runJavaScript save page failed')
+    }
+  }
+
+  // PDF 分支：静默写 offline 目录（ISO_A4/无页边距）
+  private savePageAsPdf(name: string): void {
+    const tab = this.tabStore.current()
+    const dir = this.ensureOfflineDir()
+    const path = `${dir}/${this.uniqueOfflineName(dir, name, '.pdf')}`
+    const pdfConfig: webview.PdfConfiguration = {
+      width: 8.27,
+      height: 11.69,
+      marginTop: 0,
+      marginBottom: 0,
+      marginRight: 0,
+      marginLeft: 0,
+      shouldPrintBackground: true
+    }
+    tab.controller.createPdf(pdfConfig).then((result: webview.PdfData) => {
+      try {
+        const file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+        fileIo.write(file.fd, result.pdfArrayBuffer().buffer).then(() => {
+          this.showSavedSnackbar()
+        }).catch((error: BusinessError) => {
+          console.error(`write pdf failed: ${error.message}`)
+        }).finally(() => {
+          fileIo.closeSync(file)
+        })
+      } catch (error) {
+        console.error('save pdf failed')
+      }
+    }).catch((error: BusinessError) => {
+      console.error(`create pdf failed: ${error.message}`)
+    })
+  }
+
+  // Snackbar「网页已保存至：书签 > 离线页面」+ 查看 → 离线页面
+  private showSavedSnackbar(): void {
+    const ctx = this.getUIContext().getHostContext()
+    if (ctx === undefined) {
+      return
+    }
+    this.showSnackbar(
+      ctx.resourceManager.getStringSync($r('app.string.page_saved_to_offline').id),
+      ctx.resourceManager.getStringSync($r('app.string.view_action').id),
+      () => {
+        this.openPage('offlinePage')
+      }
+    )
+  }
+}
+
+// 下载确认弹层数据（o.java 字段镜像；disposition 平台无 getContentDisposition 恒空）
+class PendingDownloadUi {
+  kind: string = 'web'
+  guid: string = ''
+  url: string = ''
+  fileName: string = ''
+  size: number = 0
+  referer: string = ''
+  ua: string = ''
+  sourceTabId: number = -1
+  mime: string = ''
+  disposition: string = ''
+
+  constructor(kind: string, guid: string, url: string, fileName: string, size: number,
+    referer: string = '', ua: string = '', sourceTabId: number = -1, mime: string = '') {
+    this.kind = kind
+    this.guid = guid
+    this.url = url
+    this.fileName = fileName
+    this.size = size
+    this.referer = referer
+    this.ua = ua
+    this.sourceTabId = sourceTabId
+    this.mime = mime
+  }
+}
+
+// 下载确认弹层（1:1 w.java + layout e.xml）：
+// 标题「你想要下载此文件吗？」+ 文件名输入（hint「文件名」）+ 文件大小行（恒显）+
+// 按钮行（复制链接 | 取消 | 确定）。
+// - 复制链接 es：按钮行最左、样式与取消/确定一致，点击复制 + toast「已复制链接」(n.a/zr)；
+//   blob 隐藏；HEAD 探得 >64198568 隐藏，
+//   data: 估算 >1019904 隐藏（q3）。
+// - 大小行 f3 恒显（u3 无守卫）：x8.z.v 格式（0.8 单位阈值/%.1f，dlSizeText）。
+// - 网络源 size≤0 弹层内 HEAD（r3/n3）：Cookie/Referer=self/UA(web 类)，200 →
+//   大小(-1 未知)/Content-Type(去';')/Content-Disposition/覆盖文件名(guessFileName+.apk 修)，
+//   失败静默（w7.e0）；data: 源采样估算大小（l5.a.b）。
+// - 聚焦选择（m3）：无扩展名或扩展名≥7 字符全选，否则选到扩展名前。
+// - 点遮罩不关闭（R1 setCanceledOnTouchOutside(false)）。
+@ComponentV2
+struct DownloadConfirmOverlay {
+  @Param info: PendingDownloadUi = new PendingDownloadUi('web', '', '', '', 0)
+  @Event onDone: () => void = () => {}
+  @Event onStarted: () => void = () => {}
+  @Local fileName: string = ''
+  @Local fileSize: number = 0
+  @Local mime: string = ''
+  @Local disposition: string = ''
+  @Local copyLinkVisible: boolean = true
+  @Local inputFocused: boolean = false
+  private inputController: TextInputController = new TextInputController()
+  // 在途 HEAD 探测会话，绑定弹窗生命周期，关闭即中断。
+  private headSession: http.HttpRequest | null = null
+  private coordinator: DownloadCoordinator = DownloadCoordinator.getInstance()
+  private tabStore: TabStore = TabStore.getInstance()
+
+  aboutToAppear(): void {
+    // w.V1：data:/file: 再入分支先修 mime/文件名；文件名仍空走 guessFileName + .apk 修
+    this.mime = this.info.mime
+    this.disposition = this.info.disposition
+    this.fileSize = this.info.size
+    this.copyLinkVisible = this.info.kind !== 'blob'
+    const isData = this.info.url.startsWith('data:')
+    const isTempReentry = this.info.kind === 'blob'
+    let name = this.info.fileName
+    if (isData || isTempReentry) {
+      if (isData && (this.mime === '' || this.mime.includes('/*') ||
+        this.mime === 'application/octet-stream')) {
+        this.mime = sniffDataUrlMime(this.info.url)
+      }
+      if (name === '') {
+        name = dataUrlRandomName(this.mime)
+      } else if (name.indexOf('.', Math.max(0, name.length - 7)) < 0 && this.mime !== '') {
+        const ext = extOfMime(this.mime)
+        if (ext !== null) {
+          name = `${name}.${ext}`
+        }
+      }
+    }
+    if (name === '') {
+      name = guessFileName(this.info.url, this.disposition, this.mime)
+      if (name.endsWith('.apk')) {
+        this.mime = 'application/vnd.android.package-archive'
+      }
+    }
+    this.fileName = name
+    // w.V1 尾部：网络源未知大小发 HEAD；data: 未知大小采样估算（q3）
+    if (this.isNetworkUrl(this.info.url)) {
+      if (this.fileSize <= 0) {
+        this.probeHead()
+      }
+    } else if (isData && this.fileSize <= 0) {
+      this.fileSize = dataUrlSizeEstimate(this.info.url)
+      if (this.fileSize > 1019904) {
+        this.copyLinkVisible = false
+      }
+    }
+  }
+
+  // 弹窗销毁即中断在途 HEAD（s8.b.a(b1()) 生命周期绑定的等效），响应不落已销毁组件
+  aboutToDisappear(): void {
+    if (this.headSession !== null) {
+      try {
+        this.headSession.destroy()
+      } catch (error) {
+        console.error('destroy head probe session failed')
+      }
+      this.headSession = null
+    }
+  }
+
+  build() {
+    Column() {
+      Column({ space: 12 }) {
+        Text($r('app.string.download_confirm_title'))
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
+        Row() {
+          TextInput({
+            text: this.fileName,
+            placeholder: $r('app.string.download_file_name_hint'),
+            controller: this.inputController
+          })
+            .height(40)
+            .fontSize(14)
+            .backgroundColor($r('app.color.surface'))
+            .fontColor($r('app.color.fg'))
+            .caretColor($r('app.color.accent'))
+            .enterKeyType(EnterKeyType.Done)
+            .width('100%')
+            .onChange((value: string) => {
+              this.fileName = value
+            })
+            .onFocus(() => {
+              this.inputFocused = true
+              this.applyFocusSelection()
+            })
+            .onBlur(() => {
+              this.inputFocused = false
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16 })
+        Text($r('app.string.file_size_label', dlSizeText(this.fileSize)))
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .width('100%')
+          .padding({ left: 16, right: 16 })
+        Row() {
+          if (this.copyLinkVisible) {
+            UiaDialogButton({
+              label: $r('app.string.copy_link'),
+              onAction: (): void => {
+                this.copyUrl()
+              }
+            })
+          }
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
+              this.cancel()
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
+              this.confirm()
+            }
+          })
+        }
+        .width('100%')
+        .margin({ left: 16, right: 16, top: 12 })
+      }
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
+      // 卡片吞掉点击：防止点标题/文件信息文字等无手势区域透传到遮罩
+      .onClick(() => {
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor('rgba(0,0,0,0.4)')
+    // R1 setCanceledOnTouchOutside(false)：点遮罩不关闭
+  }
+
+  // URLUtil.isNetworkUrl：http(s):// 前缀（忽略大小写）
+  private isNetworkUrl(url: string): boolean {
+    if (url.length > 6 && url.substring(0, 7).toLowerCase() === 'http://') {
+      return true
+    }
+    return url.length > 7 && url.substring(0, 8).toLowerCase() === 'https://'
+  }
+
+  // w.m3：聚焦选择——无扩展名或扩展名≥7 字符全选，否则选到扩展名前
+  private applyFocusSelection(): void {
+    const text = this.fileName
+    const dot = text.lastIndexOf('.')
+    if (dot === -1 || text.length - dot >= 7) {
+      this.inputController.setTextSelection(0, text.length)
+    } else {
+      this.inputController.setTextSelection(0, dot)
+    }
+  }
+
+  // w.r3/n3：HEAD 探测（Cookie/Referer=self/UA(web 类)），失败静默（w7.e0）
+  private probeHead(): void {
+    const session = http.createHttp()
+    this.headSession = session
+    const header: Record<string, string> = {}
+    const cookie = freshWebCookie(this.info.url)
+    if (cookie !== '') {
+      header['Cookie'] = cookie
+    }
+    header['Referer'] = this.info.url
+    if (this.info.ua !== '') {
+      header['User-Agent'] = this.info.ua
+    }
+    const options: http.HttpRequestOptions = {
+      method: http.RequestMethod.HEAD,
+      header: header,
+      expectDataType: http.HttpDataType.STRING
+    }
+    session.request(this.info.url, options).then((response: http.HttpResponse) => {
+      // 弹窗已关（会话已被 aboutToDisappear 销毁）则丢弃响应
+      if (this.headSession !== session) {
+        return
+      }
+      this.headSession = null
+      if (response.responseCode === 200) {
+        this.applyHeadResponse(response.header)
+      }
+      session.destroy()
+    }).catch((error: BusinessError) => {
+      if (this.headSession !== session) {
+        return
+      }
+      this.headSession = null
+      console.error(`download head probe failed: ${error.message}`)
+      session.destroy()
+    })
+  }
+
+  // w.n3 200 响应 + w.k3：覆盖大小/mime/disposition/文件名（overwritable 默认 true），复制链接 >64198568 隐藏
+  private applyHeadResponse(header: Object): void {
+    const headers = header as Record<string, string>
+    this.fileSize = parseLong(headerValue(headers, 'Content-Length'))
+    const contentType = headerValue(headers, 'Content-Type')
+    if (contentType !== '') {
+      const semi = contentType.indexOf(';')
+      this.mime = semi > 0 ? contentType.substring(0, semi) : contentType
+    }
+    const disposition = headerValue(headers, 'Content-Disposition')
+    if (disposition !== '') {
+      this.disposition = disposition
+    }
+    const name = guessFileName(this.info.url, this.disposition, this.mime)
+    if (name.endsWith('.apk')) {
+      this.mime = 'application/vnd.android.package-archive'
+    }
+    if (this.fileName !== name) {
+      this.fileName = name
+      // k3 失焦再聚焦重触发 m3 的等效：聚焦态直接重设选择区
+      if (this.inputFocused) {
+        this.applyFocusSelection()
+      }
+    }
+    this.copyLinkVisible = !(this.fileSize > 64198568)
+  }
+
+  private copyUrl(): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.info.url)
+    pasteboard.getSystemPasteboard().setData(data).then(() => {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.copied_link')})
+    }).catch(() => {
+      console.error('copy download url failed')
+    })
+  }
+
+  private cancel(): void {
+    if (this.info.kind === 'web') {
+      this.coordinator.cancelPendingDownload(this.info.guid)
+    } else if (this.info.kind === 'blob') {
+      // blob 确认前未启动传输，取消即清理确认层
+    } else {
+      this.coordinator.cancelPendingUrlDownload(this.info.guid)
+    }
+    this.onDone()
+  }
+
+  private confirm(): void {
+    if (this.info.kind === 'web') {
+      this.coordinator.confirmWebDownload(this.info.guid, this.fileName, this.info.referer, this.info.ua)
+    } else if (this.info.kind === 'blob') {
+      // blob 分支：来源页注入分片读取
+      const source = this.findSourceTab()
+      if (source === null) {
+        showViaToastOptions(this.getUIContext(), {
+          message: $r('app.string.blob_err_source_page')})
+        this.onDone()
+        return
+      }
+      if (source.url !== this.info.referer) {
+        showViaToastOptions(this.getUIContext(), {
+          message: $r('app.string.blob_err_page_changed')})
+        this.onDone()
+        return
+      }
+      BlobDownloader.getInstance().startTransfer(
+        source.id, source.url, source.controller, this.info.url, this.fileName)
+    } else {
+      this.coordinator.confirmUrlDownload(this.info.guid, this.fileName)
+    }
+    // 任务创建后弹「正在开始下载…」锚定条（操作「查看」），3500ms
+    this.onStarted()
+    this.onDone()
+  }
+
+  private findSourceTab(): TabItem | null {
+    for (let i = 0; i < this.tabStore.tabs.length; i++) {
+      const tab = this.tabStore.tabs[i]
+      if (tab.id === this.info.sourceTabId) {
+        return tab
+      }
+    }
+    return null
+  }
+}
+
+// 保存网页对话框：标题「保存网页」+ 预填输入 + hint「标题」+ 复选框「保存为 PDF」+ 取消/确定
+@ComponentV2
+struct SavePageDialog {
+  @Param initialName: string = ''
+  @Param asPdf: boolean = false
+  @Event onCancel: () => void = () => {}
+  @Event onConfirm: (name: string, asPdf: boolean) => void = () => {}
+  @Local name: string = ''
+  @Local pdf: boolean = false
+
+  aboutToAppear(): void {
+    this.name = this.initialName
+    this.pdf = this.asPdf
+  }
+
+  build() {
+    Column() {
+      Text($r('app.string.save_page_title'))
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
+      Row() {
+        TextInput({ text: this.name, placeholder: $r('app.string.save_page_name_hint') })
+          .height(40)
+          .fontSize(14)
+          .backgroundColor($r('app.color.surface'))
+          .fontColor($r('app.color.fg'))
+          .caretColor($r('app.color.accent'))
+          .selectAll(true)
+          .enterKeyType(EnterKeyType.Next)
+          .width('100%')
+          .onChange((value: string) => {
+            this.name = value
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
+      Row({ space: 12 }) {
+        Checkbox()
+          .select(this.pdf)
+          .selectedColor($r('app.color.accent'))
+          .accessibilityText($r('app.string.save_as_pdf'))
+          .onChange((value: boolean) => {
+            this.pdf = value
+          })
+        Text($r('app.string.save_as_pdf'))
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .layoutWeight(1)
+          .height(44)
+          .onClick(() => {
+            this.pdf = !this.pdf
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
+      Row() {
+        Blank().layoutWeight(1)
+        UiaDialogButton({ label: $r('app.string.cancel'), onAction: this.onCancel })
+        UiaDialogButton({
+          label: $r('app.string.confirm'),
+          onAction: (): void => {
+            this.onConfirm(this.name, this.pdf)
+          }
+        })
+      }
+      .width('100%')
+      .margin({ top: 12 })
+    }
+    .width('100%')
+    .padding({ top: 12, bottom: 12 })
+    .backgroundColor($r('app.color.dialog_bg'))
+    .borderRadius(18)
+    .border({ width: 1, color: $r('app.color.dialog_border') })
+  }
+}
+
+// 竖滑手势宿主。
+// 对象字面量实现接口在 ArkTS 中受限，拆为独立类持有 Index 引用。
+class IndexAutoHideHost implements AutoHideHost {
+  private owner: Index
+
+  constructor(owner: Index) {
+    this.owner = owner
+  }
+
+  isHidden(): boolean {
+    return this.owner.autoHideIsHidden()
+  }
+
+  onDragStart(): void {
+    this.owner.autoHideOnDragStart()
+  }
+
+  onProgress(f: number): void {
+    this.owner.autoHideOnProgress(f)
+  }
+
+  onSettle(show: boolean): void {
+    this.owner.autoHideOnSettle(show)
+  }
+
+  onCommitImmediate(show: boolean): void {
+    this.owner.autoHideOnCommitImmediate(show)
+  }
+
+  canGesture(): boolean {
+    return this.owner.autoHideCanGesture()
+  }
+
+  barExtentPx(): number {
+    return this.owner.autoHideExtentPx()
+  }
+
+  progress(): number {
+    return this.owner.autoHideProgress()
+  }
+
+  swipeModeOnly(): boolean {
+    return this.owner.autoHideSwipeModeOnly()
+  }
+}

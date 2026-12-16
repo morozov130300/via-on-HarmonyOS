@@ -1,0 +1,3131 @@
+import { showViaToastOptions } from './ViaToast'
+import { pasteboard, emitter } from '@kit.BasicServicesKit'
+import { showViaConfirm } from './ViaConfirmDialog'
+import { common } from '@kit.AbilityKit'
+import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit'
+import { webview, WebNetErrorList } from '@kit.ArkWeb'
+import Logger from '../common/Logger'
+import { http } from '@kit.NetworkKit'
+import { systemShare } from '@kit.ShareKit'
+import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { fileIo } from '@kit.CoreFileKit'
+import { picker } from '@kit.CoreFileKit'
+import { image } from '@kit.ImageKit'
+import { decodeImageFile } from '../common/QrImageDecoder'
+import { QrImageGenerator } from '../common/QrImageGenerator'
+import { camera, cameraPicker } from '@kit.CameraKit'
+import { TabItem, NetworkLogEntry, globMatches, parseJsonArray, SiteSetting, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
+import { computeDialogWidthVp } from './ViaDialogCard'
+import { dialogTransition } from '../common/Transitions'
+import { AppSettings } from '../common/Settings'
+import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
+import { BrowserDb } from '../common/Database'
+import { HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache, saveFaviconCache } from '../common/FavIcons'
+import { TabStore } from '../common/TabStore'
+import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
+import { RedirectControl } from '../common/RedirectControl'
+import { Reader, READER_THEME_COLORS } from '../common/Reader'
+import { DownloadCoordinator } from '../common/Downloads'
+import { BlobDownloader } from '../common/BlobDownloader'
+import { copyImageToPasteboard, saveImageToGallery, ensureImageVideoPermission } from '../common/ImageActions'
+import { GmBridge, gmSecret, gmFakeTampermonkeyJs, gmSandboxJs, GmRequireStore } from '../common/GmRuntime'
+import { FontStore } from '../common/FontStore'
+import { NetMonitor } from '../common/NetState'
+import { RemoteConfig } from '../common/RemoteConfig'
+import { ThemeColorCache } from '../common/ThemeColorCache'
+import { VideoOverlayState } from './VideoPlayerOverlay'
+import { TranslateState } from './TranslatePanel'
+import { openTranslateMenu } from './TranslateMenu'
+import { FreeSelectState } from './FreeSelectPanel'
+import { MARK_AD_INJECT_JS } from './MenuSheet'
+import { ContextMenuPopup, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
+import { freeSelectArmJs } from '../common/FreeSelect'
+import { AppIcon } from './AppIcon'
+// 横滑指示层（返回图标 rotate180 复用）
+import { ViaIcon } from './ViaIcon'
+// 横滑前进/后退状态机（网页+主页两触点共用）
+import { SwipeNavGesture } from '../common/SwipeNavGesture'
+// 横滑指示层（TabWeb/HomePage 共用）
+import { SwipeNavIndicator } from './SwipeNavIndicator'
+import { PdfViewerView } from '../view/PdfViewerPage'
+import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
+// SSL 证书警告忽略白名单（ignoredsslwarning 位掩码）
+import { SslWhitelistStore, SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
+// 严格 http:// 或 https:// 判定（blocker/jump 守卫，与 DeepLink 共用）
+import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
+// 按档位分发拉起外部应用（openLink/makeCall/startAbility）
+import { dispatchAppLaunch } from './AppLaunch'
+
+// 媒体类资源扩展名白名单（75 项）
+const MEDIA_EXTENSIONS: string[] = ['aa', 'aac', 'aax', 'act', 'aiff', 'amr', 'amv', 'ape', 'asf', 'au',
+  'avi', 'awb', 'dat', 'dct', 'drc', 'dss', 'dvf', 'f4a', 'f4b', 'f4p', 'f4v', 'flac', 'flv', 'gsm',
+  'iklax', 'ivs', 'm2ts', 'm2v', 'm3u8', 'm4a', 'm4b', 'm4p', 'm4v', 'mkv', 'mmf', 'mng', 'mogg', 'mov',
+  'mp2', 'mp3', 'mp4', 'mpc', 'mpe', 'mpeg', 'mpg', 'mpv', 'msv', 'mts', 'mxf', 'nsf', 'nsv', 'oga',
+  'ogg', 'ogv', 'opus', 'qt', 'ra', 'raw', 'rm', 'rmvb', 'roq', 'sln', 'svi', 'tta', 'vob', 'vox',
+  'wav', 'webm', 'wma', 'wmv', 'wv', 'yuv', '3g2', '3gp', '8svx']
+
+// 1x1 GIF 占位（像素级解码）
+const GIF_PLACEHOLDER: Uint8Array = new Uint8Array([
+  0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0xFF,
+  0x00, 0xC0, 0xC0, 0xC0, 0x00, 0x00, 0x00, 0x21, 0xF9, 0x04, 0x01, 0x00,
+  0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
+  0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3B
+])
+
+// 用户脚本桥：runAt 1=文档开始/2=DOMContentLoaded/4=load，
+// 经 window.uia.postMessage({action:101,runAt,from}) 回传主线程分发；
+// 附加 top=window.top===window 供 @noframes 脚本过滤 iframe
+const USER_SCRIPT_BRIDGE_JS: string = '(function(){' +
+  'var e=function(r){try{window.uia.postMessage(JSON.stringify({action:101,runAt:r,from:location.href,top:window.top===window}))}catch(x){}};' +
+  'new MutationObserver(function(){e(1);this.disconnect()}).observe(document.documentElement,{childList:true,subtree:true});' +
+  'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){e(2)})}else{e(2)}' +
+  'if(document.readyState==="complete"){e(4)}else{window.addEventListener("load",function(){e(4)})}' +
+  '})()'
+
+// @font-face ViaCustomFont + body 字体族 CSS（排除图标字体），__PATH__ 运行时替换
+const CUSTOM_FONT_JS: string = '(function(){var i=\'via_custom_font\';var f=\'@font-face{font-family:ViaCustomFont;font-display:swap;src:url("__PATH__")}body,body :not(.bi):not(.bx):not(.bxr):not(.docon):not(.fa):not(.fab):not(.fad):not(.fal):not(.far):not(.fas):not(.glyphicon):not(.icon):not(.la):not(.las):not(.material-icons):not(.material-icons-outlined):not(.material-icons-round):not(.material-icons-sharp):not(.material-icons-two-tone):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-symbols-sharp):not(.md):not(.typcn):not(.uni-btn-icon):not(.uni-icons):not(ion-icon):not(mat-icon):not(maticon):not(mdui-icon):not(i[data-feather]):not(span[data-feather]):not(i[class^="ri-"]):not(span[class^="ri-"]):not([class*="fa-"]):not([class*="mce-i-"]):not([class*=FONT]):not([class*=Font]):not([class*=ICON]):not([class*=Icon]):not([class*=arrow]):not([class*=font]):not([class*=icon]):not([class*=player]){font-family:ViaCustomFont,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji"!important}\';var s=document.getElementById(i);if(s){s.innerHTML=f}else{s=document.createElement(\'style\');s.id=i;s.type=\'text/css\';s.innerHTML=f;document.head.appendChild(s)}})();'
+
+interface ScriptRunMsg {
+  action: number
+  runAt: number
+  from: string
+  // window.top===window，@noframes 脚本过滤 iframe 用（旧桥消息缺省视为顶层）
+  top?: boolean
+  // 自由复制（action 121）选中文本
+  text?: string
+}
+
+// ArkWeb ProtectedResourceType 实际取值（SDK component/web.d.ts declare enum ProtectedResourceType）。
+// onPermissionRequest 的 getAccessibleResource() 返回的是这些鸿蒙串；
+// 与 Android 的 android.webkit.resource.* 不同，
+// 直接比 Android 串会导致三个分支全部落空 → 空桶 → 静默 deny。
+const PROTECTED_RES_VIDEO: string = 'TYPE_VIDEO_CAPTURE'
+const PROTECTED_RES_AUDIO: string = 'TYPE_AUDIO_CAPTURE'
+
+// 划词菜单自定义项 id（过滤系统 TRANSLATE 项后追加）：
+// 搜索=划词搜索、查找=页内查找、翻译=划词翻译面板
+const EDIT_MENU_ID_UIA_SEARCH: string = 'uia_search'
+const EDIT_MENU_ID_UIA_FIND: string = 'uia_find'
+const EDIT_MENU_ID_UIA_TRANSLATE: string = 'uia_translate'
+
+// 以图搜图引擎表：12 引擎名称与 URL 模板
+class ImageSearchEngine {
+  name: string
+  template: string
+
+  constructor(name: string, template: string) {
+    this.name = name
+    this.template = template
+  }
+}
+
+const IMAGE_SEARCH_ENGINES: ImageSearchEngine[] = [
+  new ImageSearchEngine('谷歌', 'https://www.google.com/searchbyimage?safe=off&sbisrc=tg&image_url='),
+  new ImageSearchEngine('谷歌 Lens', 'https://lens.google.com/uploadbyurl?url='),
+  new ImageSearchEngine('必应',
+    'https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:'),
+  new ImageSearchEngine('TinEye', 'https://tineye.com/search/?url='),
+  new ImageSearchEngine('Yandex', 'https://yandex.com/images/touch/search?family=yes&rpt=imageview&url='),
+  new ImageSearchEngine('百度',
+    'https://graph.baidu.com/details?isfromtusoupc=1&tn=pc&carousel=0&promotion_name=pc_image_shituindex&extUiData%5bisLogoShow%5d=1&image='),
+  new ImageSearchEngine('360 搜索', 'https://st.so.com/r?img_url='),
+  new ImageSearchEngine('SauceNAO', 'https://saucenao.com/search.php?db=999&url='),
+  new ImageSearchEngine('IQDB', 'https://iqdb.org/?url='),
+  new ImageSearchEngine('3D IQDB', 'https://3d.iqdb.org/?url='),
+  new ImageSearchEngine('WhatAnime', 'https://trace.moe/?url='),
+  new ImageSearchEngine('Ascii2D', 'https://ascii2d.net/search/url/')
+]
+
+// 「看图模式」脚本：收集页面 >99px 图片以 Viewer.js 画廊打开
+// （window.open 经 onWindowNew 落为新标签）；无图片时 alert「无图片」
+const PICTURE_MODE_JS: string =
+  '(function(){var b=document.getElementsByTagName("img"),f=b.length,d=0,e=new Set,a=[];' +
+  'a.push(\'<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=1,minimal-ui"><title>Images</title>\');' +
+  'a.push(\'<link href="https://fastly.jsdelivr.net/npm/viewerjs@1.11.7/dist/viewer.min.css" rel="stylesheet">\');' +
+  'a.push(\'<script src="https://fastly.jsdelivr.net/npm/viewerjs@1.11.7/dist/viewer.min.js">\\x3c/script>\');' +
+  'a.push(\'<style type="text/css">*{padding:0;margin:0}body{background-color:#fff}p{color:#000}@media (prefers-color-scheme:dark){body{background-color:#000}p{color:#fff}}#images img{display:block;margin:auto;text-align:center;max-width:100%}.viewer-backdrop{background-color:rgba(0,0,0,.9)}.viewer-toolbar>ul>li{width:32px;height:32px;padding:4px;box-sizing:border-box}.viewer-download{content:"Download";background-color:transparent;background-image:url(\\\'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="-494 -494 1500 1500"%3E%3Cpath fill="%23fff" d="M288 32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 242.7-73.4-73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l128 128c12.5 12.5 32.8 12.5 45.3 0l128-128c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L288 274.7 288 32zM64 352c-35.3 0-64 28.7-64 64l0 32c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-32c0-35.3-28.7-64-64-64l-101.5 0-45.3 45.3c-25 25-65.5 25-90.5 0L165.5 352 64 352zm368 56a24 24 0 1 1 0 48 24 24 0 1 1 0-48z"/%3E%3C/svg%3E\\\');background-repeat:no-repeat;background-size:32px;color:transparent;display:block;font-size:0;line-height:0}</style>\');' +
+  'a.push("</head><body>");a.push(\'<div><ul id="images">\');' +
+  'for(var c=0;c<f;c++)e.has(b[c].src)||(e.add(b[c].src),b[c].src&&99<b[c].height&&99<b[c].width&&(a.push(\'<li><img src="\'+b[c].src+\'"/></li>\'),d++));' +
+  'a.push("</ul></div>");' +
+  '0==d?alert("无图片"):(a.push(\'<script>var viewer = new Viewer(document.getElementById("images"), {toolbar: {zoomIn: true, zoomOut: true, oneToOne: true, reset: true, prev: true, next: true, rotateLeft: true\'),a.push("},});\\x3c/script>"),a.push("</body></html>"),b=window.open(""),' +
+  'b.document.write(a.join("")),b.focus())})();'
+
+// window.uia 桥对象（postMessage 通道；桥名统一 uia）
+class ViaBridge {
+  handler: (msg: string) => void = (): void => {
+  }
+
+  postMessage(msg: string): void {
+    this.handler(msg)
+  }
+}
+
+@ComponentV2
+export struct TabWeb {
+  @Param @Require tab: TabItem
+  private settings: AppSettings = AppSettings.getInstance()
+  private adBlocker: AdBlocker = AdBlocker.getInstance()
+  private db: BrowserDb = BrowserDb.getInstance()
+  private tabStore: TabStore = TabStore.getInstance()
+  @Local privacyScripts: Array<ScriptItem> = []
+  @Computed
+  get activeNightMode(): boolean {
+    const epoch: number = this.settings.colorEpoch
+    return epoch >= 0 && this.settings.isNightActive()
+  }
+  private schemeHandler: webview.WebSchemeHandler = new webview.WebSchemeHandler()
+
+  // onInterceptRequest 已记录的 URL 时间戳：SchemeHandler 侧据此去重，
+  // 避免同一次请求（拦截器放行后继续走网络栈）在日志里记两遍
+  private interceptRecordedAt: Map<string, number> = new Map()
+  private viaBridge: ViaBridge = new ViaBridge()
+  // window.via_gm GM_* 分派桥（每 tab 一实例）
+  private gmBridge: GmBridge = new GmBridge()
+  // Web 获焦时按键先经宿主分发再进网页
+  @Param onPcKey: (event: KeyEvent) => boolean = (_event: KeyEvent): boolean => false
+  // 页面回调：仅模式2 且已隐藏时确保 FAB 显示
+  @Param onPageSettle: () => void = (): void => {}
+  // 网页 theme-color 落定 → 宿主刷新工具栏/系统栏配色
+  @Param onPageThemeColor: () => void = (): void => {}
+  // 定制菜单（37）等菜单条目跳转设置页，经 Index.openPage 导航
+  @Param onOpenPage: (page: string) => void = (page: string): void => {}
+  // —— 竖滑隐藏操作栏触摸转发。ArkWeb 原生层吃事件、父容器手势收不到，
+  // 故在 Web 组件上并行挂 PanGesture（All 方向，与横滑前进/后退共存），把
+  // down/move/up/cancel 喂给 Index 注入的状态机。
+  @Param onAutoHideTouch: (action: number, x: number, y: number) => void =
+    (_action: number, _x: number, _y: number): void => {}
+  // file:// 且 .pdf → 内嵌全屏 PdfViewerView 查看器
+  @Local pdfPreviewPath: string = ''
+  @Local pdfPreviewName: string = ''
+  // 首个页面加载完成时清一次历史：抵消 ArkWeb 初始 about:blank 入栈导致的
+  // 「新标签第一个页面就显示可后退」。
+  private clearHistoryOnce: boolean = false
+  // 组件自带 about:blank 文档（Web({ src: 'about:blank' })）的生命周期窗口。
+  // 这段窗口内的页面回调必须忽略，
+  // 否则会把已恢复的 tab.url 顶成 about:blank（主页覆盖层闪出、快照写成空 URL）。
+  // 该文档落定（onPageEnd）后才是真正的首屏加载时机，见 loadInitialUrl。
+  private builtinDocAlive: boolean = true
+  // 初始 about:blank 文档的「真实提交」已见标记（onPageBegin/onPageEnd 谁先见谁触发）。
+  // 与 builtinDocAlive 区分：后者只是 UI 状态闸（400ms 兜底即翻转），不代表提交已发生；
+  // PC 上提交可晚至 attach 后数秒，此间宿主 loadUrl 必被 abort，故补载只认本标记。
+  private initialDocSeen: boolean = false
+  // 极端不回调（onPageBegin/onPageEnd 都不来）时的放行兜底计时器
+  private initialDocFallbackTimer: number = -1
+  // 组件属性回调之外的兜底计时器：初始空白文档若不回调 onPageEnd，也要能推进首屏
+  private builtinDocTimer: number = -1
+  // 首屏 initialUrl 只加载一次（onPageEnd 与兜底计时器谁先到谁执行）
+  private initialUrlLoaded: boolean = false
+  // 本组件持有指示层的可视载体与横滑状态机实例。
+  @Local swipeIndicatorVisible: boolean = false
+  @Local swipeIndicatorShift: number = 0
+  @Local swipeIndicatorAlpha: number = 1
+  @Local swipeIndicatorForward: boolean = false
+  private swipeNavWidth: number = 0
+  private swipeNavHeight: number = 0
+  private swipeNav: SwipeNavGesture = new SwipeNavGesture(4, 500)
+  // —— 权限询问弹窗 ——
+  @Local permDialogTitle: string = ''
+  @Local permDialogLines: string[] = []
+  @Local permRemember: boolean = false
+  private permPendingGrant: Array<string> = []
+  private permPendingHost: string = ''
+  private permDialogId: number = -1
+  // granted 全集 + remember；询问结果回调
+  private permAskCallback: ((granted: string[], remember: boolean) => void) | null = null
+  // —— 定位询问弹窗 ——
+  @Local geoDialogMessage: string = ''
+  @Local geoDialogHost: string = ''
+  private geoDialogId: number = -1
+  private geoInvoke: ((origin: string, allow: boolean, retain: boolean) => void) | null = null
+  private geoPendingOrigin: string = ''
+  private geoPageOrigin: string = ''
+  // —— 链接二维码弹窗 ——
+  @Local qrPixelMap: image.PixelMap | undefined = undefined
+  private qrDialogId: number = -1
+  // —— 长按上下文菜单（触点锚定卡片）——
+  @Local ctxMenuVisible: boolean = false
+  @Local ctxExpand: boolean = false
+  @Local ctxEntries: CtxMenuEntry[] = []
+  @Local ctxAnchorX: number = 0
+  @Local ctxAnchorY: number = 0
+  // E1 过滤前的完整候选条目（「更多选项」展开态重过滤用）
+  private ctxCandidates: CtxMenuEntry[] = []
+  // 主列表条目数下限（Z7 size2）：web 分支 = 0
+  private ctxSize2: number = 0
+  // —— 页面重定向控制 ——
+  // 「允许一次」的一次性放行标记落在 RedirectControl 单例（Snackbar 在 Index 宿主层点击，
+  // 跨组件共享）。
+
+  aboutToAppear(): void {
+    this.swipeNav = new SwipeNavGesture(4, this.getUIContext().px2vp(500))
+    // 状态机宿主绑定
+    // （ArkTS 禁无类型对象字面量，用 lambda 字段逐项绑定）
+    this.swipeNav.onNavigate = (action: number): void => {
+      // 1=后退、2=前进；
+      // TabStore 的 goBack/goForward 已含隐身/普通分流
+      if (action === 1) {
+        this.tabStore.goBack(this.tab)
+      } else if (action === 2) {
+        this.tabStore.goForward(this.tab)
+      }
+    }
+    this.swipeNav.onSetIcon = (forward: boolean): void => {
+      this.swipeIndicatorForward = forward
+    }
+    this.swipeNav.indicatorWidth = (): number => 72
+    this.swipeNav.viewportWidth = (): number => this.swipeNavWidth
+    this.swipeNav.edgeGapVp = (): number => this.getUIContext().px2vp(10)
+    this.swipeNav.setIndicatorAlpha = (alpha: number): void => {
+      if (alpha === 0) {
+        // ALPHA 1→0 动画 300ms（加速减速插值器），
+        // 结束后 translationX 复位由下次 down 承担；本端在动画完成后
+        // 复位可见性，防止 alpha=0 的节点残留
+        this.getUIContext().animateTo({
+          duration: 300,
+          curve: ACCELERATE_DECELERATE_CURVE,
+          onFinish: (): void => {
+            this.swipeIndicatorVisible = false
+            this.swipeIndicatorAlpha = 1
+            this.swipeIndicatorShift = 0
+          }
+        }, () => {
+          this.swipeIndicatorAlpha = 0
+        })
+      } else {
+        this.swipeIndicatorAlpha = alpha
+      }
+    }
+    this.swipeNav.setIndicatorTranslationX = (x: number): void => {
+      this.swipeIndicatorShift = x
+    }
+    this.swipeNav.setIndicatorVisible = (visible: boolean): void => {
+      this.swipeIndicatorVisible = visible
+    }
+    this.swipeNav.animateIndicatorBack = (targetX: number, durationMs: number): void => {
+      this.getUIContext().animateTo({ duration: durationMs, curve: ACCELERATE_DECELERATE_CURVE }, () => {
+        this.swipeIndicatorShift = targetX
+      })
+    }
+    this.swipeNav.resetIndicator = (): void => {
+      this.swipeIndicatorVisible = false
+      this.swipeIndicatorAlpha = 1
+      this.swipeIndicatorShift = 0
+    }
+    this.viaBridge.handler = (msg: string): void => {
+      this.onViaMessage(msg)
+    }
+    // GM 桥宿主回调接线
+    this.gmBridge.onSetClipboard = (data: string, type: string): void => {
+      if (type !== 'text/plain' && type !== 'text' && type !== 'text/unicode') {
+        return
+      }
+      pasteboard.getSystemPasteboard()
+          .setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, data)).catch(() => {
+      })
+    }
+    this.gmBridge.onDownload = (url: string, name: string): void => {
+      let pageUa = ''
+      try {
+        pageUa = this.tab.controller.getUserAgent()
+      } catch (error) {
+      }
+      DownloadCoordinator.getInstance().requestUrlDownload(url, this.tab.url, pageUa, name, this.tab.id)
+    }
+    this.gmBridge.onOpenInTab = (url: string, active: boolean, insert: number): void => {
+      // 新开标签；本端 insert 忽略
+      this.tabStore.newTabAt(url, !active)
+    }
+    this.gmBridge.evaluateJs = (js: string): void => {
+      this.tab.controller.runJavaScript(js).catch((error: BusinessError) => {
+        console.error(`gm evaluate failed: ${error.message}`)
+      })
+    }
+    this.gmBridge.userAgent = (): string => {
+      try {
+        return this.tab.controller.getUserAgent()
+      } catch (error) {
+        return ''
+      }
+    }
+    this.refreshPrivacyScripts(this.tab.url)
+    // 监听 Wi-Fi 状态，供「仅 Wi-Fi 有图」判断
+    NetMonitor.getInstance().start()
+    try {
+      webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
+    } catch (error) {
+      console.error('setWebDebuggingAccess failed')
+    }
+  }
+
+  // 图片加载判定：(wifiOnly&&onWifi) || (!wifiOnly&&允许图片)
+  private imageAllowedNow(): boolean {
+    return this.settings.siteImagesEnabled(hostOf(this.tab.url), NetMonitor.getInstance().onWifi)
+  }
+
+  // 划词菜单：过滤系统翻译项，追加自定义「搜索/查找/翻译」。
+  // 搜索→划词搜索新标签；查找→页内查找；翻译→划词翻译面板
+  private buildEditMenu(menuItems: Array<TextMenuItem>): Array<TextMenuItem> {
+    const result: Array<TextMenuItem> = []
+    for (let i = 0; i < menuItems.length; i++) {
+      const item: TextMenuItem = menuItems[i]
+      if (item.id.equals(TextMenuItemId.TRANSLATE)) {
+        continue
+      }
+      result.push(item)
+    }
+    result.push({
+      content: $r('app.string.search'),
+      id: TextMenuItemId.of(EDIT_MENU_ID_UIA_SEARCH)
+    })
+    result.push({
+      content: '查找',
+      id: TextMenuItemId.of(EDIT_MENU_ID_UIA_FIND)
+    })
+    result.push({
+      content: $r('app.string.translate'),
+      id: TextMenuItemId.of(EDIT_MENU_ID_UIA_TRANSLATE)
+    })
+    return result
+  }
+
+  // 取当前选中文本（window.getSelection）
+  private fetchSelection(onText: (text: string) => void): void {
+    const js: string = 'JSON.stringify(window.getSelection().toString())'
+    this.tab.controller.runJavaScript(js).then((result: string) => {
+      let text: string = ''
+      try {
+        text = JSON.parse(result) as string
+      } catch (error) {
+        text = result
+      }
+      onText(text)
+    }).catch(() => {
+    })
+  }
+
+  // 划词为网址直接打开，否则按当前引擎搜索，均新标签打开
+  private searchSelection(text: string): void {
+    const trimmed = text.trim()
+    if (trimmed === '') {
+      return
+    }
+    let target: string
+    if (isUrlLike(trimmed)) {
+      target = normalizeUrl(trimmed)
+    } else {
+      target = buildSearchUrl(this.settings.engineKey, this.settings.activeEngineTemplate(), trimmed)
+    }
+    this.tabStore.newTabAt(target, false)
+  }
+
+  private onEditMenuItemClick(menuItem: TextMenuItem, range: TextRange): boolean {
+    if (menuItem.id.equals(TextMenuItemId.of(EDIT_MENU_ID_UIA_SEARCH))) {
+      this.fetchSelection((text: string): void => {
+        this.searchSelection(text)
+      })
+      return true
+    }
+    if (menuItem.id.equals(TextMenuItemId.of(EDIT_MENU_ID_UIA_FIND))) {
+      // 页内查找（预填划词）。
+      // ArkTS FindBar 无法从本组件拉起，直接以同一 searchAllAsync 管线执行查找
+      this.fetchSelection((text: string): void => {
+        try {
+          this.tab.controller.searchAllAsync(text)
+        } catch (error) {
+          console.error('find selection failed')
+        }
+      })
+      return true
+    }
+    if (menuItem.id.equals(TextMenuItemId.of(EDIT_MENU_ID_UIA_TRANSLATE))) {
+      this.fetchSelection((text: string): void => {
+        TranslateState.getInstance().open(text)
+      })
+      return true
+    }
+    return false
+  }
+
+  // 组件自带 about:blank 文档落定后加载首屏。
+  // ArkWeb 的初始 src 提交是异步排队的，在 onControllerAttached 里抢先 loadUrl
+  // 会被它 abort（真机日志：LoadUrl 目标页 → LoadUrl about:blank → ERR_ABORTED），
+  // 表现为恢复的标签闪一下又回到空白。
+  private loadInitialUrl(): void {
+    if (this.initialUrlLoaded) {
+      return
+    }
+    this.initialUrlLoaded = true
+    // 空白主页（主页模式=空白页/普通主页）无需加载，HomePage 覆盖层直接呈现
+    if (this.tab.initialUrl === '' || this.tab.initialUrl === 'about:blank') {
+      return
+    }
+    try {
+      this.applyUa(this.tab.initialUrl)
+      if (this.settings.dataSaver) {
+        this.tab.controller.loadUrl(this.tab.initialUrl, [{ headerKey: 'Save-Data', headerValue: 'on' }])
+      } else {
+        this.tab.controller.loadUrl(this.tab.initialUrl)
+      }
+      // Web 组件的初始 src 是 about:blank，首次 loadUrl 会让它进入历史栈，
+      // 使新标签第一个页面就「可后退」到空白页。
+      // 首个页面落定后清一次历史，保证首屏不可后退（后退到底走关标签分支）。
+      this.clearHistoryOnce = true
+    } catch (error) {
+      console.error('restore tab loadUrl failed')
+    }
+  }
+
+  // 初始空白文档落定（onPageEnd）与兜底计时器共用的收敛点
+  private settleBuiltinDoc(): void {
+    if (!this.builtinDocAlive) {
+      return
+    }
+    this.builtinDocAlive = false
+    if (this.builtinDocTimer !== -1) {
+      clearTimeout(this.builtinDocTimer)
+      this.builtinDocTimer = -1
+    }
+    this.loadInitialUrl()
+  }
+
+  // 初始 about:blank 文档提交完成的收敛点（onPageEnd 首次见 about:blank 时触发）。
+  // onPageEnd 晚于 commit，此后宿主发出的新导航不会再被空白文档 abort；
+  // 排队中的 pendingLoad（冷启动窗口内 navigate/gotoHome）在此补载。
+  private markInitialDoc(url: string): void {
+    if (this.initialDocSeen || url !== 'about:blank') {
+      return
+    }
+    this.initialDocSeen = true
+    this.tab.initialDocCommitted = true
+    if (this.initialDocFallbackTimer !== -1) {
+      clearTimeout(this.initialDocFallbackTimer)
+      this.initialDocFallbackTimer = -1
+    }
+    if (this.builtinDocAlive) {
+      this.settleBuiltinDoc()
+    }
+    this.flushPendingLoad()
+  }
+
+  // 补载初始文档提交窗口内排队的导航（TabStore.navigate/gotoHome 未提交期间入队）
+  private flushPendingLoad(): void {
+    if (this.tab.pendingLoad === '') {
+      return
+    }
+    const url = this.tab.pendingLoad
+    this.tab.pendingLoad = ''
+    try {
+      this.applyUa(url)
+      if (this.settings.dataSaver) {
+        this.tab.controller.loadUrl(url, [{ headerKey: 'Save-Data', headerValue: 'on' }])
+      } else {
+        this.tab.controller.loadUrl(url)
+      }
+    } catch (error) {
+      console.error('flush pending load failed')
+    }
+  }
+
+  build() {
+    Stack() {
+      Web({ src: 'about:blank', controller: this.tab.controller, incognitoMode: this.tab.incognito })
+        // 站点隐身已由 TabStore.newTabAt 在建标签时并入 tab.incognito，
+        // 故此处 incognitoMode 即等同「该站点整 WebView 实例隔离」。
+        // WebView 背景透明，主页壁纸由外壳绘制透出；普通网页自绘白底不受影响
+        .backgroundColor(Color.Transparent)
+        // 站点 JavaScript 覆盖优先于全局设置
+        .javaScriptAccess(this.settings.siteJavaScriptEnabled(hostOf(this.tab.url)))
+        .domStorageAccess(true)
+        .databaseAccess(true)
+        .fileAccess(true)
+        .zoomAccess(true)
+        .multiWindowAccess(true)
+        .imageAccess(this.imageAllowedNow())
+        .mixedMode(MixedMode.Compatible)
+        .textZoomRatio(this.textZoomForTab(this.tab.url))
+        // 强制网页深色由全局夜间设置控制；主页 about:blank 不参与强制深色，以免遮住外壳壁纸。
+        .darkMode(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss
+          ? WebDarkMode.On : WebDarkMode.Off)
+        .forceDarkAccess(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss)
+        .runJavaScriptOnDocumentStart(this.privacyScripts)
+        // window.uia 桥
+        .javaScriptProxy({
+          object: this.viaBridge,
+          name: 'uia',
+          methodList: ['postMessage'],
+          controller: this.tab.controller
+        })
+        // 划词菜单：默认项 + 自定义「翻译」开翻译面板
+        .editMenuOptions({
+          onCreateMenu: (menuItems: Array<TextMenuItem>): Array<TextMenuItem> => this.buildEditMenu(menuItems),
+          onMenuItemClick: (menuItem: TextMenuItem, range: TextRange): boolean =>
+            this.onEditMenuItemClick(menuItem, range)
+        })
+        // 所有主文档导航先过内部命令
+        // 分发器（v:// 全家 + 特殊 scheme），再走外部拉起，都不消费才进 Web 正常加载。
+        .onLoadIntercept((event: OnLoadInterceptEvent) => {
+          const url = event.data.getRequestUrl()
+          if (event.data.isMainFrame()) {
+            Logger.info('WebNavigation', `intercept url=${url} current=${this.tab.url} ` +
+              `redirect=${event.data.isRedirect()} gesture=${event.data.isRequestGesture()} ` +
+              `method=${event.data.getRequestMethod()}`)
+          }
+          if (event.data.isMainFrame() && isStrictHttp(url)) {
+            this.applyBackForwardCache(this.tab.url)
+          }
+          // file:// 且后缀 pdf → 打开 PDF 查看器
+          if (url.startsWith('file://') && this.urlPdfExtension(url)) {
+            Logger.info('WebNavigation', `intercept pdf url=${url}`)
+            this.openPdfPreview(url)
+            return true
+          }
+          // v://blocker/jump?url= → 解码、加会话放行并重新加载。必须留在本组件内完成
+          // （addBypassHost 是会话级状态），不能改道 Index 分发器。
+          const blockerPrefix = 'v://blocker/jump?url='
+          if (url.length >= blockerPrefix.length &&
+            url.substring(0, blockerPrefix.length).toLowerCase() === blockerPrefix) {
+            let target = ''
+            try {
+              target = decodeURIComponent(url.substring(blockerPrefix.length))
+            } catch (error) {
+            }
+            // 严格 http:// 或 https:// 前缀才打开
+            //（不是宽泛的 startsWith('http')，那样 'httpfoo:' 也会放行）。
+            if (isStrictHttp(target)) {
+              Logger.info('WebNavigation', `intercept blocker redirect from=${url} to=${target}`)
+              this.adBlocker.addBypassHost(hostOf(target))
+              try {
+                this.tab.controller.loadUrl(target)
+              } catch (error) {
+                console.error('blocker jump load failed')
+              }
+            }
+            return true
+          }
+          // 内部命令消费即拦住不让 Web 加载。
+          // v:// 内部命令、thunder/qqdl/flashget 下载、baidubox 忽略、file://pdf（上方已接）
+          // 统一转交 Index 分发器（与 EntryAbility 外部入口同一条管线）。
+          if (event.data.isMainFrame() && parseUiaDeepLink(url) !== null) {
+            Logger.info('WebNavigation', `intercept internal command url=${url}`)
+            AppStorage.setOrCreate('uia_internal_cmd', url)
+            emitter.emit({ eventId: UIA_CMD_EVENT_ID }, { data: {} })
+            return true
+          }
+          // mailto/tel/sms/magnet/intent://tg/
+          // 自定义 scheme → 按档位（1 直接 / 2 禁止 / 3 询问）拉起外部应用，消费即拦截。
+          if (event.data.isMainFrame()) {
+            const launch = parseAppLaunch(url)
+            if (launch !== null) {
+              Logger.info('WebNavigation', `intercept external scheme url=${url}`)
+              dispatchAppLaunch(this.getUIContext(), this.settings, launch, this.tab.url)
+              return true
+            }
+          }
+          // 页面重定向控制。
+          // 命中「需询问」时拦住本次加载；标签在前台才投递 Snackbar 请求，
+          // 不在前台则只拦不弹。用户点「允许一次」后由 Index.applyRedirectAllowOnce
+          // 重新 loadUrl，RedirectControl 据此放行这一次导航。
+          const isMainFrame = event.data.isMainFrame()
+          if (this.shouldAskRedirect(url, isMainFrame)) {
+            Logger.info('WebNavigation', `intercept redirect confirmation url=${url} mainFrame=${event.data.isMainFrame()}`)
+            if (this.canShowRedirectAsk()) {
+              this.askRedirectNavigation(url)
+            }
+            return true
+          }
+          // 配色在**导航发起**瞬间切换（不等页面回调链）。
+          // ArkWeb 的 onPageBegin 要等主文档实际开始加载才回调，
+          // 真机比 loadUrl 晚数百 ms —— 网页已渲染出背景、底栏/导航条避让处仍停留主页色。
+          // onLoadIntercept 在请求发出前触发；
+          // 放在最终放行点（return false 前），被上方分支拦下的导航不切色。
+          // 未缓存站点立即回落默认底色，theme-color 仍由
+          // onPageEnd 的 syncThemeColor 落定（页尾读 meta）。
+          if (event.data.isMainFrame() && isStrictHttp(url)) {
+            Logger.info('WebNavigation', `allow main-frame navigation url=${url}`)
+            setTimeout((): void => {
+              this.applyUa(url)
+            }, 0)
+            this.tab.themeColor = ThemeColorCache.getInstance().get(url)
+            this.onPageThemeColor()
+          }
+          return false
+        })
+        .onControllerAttached(() => {
+          this.tab.prepareNavigation = (url: string): void => {
+            this.applyUa(url)
+          }
+          this.setupSchemeHandler()
+          this.applyAdvancedSettings()
+          this.applyBackForwardCache(this.tab.url)
+          // 第二个桥：window.uia_gm
+          // ArkWeb 属性式 javaScriptProxy 仅支持注册一个对象，uia_gm 走 controller 注册
+          try {
+            this.tab.controller.registerJavaScriptProxy(this.gmBridge, 'uia_gm', ['call'])
+          } catch (error) {
+            console.error('register via_gm proxy failed')
+          }
+          // 此处**不得** loadUrl/refresh。真机日志（2026-11-25）：
+          //   LoadUrl url:<目标页>          ← 本回调里抢先 loadUrl（navigationId:1）
+          //   LoadUrl url:about:blank       ← 组件构造时 src 的提交，滞后到这里（navigationId:2）
+          //   OnLoadError ERR_ABORTED url:<目标页>
+          // 组件的初始 src 提交是异步排队的，谁先谁后不可控，抢先的 loadUrl 必被它 abort；
+          // refresh() 同样只是再排一次空白文档提交，问题一样。
+          // 故改为等初始空白文档落定（onPageEnd）后再加载，见 loadInitialUrl。
+          // 兜底：初始空白文档万一不回调 onPageEnd，400ms 后也强行推进首屏，避免卡在空白
+          if (this.builtinDocTimer === -1) {
+            this.builtinDocTimer = setTimeout((): void => {
+              this.builtinDocTimer = -1
+              this.settleBuiltinDoc()
+            }, 400)
+          }
+          // 初始文档（重）附着：重置真实提交标记，重新进入「loadUrl 前排队」窗口
+          this.initialDocSeen = false
+          this.tab.initialDocCommitted = false
+          // 极端不回调（onPageBegin/onPageEnd 均无）时的放行兜底：10s 后允许直载，
+          // 避免 pendingLoad 永久排队（正常设备此前早已提交并清除本计时器）
+          if (this.initialDocFallbackTimer === -1) {
+            this.initialDocFallbackTimer = setTimeout((): void => {
+              this.initialDocFallbackTimer = -1
+              if (!this.initialDocSeen) {
+                this.initialDocSeen = true
+                this.tab.initialDocCommitted = true
+                this.flushPendingLoad()
+              }
+            }, 10000)
+          }
+        })
+        .onPageBegin((event: OnPageBeginEvent) => {
+          Logger.info('WebNavigation', `page begin url=${event.url} initialDocSeen=${this.initialDocSeen}`)
+          // 初始 about:blank 文档的页面回调一律忽略：
+          // 不过滤就会把已恢复的 tab.url 顶成主页。
+          // 注意 onPageBegin 出现时 about:blank 尚未 commit：真机日志（2026-12-07
+          // MateBook）在 begin 补载的 loadUrl 9ms 后仍被 commit 以 ERR_ABORTED 打掉，
+          // 故 begin 只忽略、不放行；补载与放行统一收敛在 onPageEnd 的 markInitialDoc。
+          if (!this.initialDocSeen && event.url === 'about:blank') {
+            return
+          }
+          if (this.builtinDocAlive) {
+            return
+          }
+          this.tab.url = event.url
+          this.applyBackForwardCache(event.url)
+          this.tabStore.snapshot(this.settings)
+          this.tab.loading = event.url !== 'about:blank' && event.url !== ''
+          // 窗口待定标记随首个真实页面 commit 失效
+          if (this.tab.pendingWindow) {
+            this.tab.pendingWindow = false
+          }
+          this.tab.isError = false
+          this.tab.sniffedMedia = []
+          // 网络日志清空随本轮主文档请求进行（见 onInterceptRequest 主文档分支）。
+          // 此处**不得**再清：ArkWeb 的 onPageBegin 回调时机晚于首屏子资源拦截，
+          // 在此清空会把本轮已采集的子资源日志整批抹掉（真机表现为日志只剩零星几条）。
+          // 故以「主文档请求到达」作为代次切换点，语义等价且不会丢记录。
+          // 页面开始重新应用正式缩放，预览值失效
+          this.tab.liveZoom = 0
+          // 新页面 DOM 无阅读模式覆盖层，激活标记同步清零
+          this.tab.readerActive = false
+          this.refreshPrivacyScripts(event.url)
+          this.applyAdvancedSettings()
+          this.updateNavState()
+          // 目标页不是主页/内部页时作废「最近关闭」记录，
+          // 这样前进到底才不会误重开一个早已被新导航顶掉的旧标签。
+          if (!this.tab.isHomePage()) {
+            this.tabStore.invalidateLastClosed()
+          }
+          // 确保模式2 隐藏态下 FAB 在场
+          this.onPageSettle()
+          // 页面开始即查缓存，重访同站配色秒变（theme-color/主页自设色），不等加载完成。
+          // 主页走自设背景。
+          this.tab.themeColor = ThemeColorCache.getInstance().get(event.url)
+          this.onPageThemeColor()
+        })
+        .onPageEnd((event: OnPageEndEvent) => {
+          Logger.info('WebNavigation', `page end url=${event.url} title=${this.tab.title}`)
+          // 组件自带 about:blank 文档落定（commit 已完成）：此后才是首屏加载时机，
+          // 本回调本身不推进 UI；真实提交首次在此确认——补载排队导航、放行后续直载。
+          if (!this.initialDocSeen && event.url === 'about:blank') {
+            this.markInitialDoc(event.url)
+            return
+          }
+          if (this.builtinDocAlive) {
+            this.settleBuiltinDoc()
+            return
+          }
+          this.tab.url = event.url
+          // blob 传输来源页变化检测
+          BlobDownloader.getInstance().onPageEnd(this.tab.id, event.url)
+          this.tabStore.snapshot(this.settings)
+          this.tab.loading = false
+          this.tab.progress = 100
+          if (this.clearHistoryOnce) {
+            this.clearHistoryOnce = false
+            try {
+              this.tab.controller.clearHistory()
+            } catch (error) {
+              console.error('clear initial history failed')
+            }
+          }
+          this.updateNavState()
+          this.saveHistory(event.url)
+          this.injectPrivacy(event.url)
+          this.injectBlockerCss(event.url)
+          this.injectCustomFont()
+          this.prepareReader()
+          this.expandFullText()
+          this.settings.persistAdBlockTotal()
+          this.syncThemeColor()
+        })
+        .onProgressChange((event: OnProgressChangeEvent) => {
+          this.tab.progress = event.newProgress
+        })
+        // 同文档导航（history.pushState / replaceState / 锚点跳转）不触发 onPageBegin/onPageEnd，
+        // 但会新增/切换历史项。不回填 canBack/canForward 的话，单页应用里按钮状态永远停在旧值。
+        // 点击路径本身已改为实时查 accessBackward()/accessForward()，
+        // 此回调只负责让「状态变量」与其保持同步（横滑方向闸、UI 依赖方使用）。
+        .onNavigationEntryCommitted((_details: LoadCommittedDetails) => {
+          this.updateNavState()
+        })
+        .onTitleReceive((event: OnTitleReceiveEvent) => {
+          Logger.info('WebNavigation', `title received title=${event.title}`)
+          // ArkWeb 初始 about:blank 文档会把自身标题「about:blank」回传；
+          // Via 的主页/空白页是内部页（标题「空白页」），
+          // 从不以 about:blank 作为 chrome 文档。该标题不得进入 tab.title——
+          // 否则离开主页导航后、真实标题到达前，地址栏标题模式显示残留的 about:blank。
+          if (event.title === 'about:blank') {
+            return
+          }
+          this.tab.title = event.title
+          this.tabStore.snapshot(this.settings)
+          // 标题落定同样确保 FAB 在场
+          this.onPageSettle()
+        })
+        // 「标记广告」回传通道：注入的选择器经 console 回传广告域名，
+        // 命中后加入自定义拦截规则并刷新页面
+        .onConsole((event: OnConsoleEvent) => {
+          const prefix = 'uia_mark_ad:'
+          const msg: string = event.message.getMessage()
+          if (msg.indexOf(prefix) === 0) {
+            const domain = msg.substring(prefix.length).trim().toLowerCase()
+            if (domain !== '') {
+              this.settings.addRule(domain, false)
+              this.adBlocker.rebuildCustomRules()
+              try {
+                this.tab.controller.refresh()
+              } catch (error) {
+                console.error('refresh after mark ad failed')
+              }
+            }
+          }
+          return false
+        })
+        .onErrorReceive((event: OnErrorReceiveEvent) => {
+          Logger.warn('WebNavigation', `load error url=${event.request.getRequestUrl()} mainFrame=${event.request.isMainFrame()} error=${event.error.getErrorInfo()}`)
+          if (event.request.isMainFrame()) {
+            this.tab.isError = true
+            this.tab.errorDesc = event.error.getErrorInfo()
+            this.tab.loading = false
+          }
+        })
+        .onPermissionRequest((event: OnPermissionRequestEvent) => {
+          // 仅认 PROTECTED_MEDIA_ID / AUDIO_CAPTURE / VIDEO_CAPTURE，
+          // 其它资源（TYPE_SENSOR 等）全部丢弃 → 两桶皆空时静默 deny，不弹窗
+          const resources: string[] = event.request.getAccessibleResource()
+          if (resources.length === 0) {
+            event.request.deny()
+            return
+          }
+          const origin = event.request.getOrigin()
+          // host 提取：getOrigin host，有端口则 host:port，空则 ""
+          const host = this.permRequestHost(origin)
+          const autoGrant: string[] = []
+          const askRes: string[] = []
+          for (const res of resources) {
+            if (res === PROTECTED_RES_AUDIO) {
+              const mode = this.sitePermModeFor(host, this.settings.micAskFirst, (_s: SiteSetting): number => _s.micMode)
+              if (mode === SITE_MODE_ON) {
+                autoGrant.push(res)
+              } else if (mode === SITE_PERM_ASK) {
+                askRes.push(res)
+              }
+            } else if (res === PROTECTED_RES_VIDEO) {
+              const mode = this.sitePermModeFor(host, this.settings.cameraAskFirst, (_s: SiteSetting): number => _s.cameraMode)
+              if (mode === SITE_MODE_ON) {
+                autoGrant.push(res)
+              } else if (mode === SITE_PERM_ASK) {
+                askRes.push(res)
+              }
+            }
+            // 未知资源（TYPE_SENSOR / TYPE_MIDI_SYSEX）不进任何桶（丢弃语义）
+          }
+          if (autoGrant.length === 0 && askRes.length === 0) {
+            event.request.deny()
+            return
+          }
+          if (askRes.length === 0) {
+            // 无需用户询问 → 直接走系统权限申请
+            this.grantWithSystemPermission(event.request, autoGrant)
+            return
+          }
+          // 询问桶非空 → 弹窗；勾选「不再询问」后写入网站设定，下次命中分支
+          this.showPermissionDialog(host, askRes, (granted: string[], remember: boolean): void => {
+            if (granted.length > 0) {
+              if (remember) {
+                this.rememberPermChoice(host, askRes, SITE_MODE_ON)
+              }
+              // 询问桶 grant 结果与自动桶合并后统一走系统权限
+              const merged = autoGrant.concat(granted)
+              this.grantWithSystemPermission(event.request, merged)
+            } else {
+              if (remember) {
+                this.rememberPermChoice(host, askRes, SITE_MODE_OFF)
+              }
+              // 自动桶仍有内容时（如 PROTECTED_MEDIA_ID）不 deny 而是 grant 余下
+              if (autoGrant.length === 0) {
+                event.request.deny()
+              } else {
+                this.grantWithSystemPermission(event.request, autoGrant)
+              }
+            }
+          })
+        })
+        // SSL 白名单放行逻辑：
+        //   int mask = 忽略SSL警告位掩码;          // 持久化的 ignoredsslwarning
+        //   int bits = I(sslError);                // 本次错误的位集合（见下 I()）
+        //   if (mask != 0 && (mask & bits) == bits) { proceed(); return true; }
+        // 即：**6 个位全部命中才放行**，否则走弹窗询问。
+        // 位映射（Android SslError.hasError 入参 → bit）：
+        //   hasError(3) SSL_UNTRUSTED     → bit0 (1)
+        //   hasError(4) SSL_DATE_INVALID  → bit1 (2)
+        //   hasError(1) SSL_EXPIRED       → bit2 (4)
+        //   hasError(2) SSL_IDMISMATCH    → bit3 (8)
+        //   hasError(0) SSL_NOTYETVALID   → bit4 (16)
+        //   hasError(5) SSL_INVALID       → bit5 (32)
+        // ArkWeb 的 SslError 枚举只有 4 个（web.d.ts:1285-1310）：
+        //   Invalid=0 / HostMismatch=1 / DateInvalid=2 / Untrusted=3
+        // 按语义一一对应到位（见 sslBitsOf）。
+        .onSslErrorEventReceive((event: OnSslErrorEventReceiveEvent) => {
+          const bits: number = this.sslBitsOf(event.error)
+          const mask: number = SslWhitelistStore.getInstance().mask
+          // (mask & bits) == bits 才放行；bits 为 0（无法识别）时不放行
+          if (bits !== 0 && (mask & bits) === bits) {
+            event.handler.handleConfirm()
+            return
+          }
+          // 超集：本工程既有全局「忽略 SSL 证书警告」布尔开关（设置页写入），保留以避免破坏既有用户设置。
+          if (this.settings.ignoreSslWarning) {
+            event.handler.handleConfirm()
+          } else {
+            event.handler.handleCancel()
+          }
+        })
+        // 站点 geoMode / 全局 geoAskFirst 分流：禁止→立即拒绝；允许→直接放行+系统定位权限；
+        // 其余→弹「允许网站访问地理位置」询问框，勾选「不再询问」写入网站设定
+        .onGeolocationShow((event: OnGeolocationShowEvent) => {
+          // 使用定位请求的 origin，而不是当前顶层页面 URL。
+          const host = hostOfUrl(event.origin).toLowerCase()
+          if (host === '') {
+            event.geolocation.invoke(event.origin, false, false)
+            return
+          }
+          const mode = this.sitePermModeFor(host, this.settings.geoAskFirst, (_s: SiteSetting): number => _s.geoMode)
+          if (mode === SITE_MODE_OFF) {
+            event.geolocation.invoke(event.origin, false, false)
+            return
+          }
+          if (mode === SITE_MODE_ON) {
+            this.requestGeoSystemPermission((granted: boolean): void => {
+              event.geolocation.invoke(event.origin, granted, granted)
+            })
+            return
+          }
+          // 不能覆盖仍在等待用户选择的请求，否则前一个 ArkWeb 回调永远得不到结果。
+          if (this.geoInvoke !== null) {
+            event.geolocation.invoke(event.origin, false, false)
+            return
+          }
+          // 询问分支弹窗：允许网站访问地理位置（%1$s 想要使用你的位置信息。）
+          //   含「不再询问」复选、「允许」「拒绝」按钮
+          this.permRemember = false
+          this.geoPendingOrigin = event.origin
+          this.geoPageOrigin = host
+          this.geoInvoke = (origin: string, allow: boolean, retain: boolean): void => {
+            event.geolocation.invoke(origin, allow, retain)
+          }
+          this.geoDialogHost = host
+          const rm = (this.getUIContext().getHostContext() as common.UIAbilityContext).resourceManager
+          this.geoDialogMessage = rm.getStringByNameSync('geo_request_message',
+            host === '' ? rm.getStringByNameSync('perm_unknown_site') : host)
+          this.getUIContext().getPromptAction().openCustomDialog({
+            width: computeDialogWidthVp(),
+            builder: (): void => {
+              this.GeoAskDialog()
+            },
+            isModal: true,
+            backgroundColor: Color.Transparent,
+            autoCancel: true,
+            onWillDismiss: (action: DismissDialogAction) => {
+              // 点遮罩/返回键 = invoke(false,false)
+              action.dismiss()
+              this.finishGeoDialog(false, false)
+            },
+            alignment: DialogAlignment.Center,
+            maskColor: 'rgba(0,0,0,0.4)'
+          }).then((dialogId: number) => {
+            this.geoDialogId = dialogId
+          }).catch((_error: BusinessError) => {
+            this.finishGeoDialog(false, false)
+            console.error('open geo dialog failed')
+          })
+        })
+        .onSearchResultReceive((event: OnSearchResultReceiveEvent) => {
+          if (event.isDoneCounting) {
+            this.tab.matchOrdinal = event.activeMatchOrdinal
+            this.tab.matchCount = event.numberOfMatches
+          }
+        })
+        // 新窗口 = 新标签，controller 绑定到新标签
+        .onConfirm((event: OnConfirmEvent): boolean => {
+          this.showJavaScriptConfirm(event.url, event.message, event.result)
+          return true
+        })
+        // 仅全局「优先询问」且非用户手势触发的 window.open 被拦截并询问。
+        // 拒绝时明确向 ArkWeb 报告不创建窗口；允许时将新 controller 绑定到新标签。
+        .onWindowNew((event: OnWindowNewEvent) => {
+          if (this.settings.popupAskFirst && !event.isUserTrigger) {
+            this.askPopupCreation(event)
+            return
+          }
+          this.openPopupTab(event)
+        })
+        // 网页 <input type=file> 文件选择：拍照或选择文件，临时照片落 cacheDir/uploads。
+        .onShowFileSelector((event) => {
+          if (event === undefined) {
+            return false
+          }
+          this.showUploadSheet(event.result,
+            event.fileSelector.getMode() === FileSelectorMode.FileOpenMultipleMode)
+          return true
+        })
+        // 捕获站点图标供标签列表使用
+        .onFaviconReceived((event: OnFaviconReceivedEvent) => {
+          this.tab.icon = event.favicon
+          const iconUrl = this.tab.url
+          // 图标同时落缓存文件（filesDir/icon/<基名>.png），
+          // 供主页收藏渲染期按网址探测
+          const ctx = this.getUIContext().getHostContext()
+          if (ctx !== undefined) {
+            saveFaviconCache(event.favicon, iconUrl, ctx.filesDir).then(async (): Promise<void> => {
+              const iconPath = await probeFaviconCache(iconUrl, ctx.filesDir)
+              if (iconPath !== '') {
+                await BrowserDb.getInstance().setHomeFavIconByUrl(iconUrl, iconPath)
+              }
+              emitter.emit({ eventId: HOME_FAVICON_UPDATED_EVENT_ID })
+            }).catch(() => {
+            })
+          }
+        })
+        .onContextMenuShow((event?: OnContextMenuShowEvent) => {
+          return this.handleContextMenu(event)
+        })
+        // 按键先于网页处理（返回 true 消费）
+        .onInterceptKeyEvent((event: KeyEvent) => {
+          return this.onPcKey(event)
+        })
+        .onInterceptRequest((event: OnInterceptRequestEvent) => {
+          const request = event.request
+          const requestUrl = request.getRequestUrl()
+          // 首段 Range 请求（Range: bytes=0-）→ 媒体标记（无扩展名直链视频拉流）
+          const requestHeaders = request.getRequestHeader()
+          let rangeFirst = false
+          for (let i = 0; i < requestHeaders.length; i++) {
+            if (requestHeaders[i].headerKey.toLowerCase() === 'range' &&
+              requestHeaders[i].headerValue.startsWith('bytes=0-')) {
+              rangeFirst = true
+              break
+            }
+          }
+          // blocked = 拦截器返回的响应非 null（字体替换同样计入）
+          // 字体请求（后缀 = URL 编码字体名）优先于一切拦截
+          const fontResponse = this.interceptFont(requestUrl)
+          if (fontResponse !== null) {
+            this.recordNetworkRequest(requestUrl, true, rangeFirst)
+            return fontResponse
+          }
+          // 内部页/非 http 放行
+          if (!requestUrl.startsWith('http')) {
+            return null
+          }
+          if (request.isMainFrame()) {
+            // 主文档请求即新一轮页面，此处切代次。不能放到 onPageBegin——ArkWeb 的该回调
+            // 晚于首屏子资源拦截，会把本轮刚采集的记录整批清掉。
+            this.tab.networkLogs = []
+            this.tab.networkLogSequence = 0
+            // 主文档：先匹配计数，会话放行后再放行页面
+            const filter = this.adBlocker.matchFilter(requestUrl, TYPE_DOCUMENT, requestUrl)
+            if (filter === null || filter.isException()) {
+              this.recordNetworkRequest(requestUrl, false, rangeFirst)
+              return null
+            }
+            this.tab.adCount = this.tab.adCount + 1
+            this.settings.addAdBlocked(1)
+            if (this.adBlocker.hasBypassHost(hostOf(requestUrl))) {
+              this.recordNetworkRequest(requestUrl, false, rangeFirst)
+              return null
+            }
+            const html = buildBlockedPageHtml(requestUrl, filter.toRuleString(),
+              this.blockPageText('block_page_blocked'), this.blockPageText('block_page_reason'),
+              this.blockPageText('block_page_continue'))
+            const response: WebResourceResponse = new WebResourceResponse()
+            response.setResponseCode(200)
+            response.setReasonMessage('OK')
+            response.setResponseMimeType('text/html')
+            response.setResponseEncoding('utf-8')
+            response.setResponseData(html)
+            response.setResponseHeader([
+              { headerKey: 'Cache-Control', headerValue: 'no-cache' },
+              { headerKey: 'Access-Control-Allow-Origin', headerValue: '*' },
+              { headerKey: 'Content-Type', headerValue: 'text/css' }
+            ])
+            this.recordNetworkRequest(requestUrl, true, rangeFirst)
+            return response
+          }
+          // 子请求：类型位不可得，按全类型位匹配（w4/d 类型限定规则仍生效）
+          const pageUrl = this.tab.url
+          const filter = this.adBlocker.shouldBlock(requestUrl, TYPE_ALL_MASK & ~TYPE_DOCUMENT, pageUrl)
+          if (filter === null) {
+            this.recordNetworkRequest(requestUrl, false, rangeFirst)
+            return null
+          }
+          this.tab.adCount = this.tab.adCount + 1
+          this.settings.addAdBlocked(1)
+          // 扩展名 html|htm|css|js → 空 text/plain，否则 GIF 占位图
+          const queryIndex = requestUrl.indexOf('?')
+          const path = queryIndex >= 0 ? requestUrl.substring(0, queryIndex) : requestUrl
+          const dotIndex = path.lastIndexOf('.')
+          let ext = ''
+          if (dotIndex > path.lastIndexOf('/')) {
+            ext = path.substring(dotIndex + 1).toLowerCase()
+          }
+          const response: WebResourceResponse = new WebResourceResponse()
+          if (ext === 'html' || ext === 'htm' || ext === 'css' || ext === 'js') {
+            response.setResponseCode(200)
+            response.setReasonMessage('OK')
+            response.setResponseMimeType('text/plain')
+            response.setResponseData('')
+          } else {
+            response.setResponseCode(200)
+            response.setReasonMessage('OK')
+            response.setResponseMimeType('image/gif')
+            response.setResponseData(GIF_PLACEHOLDER.buffer)
+          }
+          response.setResponseHeader([{ headerKey: 'Cache-Control', headerValue: 'no-store' }])
+          this.recordNetworkRequest(requestUrl, true, rangeFirst)
+          return response
+        })
+        // 进入全屏唤起视频播放器覆盖层
+        .onFullScreenEnter((event: FullScreenEnterEvent) => {
+          const state = VideoOverlayState.getInstance()
+          state.begin(this.tab, event.handler, this.getUIContext().getHostContext())
+          if (event.videoWidth !== undefined && event.videoWidth > 0) {
+            const vw = event.videoWidth
+            const vh = event.videoHeight === undefined ? 0 : event.videoHeight
+            state.setVideoSize(vw, vh)
+          }
+        })
+        // 退出全屏，恢复状态栏/方向/亮度
+        .onFullScreenExit(() => {
+          VideoOverlayState.getInstance().end()
+        })
+        // 状态机绑定的是独立指示视图，Web 本身不位移也不改变透明度
+        .onAreaChange((_old: Area, newArea: Area) => {
+          this.swipeNavWidth = Number(newArea.width)
+          this.swipeNavHeight = Number(newArea.height)
+        })
+        // 触摸事件全量喂给状态机（竖滑 AutoHideGesture + 横滑 SwipeNavGesture 并存，
+        // 状态机内部 |dx|>=|dy| 让位横滑）。
+        // ArkWeb 原生层吃事件，须把 PanGesture 直接挂 Web 组件且方向 All 才收得到。
+        .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.All, distance: 1 })
+          .onActionStart((event: GestureEvent) => {
+            // 记录**屏幕绝对坐标**；ArkUI GestureEvent.globalX/globalY 语义一致（见 gestureGlobalPoint）。
+            // GestureEvent.timestamp 单位 μs，换算 ms 供速度窗口。
+            const startPoint = this.gestureGlobalPoint(event)
+            this.onAutoHideTouch(0, startPoint[0], startPoint[1])
+            this.swipeNav.onDown(startPoint[0], startPoint[1], 0, this.directionBits())
+          })
+          .onActionUpdate((event: GestureEvent) => {
+            // 同坐标系绝对坐标（见上）；横滑 move 也走绝对坐标
+            const movePoint = this.gestureGlobalPoint(event)
+            this.onAutoHideTouch(2, movePoint[0], movePoint[1])
+            this.swipeNav.onMove(movePoint[0], movePoint[1], event.velocityX, event.velocityY)
+          })
+          .onActionEnd(() => {
+            this.onAutoHideTouch(1, 0, 0)
+            this.swipeNav.onFinish()
+          })
+          .onActionCancel(() => {
+            this.onAutoHideTouch(3, 0, 0)
+            // 取消动画、alpha=1、translationX=0
+            this.swipeNav.onCancel()
+            this.swipeIndicatorVisible = false
+            this.swipeIndicatorAlpha = 1
+          }))
+      // 横滑指示层（参数链逐项换算见 SwipeNavIndicator.ets 文件头）。
+      // position x = -73dp + 状态机 translationX；y = 垂直居中。
+      SwipeNavIndicator({
+        visible: this.settings.swipeSwitchTab && this.swipeIndicatorVisible,
+        forward: this.swipeIndicatorForward,
+        shiftX: this.swipeIndicatorShift,
+        alpha: this.swipeIndicatorAlpha,
+        centerY: this.swipeNavHeight / 2 - 30
+      })
+      if (this.settings.isNightActive() && this.settings.nightFilter > 0) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(this.pageMaskRgba())
+          .hitTestBehavior(HitTestMode.None)
+      }
+      if (this.tab.isError) {
+        this.ErrorView()
+      }
+      // file:// pdf 导航被拦截后全屏打开查看器
+      if (this.pdfPreviewPath !== '') {
+        PdfViewerView({
+          pdfPath: this.pdfPreviewPath,
+          pdfTitle: this.pdfPreviewName,
+          inOverlay: true,
+          onClose: () => {
+            this.closePdfPreview()
+          }
+        })
+      }
+      // 长按上下文菜单（触点锚定卡片）
+      ContextMenuPopup({
+        visible: this.ctxMenuVisible,
+        entries: this.ctxEntries,
+        anchorX: this.ctxAnchorX,
+        anchorY: this.ctxAnchorY,
+        onClose: (): void => {
+          this.closeCtxMenu()
+        }
+      })
+    }
+  }
+
+  @Builder
+  ErrorView() {
+    Column({ space: 16 }) {
+      AppIcon({ icon: $r('sys.symbol.cloud'), iconSize: 48, iconColor: $r('app.color.fg_secondary') })
+      Text($r('app.string.page_failed_load'))
+        .fontSize(16)
+        .fontColor($r('app.color.fg'))
+      if (this.tab.errorDesc !== '') {
+        Text(this.tab.errorDesc)
+          .fontSize(13)
+          .fontColor($r('app.color.fg_secondary'))
+          .maxLines(2)
+          .textAlign(TextAlign.Center)
+      }
+      Row({ space: 12 }) {
+        Button($r('app.string.page_error_retry'))
+          .fontSize(14)
+          .height(36)
+          .backgroundColor($r('app.color.accent'))
+          .onClick(() => {
+            this.tab.isError = false
+            try {
+              this.tab.controller.refresh()
+            } catch (error) {
+              console.error('refresh failed')
+            }
+          })
+        Button($r('app.string.home_page'))
+          .fontSize(14)
+          .height(36)
+          .backgroundColor($r('app.color.surface'))
+          .fontColor($r('app.color.fg'))
+          .onClick(() => {
+            TabStore.getInstance().gotoHome()
+          })
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.page_bg'))
+    .justifyContent(FlexAlign.Center)
+    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal })
+      .onActionEnd((event: GestureEvent) => {
+        // 「滑动屏幕前进后退」（默认开启）：右滑后退、左滑前进
+        if (!this.settings.swipeSwitchTab) {
+          return
+        }
+        if (Math.abs(event.offsetX) < 80 || Math.abs(event.offsetX) < Math.abs(event.offsetY)) {
+          return
+        }
+        const tab = this.tabStore.current()
+        // 方向闸实时查询，导航走后退/前进
+        if (event.offsetX > 0 && this.tabStore.canNavigateBack(tab)) {
+          this.tabStore.goBack(tab)
+        } else if (event.offsetX < 0 && this.tabStore.canNavigateForward(tab)) {
+          this.tabStore.goForward(tab)
+        }
+      }))
+  }
+
+  // ==================== 权限询问 ====================
+
+  // host 提取：非 http(s) 的 origin 直接取整串。
+  // ArkWeb getOrigin() 返回 "http://host:port/" 形式，截 scheme:// 与尾部 '/'。
+  private permRequestHost(origin: string): string {
+    if (origin === '') {
+      return ''
+    }
+    if (!origin.startsWith('http')) {
+      return origin
+    }
+    const schemeIndex = origin.indexOf('://')
+    if (schemeIndex < 0) {
+      return ''
+    }
+    let rest = origin.substring(schemeIndex + 3)
+    const slashIndex = rest.indexOf('/')
+    if (slashIndex >= 0) {
+      rest = rest.substring(0, slashIndex)
+    }
+    return rest.toLowerCase()
+  }
+
+  // host 空 / 无站点配置 / 未启用 / 该位为 0 → 全局默认（询问?3:拒绝2）；否则站点值
+  private sitePermModeFor(host: string, globalAskFirst: boolean, pick: (_s: SiteSetting) => number): number {
+    const fallback = globalAskFirst ? SITE_PERM_ASK : SITE_MODE_OFF
+    const site = host === '' ? null : this.settings.getSiteSetting(host)
+    if (site === null || !site.enabled) {
+      return fallback
+    }
+    const mode = pick(site)
+    return mode === 0 ? fallback : mode
+  }
+
+  // 勾选「不再询问」→ 写站点配置；允许=1 / 拒绝=2，仅写询问中出现的资源位
+  private rememberPermChoice(host: string, askedRes: string[], mode: number): void {
+    if (host === '') {
+      return
+    }
+    const site = this.settings.obtainSiteSetting(host)
+    site.enabled = true
+    for (const res of askedRes) {
+      if (res === PROTECTED_RES_AUDIO) {
+        site.micMode = mode
+      } else if (res === PROTECTED_RES_VIDEO) {
+        site.cameraMode = mode
+      }
+    }
+    this.settings.upsertSiteSetting(site)
+  }
+
+  // grant 前系统权限申请（RECORD_AUDIO→MICROPHONE、CAMERA→CAMERA）。
+  // 用户已授权则直接 grant；系统拒绝则从集合剔除后 grant 余下，全空则 deny
+  private grantWithSystemPermission(request: PermissionRequest, wanted: string[]): void {
+    const sysPerms: Permissions[] = []
+    if (wanted.includes(PROTECTED_RES_AUDIO)) {
+      sysPerms.push('ohos.permission.MICROPHONE' as Permissions)
+    }
+    if (wanted.includes(PROTECTED_RES_VIDEO)) {
+      sysPerms.push('ohos.permission.CAMERA' as Permissions)
+    }
+    if (sysPerms.length === 0) {
+      try {
+        request.grant(wanted)
+      } catch (error) {
+        console.error('grant permission failed')
+      }
+      return
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    abilityAccessCtrl.createAtManager().requestPermissionsFromUser(context, sysPerms)
+      .then((result: PermissionRequestResult) => {
+        const granted: string[] = []
+        const micOk = !wanted.includes(PROTECTED_RES_AUDIO) || this.sysPermGranted(result, 'ohos.permission.MICROPHONE')
+        const camOk = !wanted.includes(PROTECTED_RES_VIDEO) || this.sysPermGranted(result, 'ohos.permission.CAMERA')
+        for (const res of wanted) {
+          if (res === PROTECTED_RES_AUDIO && !micOk) {
+            continue
+          }
+          if (res === PROTECTED_RES_VIDEO && !camOk) {
+            continue
+          }
+          granted.push(res)
+        }
+        if (granted.length === 0) {
+          request.deny()
+        } else {
+          try {
+            request.grant(granted)
+          } catch (error) {
+            console.error('grant permission failed')
+          }
+        }
+      })
+      .catch(() => {
+        request.deny()
+      })
+  }
+
+  private sysPermGranted(result: PermissionRequestResult, perm: string): boolean {
+    const index = result.permissions.indexOf(perm)
+    if (index < 0) {
+      return false
+    }
+    return result.authResults[index] === 0
+  }
+
+  // 资源 key → 「标签：说明」；未知 key 原样返回
+  private permResourceLine(res: string): string {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const rm = context.resourceManager
+    if (res === PROTECTED_RES_AUDIO) {
+      return rm.getStringByNameSync('perm_res_item', rm.getStringByNameSync('perm_mic_label'),
+        rm.getStringByNameSync('perm_mic_desc'))
+    }
+    if (res === PROTECTED_RES_VIDEO) {
+      return rm.getStringByNameSync('perm_res_item', rm.getStringByNameSync('perm_camera_label'),
+        rm.getStringByNameSync('perm_camera_desc'))
+    }
+    return res
+  }
+
+  // 权限询问弹窗：
+  // 标题「%1$s 请求使用」（host 空补「未知网站」），
+  // 正文逐行「- %1$s」（资源描述，\n 分隔），按钮允许/拒绝
+  private showPermissionDialog(host: string, askRes: string[],
+    callback: (granted: string[], remember: boolean) => void): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const rm = context.resourceManager
+    this.permPendingHost = host
+    this.permPendingGrant = askRes
+    this.permAskCallback = callback
+    this.permRemember = false
+    this.permDialogTitle = rm.getStringByNameSync('perm_request_use',
+      host === '' ? rm.getStringByNameSync('perm_unknown_site') : host)
+    const lines: string[] = []
+    for (const res of askRes) {
+      lines.push(rm.getStringByNameSync('perm_line_prefix', this.permResourceLine(res)))
+    }
+    this.permDialogLines = lines
+    // 模态、可取消（cancel → deny）
+    this.getUIContext().getPromptAction().openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => {
+        this.PermissionAskDialog()
+      },
+      isModal: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: true,
+      onWillDismiss: (action: DismissDialogAction) => {
+        // 点遮罩/返回键 = deny
+        action.dismiss()
+        this.finishPermDialog([], this.permRemember)
+      },
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)'
+    }).then((dialogId: number) => {
+      this.permDialogId = dialogId
+    }).catch((_error: BusinessError) => {
+      console.error('open permission dialog failed')
+    })
+  }
+
+  private finishPermDialog(granted: string[], remember: boolean): void {
+    this.permDialogVisibleOff()
+    const callback = this.permAskCallback
+    this.permAskCallback = null
+    if (callback !== null) {
+      callback(granted, remember)
+    }
+  }
+
+  private permDialogVisibleOff(): void {
+    if (this.permDialogId >= 0) {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.permDialogId)
+      this.permDialogId = -1
+    }
+  }
+
+  @Builder
+  PermissionAskDialog() {
+    Column() {
+      Text(this.permDialogTitle)
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
+      // 正文多行 \n 连接
+      Column() {
+        ForEach(this.permDialogLines, (line: string) => {
+          Text(line)
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .width('100%')
+        }, (line: string) => line)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      // 「不再询问」复选框默认不勾
+      Row({ space: 10 }) {
+        Checkbox()
+          .select(this.permRemember)
+          .selectedColor($r('app.color.accent'))
+          .onChange((value: boolean) => {
+            this.permRemember = value
+          })
+        Text($r('app.string.perm_remember_choice'))
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .layoutWeight(1)
+          .onClick(() => {
+            this.permRemember = !this.permRemember
+          })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      // 按钮行右对齐：拒绝在左、允许在右
+      Row() {
+        Blank()
+        Text($r('app.string.perm_refuse'))
+          .fontSize(14)
+          .fontColor($r('app.color.dialog_action'))
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minWidth: 56 })
+          .padding(16)
+          .onClick(() => {
+            const remember = this.permRemember
+            this.finishPermDialog([], remember)
+          })
+        Text($r('app.string.perm_allow'))
+          .fontSize(14)
+          .fontColor($r('app.color.dialog_action'))
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minWidth: 56 })
+          .padding(16)
+          .onClick(() => {
+            const granted = this.permPendingGrant
+            const remember = this.permRemember
+            this.finishPermDialog(granted, remember)
+          })
+      }
+      .width('100%')
+      .margin({ left: 16, right: 16, top: 12 })
+    }
+    .width(computeDialogWidthVp())
+    .padding({ top: 12, bottom: 12 })
+    .backgroundColor($r('app.color.dialog_bg'))
+    .borderRadius(18)
+    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .transition(dialogTransition())
+  }
+
+  // 先取得鸿蒙系统权限，再向 ArkWeb 返回结果；系统拒绝时不能向网页报告允许。
+  private requestGeoSystemPermission(callback: (granted: boolean) => void): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const permission = 'ohos.permission.APPROXIMATELY_LOCATION'
+    const perms: Permissions[] = [permission as Permissions]
+    abilityAccessCtrl.createAtManager().requestPermissionsFromUser(context, perms)
+      .then((result: PermissionRequestResult) => {
+        callback(this.sysPermGranted(result, permission))
+      })
+      .catch(() => {
+        callback(false)
+      })
+  }
+
+  private closeGeoDialog(): void {
+    if (this.geoDialogId >= 0) {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.geoDialogId)
+      this.geoDialogId = -1
+    }
+  }
+
+  private finishGeoDialog(allow: boolean, remember: boolean): void {
+    this.closeGeoDialog()
+    const invoke = this.geoInvoke
+    this.geoInvoke = null
+    if (invoke === null) {
+      return
+    }
+    const origin = this.geoPendingOrigin
+    if (allow) {
+      const host = this.geoPageOrigin
+      this.requestGeoSystemPermission((granted: boolean): void => {
+        invoke(origin, granted, granted && remember)
+        if (granted && remember && host !== '') {
+          const site = this.settings.obtainSiteSetting(host)
+          site.enabled = true
+          site.geoMode = SITE_MODE_ON
+          this.settings.upsertSiteSetting(site)
+        }
+      })
+    } else {
+      // invoke(origin,false,false)——retain 恒 false
+      invoke(origin, false, false)
+      if (remember && this.geoPageOrigin !== '') {
+        // 拒绝记忆 = 模式2
+        const site = this.settings.obtainSiteSetting(this.geoPageOrigin)
+        site.enabled = true
+        site.geoMode = SITE_MODE_OFF
+        this.settings.upsertSiteSetting(site)
+      }
+    }
+  }
+
+  @Builder
+  GeoAskDialog() {
+    Column() {
+      Text($r('app.string.geo_allow_title'))
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .margin({ bottom: 6 })
+      // 「%1$s 想要使用你的位置信息。」
+      Text(this.geoDialogMessage)
+        .fontSize(14)
+        .fontColor($r('app.color.fg'))
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      // 「不再询问」复选框
+      Row({ space: 10 }) {
+        Checkbox()
+          .select(this.permRemember)
+          .selectedColor($r('app.color.accent'))
+          .onChange((value: boolean) => {
+            this.permRemember = value
+          })
+        Text($r('app.string.perm_remember_choice'))
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .layoutWeight(1)
+          .onClick(() => {
+            this.permRemember = !this.permRemember
+          })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      // 拒绝在左、允许在右
+      Row() {
+        Blank()
+        Text($r('app.string.perm_refuse'))
+          .fontSize(14)
+          .fontColor($r('app.color.dialog_action'))
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minWidth: 56 })
+          .padding(16)
+          .onClick(() => {
+            const remember = this.permRemember
+            this.finishGeoDialog(false, remember)
+          })
+        Text($r('app.string.perm_allow'))
+          .fontSize(14)
+          .fontColor($r('app.color.dialog_action'))
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minWidth: 56 })
+          .padding(16)
+          .onClick(() => {
+            const remember = this.permRemember
+            this.finishGeoDialog(true, remember)
+          })
+      }
+      .width('100%')
+      .margin({ left: 16, right: 16, top: 12 })
+    }
+    .width(computeDialogWidthVp())
+    .padding({ top: 12, bottom: 12 })
+    .backgroundColor($r('app.color.dialog_bg'))
+    .borderRadius(18)
+    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .transition(dialogTransition())
+  }
+
+  // 方向位：down 时实时查询。
+  //   bit1 后退 = 可后退 || 非主页（退到底会关标签仍算有动作）
+  //   bit2 前进 = 可前进 || 有最近关闭标签可重开
+  // 「页面横向可滚时方向位=0」的滚动闸无 ArkWeb 等价查询接口，
+  // 不实现（已记入 SwipeNavGesture.ets 差异说明）。
+  private directionBits(): number {
+    if (!this.settings.swipeSwitchTab) {
+      return 0
+    }
+    let bits = 0
+    if (this.tabStore.canNavigateBack(this.tab)) {
+      bits |= 1
+    }
+    if (this.tabStore.canNavigateForward(this.tab)) {
+      bits |= 2
+    }
+    return bits
+  }
+
+  // 把 SslError 的错误类型映射成位集合。
+  // Android 侧 hasError(n) 的 n 与位对应关系见调用处注释；ArkWeb 枚举只有 4 值，
+  // 按语义映射：
+  //   Untrusted(3)    → bit0 SSL_BIT_UNTRUSTED
+  //   DateInvalid(2)  → bit1 SSL_BIT_DATE_INVALID
+  //   HostMismatch(1) → bit3 SSL_BIT_ID_MISMATCH
+  //   Invalid(0)      → bit5 SSL_BIT_INVALID
+  // SSL_EXPIRED(bit2)/SSL_NOTYETVALID(bit4) 无对应枚举值，
+  // 因此这两项在白名单页勾选后不会生效（属平台枚举粒度限制，已记入差异说明）。
+  // 取手势触点的屏幕绝对坐标：ArkUI 把 globalX/globalY 放在 GestureEvent.fingerList[i]
+  // （component/gesture.d.ts:592 FingerInfo），GestureEvent 本身只有 offsetX/offsetY（相对起点）
+  // 与 localX/localY（相对组件），语义等同 FingerInfo.globalX/globalY。
+  // 返回 [x, y]；fingerList 为空（键盘/手柄触发）时退回 0,0。
+  // ★ 捏合缩放（Pinch）期间系统会做未处理触摸的补偿分发（CompensateTouchMoveEvent），
+  //   此时 fingerList 可能长度>0 但首元素为 undefined；真机日志（2026-11-25）：
+  //   Cannot read property globalX of undefined → JS_ERROR 进程退出（闪退）。
+  //   故除判空数组外还必须逐元素校验，取到 undefined 即退回 0,0，绝不可直接读属性。
+  private gestureGlobalPoint(event: GestureEvent): number[] {
+    const fingers = event.fingerList
+    if (fingers !== undefined) {
+      for (let i = 0; i < fingers.length; i++) {
+        const finger = fingers[i]
+        if (finger !== undefined && finger !== null) {
+          try {
+            const globalX = finger.globalX
+            const globalY = finger.globalY
+            if (globalX !== undefined && globalY !== undefined) {
+              return [globalX, globalY]
+            }
+          } catch (error) {
+            // 系统补偿触摸事件可能提供失效 FingerInfo，忽略该触点并继续兜底。
+            console.error('read gesture global point failed')
+          }
+        }
+      }
+    }
+    return [0, 0]
+  }
+
+  private sslBitsOf(error: SslError): number {
+    if (error === SslError.Untrusted) {
+      return SSL_BIT_UNTRUSTED
+    }
+    if (error === SslError.DateInvalid) {
+      return SSL_BIT_DATE_INVALID
+    }
+    if (error === SslError.HostMismatch) {
+      return SSL_BIT_ID_MISMATCH
+    }
+    if (error === SslError.Invalid) {
+      return SSL_BIT_INVALID
+    }
+    return 0
+  }
+
+  // 指示层复位：取消动画、alpha=1、
+  // translationX=0、隐藏（复位语义已并入 SwipeNavGesture 回调与手势回调，见上）
+  // 取 URL 路径扩展名（忽略查询串），判断是否 pdf
+  private urlPdfExtension(url: string): boolean {
+    const queryIndex = url.indexOf('?')
+    const path = queryIndex >= 0 ? url.substring(0, queryIndex) : url
+    const dotIndex = path.lastIndexOf('.')
+    if (dotIndex < 0 || dotIndex < path.lastIndexOf('/')) {
+      return false
+    }
+    return path.substring(dotIndex + 1).toLowerCase() === 'pdf'
+  }
+
+  // ============ 页面重定向控制 ============
+  // 加载拦截规则按以下顺序执行，不可调换：
+  //   1. 预览标签激活时全拦，本端无预览功能，略；
+  //   2. 应用发起的加载放行——本端等价物是
+  //      RedirectControl「允许一次」重放标记（ArkWeb 的 loadUrl 会再进
+  //      onLoadIntercept，应用发起加载不回调，故需标记，取用即消费；
+  //   3. 当前页或目标非 http(s) → 放行；
+  //   4. 站点已允许重定向 → 放行，查表键是当前页 authority，含端口；
+  //   5. 当前站点键非空且与目标键相等（忽略大小写）→ 放行；
+  //   6. 其余一律拦截，是否弹询问由 canShowRedirectAsk 决定。
+  // 「点击跳转」与「服务端 3xx」一视同仁进入本判定，不按手势区分
+  // （isRedirect 与无手势标志不参与询问判定）。
+  private shouldAskRedirect(url: string, isMainFrame: boolean): boolean {
+    if (!isMainFrame || url === '') {
+      return false
+    }
+    // 2：「允许一次」的重放放行，取用即消费
+    if (RedirectControl.getInstance().consume(url)) {
+      return false
+    }
+    // 3：仅 http(s) 参与判定
+    if (!isStrictHttp(url) || !isStrictHttp(this.tab.url)) {
+      return false
+    }
+    // 4：该站点已允许重定向（站点配置覆盖全局）。
+    // 查表键是当前页 authority（"://" 后到首个 "/"，含端口、
+    // 保留大小写），不是注册域也不是去端口的 host。
+    if (this.settings.siteRedirectAllowed(authorityOf(this.tab.url))) {
+      return false
+    }
+    // 5：同站键相等 → 放行。当前键为空不视为同站。
+    const currentKey = siteKeyOf(this.tab.url)
+    const targetKey = siteKeyOf(url)
+    return !(currentKey !== '' && targetKey.toLowerCase() === currentKey.toLowerCase())
+  }
+
+  // 「浏览器 UI 可见」闸门：不可见时静默拦、
+  // 可见时才弹 Snackbar。本端 ArkWeb 里后台标签的 Web 同样会触发拦截，
+  // 等价物即「本标签是当前选中标签」：非当前标签只拦不弹（弹了也看不见）。
+  private canShowRedirectAsk(): boolean {
+    const tabs = this.tabStore.tabs
+    if (this.tabStore.currentIndex >= tabs.length) {
+      return false
+    }
+    return tabs[this.tabStore.currentIndex].id === this.tab.id
+  }
+
+  // 命中询问时弹 Snackbar：
+  //   文案 = 目标站点键非空 ? 「允许页面重定向到 %s 吗？」 : 「允许页面重定向吗？」
+  //   动作 = 「允许一次」，点击 → 重新 loadUrl（放行这一次导航）
+  private askRedirectNavigation(url: string): void {
+    const targetKey = siteKeyOf(url)
+    const message = targetKey === ''
+      ? this.redirectAskText('orig_redirect_ask', '允许页面重定向吗？')
+      : this.redirectAskText('orig_redirect_ask_host', '允许页面重定向到 %s 吗？').replace('%s', targetKey)
+    AppStorage.setOrCreate('uia_redirect_request', JSON.stringify({
+      'tabId': this.tab.id,
+      'url': url,
+      'message': message,
+      'action': this.redirectAskText('orig_redirect_allow_once', '允许一次')
+    }))
+    emitter.emit({ eventId: UIA_REDIRECT_EVENT_ID }, { data: {} })
+  }
+
+  private redirectAskText(name: string, fallback: string): string {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return fallback
+    }
+    try {
+      return context.resourceManager.getStringByNameSync(name)
+    } catch (error) {
+      return fallback
+    }
+  }
+
+  // file:// uri 解析为沙箱路径后进查看器
+  private openPdfPreview(url: string): void {
+    let path = url.substring('file://'.length)
+    try {
+      path = decodeURIComponent(path)
+    } catch (error) {
+    }
+    if (path === '') {
+      return
+    }
+    this.pdfPreviewPath = path
+    this.pdfPreviewName = this.pdfBaseName(path)
+  }
+
+  private closePdfPreview(): void {
+    this.pdfPreviewPath = ''
+    this.pdfPreviewName = ''
+  }
+
+  private pdfBaseName(path: string): string {
+    const index = path.lastIndexOf('/')
+    if (index >= 0 && index < path.length - 1) {
+      return path.substring(index + 1)
+    }
+    return path
+  }
+
+  private pageMaskRgba(): string {
+    const alpha = this.settings.isNightActive()
+      ? Math.max(0, Math.min(255, Math.round(this.settings.nightFilter))) / 255
+      : 0
+    return `rgba(0,0,0,${alpha.toFixed(3)})`
+  }
+
+  // 内部页 100；有站点缩放用站点值否则全局；
+  // liveZoom>0 时为缩放弹窗拖动实时预览
+  private textZoomForTab(url: string): number {
+    if (this.tab.liveZoom > 0) {
+      return this.tab.liveZoom
+    }
+    if (!url.startsWith('http')) {
+      return 100
+    }
+    const host = hostOf(url)
+    const siteZoom = this.settings.getSiteFontZoom(host)
+    if (siteZoom > 0) {
+      return siteZoom
+    }
+    return this.settings.textZoom
+  }
+
+  private recordNetworkRequest(url: string, blocked: boolean, rangeFirst: boolean = false): void {
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      return
+    }
+    // 拦截器出口：内部页（file:// 内部 html）与注入 CSS 不进日志
+    if (url.endsWith('via_inject_blocker.css')) {
+      return
+    }
+    const lower = url.toLowerCase()
+    const queryIndex = lower.indexOf('?')
+    const hashIndex = lower.indexOf('#')
+    let endIndex = lower.length
+    if (queryIndex >= 0 && queryIndex < endIndex) {
+      endIndex = queryIndex
+    }
+    if (hashIndex >= 0 && hashIndex < endIndex) {
+      endIndex = hashIndex
+    }
+    const path = lower.substring(0, endIndex)
+    const dotIndex = path.lastIndexOf('.')
+    let resourceType = ''
+    if (dotIndex > path.lastIndexOf('/') && dotIndex >= path.lastIndexOf(':') + 3) {
+      resourceType = path.substring(dotIndex + 1)
+    }
+    const mediaTypes: string[] = MEDIA_EXTENSIONS
+    // 媒体判定 = 扩展名白名单命中 或 首段 Range 请求（bytes=0-）；
+    // 后者捕获无扩展名的直链视频（<video> 拉流带 Range）
+    const isMedia = mediaTypes.indexOf(resourceType) >= 0 || rangeFirst
+    // 媒体白名单页（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
+    // 已置白名单标记时不记录媒体类资源
+    const inWlr = RemoteConfig.getInstance().isInWlr(this.tab.url)
+    if (inWlr && isMedia) {
+      return
+    }
+    // 记录去重时间戳：拦截器放行的请求随后仍会到达网络栈
+    // （SchemeHandler 回调），SchemeHandler 侧凭此窗口跳过重复记录
+    if (this.interceptRecordedAt.size > 1000) {
+      this.interceptRecordedAt.clear()
+    }
+    this.interceptRecordedAt.set(url, Date.now())
+    this.tab.networkLogSequence = this.tab.networkLogSequence + 1
+    this.tab.networkLogs.push(new NetworkLogEntry(this.tab.networkLogSequence, url, resourceType,
+      isMedia, blocked, Date.now()))
+    // 媒体类资源同步进嗅探列表（地址栏图标/图标点击用，与日志同源）
+    if (isMedia && this.tab.sniffedMedia.indexOf(url) < 0) {
+      const next: string[] = this.tab.sniffedMedia.slice()
+      next.push(url)
+      this.tab.sniffedMedia = next
+    }
+  }
+
+  // BFCache 是 ArkWeb 对保留 WebView 栈的近似：网页不满足缓存条件或内存不足时仍可能重载。
+  private applyBackForwardCache(url: string): void {
+    try {
+      const options = new webview.BackForwardCacheOptions()
+      options.size = this.settings.siteBackReloadAllowed(hostOf(url)) ? 5 : 0
+      options.timeToLive = 600
+      this.tab.controller.setBackForwardCacheOptions(options)
+    } catch (error) {
+      console.error('set back-forward cache options failed')
+    }
+  }
+
+  private applyAdvancedSettings(): void {
+    try {
+      webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
+    } catch (error) {
+      console.error('setWebDebuggingAccess failed')
+    }
+    try {
+      this.tab.controller.enableSafeBrowsing(!this.settings.disableSafeBrowsing)
+    } catch (error) {
+      console.error('enableSafeBrowsing failed')
+    }
+    // Cookie 总开关对应 CookieManager.setAcceptCookie。鸿蒙等价 API：
+    // WebCookieManager.putAcceptCookieEnabled / putAcceptThirdPartyCookieEnabled
+    try {
+      webview.WebCookieManager.putAcceptCookieEnabled(this.settings.cookiesEnabled)
+    } catch (error) {
+      console.error('putAcceptCookieEnabled failed')
+    }
+    try {
+      // cookiesBlockThirdParty=true → 不接受第三方 Cookie
+      webview.WebCookieManager.putAcceptThirdPartyCookieEnabled(!this.settings.cookiesBlockThirdParty)
+    } catch (error) {
+      console.error('putAcceptThirdPartyCookieEnabled failed')
+    }
+  }
+
+  // 站点设定页带 changed&1 返回时——
+  //   1. 重新应用该站点全部设置；
+  //   2. reload() 让新设置立刻生效。
+  // ArkWeb 无「站点配置缓存标记」；夜间设置通过统一状态监听显式刷新既有 WebView 属性。
+  // UA 走 controller 需显式重设，
+  // 故此处再调一次 applyUa，最后 reload。
+  reloadForSiteConfChange(): void {
+    if (this.tab.isHomePage()) {
+      return
+    }
+    this.applyUa(this.tab.url)
+    try {
+      this.tab.controller.refresh()
+    } catch (error) {
+      console.error('reload after site conf change failed')
+    }
+  }
+  private lastAppliedUa: string = ''
+
+  private showJavaScriptConfirm(url: string, message: string, result: JsResult): void {
+    const host = hostOf(url)
+    const text = host === '' ? message : `${host}\n${message}`
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.app_name'),
+      message: text,
+      autoCancel: false,
+      primaryButton: {
+        value: $r('app.string.cancel'),
+        action: (): void => {
+          result.handleCancel()
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.confirm'),
+        action: (): void => {
+          result.handleConfirm()
+        }
+      },
+      cancel: (): void => {
+        result.handleCancel()
+      }
+    })
+  }
+
+  private openPopupTab(event: OnWindowNewEvent): void {
+    const newTab = this.tabStore.openWindowTab()
+    try {
+      event.handler.setWebController(newTab.controller)
+    } catch (error) {
+      const index = this.tabStore.tabs.findIndex((tab: TabItem): boolean => tab.id === newTab.id)
+      if (index >= 0) {
+        this.tabStore.closeTab(index)
+      }
+      this.rejectPopup(event)
+      console.error('setWebController for new window failed')
+    }
+  }
+
+  private askPopupCreation(event: OnWindowNewEvent): void {
+    const host = hostOf(this.tab.url)
+    const prompt = host === '' ? '允许页面打开弹出窗口吗？' : `允许 ${host} 打开弹出窗口吗？`
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.app_name'),
+      message: prompt,
+      autoCancel: false,
+      primaryButton: {
+        value: $r('app.string.cancel'),
+        action: (): void => {
+          this.rejectPopup(event)
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.confirm'),
+        action: (): void => {
+          this.openPopupTab(event)
+        }
+      },
+      cancel: (): void => {
+        this.rejectPopup(event)
+      }
+    })
+  }
+
+  private rejectPopup(event: OnWindowNewEvent): void {
+    try {
+      event.handler.setWebController(null as never)
+    } catch (error) {
+      console.error('reject popup controller failed')
+    }
+  }
+
+  private applyUa(url: string): void {
+    const ua = this.settings.uaForHost(hostOf(url))
+    if ((ua ?? '') === this.lastAppliedUa) {
+      return
+    }
+    if (ua !== null) {
+      try {
+        this.tab.controller.setCustomUserAgent(ua)
+        this.lastAppliedUa = ua
+      } catch (error) {
+        console.error('setCustomUserAgent failed')
+      }
+    } else if (this.lastAppliedUa !== '') {
+      // 切回默认 UA 时恢复系统默认
+      try {
+        this.tab.controller.setCustomUserAgent('')
+        this.lastAppliedUa = ''
+      } catch (error) {
+        console.error('reset user agent failed')
+      }
+    }
+  }
+
+  private updateNavState(): void {    try {
+      this.tab.canBack = this.tab.controller.accessBackward()
+      this.tab.canForward = this.tab.controller.accessForward()
+    } catch (error) {
+      console.error('access nav state failed')
+    }
+  }
+
+  private saveHistory(url: string): void {
+    if (this.tab.incognito || this.settings.siteIncognitoEnabled(hostOf(url), false) || !url.startsWith('http')) {
+      return
+    }
+    const title = this.tab.title !== '' ? this.tab.title : url
+    this.db.addHistory(title, url).catch((error: BusinessError) => {
+      console.error(`add history failed: ${error.message}`)
+    })
+    TabStore.getInstance().snapshot(this.settings)
+  }
+
+  // 统一上下文菜单（普通网页分支）：
+  // 图片/链接同一菜单，条目集/顺序/条件固定，
+  // 展示形态 = 触点锚定卡片（40% 遮罩 + 18dp 圆角 + min(240, 短边×4/7) 宽），
+  // hiddenctxmenus 过滤 + 「更多选项」(36)/「定制菜单」(37) 尾项同 Z7。
+  private handleContextMenu(event?: OnContextMenuShowEvent): boolean {
+    if (event === undefined) {
+      return false
+    }
+    const link = event.param.getLinkUrl()
+    const src = event.param.getSourceUrl()
+    if (link === '' && src === '') {
+      return false
+    }
+    this.openWebContextMenu(event, link, src)
+    return true
+  }
+
+  // Z7 候选条目构建 + E1 过滤 + 展示。
+  // 触点坐标：WebContextMenuParam.x()/y() = 相对 Web 组件左上角 px → vp。
+  private openWebContextMenu(event: OnContextMenuShowEvent, link: string, src: string): void {
+    const selection = event.param.getSelectionText()
+    const pageHttp = this.tab.url.startsWith('http://') || this.tab.url.startsWith('https://')
+    // 按图片 src 判定：http/data:/file:// 均可分享/识码
+    const shareable = src.startsWith('http://') || src.startsWith('https://') ||
+      src.startsWith('data:') || src.startsWith('file://')
+    const networkLink = link.startsWith('http://') || link.startsWith('https://')
+    const candidates: CtxMenuEntry[] = []
+    // URLUtil.isNetworkUrl(link) → 后台打开(0)/新标签打开(1)
+    if (networkLink) {
+      candidates.push(new CtxMenuEntry(0, $r('app.string.open_in_background'), (): void => {
+        this.tabStore.newTabAt(link, true)
+      }))
+      candidates.push(new CtxMenuEntry(1, $r('app.string.open_new_tab_short'), (): void => {
+        this.tabStore.newTabAt(link, false)
+      }))
+    }
+    if (src !== '') {
+      // 查看图片(2)：图片地址新标签打开
+      candidates.push(new CtxMenuEntry(2, $r('app.string.orig_b0'), (): void => {
+        this.tabStore.newTabAt(src, false)
+      }))
+      // 下载图片(38)：下载管线（mime image/*）
+      candidates.push(new CtxMenuEntry(38, $r('app.string.orig_a1'), (): void => {
+        this.downloadLink(src)
+      }))
+      // 保存图片(6)：写入系统相册
+      candidates.push(new CtxMenuEntry(6, $r('app.string.orig_aq'), (): void => {
+        this.saveImageToGallery(src)
+      }))
+      if (shareable) {
+        // 复制图片(39) → 剪贴板 →「已复制图片」
+        candidates.push(new CtxMenuEntry(39, $r('app.string.copy_image'), (): void => {
+          this.copyImage(src)
+        }))
+        // 分享图片(33)：系统分享
+        candidates.push(new CtxMenuEntry(33, $r('app.string.orig_ts'), (): void => {
+          this.shareLink(src)
+        }))
+      }
+      if (isStrictHttp(src)) {
+        // 以图搜图(7)：12 引擎选择
+        candidates.push(new CtxMenuEntry(7, $r('app.string.orig_sw'), (): void => {
+          this.showImageSearchMenu(src)
+        }))
+      }
+      if (pageHttp && this.imageAllowedNow()) {
+        // 看图模式(8)
+        candidates.push(new CtxMenuEntry(8, $r('app.string.orig_ak'), (): void => {
+          this.openPictureMode()
+        }))
+      }
+    }
+    // 页面信息(22)
+    candidates.push(new CtxMenuEntry(22, $r('app.string.page_info'), (): void => {
+      this.showPageInfo(link)
+    }))
+    if (pageHttp && this.settings.siteAdBlockEnabled(hostOf(this.tab.url))) {
+      // 标记广告(23)：注入元素选择器（条件：广告拦截开启）
+      candidates.push(new CtxMenuEntry(23, $r('app.string.mark_ad'), (): void => {
+        try {
+          this.tab.controller.runJavaScript(MARK_AD_INJECT_JS)
+        } catch (error) {
+          console.error('inject mark ad failed')
+        }
+      }))
+    }
+    if (selection !== '') {
+      // 复制链接文本(29)（ArkWeb 无锚文本源，以当前选中文本近似）
+      candidates.push(new CtxMenuEntry(29, $r('app.string.orig_u'), (): void => {
+        this.copyText(selection)
+      }))
+    }
+    if (link !== '' && this.settings.jsEnabled) {
+      // 自由复制(35)：注入自由复制选段脚本
+      candidates.push(new CtxMenuEntry(35, $r('app.string.free_select'), (): void => {
+        try {
+          this.tab.controller.runJavaScript(freeSelectArmJs())
+        } catch (error) {
+          console.error('arm free select failed')
+        }
+      }))
+    }
+    if (shareable) {
+      // 扫描二维码(34)：下载后识码
+      candidates.push(new CtxMenuEntry(34, $r('app.string.scan_qr_code'), (): void => {
+        this.scanQrFromImage(src)
+      }))
+    }
+    if (link !== '') {
+      // 复制链接 / 分享 / 二维码
+      candidates.push(new CtxMenuEntry(3, $r('app.string.copy_link'), (): void => {
+        this.copyLink(link)
+      }))
+      candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
+        this.shareLink(link)
+      }))
+      candidates.push(new CtxMenuEntry(40, $r('app.string.qr_code'), (): void => {
+        this.showQrDialog(link)
+      }))
+    }
+    this.ctxCandidates = candidates
+    this.ctxSize2 = 0
+    this.ctxAnchorX = this.getUIContext().px2vp(event.param.x())
+    this.ctxAnchorY = this.getUIContext().px2vp(event.param.y())
+    this.applyCtxFilter(false)
+    if (this.ctxEntries.length > 0) {
+      this.ctxMenuVisible = true
+    }
+  }
+
+  private closeCtxMenu(): void {
+    this.ctxMenuVisible = false
+  }
+
+  // Z7 尾段过滤（见 ContextMenuPopup.filterCtxEntries）：
+  // 「更多选项」(36) 展开重过滤，「定制菜单」(37) 打开设置页
+  private applyCtxFilter(expand: boolean): void {
+    this.ctxEntries = filterCtxEntries(this.ctxCandidates, this.settings.longPressHidden, expand,
+      this.ctxSize2, $r('app.string.more_options'), $r('app.string.customize_menu'),
+      (): void => {
+        this.applyCtxFilter(true)
+        this.ctxMenuVisible = true
+      }, (): void => {
+        this.onOpenPage('longPressCustom')
+      })
+  }
+
+
+  // 以图搜图 12 引擎选择，拼 URL 新标签打开
+  private showImageSearchMenu(src: string): void {
+    let encoded = src
+    try {
+      encoded = encodeURIComponent(src)
+    } catch (error) {
+      encoded = src
+    }
+    const sheets: SheetInfo[] = []
+    for (let i = 0; i < IMAGE_SEARCH_ENGINES.length; i++) {
+      const engine = IMAGE_SEARCH_ENGINES[i]
+      const template = engine.template
+      sheets.push({
+        title: engine.name,
+        action: (): void => {
+          this.tabStore.newTabAt(template + encoded, false)
+        }
+      })
+    }
+    this.getUIContext().showActionSheet({
+      title: '以图搜图',
+      message: '',
+      sheets: sheets
+    })
+  }
+
+  // 看图模式注入（无图片时 alert「无图片」）
+  private openPictureMode(): void {
+    try {
+      this.tab.controller.runJavaScript(PICTURE_MODE_JS)
+    } catch (error) {
+      console.error('open picture mode failed')
+    }
+  }
+
+  // 页面信息弹窗：正文 标题：/页面链接：/选中链接：
+  private showPageInfo(link: string): void {
+    showViaConfirm(this.getUIContext(), {
+      title: '页面信息',
+      message: `标题：${this.tab.title}\n\n页面链接：${this.tab.url}\n\n选中链接：${link}`,
+      primaryButton: {
+        value: $r('app.string.confirm'),
+        action: () => {
+        }
+      },
+      cancel: () => {
+      }
+    })
+  }
+
+  private copyText(text: string): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text)
+    pasteboard.getSystemPasteboard().setData(data).then(() => {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.copied')})
+    }).catch(() => {
+      console.error('copy text failed')
+    })
+  }
+
+  // 下载图片后识码（结果弹窗：确定=当前页打开、复制）。
+  // ArkTS：http 拉图落盘 cache → decodeImageFile（系统 detectBarcode 优先，无 ScanKit 时库解码）→ 结果弹窗，用后即删临时文件
+  private scanQrFromImage(src: string): void {
+    if (!src.startsWith('http')) {
+      return
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const client = http.createHttp()
+    client.request(src, {
+      method: http.RequestMethod.GET,
+      expectDataType: http.HttpDataType.ARRAY_BUFFER
+    }).then((resp: http.HttpResponse) => {
+      client.destroy()
+      const data = resp.result instanceof ArrayBuffer ? resp.result : new ArrayBuffer(0)
+      const path = `${context.cacheDir}/via_qr_image`
+      const file = fileIo.openSync(path,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+      fileIo.writeSync(file.fd, data)
+      fileIo.closeSync(file)
+      decodeImageFile(path).then((value: string) => {
+        try {
+          fileIo.unlinkSync(path)
+        } catch (error) {
+          console.error('remove qr temp image failed')
+        }
+        if (value === '') {
+          return
+        }
+        showViaConfirm(this.getUIContext(), {
+          title: '提示',
+          message: value,
+          primaryButton: {
+            value: $r('app.string.confirm'),
+            action: () => {
+              this.tabStore.navigate(value)
+            }
+          },
+          secondaryButton: {
+            value: $r('app.string.copy'),
+            action: () => {
+              this.copyText(value)
+            }
+          },
+          cancel: () => {
+          }
+        })
+      }).catch(() => {
+        try {
+          fileIo.unlinkSync(path)
+        } catch (error) {
+          console.error('remove qr temp image failed')
+        }
+        console.error('decode qr image failed')
+      })
+    }).catch(() => {
+      client.destroy()
+      console.error('fetch qr image failed')
+    })
+  }
+
+  // 链接二维码：超过 1024 字节时提示，弹窗展示并保存到公共 Download。
+  private showQrDialog(link: string): void {
+    if (link.length > 1024) {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.qr_url_too_long')})
+      return
+    }
+    QrImageGenerator.generate(link, 512).then((pixelMap: image.PixelMap) => {
+      this.qrPixelMap = pixelMap
+      this.getUIContext().getPromptAction().openCustomDialog({
+        width: computeDialogWidthVp(),
+        builder: (): void => {
+          this.QrDialog()
+        },
+        isModal: true,
+        backgroundColor: Color.Transparent,
+        autoCancel: true,
+        onWillDismiss: (action: DismissDialogAction) => {
+          action.dismiss()
+          this.closeQrDialog()
+        },
+        alignment: DialogAlignment.Center,
+        maskColor: 'rgba(0,0,0,0.4)'
+      }).then((dialogId: number) => {
+        this.qrDialogId = dialogId
+      }).catch((_error: BusinessError) => {
+        this.releaseQrPixelMap()
+        console.error('open qr dialog failed')
+      })
+    }).catch(() => {
+      console.error('generate qr failed')
+    })
+  }
+
+  private releaseQrPixelMap(): void {
+    if (this.qrPixelMap !== undefined) {
+      this.qrPixelMap.release()
+      this.qrPixelMap = undefined
+    }
+  }
+
+  private closeQrDialog(): void {
+    if (this.qrDialogId >= 0) {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.qrDialogId)
+      this.qrDialogId = -1
+    }
+    this.releaseQrPixelMap()
+  }
+
+  // 保存二维码：系统保存器默认落 Download，文件名为 qrcode-yyyyMMdd-HHmmss.png。
+  private saveQrImage(): void {
+    const pixelMap = this.qrPixelMap
+    if (pixelMap === undefined) {
+      return
+    }
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return
+    }
+    const now = new Date()
+    const pad = (n: number): string => n < 10 ? `0${n}` : `${n}`
+    const name = `qrcode-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+      `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`
+    const options = new picker.DocumentSaveOptions()
+    options.newFileNames = [name]
+    const docPicker = new picker.DocumentViewPicker(context)
+    docPicker.save(options).then((uris: Array<string>) => {
+      if (uris.length === 0) {
+        return
+      }
+      const packer = image.createImagePacker()
+      packer.packToData(pixelMap, { format: 'image/png', quality: 100 }).then((data: ArrayBuffer) => {
+        packer.release()
+        const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
+        fileIo.writeSync(file.fd, data)
+        fileIo.closeSync(file)
+        this.closeQrDialog()
+        showViaToastOptions(this.getUIContext(), { message: $r('app.string.qr_saved')})
+      }).catch(() => {
+        packer.release()
+        console.error('pack qr png failed')
+      })
+    }).catch(() => {
+      console.error('save qr image failed')
+    })
+  }
+
+  @Builder
+  QrDialog() {
+    Column() {
+      if (this.qrPixelMap !== undefined) {
+        Image(this.qrPixelMap)
+          .width(240)
+          .height(240)
+          .objectFit(ImageFit.Contain)
+          .margin({ top: 16 })
+      }
+  // 粗体、居中、可点击保存。
+      Text($r('app.string.save'))
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.dialog_action'))
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .padding(16)
+        .margin({ top: 8, bottom: 8 })
+        .onClick(() => {
+          this.saveQrImage()
+        })
+    }
+    .width(computeDialogWidthVp())
+    .backgroundColor($r('app.color.dialog_bg'))
+    .borderRadius(18)
+    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .transition(dialogTransition())
+  }
+
+  // —— 网页文件选择：拍照或选择文件；临时照片保存到 cacheDir/uploads ——
+  private showUploadSheet(finish: FileSelectorResult, multiple: boolean): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      finish.handleFileList([])
+      return
+    }
+    const rm = context.resourceManager
+    const sheets: Array<SheetInfo> = [
+      {
+        title: rm.getStringSync($r('app.string.take_photo').id),
+        action: (): void => {
+          this.pickPhotoForUpload(finish)
+        }
+      },
+      {
+        title: rm.getStringSync($r('app.string.choose_file').id),
+        action: (): void => {
+          this.pickFileForUpload(finish, multiple)
+        }
+      }
+    ]
+    this.getUIContext().showActionSheet({
+      title: rm.getStringSync($r('app.string.choose_file').id),
+      message: '',
+      sheets: sheets
+    })
+  }
+
+  // 拍照：系统相机（CameraKit cameraPicker）→ 复制进沙箱 cacheDir/uploads → 回传
+  private pickPhotoForUpload(finish: FileSelectorResult): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      finish.handleFileList([])
+      return
+    }
+    const profile: cameraPicker.PickerProfile = {
+      cameraPosition: camera.CameraPosition.CAMERA_POSITION_BACK
+    }
+    cameraPicker.pick(context, [cameraPicker.PickerMediaType.PHOTO], profile)
+      .then((result: cameraPicker.PickerResult) => {
+        if (result.resultCode !== 0 || result.resultUri === undefined || result.resultUri === '') {
+          finish.handleFileList([])
+          return
+        }
+        try {
+          const dir = `${context.cacheDir}/uploads`
+          if (!fileIo.accessSync(dir)) {
+            fileIo.mkdirSync(dir)
+          }
+          const dest = `${dir}/photo-${Date.now()}-${Math.floor(Math.random() * 10000)}.jpg`
+          fileIo.copyFileSync(result.resultUri, dest)
+          finish.handleFileList([dest])
+        } catch (error) {
+          console.error('copy camera photo failed')
+          finish.handleFileList([])
+        }
+      })
+      .catch(() => {
+        console.error('camera picker failed')
+        finish.handleFileList([])
+      })
+  }
+
+  // 选择文件：系统文档选择器，多选按网页 isMultipleSelection
+  private pickFileForUpload(finish: FileSelectorResult, multiple: boolean): void {
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      finish.handleFileList([])
+      return
+    }
+    const options = new picker.DocumentSelectOptions()
+    options.maxSelectNumber = multiple ? 50 : 1
+    const docPicker = new picker.DocumentViewPicker(context)
+    docPicker.select(options).then((uris: Array<string>) => {
+      finish.handleFileList(uris)
+    }).catch(() => {
+      finish.handleFileList([])
+    })
+  }
+
+  private copyLink(link: string): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link)
+    pasteboard.getSystemPasteboard().setData(data).then(() => {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.link_copied')})
+    }).catch(() => {
+      console.error('copy link failed')
+    })
+  }
+
+  private downloadLink(link: string): void {
+    // 下载链接与网页下载同走确认弹层
+    const pageUa = this.settings.uaForHost(hostOf(this.tab.url)) ?? ''
+      DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa, '', this.tab.id)
+  }
+
+  private shareLink(link: string): void {
+    const shareData: systemShare.SharedData = new systemShare.SharedData({
+      utd: utd.UniformDataType.HYPERLINK,
+      content: link,
+      title: link,
+      description: link
+    })
+    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    controller.show(context, {
+      selectionMode: systemShare.SelectionMode.SINGLE,
+      previewMode: systemShare.SharePreviewMode.DETAIL
+    }).catch(() => {
+      console.error('share link failed')
+    })
+  }
+
+  // 复制图片到剪贴板 →「已复制图片」toast
+  private copyImage(src: string): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    let ua = ''
+    try {
+      ua = this.tab.controller.getUserAgent()
+    } catch (error) {
+    }
+    copyImageToPasteboard(src, this.tab.url, ua).then((ok: boolean) => {
+      showViaToastOptions(this.getUIContext(), {
+        message: ok ? $r('app.string.image_copied') : $r('app.string.image_copy_failed')})
+    }).catch(() => {
+    })
+  }
+
+  // 保存图片写入系统相册（photoAccessHelper + WRITE_IMAGEVIDEO）
+  private saveImageToGallery(src: string): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    let ua = ''
+    try {
+      ua = this.tab.controller.getUserAgent()
+    } catch (error) {
+    }
+    const name = this.fileNameFromUrl(src)
+    ensureImageVideoPermission(context).then((granted: boolean) => {
+      if (!granted) {
+        showViaToastOptions(this.getUIContext(), {
+          message: $r('app.string.image_save_failed')})
+        return
+      }
+      saveImageToGallery(context, src, this.tab.url, ua, name).then((ok: boolean) => {
+        showViaToastOptions(this.getUIContext(), {
+          message: ok ? $r('app.string.image_saved') : $r('app.string.image_save_failed')})
+      }).catch(() => {
+      })
+    }).catch(() => {
+    })
+  }
+
+  // 从 URL 提取文件名（复制/保存用）
+  private fileNameFromUrl(url: string): string {
+    const queryStart = url.indexOf('?')
+    const base = queryStart >= 0 ? url.substring(0, queryStart) : url
+    const slash = base.lastIndexOf('/')
+    let name = slash >= 0 ? base.substring(slash + 1) : ''
+    name = name.replace(/[\\/:*?"<>|]/g, '_')
+    if (name.length > 60) {
+      name = name.substring(name.length - 60)
+    }
+    if (name === '') {
+      return `img_${Date.now()}`
+    }
+    return name
+  }
+
+  // 元素隐藏 CSS（via_inject_blocker.css）
+  // 命中视频站白名单（youku/iqiyi/mgtv/qq）时
+  // 跳过元素隐藏 CSS 注入，视频站不被干扰
+  private injectBlockerCss(pageUrl: string): void {
+    if (RemoteConfig.getInstance().isInWlb(pageUrl)) {
+      return
+    }
+    const script = this.adBlocker.cssInjectScript(pageUrl)
+    if (script === '') {
+      return
+    }
+    try {
+      this.tab.controller.runJavaScript(script)
+    } catch (error) {
+      console.error('inject blocker css failed')
+    }
+  }
+
+  // uifont 非空注入自定义字体脚本，路径 "/"+字体名
+  private injectCustomFont(): void {
+    if (this.settings.uiFont === '') {
+      return
+    }
+    const js = CUSTOM_FONT_JS.replace('__PATH__', `/${this.settings.uiFont}`)
+    this.tab.controller.runJavaScript(js).catch(() => {
+      console.error('inject custom font failed')
+    })
+  }
+
+  // 请求 URL 以 URL 编码后的字体名结尾 → 回源 fonts 目录，
+  // 头 Cache-Control immutable / ACAO * / Content-Type（mime 按扩展名，默认 font/ttf）
+  private interceptFont(requestUrl: string): WebResourceResponse | null {
+    const fontName = this.settings.uiFont
+    if (fontName === '') {
+      return null
+    }
+    let encoded = ''
+    try {
+      encoded = encodeURIComponent(fontName)
+    } catch (error) {
+      encoded = fontName
+    }
+    if (!requestUrl.endsWith(encoded)) {
+      return null
+    }
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return null
+    }
+    const bytes = FontStore.getInstance().readBytes(context, fontName)
+    if (bytes === null) {
+      return null
+    }
+    const mime = FontStore.getInstance().mimeOf(fontName)
+    const response = new WebResourceResponse()
+    response.setResponseCode(200)
+    response.setReasonMessage('OK')
+    response.setResponseMimeType(mime)
+    response.setResponseEncoding('UTF-8')
+    response.setResponseData(bytes)
+    response.setResponseHeader([
+      { headerKey: 'Cache-Control', headerValue: 'immutable' },
+      { headerKey: 'Access-Control-Allow-Origin', headerValue: '*' },
+      { headerKey: 'Content-Type', headerValue: mime }
+    ])
+    return response
+  }
+
+  // 阅读模式 + 自动阅读（状态 5 时自动进入）：
+  // 页面加载完成后注入 Readability + isProbablyReaderable，自动开启场景下检查状态
+  private prepareReader(): void {
+    if (this.tab.incognito || this.tab.isHomePage() || !this.tab.url.startsWith('http')) {
+      return
+    }
+    if (!Reader.isScriptableUrl(this.tab.url)) {
+      return
+    }
+    Reader.injectReaderScripts(this.tab).then(() => {
+      if (!this.settings.readerAuto) {
+        return
+      }
+      // 用户已确认自动进入（localStorage.__via_reader_enabled__）
+      return Reader.checkState(this.tab).then((state: number) => {
+        if (state === 5) {
+          // 白名单命中 →「不支持该网站」，不进入阅读
+          if (RemoteConfig.getInstance().isInWld(this.tab.url)) {
+            showViaToastOptions(this.getUIContext(), {
+              message: $r('app.string.site_not_supported')})
+            return false
+          }
+          // 进阅读后写配色缓存，
+          // 配色联动经 onPageThemeColor 回调宿主统一处理
+          const themeColor = READER_THEME_COLORS[this.settings.readerTheme]
+          return Reader.enterReader(this.tab, themeColor,
+            this.settings.readerFontSize, this.settings.readerCustomCss).then((ok: boolean) => {
+            if (ok) {
+              const effective = themeColor === 0 ? '#FFFFFF' :
+                `#${(themeColor & 0xFFFFFF).toString(16).padStart(6, '0')}`
+              ThemeColorCache.getInstance().put(this.tab.url, effective)
+              this.tab.themeColor = effective
+              this.onPageThemeColor()
+            }
+            return ok
+          })
+        }
+        return false
+      })
+    }).catch(() => {
+      console.error('auto reader failed')
+    })
+  }
+
+  private expandFullText(): void {
+    // 白名单（v.qq.com/film.qq.com）豁免，不自动展开
+    if (!this.settings.autoExpandFullText || this.tab.incognito || this.tab.isHomePage() ||
+      RemoteConfig.getInstance().isInWls(this.tab.url)) {
+      return
+    }
+    const js = '(function(){var k=/(展开全文|阅读全文|查看全文|显示全文|展开剩余|show more|read more|view more)/i;if(k.test(document.body?document.body.innerText:"")){var els=document.querySelectorAll("button,a,div,span,p");for(var i=0;i<els.length;i++){var t=(els[i].innerText||"").trim();if(t&&t.length<=10&&k.test(t)){els[i].click();break}}}})()'
+    this.tab.controller.runJavaScript(js).catch(() => {
+    })
+  }
+
+  // 网页 meta theme-color 决定工具栏/地址栏/系统栏配色（颜色模式开关控制）。
+  // 探得色值写入缓存（ThemeColorCache），重访同站时 onPageBegin 命中即上屏。
+  // view-source: 前缀跳过。
+  private syncThemeColor(): void {
+    if (this.tab.isHomePage()) {
+      this.tab.themeColor = ''
+      this.onPageThemeColor()
+      return
+    }
+    if (this.tab.url.substring(0, 12).toLowerCase() === 'view-source:') {
+      return
+    }
+    const js = '(function(){var m=document.querySelector("meta[name=theme-color]");' +
+      'return (m&&m.content)?m.content:"";})()'
+    this.tab.controller.runJavaScript(js).then((result: string) => {
+      const raw = typeof result === 'string' ? result.trim() : ''
+      this.tab.themeColor = raw
+      if (raw !== '') {
+        // normalize 后落缓存
+        ThemeColorCache.getInstance().put(this.tab.url, raw)
+      }
+      this.onPageThemeColor()
+    }).catch(() => {
+      this.tab.themeColor = ''
+      this.onPageThemeColor()
+    })
+  }
+
+  // 网页 Clipboard API 补丁。平台没有宿主级剪贴板读写授权钩子，
+  // 因此该脚本只影响网页写入 API 和 copy 事件；原生选择菜单/宿主 pasteboard 不受它控制。
+  private clipboardGuardJs(host: string): string {
+    const mode = this.settings.siteClipboardMode(host)
+    if (mode === 2) {
+      return '(function(){if(window.__uia_clip_deny__)return;window.__uia_clip_deny__=!0;' +
+        'var permit=false,R=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
+        'try{var n=navigator,c=n.clipboard;if(c){["writeText","write"].forEach(function(k){' +
+        'var f=c[k];if(typeof f!=="function")return;c[k]=function(v){if(!permit)return R();' +
+        'permit=false;return f.call(c,v)}})}else{' +
+        'Object.defineProperty(n,"clipboard",{value:{writeText:R,write:R},configurable:!0})}}catch(e){}' +
+        'document.addEventListener("contextmenu",function(){permit=true},{passive:!0});' +
+        'document.addEventListener("mousedown",function(){permit=false},{passive:!0});' +
+        'document.addEventListener("copy",function(e){if(permit){permit=false;return}' +
+        'e.preventDefault();e.stopImmediatePropagation()},{capture:!0,passive:!1});})();'
+    }
+    if (mode === 3) {
+      // ArkWeb 的 confirm 回调返回 true 后由宿主调用 JsResult，写入仍交给原生 Clipboard API。
+      const promptMessage = JSON.stringify(`是否从 ${host} 复制文本？`)
+      return '(function(){if(window.__uia_clip_ask__)return;window.__uia_clip_ask__=!0;' +
+        'var M=' + promptMessage + ',inside=false,permit=false,deny=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
+        'var ask=function(){if(permit){permit=false;return true}return window.confirm(M)};' +
+        'var wrap=function(c,name){var original=c[name];if(typeof original!=="function")return;' +
+        'c[name]=function(v){if(!ask())return deny();inside=true;' +
+        'try{return original.call(c,v)}finally{inside=false}}};' +
+        'try{var c=navigator.clipboard;if(c){wrap(c,"writeText");wrap(c,"write")}}catch(e){}' +
+        'document.addEventListener("contextmenu",function(){permit=true},{passive:!0});' +
+        'document.addEventListener("mousedown",function(){permit=false},{passive:!0});' +
+        'document.addEventListener("copy",function(e){if(!inside&&!ask()){' +
+        'e.preventDefault();e.stopImmediatePropagation()}},{capture:!0,passive:!1})})();'
+    }
+    // 仅当引擎没有 navigator.clipboard 时安装 execCommand 兼容实现
+    return '(function(){if(navigator&&"clipboard"in navigator&&navigator.clipboard)return;' +
+      'if(window.__uia_clip_allow__)return;window.__uia_clip_allow__=!0;' +
+      'var e=function(t){return new Promise(function(ok,no){try{if(!document.hasFocus())' +
+      'return no(new Error("Document not focused"));var a=document.createElement("textarea");' +
+      'a.value=t;Object.assign(a.style,{position:"fixed",top:0,left:0,width:"1px",height:"1px",opacity:0});' +
+      'document.body.appendChild(a);a.select();var r=document.execCommand("copy");' +
+      'document.body.removeChild(a);r?ok():no(new Error("execCommand failed"))}catch(x){no(x)}})};' +
+      'var c={writeText:e,write:function(v){var a=Array.isArray(v)?v:[v];' +
+      'return Promise.all(a.flatMap(function(x){return(x.types||[]).indexOf("text/plain")>=0?' +
+      '[x.getType("text/plain").then(function(y){return y.text()})]:[]})).then(function(a){return e(a.join("\\n"))})}};' +
+      'try{Object.defineProperty(navigator,"clipboard",{value:c,configurable:!0})}catch(x){navigator.clipboard=c}})();'
+  }
+
+  // 隐私设置注入脚本：defineProperty 只读属性，页面脚本无法读取真实值或提前缓存。
+  // documentStart（API 15+）在文档根元素创建后、页面任何脚本执行前注入；
+  // onPageEnd 兜底再执行一次，覆盖设置变更后已打开页面的补生效场景
+  private buildPrivacyScript(url: string): string {
+    let js = ''
+    const clip = url.startsWith('http') ? this.clipboardGuardJs(hostOf(url)) : ''
+    js += clip
+    if (this.settings.doNotTrack) {
+      js += 'try{Object.defineProperty(navigator,"doNotTrack",{get:function(){return "1";},configurable:true});}catch(e){}'
+    }
+    if (this.settings.doNotSell) {
+      js += 'try{Object.defineProperty(navigator,"globalPrivacyControl",{get:function(){return true;},configurable:true});}catch(e){}'
+    }
+    if (this.settings.disableWebRtc) {
+      js += 'try{window.RTCPeerConnection=undefined;window.webkitRTCPeerConnection=undefined;'
+        + 'if(navigator.mediaDevices){navigator.mediaDevices.getUserMedia=function(){return Promise.reject(new Error("disabled"))}}}catch(e){}'
+    }
+    // forceZoom 时注入
+    if (this.settings.forceZoom) {
+      js += '(function(){var b=document.querySelector("meta[name=viewport]");if(b){for(var d=b.getAttribute("content").split(","),e=[],c=0;c<d.length;c++){var a=d[c].trim();(a.startsWith("width")||a.startsWith("initial-scale")||a.startsWith("minimum-scale"))&&e.push(a)}b.setAttribute("content",e.join(",").trim())}})();'
+    }
+    return js
+  }
+
+  private refreshPrivacyScripts(url: string): void {
+    // 桥 JS 始终在文档开始注入，隐私脚本按需拼接
+    const script = this.buildPrivacyScript(url) + USER_SCRIPT_BRIDGE_JS
+    this.privacyScripts = [{ script: script, scriptRules: ['*'] }]
+  }
+
+  // 隐私设置注入：JS 层暴露 DNT/GPC 并屏蔽 WebRTC（引擎级开关 ArkWeb 未提供），
+  // 请求级的 DNT/Sec-GPC 头需 WebSchemeHandler 全量代理，涉及网络栈接管另行决策
+  private injectPrivacy(url: string): void {
+    if (url.startsWith('http') === false) {
+      return
+    }
+    const js = this.buildPrivacyScript(url)
+    if (js !== '') {
+      this.tab.controller.runJavaScript(js).catch(() => {
+      })
+    }
+  }
+
+  // 请求头代理（实验性，settings.privacyProxy 开关默认关闭）：
+  // 拦截 http/https 请求由应用侧转发并附加 DNT/Sec-GPC 头，服务器可感知。
+  // 代价：全量流量走应用网络栈，Cookie 与内核不互通（登录态可能受影响）、POST 体不透传、
+  // Range/流式场景降级，性能开销大。注册一次、回调内按开关动态放行，无需重建 Web
+  private setupSchemeHandler(): void {
+    try {
+      this.schemeHandler.onRequestStart((request: webview.WebSchemeHandlerRequest,
+        resourceHandler: webview.WebResourceHandler): boolean => {
+        // 网络栈全量记录：Service Worker 发起的请求不经过 onInterceptRequest，
+        // 只在此层可见，先补记再走放行/代理分支（重复请求凭时间戳窗口去重）
+        this.recordSchemeRequest(request)
+        if (!this.settings.privacyProxy || (!this.settings.doNotTrack && !this.settings.doNotSell)) {
+          return false
+        }
+        this.proxyRequest(request, resourceHandler)
+        return true
+      })
+      this.tab.controller.setWebSchemeHandler('http', this.schemeHandler)
+      this.tab.controller.setWebSchemeHandler('https', this.schemeHandler)
+    } catch (error) {
+      console.error('setup scheme handler failed')
+    }
+  }
+
+  // 网络栈层补记：仅记 onInterceptRequest 覆盖不到的请求
+  // （同 URL 1 秒内已被拦截器记录过的直接跳过，避免双记）
+  private recordSchemeRequest(request: webview.WebSchemeHandlerRequest): void {
+    const url = request.getRequestUrl()
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      return
+    }
+    if (url.endsWith('via_inject_blocker.css')) {
+      return
+    }
+    const last = this.interceptRecordedAt.get(url)
+    if (last !== undefined && Date.now() - last < 1000) {
+      return
+    }
+    const headers = request.getHeader()
+    let rangeFirst = false
+    for (let i = 0; i < headers.length; i++) {
+      if (headers[i].headerKey.toLowerCase() === 'range' &&
+        headers[i].headerValue.startsWith('bytes=0-')) {
+        rangeFirst = true
+        break
+      }
+    }
+    this.recordNetworkRequest(url, false, rangeFirst)
+  }
+
+  private proxyRequest(request: webview.WebSchemeHandlerRequest,
+    resourceHandler: webview.WebResourceHandler): void {
+    const httpRequest = http.createHttp()
+    const header: Record<string, string> = {}
+    if (this.settings.doNotTrack) {
+      header['DNT'] = '1'
+    }
+    if (this.settings.doNotSell) {
+      header['Sec-GPC'] = '1'
+    }
+    const originHeaders = request.getHeader()
+    for (let i = 0; i < originHeaders.length; i++) {
+      const key = originHeaders[i].headerKey
+      if (key !== 'DNT' && key !== 'Sec-GPC') {
+        header[key] = originHeaders[i].headerValue
+      }
+    }
+    const options: http.HttpRequestOptions = {
+      method: this.toHttpMethod(request.getRequestMethod()),
+      header: header,
+      expectDataType: http.HttpDataType.ARRAY_BUFFER,
+      usingCache: false
+    }
+    httpRequest.request(request.getRequestUrl(), options).then((resp: http.HttpResponse) => {
+      // 请求已在 onRequestStart 入口统一补记（recordSchemeRequest），此处不重复记日志
+      this.deliverProxyResponse(resp, resourceHandler)
+    }).catch(() => {
+      try {
+        resourceHandler.didFail(WebNetErrorList.ERR_FAILED)
+      } catch (error) {
+        console.error('didFail failed')
+      }
+    }).finally(() => {
+      httpRequest.destroy()
+    })
+  }
+
+  private toHttpMethod(method: string): http.RequestMethod {
+    if (method === 'POST') {
+      return http.RequestMethod.POST
+    }
+    if (method === 'PUT') {
+      return http.RequestMethod.PUT
+    }
+    if (method === 'DELETE') {
+      return http.RequestMethod.DELETE
+    }
+    if (method === 'HEAD') {
+      return http.RequestMethod.HEAD
+    }
+    return http.RequestMethod.GET
+  }
+
+  private deliverProxyResponse(resp: http.HttpResponse, resourceHandler: webview.WebResourceHandler): void {
+    const response = new webview.WebSchemeHandlerResponse()
+    response.setStatus(resp.responseCode)
+    response.setStatusText('OK')
+    response.setNetErrorCode(WebNetErrorList.NET_OK)
+    response.setMimeType(this.responseMime(resp.header))
+    const headers = resp.header as Record<string, string>
+    for (const key of Object.keys(headers)) {
+      if (key.toLowerCase() !== 'content-length' && key.toLowerCase() !== 'transfer-encoding'
+        && key.toLowerCase() !== 'content-encoding') {
+        response.setHeaderByName(key, headers[key], true)
+      }
+    }
+    const body = resp.result instanceof ArrayBuffer ? resp.result : new ArrayBuffer(0)
+    try {
+      resourceHandler.didReceiveResponse(response)
+      resourceHandler.didReceiveResponseBody(body)
+      resourceHandler.didFinish()
+    } catch (error) {
+      console.error('deliver proxy response failed')
+    }
+  }
+
+  private responseMime(header: Object): string {
+    const headers = header as Record<string, string>
+    const contentType = headers['content-type'] ?? headers['Content-Type'] ?? ''
+    const mime = contentType.split(';')[0].trim()
+    return mime !== '' ? mime : 'text/html'
+  }
+
+  // window.uia.postMessage 分发（101=注入用户脚本；108=翻译脚本被 CSP 拦截 → 弹翻译菜单）
+  private onViaMessage(msg: string): void {
+    try {
+      const parsed = JSON.parse(msg) as ScriptRunMsg
+      if (parsed.action === 101) {
+        this.runUserScripts(parsed.runAt, parsed.from, parsed.top !== false)
+      } else if (parsed.action === 108) {
+        // CSP 拦截回落 → 百度/谷歌跳转菜单
+        openTranslateMenu()
+      } else if (parsed.action === 120) {
+        // blob 下载 chunk/end/error 分片回传
+        BlobDownloader.getInstance().onPageMessage(this.tab.id, msg)
+      } else if (parsed.action === 121) {
+        // 自由复制选中文本回传
+        if (typeof parsed.text === 'string' && parsed.text !== '') {
+          FreeSelectState.getInstance().open(parsed.text)
+        }
+      }
+    } catch (error) {
+    }
+  }
+
+  // 非空非 file:// 才执行；runAt 1/2 时脚本站 host 注入假 Tampermonkey；
+  // 每脚本 wrap = !script.unwrap，code 非空门，
+  // 拼接顺序 = [wrap头] + 沙盒(脚本id, secret, grant) + 各 require 内容 + '\n\n' + code + [wrap尾]；
+  // @noframes 脚本仅在顶层页面执行（isTop=false 即 iframe 上下文时跳过）
+  private runUserScripts(runAt: number, from: string, isTop: boolean): void {
+    if (from === '' || from.startsWith('file://')) {
+      return
+    }
+    if (runAt === 1 || runAt === 2) {
+      const scriptSiteHost = this.urlAuthority(from)
+      if (scriptSiteHost.indexOf('greasyfork.org') >= 0 || scriptSiteHost.indexOf('userscript.zone') >= 0 ||
+        scriptSiteHost.indexOf('openuserjs.org') >= 0 || scriptSiteHost.indexOf('sleazyfork.org') >= 0) {
+        this.tab.controller.runJavaScript(gmFakeTampermonkeyJs(gmSecret())).catch(() => {
+        })
+      }
+    }
+    const scripts = this.settings.userScripts
+    for (let i = 0; i < scripts.length; i++) {
+      const script = scripts[i]
+      if (!script.enabled || (script.runAt & runAt) === 0) {
+        continue
+      }
+      if (script.noframes && !isTop) {
+        continue
+      }
+      let matched = false
+      const includes = parseJsonArray(script.includes)
+      for (let j = 0; j < includes.length; j++) {
+        if (globMatches(includes[j], from)) {
+          matched = true
+          break
+        }
+      }
+      if (!matched) {
+        continue
+      }
+      const excludes = parseJsonArray(script.excludes)
+      let excluded = false
+      for (let j = 0; j < excludes.length; j++) {
+        if (globMatches(excludes[j], from)) {
+          excluded = true
+          break
+        }
+      }
+      if (excluded) {
+        continue
+      }
+      if (script.code === '') {
+        continue
+      }
+      const wrap = !script.unwrap
+      let code = wrap ? '(function(){\n' : ''
+      code += gmSandboxJs(String(script.id), gmSecret(), script.grantBits)
+      const requires = parseJsonArray(script.requires)
+      for (let j = 0; j < requires.length; j++) {
+        code += GmRequireStore.getInstance().readCached(requires[j])
+        code += '\n\n'
+      }
+      code += script.code
+      if (wrap) {
+        code += '\n})();'
+      }
+      this.tab.controller.runJavaScript(code).catch((error: BusinessError) => {
+        console.error(`run user script failed: ${error.message}`)
+      })
+    }
+  }
+
+  // 取 URL 的 host:port（小写），非网络 URL 返回空串
+  private urlAuthority(url: string): string {
+    const schemeIndex = url.indexOf('://')
+    if (schemeIndex < 0) {
+      return ''
+    }
+    const start = schemeIndex + 3
+    let end = url.indexOf('/', start)
+    if (end < 0) {
+      end = url.length
+    }
+    return url.substring(start, end).toLowerCase()
+  }
+
+  private blockPageText(key: string): string {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const id = context.resourceManager.getStringByNameSync(key)
+      return id
+    } catch (error) {
+      return key
+    }
+  }
+}

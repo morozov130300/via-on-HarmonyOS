@@ -1,0 +1,2872 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Uia Browser main module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Uia Browser"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Uia"
+    },
+    {
+      "name": "search_or_type_url",
+      "value": "Input URL"
+    },
+    {
+      "name": "search",
+      "value": "Search"
+    },
+    {
+      "name": "done",
+      "value": "Done"
+    },
+    {
+      "name": "edit",
+      "value": "Edit"
+    },
+    {
+      "name": "block_page_blocked",
+      "value": "Uia has prevented the following page from loading:"
+    },
+    {
+      "name": "block_page_reason",
+      "value": "Because of the following filter:"
+    },
+    {
+      "name": "block_page_continue",
+      "value": "Continue loading"
+    },
+    {
+      "name": "press_back_again_exit_game_mode",
+      "value": "Press one more time to exit game mode"
+    },
+    {
+      "name": "press_back_again_exit",
+      "value": "Press one more time to exit"
+    },
+    {
+      "name": "page_failed_load",
+      "value": "Unable to open page"
+    },
+    {
+      "name": "page_error_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "entered_incognito",
+      "value": "You've gone incognito"
+    },
+    {
+      "name": "paste_and_go",
+      "value": "Paste & Go"
+    },
+    {
+      "name": "bookmarks",
+      "value": "Bookmarks"
+    },
+    {
+      "name": "history",
+      "value": "History"
+    },
+    {
+      "name": "downloads",
+      "value": "Download contents"
+    },
+    {
+      "name": "settings",
+      "value": "Settings"
+    },
+    {
+      "name": "about",
+      "value": "About"
+    },
+    {
+      "name": "refresh",
+      "value": "Reload"
+    },
+    {
+      "name": "home_page",
+      "value": "Home"
+    },
+    {
+      "name": "site_info",
+      "value": "Site info"
+    },
+    {
+      "name": "scan_qr_code",
+      "value": "Scan QR code"
+    },
+    {
+      "name": "open_reader_mode",
+      "value": "Show reader"
+    },
+    {
+      "name": "paste",
+      "value": "Paste"
+    },
+    {
+      "name": "share",
+      "value": "Share"
+    },
+    {
+      "name": "add_bookmark",
+      "value": "Add bookmark"
+    },
+    {
+      "name": "edit_bookmark",
+      "value": "Edit bookmark"
+    },
+    {
+      "name": "bookmark_added",
+      "value": "Bookmark added successfully"
+    },
+    {
+      "name": "find_in_page",
+      "value": "Find in page"
+    },
+    {
+      "name": "offline_page",
+      "value": "Saved pages"
+    },
+    {
+      "name": "translate",
+      "value": "Translate"
+    },
+    {
+      "name": "add_to_desktop",
+      "value": "Add to home screen"
+    },
+    {
+      "name": "shortcut_created",
+      "value": "Created home screen shortcut for %s"
+    },
+    {
+      "name": "shortcut_updated",
+      "value": "Updated home screen shortcut for %s"
+    },
+    {
+      "name": "shortcut_limit",
+      "value": "Home screen shortcut limit reached"
+    },
+    {
+      "name": "shortcut_failed",
+      "value": "Failed to add to home screen"
+    },
+    {
+      "name": "scripts",
+      "value": "Scripts"
+    },
+    {
+      "name": "ai",
+      "value": "AI"
+    },
+    {
+      "name": "print_pdf",
+      "value": "Print/PDF"
+    },
+    {
+      "name": "net_log",
+      "value": "Network log"
+    },
+    {
+      "name": "net_log_empty",
+      "value": "The page has no network log."
+    },
+    {
+      "name": "reader_mode",
+      "value": "Reader mode"
+    },
+    {
+      "name": "night_mode",
+      "value": "Night mode"
+    },
+    {
+      "name": "no_image_mode",
+      "value": "Block images"
+    },
+    {
+      "name": "pc_mode",
+      "value": "Desktop site"
+    },
+    {
+      "name": "site_settings",
+      "value": "Site configuration"
+    },
+    {
+      "name": "ad_block",
+      "value": "Ad blocking"
+    },
+    {
+      "name": "status_enabled",
+      "value": "%s is on"
+    },
+    {
+      "name": "status_disabled",
+      "value": "%s is off"
+    },
+    {
+      "name": "text_size",
+      "value": "Text size"
+    },
+    {
+      "name": "clear_data",
+      "value": "Clear data"
+    },
+    {
+      "name": "read_aloud",
+      "value": "Read aloud"
+    },
+    {
+      "name": "read_aloud_cannot",
+      "value": "Cannot read this page aloud"
+    },
+    {
+      "name": "read_aloud_wait",
+      "value": "Wait a moment…"
+    },
+    {
+      "name": "read_aloud_started",
+      "value": "Start reading aloud"
+    },
+    {
+      "name": "read_aloud_view",
+      "value": "View"
+    },
+    {
+      "name": "read_aloud_engine_failed",
+      "value": "TTS engine could not be initialized"
+    },
+    {
+      "name": "read_aloud_js_disabled",
+      "value": "It can only work if JavaScript is allowed."
+    },
+    {
+      "name": "read_aloud_resume",
+      "value": "Resume"
+    },
+    {
+      "name": "read_aloud_empty",
+      "value": "Empty"
+    },
+    {
+      "name": "read_aloud_copy_done",
+      "value": "Text copied successfully"
+    },
+    {
+      "name": "read_aloud_operation_failed",
+      "value": "Operation failed"
+    },
+    {
+      "name": "custom_rules",
+      "value": "Custom filter"
+    },
+    {
+      "name": "page_info",
+      "value": "Site info"
+    },
+    {
+      "name": "cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "confirm",
+      "value": "OK"
+    },
+    {
+      "name": "delete",
+      "value": "Delete"
+    },
+    {
+      "name": "save",
+      "value": "Save"
+    },
+    {
+      "name": "search_engine",
+      "value": "Search engine"
+    },
+    {
+      "name": "clear_search_history",
+      "value": "Clear search history"
+    },
+    {
+      "name": "url_input_clear_text",
+      "value": "Clear text"
+    },
+    {
+      "name": "url_input_expand_text",
+      "value": "Expand text"
+    },
+    {
+      "name": "url_input_collapse_text",
+      "value": "Collapse text"
+    },
+    {
+      "name": "url_input_fill_text",
+      "value": "Fill in text"
+    },
+    {
+      "name": "url_input_suggestion",
+      "value": "Suggestion"
+    },
+    {
+      "name": "url_input_confirm_clear_history",
+      "value": "Are you sure you want to clear search history?"
+    },
+    {
+      "name": "empty_history",
+      "value": "Empty"
+    },
+    {
+      "name": "empty_downloads",
+      "value": "Empty"
+    },
+    {
+      "name": "empty_page_placeholder",
+      "value": "Empty"
+    },
+    {
+      "name": "download_started",
+      "value": "Download started"
+    },
+    {
+      "name": "download_failed",
+      "value": "Download failed"
+    },
+    {
+      "name": "download_finished",
+      "value": "Download completed"
+    },
+    {
+      "name": "downloaded_size",
+      "value": "%1$s downloaded"
+    },
+    {
+      "name": "download_size_unknown",
+      "value": "Unknown size"
+    },
+    {
+      "name": "download_paused",
+      "value": "Paused"
+    },
+    {
+      "name": "cleared",
+      "value": "Cleared"
+    },
+    {
+      "name": "version",
+      "value": "Version"
+    },
+    {
+      "name": "copy_link",
+      "value": "Copy link"
+    },
+    {
+      "name": "copied",
+      "value": "Text copied successfully"
+    },
+    {
+      "name": "name_label",
+      "value": "Name"
+    },
+    {
+      "name": "address_label",
+      "value": "Address"
+    },
+    {
+      "name": "search_suggestion",
+      "value": "Search suggestions"
+    },
+    {
+      "name": "script_enabled",
+      "value": "Enabled"
+    },
+    {
+      "name": "script_disabled",
+      "value": "Disabled"
+    },
+    {
+      "name": "add_script",
+      "value": "New script"
+    },
+    {
+      "name": "delete_tab",
+      "value": "Close tab"
+    },
+    {
+      "name": "close_all_tabs",
+      "value": "Close all tabs"
+    },
+    {
+      "name": "tab_count_unit",
+      "value": "tabs"
+    },
+    {
+      "name": "undo",
+      "value": "Undo"
+    },
+    {
+      "name": "invalid_input",
+      "value": "Name or URL cannot be empty"
+    },
+    {
+      "name": "block",
+      "value": "Block"
+    },
+    {
+      "name": "enabled",
+      "value": "Enabled"
+    },
+    {
+      "name": "all_sites",
+      "value": "All sites"
+    },
+    {
+      "name": "night_force_dark",
+      "value": "Force dark operation for web contents"
+    },
+    {
+      "name": "night_force_dark_desc",
+      "value": "When enabled, webpages will be forced to darken, which may cause some pages to behave abnormally."
+    },
+    {
+      "name": "night_label_on",
+      "value": "Night mode enabled"
+    },
+    {
+      "name": "night_label_off",
+      "value": "Night mode disabled"
+    },
+    {
+      "name": "night_follow_toast",
+      "value": "Follow system dark mode is enabled"
+    },
+    {
+      "name": "night_filter_opacity",
+      "value": "Night filter for web contents"
+    },
+    {
+      "name": "reader_confirm",
+      "value": "Require confirmation to show reader"
+    },
+    {
+      "name": "reader_confirm_desc_on",
+      "value": "Show menu first when clicking on the address bar's reader mode icon"
+    },
+    {
+      "name": "reader_confirm_desc_off",
+      "value": "Show reader when clicking on the address bar's reader mode icon"
+    },
+    {
+      "name": "appearance",
+      "value": "Appearance"
+    },
+    {
+      "name": "font_size",
+      "value": "Text size"
+    },
+    {
+      "name": "custom_reader_css",
+      "value": "Custom reader CSS"
+    },
+    {
+      "name": "app_layout",
+      "value": "Toolbar UI mode"
+    },
+    {
+      "name": "layout_traditional",
+      "value": "Sandwich"
+    },
+    {
+      "name": "layout_toolbar_top",
+      "value": "Toolbar at top"
+    },
+    {
+      "name": "layout_toolbar_bottom",
+      "value": "Toolbar at bottom"
+    },
+    {
+      "name": "layout_double_toolbar",
+      "value": "Two-row toolbar"
+    },
+    {
+      "name": "auto_hide_toolbar",
+      "value": "Auto-hide toolbars"
+    },
+    {
+      "name": "auto_hide_always",
+      "value": "Always show"
+    },
+    {
+      "name": "auto_hide_swipe",
+      "value": "Scroll to hide/show"
+    },
+    {
+      "name": "auto_hide_tap",
+      "value": "Press to hide/show"
+    },
+    {
+      "name": "enable_tab_bar",
+      "value": "Enable tab bar"
+    },
+    {
+      "name": "tab_bar_need_layout",
+      "value": "Please choose another toolbar UI mode to enable the tab bar"
+    },
+    {
+      "name": "address_content",
+      "value": "URL field content"
+    },
+    {
+      "name": "content_title",
+      "value": "Title"
+    },
+    {
+      "name": "content_address",
+      "value": "URL"
+    },
+    {
+      "name": "content_domain",
+      "value": "Domain"
+    },
+    {
+      "name": "color_mode",
+      "value": "Color mode"
+    },
+    {
+      "name": "color_mode_desc",
+      "value": "Auto-adjust color of toolbars"
+    },
+    {
+      "name": "read_pasteboard_reason",
+      "value": "Used to read clipboard content for Paste & Go"
+    },
+    {
+      "name": "incognito",
+      "value": "Incognito mode"
+    },
+    {
+      "name": "toolbox",
+      "value": "Tools"
+    },
+    {
+      "name": "exit_app",
+      "value": "Exit"
+    },
+    {
+      "name": "general",
+      "value": "General"
+    },
+    {
+      "name": "customize",
+      "value": "Customization"
+    },
+    {
+      "name": "privacy",
+      "value": "Privacy"
+    },
+    {
+      "name": "advanced",
+      "value": "Advanced"
+    },
+    {
+      "name": "sync",
+      "value": "Sync"
+    },
+    {
+      "name": "browser_ua",
+      "value": "User-agent"
+    },
+    {
+      "name": "ua_title_fmt",
+      "value": "User agent (%1$s)"
+    },
+    {
+      "name": "blob_processing",
+      "value": "Processing blob data…"
+    },
+    {
+      "name": "blob_err_failed",
+      "value": "Blob download failed"
+    },
+    {
+      "name": "blob_err_source_page",
+      "value": "Cannot download from the source page"
+    },
+    {
+      "name": "blob_err_fetch",
+      "value": "Cannot retrieve Blob data"
+    },
+    {
+      "name": "blob_err_read",
+      "value": "Cannot read Blob data"
+    },
+    {
+      "name": "blob_err_timeout",
+      "value": "Blob data transfer timed out"
+    },
+    {
+      "name": "blob_err_page_changed",
+      "value": "Page changed; Blob download interrupted"
+    },
+    {
+      "name": "blob_err_cache",
+      "value": "Cannot process the Blob cache file"
+    },
+    {
+      "name": "blob_err_data",
+      "value": "Invalid Blob transfer data"
+    },
+    {
+      "name": "fab_ball_title",
+      "value": "Floating button"
+    },
+    {
+      "name": "fab_ball_desc",
+      "value": "Show the floating button on web pages. Drag it up, down, left or right to set the corresponding actions"
+    },
+    {
+      "name": "free_select",
+      "value": "Select text"
+    },
+    {
+      "name": "player_speeding",
+      "value": "Playing at increased speed"
+    },
+    {
+      "name": "vg_seek",
+      "value": "Swipe to seek"
+    },
+    {
+      "name": "vg_hold",
+      "value": "Hold to speed up"
+    },
+    {
+      "name": "vg_volume",
+      "value": "Adjust volume"
+    },
+    {
+      "name": "vg_brightness",
+      "value": "Adjust brightness"
+    },
+    {
+      "name": "image_copied",
+      "value": "Image copied successfully"
+    },
+    {
+      "name": "image_copy_failed",
+      "value": "Failed to copy image"
+    },
+    {
+      "name": "image_saved",
+      "value": "Image saved"
+    },
+    {
+      "name": "image_save_failed",
+      "value": "Failed to save image"
+    },
+    {
+      "name": "password_manager",
+      "value": "Password manager"
+    },
+    {
+      "name": "toolbar_settings",
+      "value": "Toolbars settings"
+    },
+    {
+      "name": "customize_menu",
+      "value": "Customize menu"
+    },
+    {
+      "name": "customize_long_press_menu",
+      "value": "Customize context menu"
+    },
+    {
+      "name": "language",
+      "value": "Language"
+    },
+    {
+      "name": "search_settings",
+      "value": "Search settings"
+    },
+    {
+      "name": "ai_settings",
+      "value": "AI settings"
+    },
+    {
+      "name": "ua_default",
+      "value": "Default"
+    },
+    {
+      "name": "skin_default",
+      "value": "Default"
+    },
+    {
+      "name": "ignore_ssl_warning",
+      "value": "Ignore SSL certificate warnings"
+    },
+    {
+      "name": "disable_safe_browsing",
+      "value": "Disable safe browsing"
+    },
+    {
+      "name": "data_saver",
+      "value": "Save data"
+    },
+    {
+      "name": "data_saver_desc",
+      "value": "Enable data-savings mode on compatible websites"
+    },
+    {
+      "name": "allow_web_debug",
+      "value": "Enable webpage debugging"
+    },
+    {
+      "name": "auto_sniff_button",
+      "value": "Show sniffer button automatically"
+    },
+    {
+      "name": "do_not_sell",
+      "value": "Do not sell or share data"
+    },
+    {
+      "name": "do_not_sell_desc",
+      "value": "Request the website not to sell or share my data to protect privacy (experimental)"
+    },
+    {
+      "name": "do_not_track",
+      "value": "Do not track"
+    },
+    {
+      "name": "disable_webrtc",
+      "value": "Disable WebRTC"
+    },
+    {
+      "name": "open_source_license",
+      "value": "Open source licenses"
+    },
+    {
+      "name": "enable_script",
+      "value": "Enable scripts"
+    },
+    {
+      "name": "auto_update",
+      "value": "Update interval"
+    },
+    {
+      "name": "feature_wip",
+      "value": "Feature in development"
+    },
+    {
+      "name": "import_done",
+      "value": "Import completed"
+    },
+    {
+      "name": "import_failed",
+      "value": "Operation failed"
+    },
+    {
+      "name": "export_done",
+      "value": "Export completed"
+    },
+    {
+      "name": "reset",
+      "value": "Reset"
+    },
+    {
+      "name": "reset_default_msg",
+      "value": "Are you sure you want to proceed?"
+    },
+    {
+      "name": "drag_to_reorder_hint",
+      "value": "Hold and drag to rearrange items"
+    },
+    {
+      "name": "drag_to_add_hint",
+      "value": "Hold and drag or tap to add item"
+    },
+    {
+      "name": "reset_action",
+      "value": "Reset"
+    },
+    {
+      "name": "toolbar_action_title",
+      "value": "Select action"
+    },
+    {
+      "name": "update_btn",
+      "value": "Update"
+    },
+    {
+      "name": "email_copied",
+      "value": "Email copied"
+    },
+    {
+      "name": "sync_done",
+      "value": "Synced with cloud"
+    },
+    {
+      "name": "sync_failed",
+      "value": "Sync failed, check network or cloud switch"
+    },
+    {
+      "name": "no_page_open",
+      "value": "Open a page first"
+    },
+    {
+      "name": "search_widget_name",
+      "value": "Uia"
+    },
+    {
+      "name": "search_widget_desc",
+      "value": "Uia Browser"
+    },
+    {
+      "name": "link_copied",
+      "value": "Link copied to clipboard"
+    },
+    {
+      "name": "webdav_not_configured",
+      "value": "Set the WebDAV server address first"
+    },
+    {
+      "name": "backup_done",
+      "value": "Backup completed"
+    },
+    {
+      "name": "backup_failed",
+      "value": "Operation failed"
+    },
+    {
+      "name": "restore_done",
+      "value": "Restore completed"
+    },
+    {
+      "name": "view_source",
+      "value": "View source"
+    },
+    {
+      "name": "res_sniffer",
+      "value": "Resource sniffer"
+    },
+    {
+      "name": "res_sniffer_empty",
+      "value": "The page has no resource.\nNote: media files are easier to detect while music or video is being played. Resource sniffer doesn't work on certain websites."
+    },
+    {
+      "name": "screen_orientation",
+      "value": "Orientation"
+    },
+    {
+      "name": "mark_ad",
+      "value": "Mark as ad"
+    },
+    {
+      "name": "scan_qr",
+      "value": "Scan QR code"
+    },
+    {
+      "name": "refresh_page",
+      "value": "Reload"
+    },
+    {
+      "name": "read_aloud_menu",
+      "value": "Read aloud"
+    },
+    {
+      "name": "report_site",
+      "value": "Report abuse"
+    },
+    {
+      "name": "fullscreen",
+      "value": "Full-screen"
+    },
+    {
+      "name": "image_mode",
+      "value": "Show images"
+    },
+    {
+      "name": "open_with",
+      "value": "Open with"
+    },
+    {
+      "name": "game_mode",
+      "value": "Game mode"
+    },
+    {
+      "name": "add_home_fav",
+      "value": "Add favorite"
+    },
+    {
+      "name": "image_mode_block",
+      "value": "Block images"
+    },
+    {
+      "name": "image_mode_wifi",
+      "value": "Show images only over Wi-Fi"
+    },
+    {
+      "name": "report_reason_distracting",
+      "value": "Too much distracting content"
+    },
+    {
+      "name": "report_reason_dangerous",
+      "value": "This is a dangerous website"
+    },
+    {
+      "name": "report_reason_broken",
+      "value": "The page is displaying incorrectly"
+    },
+    {
+      "name": "report_remarks_hint",
+      "value": "Remarks (optional)"
+    },
+    {
+      "name": "report_success",
+      "value": "Report submitted successfully"
+    },
+    {
+      "name": "open_with_failed",
+      "value": "Unable to find associated app to open the link"
+    },
+    {
+      "name": "mark_ad_http_only",
+      "value": "Only URLs starting with \"http\" or \"https\" are supported"
+    },
+    {
+      "name": "view_source_http_only",
+      "value": "Only URLs starting with \"http\" or \"https\" are supported"
+    },
+    {
+      "name": "fullscreen_toast_on",
+      "value": "Fullscreen enabled"
+    },
+    {
+      "name": "fullscreen_toast_off",
+      "value": "Fullscreen disabled"
+    },
+    {
+      "name": "game_mode_toast_on",
+      "value": "Game mode is on, press the back key twice to exit"
+    },
+    {
+      "name": "game_mode_toast_off",
+      "value": "Game mode disabled"
+    },
+    {
+      "name": "orientation_system",
+      "value": "System"
+    },
+    {
+      "name": "orientation_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "orientation_portrait",
+      "value": "Portrait"
+    },
+    {
+      "name": "orientation_landscape",
+      "value": "Landscape"
+    },
+    {
+      "name": "orientation_toast",
+      "value": "Orientation set to %1$s"
+    },
+    {
+      "name": "close_other_tabs",
+      "value": "Close other tabs"
+    },
+    {
+      "name": "close_tabs_above",
+      "value": "Close tabs to the top"
+    },
+    {
+      "name": "close_tabs_below",
+      "value": "Close tabs to the bottom"
+    },
+    {
+      "name": "duplicate_tab",
+      "value": "Duplicate tab"
+    },
+    {
+      "name": "no_title",
+      "value": "Untitled"
+    },
+    {
+      "name": "manage_home_favs",
+      "value": "Favorite manager"
+    },
+    {
+      "name": "new_home_fav",
+      "value": "New"
+    },
+    {
+      "name": "home_fav_name",
+      "value": "Name"
+    },
+    {
+      "name": "home_fav_url",
+      "value": "URL"
+    },
+    {
+      "name": "copied_link",
+      "value": "Link copied successfully"
+    },
+    {
+      "name": "bookmark_added_state",
+      "value": "Bookmark added"
+    },
+    {
+      "name": "perm_request_use",
+      "value": "%1$s would like to use"
+    },
+    {
+      "name": "perm_unknown_site",
+      "value": "Unknown website"
+    },
+    {
+      "name": "perm_res_item",
+      "value": "%1$s: %2$s"
+    },
+    {
+      "name": "perm_line_prefix",
+      "value": "- %1$s"
+    },
+    {
+      "name": "perm_mic_label",
+      "value": "Microphone"
+    },
+    {
+      "name": "perm_mic_desc",
+      "value": "Used for voice input or audio recording on websites"
+    },
+    {
+      "name": "perm_camera_label",
+      "value": "Camera"
+    },
+    {
+      "name": "perm_camera_desc",
+      "value": "Used for taking photos or recording videos on websites"
+    },
+    {
+      "name": "perm_remember_choice",
+      "value": "Remember my choice"
+    },
+    {
+      "name": "perm_allow",
+      "value": "Allow"
+    },
+    {
+      "name": "perm_refuse",
+      "value": "Refuse"
+    },
+    {
+      "name": "geo_allow_title",
+      "value": "Location access"
+    },
+    {
+      "name": "geo_request_message",
+      "value": "%1$s would like to use your location."
+    },
+    {
+      "name": "perm_camera_reason",
+      "value": "Used for camera and scanning features requested by websites"
+    },
+    {
+      "name": "perm_write_imagevideo_reason",
+      "value": "Needed to save web images to the gallery"
+    },
+    {
+      "name": "perm_microphone_reason",
+      "value": "Used for voice input or audio recording requested by websites"
+    },
+    {
+      "name": "perm_location_reason",
+      "value": "Used for location information requested by websites"
+    },
+    {
+      "name": "home_fav_added",
+      "value": "Favorite added successfully"
+    },
+    {
+      "name": "exit_incognito",
+      "value": "Incognito is off"
+    },
+    {
+      "name": "close_all_tabs_title",
+      "value": "Close all tabs"
+    },
+    {
+      "name": "close_all_tabs_message",
+      "value": "Close all tabs?"
+    },
+    {
+      "name": "close_all_tabs_confirm",
+      "value": "Close"
+    },
+    {
+      "name": "exit_incognito_confirm_msg",
+      "value": "Do you want to close all tabs before disabling incognito mode?"
+    },
+    {
+      "name": "keep_tabs",
+      "value": "Keep"
+    },
+    {
+      "name": "close_btn",
+      "value": "Close"
+    },
+    {
+      "name": "download_confirm_title",
+      "value": "Would you like to download this file?"
+    },
+    {
+      "name": "file_size_label",
+      "value": "File size: %1$s"
+    },
+    {
+      "name": "download_btn",
+      "value": "Download"
+    },
+    {
+      "name": "retry_download",
+      "value": "Re-download"
+    },
+    {
+      "name": "pause_download",
+      "value": "Pause"
+    },
+    {
+      "name": "resume_download",
+      "value": "Resume"
+    },
+    {
+      "name": "restore_session_ask",
+      "value": "Would you like to restore unclosed tabs from the last session?"
+    },
+    {
+      "name": "restore_btn",
+      "value": "Resume"
+    },
+    {
+      "name": "clear_history_title",
+      "value": "Delete history from"
+    },
+    {
+      "name": "delete_items_confirm",
+      "value": "Are you sure you want to delete %1$d items?"
+    },
+    {
+      "name": "new_bookmark",
+      "value": "New bookmark"
+    },
+    {
+      "name": "new_folder",
+      "value": "New folder"
+    },
+    {
+      "name": "home_fav_deleted",
+      "value": "\"%1$s\" has been deleted"
+    },
+    {
+      "name": "operation_failed",
+      "value": "Operation failed"
+    },
+    {
+      "name": "home_css_hint",
+      "value": "The CSS added here will be appended to the end of the homepage stylesheet and only affects the web homepage."
+    },
+    {
+      "name": "copy",
+      "value": "Copy"
+    },
+    {
+      "name": "invalid_url",
+      "value": "Invalid URL"
+    },
+    {
+      "name": "ai_provider",
+      "value": "AI service provider"
+    },
+    {
+      "name": "ai_prompts",
+      "value": "AI prompt"
+    },
+    {
+      "name": "ai_all_topics",
+      "value": "Threads"
+    },
+    {
+      "name": "ai_new_topic",
+      "value": "New thread"
+    },
+    {
+      "name": "ai_messages",
+      "value": "Message"
+    },
+    {
+      "name": "ai_casual",
+      "value": "Casual chat"
+    },
+    {
+      "name": "ai_assistant",
+      "value": "Assistant"
+    },
+    {
+      "name": "ai_select_model",
+      "value": "Select model"
+    },
+    {
+      "name": "ai_export_chat",
+      "value": "Export thread"
+    },
+    {
+      "name": "ai_clear_messages",
+      "value": "Clear messages"
+    },
+    {
+      "name": "ai_confirm_clear",
+      "value": "Confirm to clear"
+    },
+    {
+      "name": "ai_copy_full",
+      "value": "Copy all"
+    },
+    {
+      "name": "ai_preview",
+      "value": "Preview"
+    },
+    {
+      "name": "ai_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "ai_copied",
+      "value": "Text copied successfully"
+    },
+    {
+      "name": "ai_confirm_delete_item",
+      "value": "Are you sure you want to delete %1$s?"
+    },
+    {
+      "name": "ai_confirm_delete_items",
+      "value": "Are you sure you want to delete %1$d items?"
+    },
+    {
+      "name": "ai_title_label",
+      "value": "Title"
+    },
+    {
+      "name": "ai_content_label",
+      "value": "Content"
+    },
+    {
+      "name": "ai_available_vars",
+      "value": "Available variables"
+    },
+    {
+      "name": "ai_system_prompts",
+      "value": "System prompt"
+    },
+    {
+      "name": "ai_msg_templates",
+      "value": "Message template"
+    },
+    {
+      "name": "ai_edit",
+      "value": "Edit"
+    },
+    {
+      "name": "ai_new_label",
+      "value": "New"
+    },
+    {
+      "name": "ai_save",
+      "value": "Save"
+    },
+    {
+      "name": "ai_custom_label",
+      "value": "Custom"
+    },
+    {
+      "name": "ai_none_label",
+      "value": "None"
+    },
+    {
+      "name": "ai_unsaved_title",
+      "value": "Message"
+    },
+    {
+      "name": "ai_unsaved_msg",
+      "value": "The modified content has not been saved. Do you want to save it?"
+    },
+    {
+      "name": "ai_save_and_exit",
+      "value": "Save & Exit"
+    },
+    {
+      "name": "ai_open_key_page",
+      "value": "Open the API Key generation and management page"
+    },
+    {
+      "name": "ai_model_id",
+      "value": "Model ID"
+    },
+    {
+      "name": "ai_api_key_label",
+      "value": "API key"
+    },
+    {
+      "name": "ai_addr_label",
+      "value": "URL"
+    },
+    {
+      "name": "ai_verify",
+      "value": "Validate"
+    },
+    {
+      "name": "ai_verify_fail",
+      "value": "Validate failed"
+    },
+    {
+      "name": "ai_verify_ok",
+      "value": "Validate success"
+    },
+    {
+      "name": "ai_wait",
+      "value": "Wait a moment…"
+    },
+    {
+      "name": "ai_markdown",
+      "value": "Markdown"
+    },
+    {
+      "name": "ai_plain_text",
+      "value": "Plain text"
+    },
+    {
+      "name": "ai_stop_label",
+      "value": "Stop"
+    },
+    {
+      "name": "ai_send_label",
+      "value": "Send"
+    },
+    {
+      "name": "ai_no_title",
+      "value": "Untitled"
+    },
+    {
+      "name": "ai_no_messages",
+      "value": "No messages"
+    },
+    {
+      "name": "ai_no_provider",
+      "value": "No AI service provider"
+    },
+    {
+      "name": "ai_provider_misconfigured",
+      "value": "AI service provider invalid"
+    },
+    {
+      "name": "ai_http_error",
+      "value": "HTTP error: %1$d\n\n%2$s"
+    },
+    {
+      "name": "ai_unknown_error",
+      "value": "Unknown error: %1$s"
+    },
+    {
+      "name": "ai_export_ok",
+      "value": "Data exported successfully"
+    },
+    {
+      "name": "ai_exported_to",
+      "value": "Export data to: %1$s"
+    },
+    {
+      "name": "ai_var_input",
+      "value": "The input box content."
+    },
+    {
+      "name": "ai_var_content",
+      "value": "The plain text content of the webpage."
+    },
+    {
+      "name": "ai_var_title",
+      "value": "The title of the webpage."
+    },
+    {
+      "name": "ai_var_link",
+      "value": "The URL of the webpage."
+    },
+    {
+      "name": "ai_var_time",
+      "value": "Current time yyyy-MM-dd HH:mm:ss EEEE (ZZZZ)."
+    },
+    {
+      "name": "ai_just_now",
+      "value": "just now"
+    },
+    {
+      "name": "preview",
+      "value": "Preview"
+    },
+    {
+      "name": "dl_tab_all",
+      "value": "All"
+    },
+    {
+      "name": "dl_tab_docs",
+      "value": "Documents"
+    },
+    {
+      "name": "dl_tab_archives",
+      "value": "Archives"
+    },
+    {
+      "name": "dl_tab_apk",
+      "value": "APK"
+    },
+    {
+      "name": "dl_tab_images",
+      "value": "Image"
+    },
+    {
+      "name": "dl_tab_video",
+      "value": "Video"
+    },
+    {
+      "name": "dl_tab_audio",
+      "value": "Audio"
+    },
+    {
+      "name": "dl_tab_others",
+      "value": "Others"
+    },
+    {
+      "name": "new_download",
+      "value": "New"
+    },
+    {
+      "name": "new_download_download",
+      "value": "Download"
+    },
+    {
+      "name": "select_all",
+      "value": "Select all"
+    },
+    {
+      "name": "cancel_select_all",
+      "value": "Cancel all"
+    },
+    {
+      "name": "delete_count",
+      "value": "Delete (%1$d)"
+    },
+    {
+      "name": "download_url_hint",
+      "value": "URL"
+    },
+    {
+      "name": "download_file_name_hint",
+      "value": "File name"
+    },
+    {
+      "name": "url_invalid_toast",
+      "value": "Only URLs starting with \"http\" or \"https\" can be downloaded"
+    },
+    {
+      "name": "rename_download",
+      "value": "Rename"
+    },
+    {
+      "name": "copy_download_link",
+      "value": "Copy download link"
+    },
+    {
+      "name": "copy_text",
+      "value": "Copy text"
+    },
+    {
+      "name": "open_action",
+      "value": "On"
+    },
+    {
+      "name": "delete_task_confirm",
+      "value": "Delete this downloaded task?"
+    },
+    {
+      "name": "delete_task_with_file_confirm",
+      "value": "Downloaded file will also be deleted. Are you sure?"
+    },
+    {
+      "name": "delete_tasks_confirm",
+      "value": "Delete these download tasks (%1$d in total)?"
+    },
+    {
+      "name": "delete_with_file_option",
+      "value": "Including the downloaded file"
+    },
+    {
+      "name": "no_app_to_open",
+      "value": "Unable to find associated app to open file"
+    },
+    {
+      "name": "file_not_exist",
+      "value": "The file does not exist"
+    },
+    {
+      "name": "download_failed_detail",
+      "value": "Download failed: %1$s"
+    },
+    {
+      "name": "waiting_for_network",
+      "value": "Waiting for network"
+    },
+    {
+      "name": "na_text",
+      "value": "N/A"
+    },
+    {
+      "name": "size_progress",
+      "value": "%1$s/%2$s"
+    },
+    {
+      "name": "size_only",
+      "value": "%1$s"
+    },
+    {
+      "name": "pair_text",
+      "value": "%1$s • %2$s"
+    },
+    {
+      "name": "triple_text",
+      "value": "%1$s • %2$s • %3$s"
+    },
+    {
+      "name": "save_page_title",
+      "value": "Save page"
+    },
+    {
+      "name": "save_page_name_hint",
+      "value": "Title"
+    },
+    {
+      "name": "save_as_pdf",
+      "value": "Save as PDF"
+    },
+    {
+      "name": "page_saved_to_offline",
+      "value": "Webpage has been saved to: Bookmarks > Saved pages"
+    },
+    {
+      "name": "view_action",
+      "value": "View"
+    },
+    {
+      "name": "open_in_background",
+      "value": "Open in background"
+    },
+    {
+      "name": "open_new_tab_short",
+      "value": "Open in new tab"
+    },
+    {
+      "name": "offline_empty_hint",
+      "value": "These are saved webpages. You can open them even when you are offline."
+    },
+    {
+      "name": "export_action",
+      "value": "Export"
+    },
+    {
+      "name": "offline_delete_name_confirm",
+      "value": "Are you sure you want to delete %1$s?"
+    },
+    {
+      "name": "site_not_supported",
+      "value": "It cannot work on this site."
+    },
+    {
+      "name": "res_sniffer_unsupported",
+      "value": "This site does not support resource sniffing"
+    },
+    {
+      "name": "translate_hint",
+      "value": "Text"
+    },
+    {
+      "name": "translate_source_language",
+      "value": "Source language"
+    },
+    {
+      "name": "translate_target_language",
+      "value": "Target language"
+    },
+    {
+      "name": "translate_swap_language",
+      "value": "Swap language"
+    },
+    {
+      "name": "translate_clear_text",
+      "value": "Clear text"
+    },
+    {
+      "name": "translate_exit",
+      "value": "Exit"
+    },
+    {
+      "name": "translate_wait",
+      "value": "Wait a moment…"
+    },
+    {
+      "name": "scripts_for_host",
+      "value": "Scripts for %1$s"
+    },
+    {
+      "name": "orig_ic",
+      "value": "Experimental"
+    },
+    {
+      "name": "orig_to",
+      "value": "Gestures"
+    },
+    {
+      "name": "orig_cm",
+      "value": "Back/Forward gesture"
+    },
+    {
+      "name": "orig_a1l",
+      "value": "Use volume keys to scroll"
+    },
+    {
+      "name": "orig_hq",
+      "value": "Enable video player gestures"
+    },
+    {
+      "name": "orig_hr",
+      "value": "Allow swipe to adjust video progress, screen brightness, device volume when playing video in full screen if possible"
+    },
+    {
+      "name": "orig_m5",
+      "value": "Keyboard shortcuts"
+    },
+    {
+      "name": "orig_hj",
+      "value": "Enable built-in filters"
+    },
+    {
+      "name": "orig_hk",
+      "value": "Built-in filters only block common ads"
+    },
+    {
+      "name": "orig_ew",
+      "value": "Including custom filters and marked ads"
+    },
+    {
+      "name": "orig_jf",
+      "value": "Filter subscriptions"
+    },
+    {
+      "name": "orig_jg",
+      "value": "Subscribe to Adblock Plus filter lists"
+    },
+    {
+      "name": "orig_ia",
+      "value": "Expand webpage content automatically"
+    },
+    {
+      "name": "orig_ib",
+      "value": "Expand collapsed content automatically when open a webpage"
+    },
+    {
+      "name": "orig_t9",
+      "value": "Search toolbar"
+    },
+    {
+      "name": "orig_hn",
+      "value": "Enable search toolbar"
+    },
+    {
+      "name": "orig_kt",
+      "value": "Images"
+    },
+    {
+      "name": "orig_cx",
+      "value": "Blocked"
+    },
+    {
+      "name": "orig_qw",
+      "value": "Pop-ups"
+    },
+    {
+      "name": "orig_ch",
+      "value": "Ask first"
+    },
+    {
+      "name": "orig_dg",
+      "value": "Basics"
+    },
+    {
+      "name": "orig_di",
+      "value": "Permissions"
+    },
+    {
+      "name": "orig_dx",
+      "value": "Clipboard"
+    },
+    {
+      "name": "orig_oz",
+      "value": "Open app"
+    },
+    {
+      "name": "orig_mh",
+      "value": "Location"
+    },
+    {
+      "name": "orig_q5",
+      "value": "Page redirection"
+    },
+    {
+      "name": "orig_q_",
+      "value": "Ask first before cross-origin redirection"
+    },
+    {
+      "name": "orig_redirect_ask",
+      "value": "Allow the page to redirect?"
+    },
+    {
+      "name": "orig_redirect_ask_host",
+      "value": "Allow the page to redirect to %s?"
+    },
+    {
+      "name": "orig_redirect_allow_once",
+      "value": "Allow once"
+    },
+    {
+      "name": "orig_r4",
+      "value": "Go back without reloading"
+    },
+    {
+      "name": "orig_ad",
+      "value": "New tab"
+    },
+    {
+      "name": "orig_pl",
+      "value": "Next tab"
+    },
+    {
+      "name": "orig_pk",
+      "value": "Last tab"
+    },
+    {
+      "name": "orig_pg",
+      "value": "Go back"
+    },
+    {
+      "name": "orig_ph",
+      "value": "Go forward"
+    },
+    {
+      "name": "orig_pf",
+      "value": "Close tab"
+    },
+    {
+      "name": "orig_t3",
+      "value": "Show"
+    },
+    {
+      "name": "orig_kn",
+      "value": "HTML code"
+    },
+    {
+      "name": "orig_d0",
+      "value": "Bold"
+    },
+    {
+      "name": "orig_lu",
+      "value": "Italics"
+    },
+    {
+      "name": "orig_su",
+      "value": "Line"
+    },
+    {
+      "name": "orig_t2",
+      "value": "Hide"
+    },
+    {
+      "name": "orig_j3",
+      "value": "Transparent"
+    },
+    {
+      "name": "orig_j5",
+      "value": "Icon first"
+    },
+    {
+      "name": "orig_k9",
+      "value": "Help"
+    },
+    {
+      "name": "orig_ot",
+      "value": "One filter per line."
+    },
+    {
+      "name": "orig_z_",
+      "value": "Warning"
+    },
+    {
+      "name": "orig_m_",
+      "value": "Learn more"
+    },
+    {
+      "name": "orig_yo",
+      "value": "Safe browsing allows WebView to protect against malware and phishing attacks by verifying the links"
+    },
+    {
+      "name": "orig_yx",
+      "value": "Be careful, ignoring ssl certificate warnings may make connection to website insecure"
+    },
+    {
+      "name": "orig_a1o",
+      "value": "Now you can connect your phone to computer, then debug the webpage with Chrome (PC) using \"chrome://inspect\". Remember to first enable USB Debugging in the menu: More Tools > Developer Tools."
+    },
+    {
+      "name": "orig_n_",
+      "value": "SSL certificates are used to verify website identities and encrypt connection. It's like putting a letter in an envelope and posting it, only you and the website can open envelope and read the letter.\n\nOnce you ignore the SSL warnings, the connection to the website may be insecure, which means that the data transmitted with the website may be stolen. It's like putting the letter in a broken envelope and posting it, someone who forged the certificate could open it."
+    },
+    {
+      "name": "orig_yw",
+      "value": "I know this may make connection insecure"
+    },
+    {
+      "name": "orig_a4",
+      "value": "Favorites"
+    },
+    {
+      "name": "orig_gf",
+      "value": "Disabled"
+    },
+    {
+      "name": "orig_ni",
+      "value": "When using the address bar, suggest"
+    },
+    {
+      "name": "orig_cr",
+      "value": "Block"
+    },
+    {
+      "name": "orig_z3",
+      "value": "Reset site configuration"
+    },
+    {
+      "name": "orig_bc",
+      "value": "Add site exception"
+    },
+    {
+      "name": "orig_i4",
+      "value": "Exception"
+    },
+    {
+      "name": "orig_g1",
+      "value": "Disable desktop mode for a specific site."
+    },
+    {
+      "name": "orig_g2",
+      "value": "Enable desktop mode for a specific site."
+    },
+    {
+      "name": "orig_bi",
+      "value": "Set user-agent for a specific site."
+    },
+    {
+      "name": "orig_kv",
+      "value": "Block images for a specific site."
+    },
+    {
+      "name": "orig_ku",
+      "value": "Show images for a specific site."
+    },
+    {
+      "name": "orig_m0",
+      "value": "Allow sites to run JavaScript"
+    },
+    {
+      "name": "orig_lz",
+      "value": "Block JavaScript for a specific site."
+    },
+    {
+      "name": "orig_ly",
+      "value": "Allow JavaScript for a specific site."
+    },
+    {
+      "name": "orig_a12",
+      "value": "User-agent in desktop mode"
+    },
+    {
+      "name": "orig_a13",
+      "value": "User-agent reduction"
+    },
+    {
+      "name": "orig_a14",
+      "value": "Remove device information and minor version information from User-agent"
+    },
+    {
+      "name": "orig_a0b",
+      "value": "Unlock"
+    },
+    {
+      "name": "orig_ml",
+      "value": "Lock"
+    },
+    {
+      "name": "orig_oy",
+      "value": "Open all"
+    },
+    {
+      "name": "orig_o0",
+      "value": "Allow website to open your app?"
+    },
+    {
+      "name": "orig_c7",
+      "value": "Allow website to open %1$s?"
+    },
+    {
+      "name": "orig_zl",
+      "value": "Operation failed"
+    },
+    {
+      "name": "orig_pm",
+      "value": "None"
+    },
+    {
+      "name": "orig_pu",
+      "value": "Scroll to top"
+    },
+    {
+      "name": "orig_pe",
+      "value": "Scroll to bottom"
+    },
+    {
+      "name": "orig_po",
+      "value": "Open bookmark"
+    },
+    {
+      "name": "orig_pq",
+      "value": "Open history"
+    },
+    {
+      "name": "orig_qa",
+      "value": "Page up"
+    },
+    {
+      "name": "orig_q1",
+      "value": "Page down"
+    },
+    {
+      "name": "orig_pt",
+      "value": "Show tabs panel"
+    },
+    {
+      "name": "orig_pr",
+      "value": "Open settings"
+    },
+    {
+      "name": "orig_pp",
+      "value": "Open downloads"
+    },
+    {
+      "name": "orig_pd",
+      "value": "Open AI panel"
+    },
+    {
+      "name": "orig_pn",
+      "value": "Open bookmarks dialog"
+    },
+    {
+      "name": "orig_vp",
+      "value": "Tab actions"
+    },
+    {
+      "name": "orig_j7",
+      "value": "Feature actions"
+    },
+    {
+      "name": "orig_bg",
+      "value": "Address bar actions"
+    },
+    {
+      "name": "orig_a1r",
+      "value": "Webpage actions"
+    },
+    {
+      "name": "orig_zu",
+      "value": "Press a selected button below to set its long-press action, or long-press it to check what action has been set. You can also slide the toolbar to set the slide action."
+    },
+    {
+      "name": "orig_sv",
+      "value": "Rectangle"
+    },
+    {
+      "name": "orig_j2",
+      "value": "Colorful"
+    },
+    {
+      "name": "orig_sr",
+      "value": "Blur"
+    },
+    {
+      "name": "orig_dv",
+      "value": "Clear the website icon cache"
+    },
+    {
+      "name": "orig_dw",
+      "value": "Note that this will clear all the favorite icons on the homepage. Each icon will be downloaded the next time you visit the corresponding website."
+    },
+    {
+      "name": "orig_uf",
+      "value": "Skins"
+    },
+    {
+      "name": "orig_cy",
+      "value": "Blur effect"
+    },
+    {
+      "name": "orig_cz",
+      "value": "Enable blur effect for the app. Some devices may not support it."
+    },
+    {
+      "name": "orig_tu",
+      "value": "Show background in settings"
+    },
+    {
+      "name": "orig_tv",
+      "value": "It will take effect the next time you open Settings"
+    },
+    {
+      "name": "orig_yj",
+      "value": "The title can not be empty"
+    },
+    {
+      "name": "orig_a11",
+      "value": "The user-agent can not be empty"
+    },
+    {
+      "name": "orig_et",
+      "value": "Custom CSS"
+    },
+    {
+      "name": "orig_s3",
+      "value": "Restore tabs on startup"
+    },
+    {
+      "name": "orig_tz",
+      "value": "Show toast to undo closing tab"
+    },
+    {
+      "name": "orig_u0",
+      "value": "The toast will not be shown if incognito mode is on"
+    },
+    {
+      "name": "orig_vs",
+      "value": "Tab settings"
+    },
+    {
+      "name": "orig_s5",
+      "value": "Tabs will not be restored when you are in \"Incognito mode\"."
+    },
+    {
+      "name": "orig_rf",
+      "value": "Closed tabs"
+    },
+    {
+      "name": "orig_y",
+      "value": "Delete all"
+    },
+    {
+      "name": "orig_jn",
+      "value": "Font"
+    },
+    {
+      "name": "orig_il",
+      "value": "Exported successfully"
+    },
+    {
+      "name": "orig_ue",
+      "value": "Search bar"
+    },
+    {
+      "name": "orig_ub",
+      "value": "Background"
+    },
+    {
+      "name": "orig_a1v",
+      "value": "Width"
+    },
+    {
+      "name": "orig_k8",
+      "value": "Height"
+    },
+    {
+      "name": "orig_en",
+      "value": "Corner radius"
+    },
+    {
+      "name": "orig_jo",
+      "value": "Font style"
+    },
+    {
+      "name": "orig_b3",
+      "value": "Adaptive"
+    },
+    {
+      "name": "orig_ow",
+      "value": "Opacity"
+    },
+    {
+      "name": "orig_v3",
+      "value": "Border width"
+    },
+    {
+      "name": "orig_v2",
+      "value": "Border opacity"
+    },
+    {
+      "name": "orig_st",
+      "value": "Bar style"
+    },
+    {
+      "name": "orig_yc",
+      "value": "Theme color"
+    },
+    {
+      "name": "orig_j4",
+      "value": "Icon style"
+    },
+    {
+      "name": "orig_j1",
+      "value": "Icon color"
+    },
+    {
+      "name": "orig_sq",
+      "value": "Bar effect"
+    },
+    {
+      "name": "orig_t1",
+      "value": "Search part"
+    },
+    {
+      "name": "orig_j0",
+      "value": "Clear icons"
+    },
+    {
+      "name": "orig_go",
+      "value": "Download location"
+    },
+    {
+      "name": "orig_bf",
+      "value": "Download manager"
+    },
+    {
+      "name": "orig_in",
+      "value": "External video player"
+    },
+    {
+      "name": "orig_dr",
+      "value": "Clear data on exit"
+    },
+    {
+      "name": "orig_pi",
+      "value": "Gestures, shortcuts, function keys"
+    },
+    {
+      "name": "orig_l6",
+      "value": "Import/export bookmarks"
+    },
+    {
+      "name": "orig_l1",
+      "value": "Import data"
+    },
+    {
+      "name": "orig_f7",
+      "value": "Data export"
+    },
+    {
+      "name": "orig_ih",
+      "value": "Export bookmarks, settings, scripts and ad filters"
+    },
+    {
+      "name": "orig_ti",
+      "value": "Set as default browser"
+    },
+    {
+      "name": "orig_ht",
+      "value": "Enter password"
+    },
+    {
+      "name": "orig_hu",
+      "value": "You are exporting secret data, please enter a password to encrypt the data. Please remember the password. Once the password is lost, you will not be able to import the encrypted data."
+    },
+    {
+      "name": "orig_ke",
+      "value": "Password"
+    },
+    {
+      "name": "orig_s2",
+      "value": "This will take effect the next time you open the app. Would you like to restart it now to take effect immediately?"
+    },
+    {
+      "name": "orig_er",
+      "value": "Restart"
+    },
+    {
+      "name": "orig_ym",
+      "value": "Custom homepage"
+    },
+    {
+      "name": "orig_f4",
+      "value": "Data cleared"
+    },
+    {
+      "name": "orig_rs",
+      "value": "This will take effect if JavaScript is enabled."
+    },
+    {
+      "name": "orig_a0q",
+      "value": "Starting update…"
+    },
+    {
+      "name": "orig_h3",
+      "value": "Starting download…"
+    },
+    {
+      "name": "orig_a0k",
+      "value": "Filter subscriptions update completed."
+    },
+    {
+      "name": "orig_b8",
+      "value": "Add filter subscription"
+    },
+    {
+      "name": "orig_a0z",
+      "value": "The URL is invalid."
+    },
+    {
+      "name": "orig_jd",
+      "value": "The filter subscription already exists."
+    },
+    {
+      "name": "orig_hd",
+      "value": "Edit filter subscription"
+    },
+    {
+      "name": "orig_jr",
+      "value": "Enable force zoom"
+    },
+    {
+      "name": "orig_qx",
+      "value": "Ask first before allowing sites to show pop-ups"
+    },
+    {
+      "name": "orig_b4",
+      "value": "Disable ad blocking for a specific site."
+    },
+    {
+      "name": "orig_b5",
+      "value": "Enable ad blocking for a specific site."
+    },
+    {
+      "name": "orig_uc",
+      "value": "Skin changed"
+    },
+    {
+      "name": "orig_tm",
+      "value": "Account"
+    },
+    {
+      "name": "orig_l_",
+      "value": "Import script from URL"
+    },
+    {
+      "name": "orig_l9",
+      "value": "Import script from file"
+    },
+    {
+      "name": "orig_ro",
+      "value": "The script is incomplete and does not work, would you like to download the full script?"
+    },
+    {
+      "name": "orig_sl",
+      "value": "Code (JavaScript)"
+    },
+    {
+      "name": "orig_yh",
+      "value": "Add metadata block"
+    },
+    {
+      "name": "orig_mz",
+      "value": "This script has no metadata block so it cannot be saved. Do you want to add a default metadata block to it?"
+    },
+    {
+      "name": "orig_zx",
+      "value": "Baidu translate"
+    },
+    {
+      "name": "orig_zy",
+      "value": "Google translate"
+    },
+    {
+      "name": "orig_cn",
+      "value": "Color"
+    },
+    {
+      "name": "orig_yd",
+      "value": "Dark"
+    },
+    {
+      "name": "orig_ye",
+      "value": "Light"
+    },
+    {
+      "name": "orig_fd",
+      "value": "Default"
+    },
+    {
+      "name": "orig_ud",
+      "value": "Logo"
+    },
+    {
+      "name": "orig_tl",
+      "value": "Advanced"
+    },
+    {
+      "name": "orig_ua",
+      "value": "Font size"
+    },
+    {
+      "name": "orig_j6",
+      "value": "Text"
+    },
+    {
+      "name": "orig_qr",
+      "value": "Image"
+    },
+    {
+      "name": "orig_ez",
+      "value": "Reset"
+    },
+    {
+      "name": "orig_rw",
+      "value": "Reset to default settings"
+    },
+    {
+      "name": "orig_g8",
+      "value": "Are you sure you want to continue?"
+    },
+    {
+      "name": "orig_y9",
+      "value": "Text"
+    },
+    {
+      "name": "orig_ss",
+      "value": "Transparent"
+    },
+    {
+      "name": "orig_oj",
+      "value": "None"
+    },
+    {
+      "name": "orig_bold_italic",
+      "value": "Bold Italic"
+    },
+    {
+      "name": "orig_ab",
+      "value": "Modify"
+    },
+    {
+      "name": "orig_it",
+      "value": "Drag the floating button up, down, left or right to set an action"
+    },
+    {
+      "name": "log_file_title",
+      "value": "Enable logging"
+    },
+    {
+      "name": "log_file_desc",
+      "value": "Append WARN/ERROR-level logs to a local log file; export it anytime, the local file is removed after export."
+    },
+    {
+      "name": "log_verbose_title",
+      "value": "Verbose logging"
+    },
+    {
+      "name": "log_verbose_desc",
+      "value": "Also record DEBUG/INFO logs of all levels; the log file may grow large."
+    },
+    {
+      "name": "log_export_title",
+      "value": "Export log"
+    },
+    {
+      "name": "log_export_desc",
+      "value": "Export the local log file via the system file manager; the local log is removed after a successful export."
+    },
+    {
+      "name": "log_export_none",
+      "value": "No log to export"
+    },
+    {
+      "name": "fold_auto_pc_mode",
+      "value": "Enable PC mode on unfold"
+    },
+    {
+      "name": "fold_auto_pc_mode_desc",
+      "value": "The current page is not reloaded; subsequent pages send requests in PC mode"
+    },
+    {
+      "name": "fold_auto_close_pc_mode",
+      "value": "Disable PC mode on fold"
+    },
+    {
+      "name": "fold_auto_close_pc_mode_desc",
+      "value": "PC mode is turned off automatically after folding; the current page is not reloaded"
+    },
+    {
+      "name": "fold_pc_mode_current_page",
+      "value": "Apply to current page immediately"
+    },
+    {
+      "name": "fold_pc_mode_current_page_desc",
+      "value": "When unfolding or folding switches PC mode, the current page is refreshed immediately"
+    },
+    {
+      "name": "log_export_done",
+      "value": "Log exported"
+    },
+    {
+      "name": "log_export_failed",
+      "value": "Log export failed"
+    },
+    {
+      "name": "orig_o1",
+      "value": "Navigation up"
+    },
+    {
+      "name": "orig_e3",
+      "value": "Close %s"
+    },
+    {
+      "name": "orig_gp",
+      "value": "Pause"
+    },
+    {
+      "name": "orig_gq",
+      "value": "Resume"
+    },
+    {
+      "name": "orig_i9",
+      "value": "Exit"
+    },
+    {
+      "name": "orig_ji",
+      "value": "Find next"
+    },
+    {
+      "name": "orig_jj",
+      "value": "Find last"
+    },
+    {
+      "name": "orig_qu",
+      "value": "Playback speed, %1$s times"
+    },
+    {
+      "name": "orig_vr",
+      "value": "Tab %1$d of %2$d"
+    },
+    {
+      "name": "more",
+      "value": "More"
+    },
+    {
+      "name": "new_tab",
+      "value": "New tab"
+    },
+    {
+      "name": "qr_code",
+      "value": "QR code"
+    },
+    {
+      "name": "search_history",
+      "value": "Search history"
+    },
+    {
+      "name": "restore_tabs",
+      "value": "Restore tabs"
+    },
+    {
+      "name": "allow",
+      "value": "Allow"
+    },
+    {
+      "name": "remove",
+      "value": "Remove"
+    },
+    {
+      "name": "web_mask_filter",
+      "value": "Night filter for web contents"
+    },
+    {
+      "name": "check_update",
+      "value": "Check for updates"
+    },
+    {
+      "name": "terms_of_use",
+      "value": "Terms of use"
+    },
+    {
+      "name": "privacy_policy",
+      "value": "Privacy policy"
+    },
+    {
+      "name": "join_qq_group",
+      "value": "Join QQ group"
+    },
+    {
+      "name": "contact_by_email",
+      "value": "Email me"
+    },
+    {
+      "name": "wechat_account",
+      "value": "Wechat official account"
+    },
+    {
+      "name": "help_translate",
+      "value": "Help us translate"
+    },
+    {
+      "name": "page_saved",
+      "value": "Page saved"
+    },
+    {
+      "name": "widget_white_solid_name",
+      "value": "Uia · White solid"
+    },
+    {
+      "name": "widget_white_solid_desc",
+      "value": "White search box"
+    },
+    {
+      "name": "widget_white_transparent_name",
+      "value": "Uia · White transparent"
+    },
+    {
+      "name": "widget_white_transparent_desc",
+      "value": "Transparent with white border"
+    },
+    {
+      "name": "widget_black_solid_name",
+      "value": "Uia · Black solid"
+    },
+    {
+      "name": "widget_black_solid_desc",
+      "value": "Dark search box"
+    },
+    {
+      "name": "widget_black_transparent_name",
+      "value": "Uia · Black transparent"
+    },
+    {
+      "name": "widget_black_transparent_desc",
+      "value": "Transparent with dark border"
+    },
+    {
+      "name": "shortcut_scan_qr",
+      "value": "Scan QR code"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "Search"
+    },
+    {
+      "name": "shortcut_history",
+      "value": "History"
+    },
+    {
+      "name": "shortcut_bookmark",
+      "value": "Bookmarks"
+    },
+    {
+      "name": "webpage",
+      "value": "Webpage"
+    },
+    {
+      "name": "bookmark_folder",
+      "value": "Folder"
+    },
+    {
+      "name": "orig_b0",
+      "value": "View image"
+    },
+    {
+      "name": "orig_aq",
+      "value": "Save image"
+    },
+    {
+      "name": "orig_a1",
+      "value": "Download image"
+    },
+    {
+      "name": "orig_ts",
+      "value": "Share image"
+    },
+    {
+      "name": "orig_sw",
+      "value": "Search by image"
+    },
+    {
+      "name": "orig_ak",
+      "value": "Picture mode"
+    },
+    {
+      "name": "orig_ah",
+      "value": "Page info"
+    },
+    {
+      "name": "orig_u",
+      "value": "Copy link text"
+    },
+    {
+      "name": "orig_m2",
+      "value": "Join Telegram group"
+    },
+    {
+      "name": "orig_qj",
+      "value": "Passwords"
+    },
+    {
+      "name": "orig_g",
+      "value": "Blank page"
+    },
+    {
+      "name": "orig_cs",
+      "value": "Block third-party cookies"
+    },
+    {
+      "name": "orig_e",
+      "value": "Add to homepage"
+    },
+    {
+      "name": "more_options",
+      "value": "More options"
+    },
+    {
+      "name": "home_fav_sort",
+      "value": "Sort"
+    },
+    {
+      "name": "edit_home_fav",
+      "value": "Edit favorite"
+    },
+    {
+      "name": "required_field_hint",
+      "value": "%s is required"
+    },
+    {
+      "name": "home_fav_title_hint",
+      "value": "Title"
+    },
+    {
+      "name": "home_fav_addr_hint",
+      "value": "URL"
+    },
+    {
+      "name": "qr_url_too_long",
+      "value": "Link too long to generate QR code"
+    },
+    {
+      "name": "qr_saved",
+      "value": "QR code saved"
+    },
+    {
+      "name": "take_photo",
+      "value": "Take photo"
+    },
+    {
+      "name": "choose_file",
+      "value": "Choose file"
+    },
+    {
+      "name": "menu_day_mode",
+      "value": "Day mode"
+    },
+    {
+      "name": "menu_exit_incognito",
+      "value": "Exit incognito"
+    },
+    {
+      "name": "menu_mobile_site",
+      "value": "Mobile site"
+    },
+    {
+      "name": "menu_exit_fullscreen",
+      "value": "Exit full-screen"
+    },
+    {
+      "name": "menu_disable_adblock",
+      "value": "Disable blocking"
+    },
+    {
+      "name": "menu_close_reader",
+      "value": "Close reading mode"
+    },
+    {
+      "name": "delete_confirm_tpl",
+      "value": "This will delete %1$s."
+    },
+    {
+      "name": "delete_folder_msg_tpl",
+      "value": "This will delete the folder %1$s and the bookmarks it contains."
+    },
+    {
+      "name": "delete_selected_count",
+      "value": "%1$d selected items will be deleted."
+    },
+    {
+      "name": "clear_history_scope_msg",
+      "value": "This will clear browsing history for %1$s."
+    },
+    {
+      "name": "reset_menu_msg",
+      "value": "This will restore the default menu."
+    },
+    {
+      "name": "reset_long_press_menu_msg",
+      "value": "This will restore the default context menu."
+    },
+    {
+      "name": "reset_site_conf_msg",
+      "value": "This will reset the site settings for %1$s."
+    },
+    {
+      "name": "redownload_confirm_msg",
+      "value": "This will delete the existing file and download %1$s again."
+    },
+    {
+      "name": "webdav_bookmark_conflict",
+      "value": "Bookmark conflict"
+    },
+    {
+      "name": "webdav_conflict_cloud",
+      "value": "Cloud"
+    },
+    {
+      "name": "webdav_conflict_local",
+      "value": "Local"
+    },
+    {
+      "name": "webdav_conflict_choose",
+      "value": "Choose a data version. Last cloud update: %1$s."
+    },
+    {
+      "name": "unknown_time",
+      "value": "Unknown"
+    },
+    {
+      "name": "webdav_sync_failed",
+      "value": "Sync failed"
+    },
+    {
+      "name": "webdav_sync_done",
+      "value": "Sync done"
+    },
+    {
+      "name": "webdav_bookmarks_updated",
+      "value": "Bookmarks updated"
+    },
+    {
+      "name": "webdav_conflict_changed",
+      "value": "Books have changed since this conflict was detected. Sync again to review the latest changes."
+    },
+    {
+      "name": "warning",
+      "value": "Warning"
+    },
+    {
+      "name": "sync_data",
+      "value": "Sync data"
+    },
+    {
+      "name": "sync_data_none",
+      "value": "None"
+    },
+    {
+      "name": "sync_data_bookmarks",
+      "value": "Bookmarks"
+    },
+    {
+      "name": "sync_data_home_favorites",
+      "value": "Favorites"
+    },
+    {
+      "name": "sync_data_settings",
+      "value": "Settings"
+    },
+    {
+      "name": "sync_manually",
+      "value": "Sync manually"
+    },
+    {
+      "name": "auto_sync",
+      "value": "Auto sync"
+    },
+    {
+      "name": "webdav_confirm_upload",
+      "value": "Are you sure you want to override remote data with local data?"
+    },
+    {
+      "name": "webdav_confirm_download",
+      "value": "Are you sure you want to override local data with remote data?"
+    },
+    {
+      "name": "webdav_overwrite_remote",
+      "value": "Overwrite remote data with local data"
+    },
+    {
+      "name": "webdav_overwrite_local",
+      "value": "Overwrite local data with remote data"
+    },
+    {
+      "name": "webdav_merge_data",
+      "value": "Merge local data with remote data"
+    },
+    {
+      "name": "webdav_synced_at",
+      "value": "Synced %1$s"
+    },
+    {
+      "name": "webdav_never_synced",
+      "value": "Has never been synced"
+    },
+    {
+      "name": "webdav_no_configuration",
+      "value": "No configuration"
+    },
+    {
+      "name": "webdav_err_merge_prefix",
+      "value": "Cannot merge: %1$s"
+    },
+    {
+      "name": "webdav_err_push_prefix",
+      "value": "Cannot push: %1$s"
+    },
+    {
+      "name": "webdav_err_pull_prefix",
+      "value": "Cannot pull: %1$s"
+    }
+  ]
+}

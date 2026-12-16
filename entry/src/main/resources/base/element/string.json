@@ -1,0 +1,2912 @@
+{
+  "string": [
+    {
+      "name": "page_show",
+      "value": "npm 包中的页面"
+    },
+    {
+      "name": "module_desc",
+      "value": "Uia 浏览器主模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Uia 浏览器"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Uia"
+    },
+    {
+      "name": "search_or_type_url",
+      "value": "输入网址"
+    },
+    {
+      "name": "search",
+      "value": "搜索"
+    },
+    {
+      "name": "done",
+      "value": "完成"
+    },
+    {
+      "name": "edit",
+      "value": "编辑"
+    },
+    {
+      "name": "block_page_blocked",
+      "value": "Uia 阻止了以下页面加载:"
+    },
+    {
+      "name": "block_page_reason",
+      "value": "因为如下过滤规则:"
+    },
+    {
+      "name": "block_page_continue",
+      "value": "继续加载"
+    },
+    {
+      "name": "press_back_again_exit_game_mode",
+      "value": "再按一次返回键退出游戏模式"
+    },
+    {
+      "name": "press_back_again_exit",
+      "value": "再按一次返回键退出"
+    },
+    {
+      "name": "page_failed_load",
+      "value": "网页无法打开"
+    },
+    {
+      "name": "page_error_retry",
+      "value": "重试"
+    },
+    {
+      "name": "entered_incognito",
+      "value": "已进入隐身浏览"
+    },
+    {
+      "name": "paste_and_go",
+      "value": "粘贴并前往"
+    },
+    {
+      "name": "bookmarks",
+      "value": "书签"
+    },
+    {
+      "name": "history",
+      "value": "历史"
+    },
+    {
+      "name": "downloads",
+      "value": "下载"
+    },
+    {
+      "name": "settings",
+      "value": "设置"
+    },
+    {
+      "name": "about",
+      "value": "关于"
+    },
+    {
+      "name": "refresh",
+      "value": "刷新网页"
+    },
+    {
+      "name": "home_page",
+      "value": "主页"
+    },
+    {
+      "name": "site_info",
+      "value": "网站信息"
+    },
+    {
+      "name": "scan_qr_code",
+      "value": "扫描二维码"
+    },
+    {
+      "name": "open_reader_mode",
+      "value": "打开阅读模式"
+    },
+    {
+      "name": "paste",
+      "value": "粘贴"
+    },
+    {
+      "name": "share",
+      "value": "分享"
+    },
+    {
+      "name": "add_bookmark",
+      "value": "添加书签"
+    },
+    {
+      "name": "edit_bookmark",
+      "value": "编辑书签"
+    },
+    {
+      "name": "bookmark_added",
+      "value": "已添加书签"
+    },
+    {
+      "name": "bookmark_title_hint",
+      "value": "标题"
+    },
+    {
+      "name": "bookmark_url_hint",
+      "value": "地址"
+    },
+    {
+      "name": "bookmark_folder_hint",
+      "value": "文件夹"
+    },
+    {
+      "name": "root_folder",
+      "value": "根目录"
+    },
+    {
+      "name": "add_to_home_fav",
+      "value": "添加到主页收藏"
+    },
+    {
+      "name": "select_folder",
+      "value": "选择文件夹"
+    },
+    {
+      "name": "bookmark_deleted",
+      "value": "\"%s\" 已删除"
+    },
+    {
+      "name": "find_in_page",
+      "value": "页内查找"
+    },
+    {
+      "name": "offline_page",
+      "value": "离线页面"
+    },
+    {
+      "name": "translate",
+      "value": "翻译"
+    },
+    {
+      "name": "add_to_desktop",
+      "value": "添加到桌面"
+    },
+    {
+      "name": "shortcut_created",
+      "value": "已为 %s 创建桌面快捷方式"
+    },
+    {
+      "name": "shortcut_updated",
+      "value": "已为 %s 更新桌面快捷方式"
+    },
+    {
+      "name": "shortcut_limit",
+      "value": "桌面快捷方式数量已达上限"
+    },
+    {
+      "name": "shortcut_failed",
+      "value": "添加到桌面失败"
+    },
+    {
+      "name": "scripts",
+      "value": "脚本"
+    },
+    {
+      "name": "ai",
+      "value": "AI"
+    },
+    {
+      "name": "print_pdf",
+      "value": "打印/PDF"
+    },
+    {
+      "name": "net_log",
+      "value": "网络日志"
+    },
+    {
+      "name": "net_log_empty",
+      "value": "这个页面没有网络日志。"
+    },
+    {
+      "name": "reader_mode",
+      "value": "阅读模式"
+    },
+    {
+      "name": "night_mode",
+      "value": "夜间模式"
+    },
+    {
+      "name": "no_image_mode",
+      "value": "无图模式"
+    },
+    {
+      "name": "pc_mode",
+      "value": "电脑模式"
+    },
+    {
+      "name": "site_settings",
+      "value": "网站设定"
+    },
+    {
+      "name": "ad_block",
+      "value": "广告拦截"
+    },
+    {
+      "name": "status_enabled",
+      "value": "%s 已开启"
+    },
+    {
+      "name": "status_disabled",
+      "value": "%s 已关闭"
+    },
+    {
+      "name": "text_size",
+      "value": "字体大小"
+    },
+    {
+      "name": "clear_data",
+      "value": "清除数据"
+    },
+    {
+      "name": "read_aloud",
+      "value": "朗读"
+    },
+    {
+      "name": "read_aloud_cannot",
+      "value": "无法朗读该网页"
+    },
+    {
+      "name": "read_aloud_wait",
+      "value": "稍等片刻…"
+    },
+    {
+      "name": "read_aloud_started",
+      "value": "开始朗读"
+    },
+    {
+      "name": "read_aloud_view",
+      "value": "查看"
+    },
+    {
+      "name": "read_aloud_engine_failed",
+      "value": "文字转语音引擎加载失败"
+    },
+    {
+      "name": "read_aloud_js_disabled",
+      "value": "仅在允许 JavaScript 运行时支持"
+    },
+    {
+      "name": "read_aloud_resume",
+      "value": "恢复"
+    },
+    {
+      "name": "read_aloud_empty",
+      "value": "空空如也…"
+    },
+    {
+      "name": "read_aloud_copy_done",
+      "value": "已复制文本"
+    },
+    {
+      "name": "read_aloud_operation_failed",
+      "value": "操作失败"
+    },
+    {
+      "name": "custom_rules",
+      "value": "自定义规则"
+    },
+    {
+      "name": "page_info",
+      "value": "网站信息"
+    },
+    {
+      "name": "cancel",
+      "value": "取消"
+    },
+    {
+      "name": "confirm",
+      "value": "确定"
+    },
+    {
+      "name": "delete",
+      "value": "删除"
+    },
+    {
+      "name": "save",
+      "value": "保存"
+    },
+    {
+      "name": "search_engine",
+      "value": "搜索引擎"
+    },
+    {
+      "name": "clear_search_history",
+      "value": "清除搜索历史"
+    },
+    {
+      "name": "url_input_clear_text",
+      "value": "清除文本"
+    },
+    {
+      "name": "url_input_expand_text",
+      "value": "展开文本"
+    },
+    {
+      "name": "url_input_collapse_text",
+      "value": "折叠文本"
+    },
+    {
+      "name": "url_input_fill_text",
+      "value": "填入文本"
+    },
+    {
+      "name": "url_input_suggestion",
+      "value": "建议"
+    },
+    {
+      "name": "url_input_confirm_clear_history",
+      "value": "你确认清除搜索历史吗？"
+    },
+    {
+      "name": "empty_history",
+      "value": "空空如也…"
+    },
+    {
+      "name": "empty_downloads",
+      "value": "空空如也…"
+    },
+    {
+      "name": "empty_page_placeholder",
+      "value": "空空如也…"
+    },
+    {
+      "name": "download_started",
+      "value": "正在开始下载…"
+    },
+    {
+      "name": "download_failed",
+      "value": "下载失败"
+    },
+    {
+      "name": "download_finished",
+      "value": "下载完成"
+    },
+    {
+      "name": "downloaded_size",
+      "value": "%1$s 已下载"
+    },
+    {
+      "name": "download_size_unknown",
+      "value": "大小未知"
+    },
+    {
+      "name": "download_paused",
+      "value": "已暂停"
+    },
+    {
+      "name": "cleared",
+      "value": "已清除"
+    },
+    {
+      "name": "version",
+      "value": "版本"
+    },
+    {
+      "name": "copy_link",
+      "value": "复制链接"
+    },
+    {
+      "name": "copied",
+      "value": "已复制文本"
+    },
+    {
+      "name": "name_label",
+      "value": "名称"
+    },
+    {
+      "name": "address_label",
+      "value": "网址"
+    },
+    {
+      "name": "search_suggestion",
+      "value": "搜索建议"
+    },
+    {
+      "name": "script_enabled",
+      "value": "已启用"
+    },
+    {
+      "name": "script_disabled",
+      "value": "未启用"
+    },
+    {
+      "name": "add_script",
+      "value": "添加脚本"
+    },
+    {
+      "name": "delete_tab",
+      "value": "关闭标签页"
+    },
+    {
+      "name": "close_all_tabs",
+      "value": "关闭所有标签页"
+    },
+    {
+      "name": "tab_count_unit",
+      "value": "个标签页"
+    },
+    {
+      "name": "undo",
+      "value": "撤销"
+    },
+    {
+      "name": "invalid_input",
+      "value": "名称或网址不能为空"
+    },
+    {
+      "name": "block",
+      "value": "拦截"
+    },
+    {
+      "name": "enabled",
+      "value": "启用"
+    },
+    {
+      "name": "all_sites",
+      "value": "所有网站"
+    },
+    {
+      "name": "night_force_dark",
+      "value": "强制网页暗色"
+    },
+    {
+      "name": "night_force_dark_desc",
+      "value": "为网页启用强制暗色，这可能会导致部分页面表现异常"
+    },
+    {
+      "name": "night_label_on",
+      "value": "夜间模式 已开启"
+    },
+    {
+      "name": "night_label_off",
+      "value": "夜间模式 已关闭"
+    },
+    {
+      "name": "night_follow_toast",
+      "value": "跟随系统暗模式已启用"
+    },
+    {
+      "name": "night_filter_opacity",
+      "value": "网页蒙版滤镜"
+    },
+    {
+      "name": "reader_confirm",
+      "value": "开启阅读模式需要二次确认"
+    },
+    {
+      "name": "reader_confirm_desc_on",
+      "value": "当点击地址栏阅读模式图标时，先展示菜单"
+    },
+    {
+      "name": "reader_confirm_desc_off",
+      "value": "当点击地址栏阅读模式图标时，开启阅读模式"
+    },
+    {
+      "name": "appearance",
+      "value": "外观"
+    },
+    {
+      "name": "font_size",
+      "value": "字体大小"
+    },
+    {
+      "name": "custom_reader_css",
+      "value": "自定义阅读模式 CSS"
+    },
+    {
+      "name": "app_layout",
+      "value": "应用布局"
+    },
+    {
+      "name": "layout_traditional",
+      "value": "传统"
+    },
+    {
+      "name": "layout_toolbar_top",
+      "value": "工具栏在上"
+    },
+    {
+      "name": "layout_toolbar_bottom",
+      "value": "工具栏在下"
+    },
+    {
+      "name": "layout_double_toolbar",
+      "value": "双行工具栏"
+    },
+    {
+      "name": "auto_hide_toolbar",
+      "value": "自动隐藏操作栏"
+    },
+    {
+      "name": "auto_hide_always",
+      "value": "总是显示"
+    },
+    {
+      "name": "auto_hide_swipe",
+      "value": "滑动来显示/隐藏"
+    },
+    {
+      "name": "auto_hide_tap",
+      "value": "点击来显示/隐藏"
+    },
+    {
+      "name": "enable_tab_bar",
+      "value": "启用标签栏"
+    },
+    {
+      "name": "tab_bar_need_layout",
+      "value": "请选择另一种应用布局以启用标签栏"
+    },
+    {
+      "name": "address_content",
+      "value": "地址栏内容"
+    },
+    {
+      "name": "content_title",
+      "value": "标题"
+    },
+    {
+      "name": "content_address",
+      "value": "地址"
+    },
+    {
+      "name": "content_domain",
+      "value": "域名"
+    },
+    {
+      "name": "color_mode",
+      "value": "色彩模式"
+    },
+    {
+      "name": "color_mode_desc",
+      "value": "浏览网页时操作栏自适应色彩"
+    },
+    {
+      "name": "read_pasteboard_reason",
+      "value": "用于读取剪贴板内容，提供粘贴并前往功能"
+    },
+    {
+      "name": "incognito",
+      "value": "隐身"
+    },
+    {
+      "name": "toolbox",
+      "value": "工具箱"
+    },
+    {
+      "name": "exit_app",
+      "value": "退出"
+    },
+    {
+      "name": "general",
+      "value": "通用"
+    },
+    {
+      "name": "customize",
+      "value": "定制"
+    },
+    {
+      "name": "privacy",
+      "value": "隐私"
+    },
+    {
+      "name": "advanced",
+      "value": "高级"
+    },
+    {
+      "name": "sync",
+      "value": "同步"
+    },
+    {
+      "name": "browser_ua",
+      "value": "浏览器标识"
+    },
+    {
+      "name": "ua_title_fmt",
+      "value": "浏览器标识（%1$s）"
+    },
+    {
+      "name": "blob_processing",
+      "value": "处理 blob 数据中…"
+    },
+    {
+      "name": "blob_err_failed",
+      "value": "Blob 下载失败"
+    },
+    {
+      "name": "blob_err_source_page",
+      "value": "无法在来源页面执行下载"
+    },
+    {
+      "name": "blob_err_fetch",
+      "value": "无法获取 Blob 数据"
+    },
+    {
+      "name": "blob_err_read",
+      "value": "Blob 数据读取失败"
+    },
+    {
+      "name": "blob_err_timeout",
+      "value": "Blob 数据传输超时"
+    },
+    {
+      "name": "blob_err_page_changed",
+      "value": "页面变化，Blob 下载已中断"
+    },
+    {
+      "name": "blob_err_cache",
+      "value": "Blob 缓存文件处理失败"
+    },
+    {
+      "name": "blob_err_data",
+      "value": "Blob 传输数据异常"
+    },
+    {
+      "name": "fab_ball_title",
+      "value": "悬浮球"
+    },
+    {
+      "name": "fab_ball_desc",
+      "value": "在网页上显示悬浮球。向上、下、左、右拖动悬浮球可设置对应动作"
+    },
+    {
+      "name": "free_select",
+      "value": "自由复制"
+    },
+    {
+      "name": "player_speeding",
+      "value": "倍速播放中"
+    },
+    {
+      "name": "vg_seek",
+      "value": "滑动快进快退"
+    },
+    {
+      "name": "vg_hold",
+      "value": "长按倍速"
+    },
+    {
+      "name": "vg_volume",
+      "value": "音量调节"
+    },
+    {
+      "name": "vg_brightness",
+      "value": "亮度调节"
+    },
+    {
+      "name": "image_copied",
+      "value": "已复制图片"
+    },
+    {
+      "name": "image_copy_failed",
+      "value": "复制图片失败"
+    },
+    {
+      "name": "image_saved",
+      "value": "已保存图片"
+    },
+    {
+      "name": "image_save_failed",
+      "value": "保存图片失败"
+    },
+    {
+      "name": "password_manager",
+      "value": "密码管理器"
+    },
+    {
+      "name": "toolbar_settings",
+      "value": "工具栏设置"
+    },
+    {
+      "name": "customize_menu",
+      "value": "定制菜单"
+    },
+    {
+      "name": "customize_long_press_menu",
+      "value": "定制长按菜单"
+    },
+    {
+      "name": "language",
+      "value": "语言"
+    },
+    {
+      "name": "search_settings",
+      "value": "搜索设置"
+    },
+    {
+      "name": "ai_settings",
+      "value": "AI 设置"
+    },
+    {
+      "name": "ua_default",
+      "value": "默认"
+    },
+    {
+      "name": "skin_default",
+      "value": "默认"
+    },
+    {
+      "name": "ignore_ssl_warning",
+      "value": "忽略 SSL 证书警告"
+    },
+    {
+      "name": "disable_safe_browsing",
+      "value": "禁用安全浏览"
+    },
+    {
+      "name": "data_saver",
+      "value": "流量节省"
+    },
+    {
+      "name": "data_saver_desc",
+      "value": "请求网站节省流量"
+    },
+    {
+      "name": "allow_web_debug",
+      "value": "允许调试网页"
+    },
+    {
+      "name": "auto_sniff_button",
+      "value": "自动展示嗅探按钮"
+    },
+    {
+      "name": "do_not_sell",
+      "value": "不出售或分享数据"
+    },
+    {
+      "name": "do_not_sell_desc",
+      "value": "请求网站不出售或分享我的数据以保护隐私 (实验性)"
+    },
+    {
+      "name": "do_not_track",
+      "value": "不跟踪"
+    },
+    {
+      "name": "disable_webrtc",
+      "value": "禁用 WebRTC"
+    },
+    {
+      "name": "open_source_license",
+      "value": "开源许可协议"
+    },
+    {
+      "name": "enable_script",
+      "value": "启用脚本"
+    },
+    {
+      "name": "auto_update",
+      "value": "自动更新"
+    },
+    {
+      "name": "feature_wip",
+      "value": "功能开发中"
+    },
+    {
+      "name": "import_done",
+      "value": "导入完成"
+    },
+    {
+      "name": "import_failed",
+      "value": "操作失败"
+    },
+    {
+      "name": "export_done",
+      "value": "导出完成"
+    },
+    {
+      "name": "reset",
+      "value": "重置"
+    },
+    {
+      "name": "reset_default_msg",
+      "value": "你确定继续吗？"
+    },
+    {
+      "name": "drag_to_reorder_hint",
+      "value": "按住并拖动即可重新排列条目"
+    },
+    {
+      "name": "drag_to_add_hint",
+      "value": "按住并拖动或点击来添加条目"
+    },
+    {
+      "name": "reset_action",
+      "value": "重置"
+    },
+    {
+      "name": "toolbar_action_title",
+      "value": "选择行为"
+    },
+    {
+      "name": "update_btn",
+      "value": "更新"
+    },
+    {
+      "name": "email_copied",
+      "value": "邮箱已复制"
+    },
+    {
+      "name": "sync_done",
+      "value": "已与云空间同步"
+    },
+    {
+      "name": "sync_failed",
+      "value": "同步失败，请检查网络或云空间开关"
+    },
+    {
+      "name": "no_page_open",
+      "value": "请先打开网页"
+    },
+    {
+      "name": "search_widget_name",
+      "value": "Uia"
+    },
+    {
+      "name": "search_widget_desc",
+      "value": "Uia 浏览器"
+    },
+    {
+      "name": "link_copied",
+      "value": "链接已复制"
+    },
+    {
+      "name": "webdav_not_configured",
+      "value": "请先设置 WebDAV 服务器地址"
+    },
+    {
+      "name": "backup_done",
+      "value": "备份完成"
+    },
+    {
+      "name": "backup_failed",
+      "value": "操作失败"
+    },
+    {
+      "name": "restore_done",
+      "value": "恢复完成"
+    },
+    {
+      "name": "view_source",
+      "value": "源码"
+    },
+    {
+      "name": "res_sniffer",
+      "value": "资源嗅探"
+    },
+    {
+      "name": "res_sniffer_empty",
+      "value": "这个页面没有资源。\n注：音乐或视频在播放时更容易被获取。资源嗅探不支持部分网站。"
+    },
+    {
+      "name": "screen_orientation",
+      "value": "屏幕方向"
+    },
+    {
+      "name": "mark_ad",
+      "value": "标记广告"
+    },
+    {
+      "name": "scan_qr",
+      "value": "扫描二维码"
+    },
+    {
+      "name": "refresh_page",
+      "value": "刷新网页"
+    },
+    {
+      "name": "read_aloud_menu",
+      "value": "朗读网页"
+    },
+    {
+      "name": "report_site",
+      "value": "举报网站"
+    },
+    {
+      "name": "fullscreen",
+      "value": "全屏"
+    },
+    {
+      "name": "image_mode",
+      "value": "有图模式"
+    },
+    {
+      "name": "open_with",
+      "value": "其它应用打开"
+    },
+    {
+      "name": "game_mode",
+      "value": "游戏模式"
+    },
+    {
+      "name": "add_home_fav",
+      "value": "添加主页收藏"
+    },
+    {
+      "name": "image_mode_block",
+      "value": "无图模式"
+    },
+    {
+      "name": "image_mode_wifi",
+      "value": "仅 Wi-Fi 有图"
+    },
+    {
+      "name": "report_reason_distracting",
+      "value": "干扰内容太多"
+    },
+    {
+      "name": "report_reason_dangerous",
+      "value": "这是危险网站"
+    },
+    {
+      "name": "report_reason_broken",
+      "value": "页面显示不正确"
+    },
+    {
+      "name": "report_remarks_hint",
+      "value": "备注（可不填）"
+    },
+    {
+      "name": "report_success",
+      "value": "举报成功"
+    },
+    {
+      "name": "open_with_failed",
+      "value": "找不到相关应用来打开链接"
+    },
+    {
+      "name": "mark_ad_http_only",
+      "value": "仅支持 “http” 或 “https” 开头的网址"
+    },
+    {
+      "name": "view_source_http_only",
+      "value": "仅支持 “http” 或 “https” 开头的网址"
+    },
+    {
+      "name": "fullscreen_toast_on",
+      "value": "全屏 已开启"
+    },
+    {
+      "name": "fullscreen_toast_off",
+      "value": "全屏 已关闭"
+    },
+    {
+      "name": "game_mode_toast_on",
+      "value": "游戏模式已开启，按两次返回键可退出"
+    },
+    {
+      "name": "game_mode_toast_off",
+      "value": "游戏模式 已关闭"
+    },
+    {
+      "name": "orientation_system",
+      "value": "跟随系统"
+    },
+    {
+      "name": "orientation_auto",
+      "value": "自动"
+    },
+    {
+      "name": "orientation_portrait",
+      "value": "竖屏"
+    },
+    {
+      "name": "orientation_landscape",
+      "value": "横屏"
+    },
+    {
+      "name": "orientation_toast",
+      "value": "已设置 屏幕方向 为 %1$s"
+    },
+    {
+      "name": "close_other_tabs",
+      "value": "关闭其它标签页"
+    },
+    {
+      "name": "close_tabs_above",
+      "value": "关闭上方标签页"
+    },
+    {
+      "name": "close_tabs_below",
+      "value": "关闭下方标签页"
+    },
+    {
+      "name": "duplicate_tab",
+      "value": "复制标签页"
+    },
+    {
+      "name": "no_title",
+      "value": "无标题"
+    },
+    {
+      "name": "manage_home_favs",
+      "value": "管理收藏"
+    },
+    {
+      "name": "new_home_fav",
+      "value": "新建"
+    },
+    {
+      "name": "home_fav_name",
+      "value": "名称"
+    },
+    {
+      "name": "home_fav_url",
+      "value": "网址"
+    },
+    {
+      "name": "copied_link",
+      "value": "已复制链接"
+    },
+    {
+      "name": "bookmark_added_state",
+      "value": "已添加"
+    },
+    {
+      "name": "perm_request_use",
+      "value": "%1$s 请求使用"
+    },
+    {
+      "name": "perm_unknown_site",
+      "value": "未知网站"
+    },
+    {
+      "name": "perm_res_item",
+      "value": "%1$s：%2$s"
+    },
+    {
+      "name": "perm_line_prefix",
+      "value": "- %1$s"
+    },
+    {
+      "name": "perm_mic_label",
+      "value": "麦克风"
+    },
+    {
+      "name": "perm_mic_desc",
+      "value": "用于提供网页需要的语音输入或音频录制等功能"
+    },
+    {
+      "name": "perm_camera_label",
+      "value": "摄像头"
+    },
+    {
+      "name": "perm_camera_desc",
+      "value": "用于提供网站需要的拍照或录像等功能"
+    },
+    {
+      "name": "perm_remember_choice",
+      "value": "不再询问"
+    },
+    {
+      "name": "perm_allow",
+      "value": "允许"
+    },
+    {
+      "name": "perm_refuse",
+      "value": "拒绝"
+    },
+    {
+      "name": "geo_allow_title",
+      "value": "允许网站访问地理位置"
+    },
+    {
+      "name": "geo_request_message",
+      "value": "%1$s 想要使用你的位置信息。"
+    },
+    {
+      "name": "perm_camera_reason",
+      "value": "用于提供网站需要的拍照与扫码能力"
+    },
+    {
+      "name": "perm_write_imagevideo_reason",
+      "value": "保存网页图片时需要写入相册"
+    },
+    {
+      "name": "perm_distributed_datasync_reason",
+      "value": "使用云同步功能时同步书签、历史记录和设置"
+    },
+    {
+      "name": "perm_microphone_reason",
+      "value": "用于提供网站需要的语音输入或音频录制能力"
+    },
+    {
+      "name": "perm_location_reason",
+      "value": "用于提供网站需要的位置信息"
+    },
+    {
+      "name": "home_fav_added",
+      "value": "已添加主页收藏"
+    },
+    {
+      "name": "exit_incognito",
+      "value": "退出隐身浏览"
+    },
+    {
+      "name": "close_all_tabs_title",
+      "value": "关闭所有标签"
+    },
+    {
+      "name": "close_all_tabs_message",
+      "value": "确定要关闭所有标签页吗？"
+    },
+    {
+      "name": "close_all_tabs_confirm",
+      "value": "关闭"
+    },
+    {
+      "name": "exit_incognito_confirm_msg",
+      "value": "你想要在退出隐身模式前，关闭所有标签吗？"
+    },
+    {
+      "name": "keep_tabs",
+      "value": "保留"
+    },
+    {
+      "name": "close_btn",
+      "value": "关闭"
+    },
+    {
+      "name": "download_confirm_title",
+      "value": "你想要下载此文件吗？"
+    },
+    {
+      "name": "file_size_label",
+      "value": "文件大小：%1$s"
+    },
+    {
+      "name": "download_btn",
+      "value": "下载"
+    },
+    {
+      "name": "retry_download",
+      "value": "重新下载"
+    },
+    {
+      "name": "pause_download",
+      "value": "暂停"
+    },
+    {
+      "name": "resume_download",
+      "value": "恢复"
+    },
+    {
+      "name": "restore_session_ask",
+      "value": "你想要恢复上次会话未关闭的标签页吗？"
+    },
+    {
+      "name": "restore_btn",
+      "value": "恢复"
+    },
+    {
+      "name": "clear_history_title",
+      "value": "清除浏览历史"
+    },
+    {
+      "name": "delete_items_confirm",
+      "value": "你确定删除 %1$d 个条目吗?"
+    },
+    {
+      "name": "new_bookmark",
+      "value": "新建书签"
+    },
+    {
+      "name": "new_folder",
+      "value": "新建文件夹"
+    },
+    {
+      "name": "home_fav_deleted",
+      "value": "\"%1$s\" 已删除"
+    },
+    {
+      "name": "operation_failed",
+      "value": "操作失败"
+    },
+    {
+      "name": "home_css_hint",
+      "value": "此处添加的 CSS 会追加到主页样式表末尾，仅作用于网页版主页。"
+    },
+    {
+      "name": "copy",
+      "value": "复制"
+    },
+    {
+      "name": "invalid_url",
+      "value": "无效链接"
+    },
+    {
+      "name": "ai_provider",
+      "value": "AI 服务提供商"
+    },
+    {
+      "name": "ai_prompts",
+      "value": "AI 提示词"
+    },
+    {
+      "name": "ai_all_topics",
+      "value": "所有主题"
+    },
+    {
+      "name": "ai_new_topic",
+      "value": "新主题"
+    },
+    {
+      "name": "ai_messages",
+      "value": "消息"
+    },
+    {
+      "name": "ai_casual",
+      "value": "随便聊聊"
+    },
+    {
+      "name": "ai_assistant",
+      "value": "Assistant"
+    },
+    {
+      "name": "ai_select_model",
+      "value": "选择模型"
+    },
+    {
+      "name": "ai_export_chat",
+      "value": "导出聊天"
+    },
+    {
+      "name": "ai_clear_messages",
+      "value": "清空消息"
+    },
+    {
+      "name": "ai_confirm_clear",
+      "value": "确认清空"
+    },
+    {
+      "name": "ai_copy_full",
+      "value": "复制全文"
+    },
+    {
+      "name": "ai_preview",
+      "value": "预览"
+    },
+    {
+      "name": "ai_delete",
+      "value": "删除"
+    },
+    {
+      "name": "ai_copied",
+      "value": "已复制文本"
+    },
+    {
+      "name": "ai_confirm_delete_item",
+      "value": "你确定删除 %1$s 吗？"
+    },
+    {
+      "name": "ai_confirm_delete_items",
+      "value": "你确定删除 %1$d 个条目吗?"
+    },
+    {
+      "name": "ai_title_label",
+      "value": "标题"
+    },
+    {
+      "name": "ai_content_label",
+      "value": "内容"
+    },
+    {
+      "name": "ai_available_vars",
+      "value": "可用变量"
+    },
+    {
+      "name": "ai_system_prompts",
+      "value": "系统提示词"
+    },
+    {
+      "name": "ai_msg_templates",
+      "value": "消息模板"
+    },
+    {
+      "name": "ai_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "ai_new_label",
+      "value": "新建"
+    },
+    {
+      "name": "ai_save",
+      "value": "保存"
+    },
+    {
+      "name": "ai_custom_label",
+      "value": "自定义"
+    },
+    {
+      "name": "ai_none_label",
+      "value": "无"
+    },
+    {
+      "name": "ai_unsaved_title",
+      "value": "提示"
+    },
+    {
+      "name": "ai_unsaved_msg",
+      "value": "修改的内容未保存，是否保存？"
+    },
+    {
+      "name": "ai_save_and_exit",
+      "value": "保存并退出"
+    },
+    {
+      "name": "ai_open_key_page",
+      "value": "打开 API 密钥生成和管理页面"
+    },
+    {
+      "name": "ai_model_id",
+      "value": "模型 ID"
+    },
+    {
+      "name": "ai_api_key_label",
+      "value": "API 密钥"
+    },
+    {
+      "name": "ai_addr_label",
+      "value": "地址"
+    },
+    {
+      "name": "ai_verify",
+      "value": "验证"
+    },
+    {
+      "name": "ai_verify_fail",
+      "value": "验证失败"
+    },
+    {
+      "name": "ai_verify_ok",
+      "value": "验证成功"
+    },
+    {
+      "name": "ai_wait",
+      "value": "稍等片刻…"
+    },
+    {
+      "name": "ai_markdown",
+      "value": "Markdown"
+    },
+    {
+      "name": "ai_plain_text",
+      "value": "纯文本"
+    },
+    {
+      "name": "ai_stop_label",
+      "value": "停止"
+    },
+    {
+      "name": "ai_send_label",
+      "value": "发送"
+    },
+    {
+      "name": "ai_no_title",
+      "value": "无标题"
+    },
+    {
+      "name": "ai_no_messages",
+      "value": "无消息"
+    },
+    {
+      "name": "ai_no_provider",
+      "value": "未配置 AI 服务提供商"
+    },
+    {
+      "name": "ai_provider_misconfigured",
+      "value": "AI 服务提供商未正确配置"
+    },
+    {
+      "name": "ai_http_error",
+      "value": "HTTP 错误：%1$d\n\n%2$s"
+    },
+    {
+      "name": "ai_unknown_error",
+      "value": "未知错误：%1$s"
+    },
+    {
+      "name": "ai_export_ok",
+      "value": "数据导出成功"
+    },
+    {
+      "name": "ai_exported_to",
+      "value": "导出数据到：%1$s"
+    },
+    {
+      "name": "ai_var_input",
+      "value": "输入框内容。"
+    },
+    {
+      "name": "ai_var_content",
+      "value": "当前网页的纯文本内容。"
+    },
+    {
+      "name": "ai_var_title",
+      "value": "当前网页的标题。"
+    },
+    {
+      "name": "ai_var_link",
+      "value": "当前网页的链接。"
+    },
+    {
+      "name": "ai_var_time",
+      "value": "当前时间 yyyy-MM-dd HH:mm:ss EEEE (ZZZZ)。"
+    },
+    {
+      "name": "ai_just_now",
+      "value": "刚刚"
+    },
+    {
+      "name": "preview",
+      "value": "预览"
+    },
+    {
+      "name": "dl_tab_all",
+      "value": "全部"
+    },
+    {
+      "name": "dl_tab_docs",
+      "value": "文档"
+    },
+    {
+      "name": "dl_tab_archives",
+      "value": "压缩包"
+    },
+    {
+      "name": "dl_tab_apk",
+      "value": "安装包"
+    },
+    {
+      "name": "dl_tab_images",
+      "value": "图片"
+    },
+    {
+      "name": "dl_tab_video",
+      "value": "视频"
+    },
+    {
+      "name": "dl_tab_audio",
+      "value": "音频"
+    },
+    {
+      "name": "dl_tab_others",
+      "value": "其它"
+    },
+    {
+      "name": "new_download",
+      "value": "新建"
+    },
+    {
+      "name": "new_download_download",
+      "value": "下载"
+    },
+    {
+      "name": "select_all",
+      "value": "全选"
+    },
+    {
+      "name": "cancel_select_all",
+      "value": "取消全选"
+    },
+    {
+      "name": "delete_count",
+      "value": "删除(%1$d)"
+    },
+    {
+      "name": "download_url_hint",
+      "value": "地址"
+    },
+    {
+      "name": "download_file_name_hint",
+      "value": "文件名"
+    },
+    {
+      "name": "url_invalid_toast",
+      "value": "仅可下载以\"http\"或\"https\"开头的网址"
+    },
+    {
+      "name": "rename_download",
+      "value": "重命名"
+    },
+    {
+      "name": "copy_download_link",
+      "value": "复制下载链接"
+    },
+    {
+      "name": "copy_text",
+      "value": "复制文本"
+    },
+    {
+      "name": "open_action",
+      "value": "打开"
+    },
+    {
+      "name": "delete_task_confirm",
+      "value": "删除这个下载任务吗？"
+    },
+    {
+      "name": "delete_task_with_file_confirm",
+      "value": "这会同时删除文件，你确定吗？"
+    },
+    {
+      "name": "delete_tasks_confirm",
+      "value": "你确定删除这些下载任务吗 (总共 %1$d 个任务)？"
+    },
+    {
+      "name": "delete_with_file_option",
+      "value": "同时删除已下载的文件"
+    },
+    {
+      "name": "no_app_to_open",
+      "value": "找不到相关应用来打开文件"
+    },
+    {
+      "name": "file_not_exist",
+      "value": "文件不存在"
+    },
+    {
+      "name": "download_failed_detail",
+      "value": "下载失败：%1$s"
+    },
+    {
+      "name": "waiting_for_network",
+      "value": "等待网络连接"
+    },
+    {
+      "name": "na_text",
+      "value": "N/A"
+    },
+    {
+      "name": "size_progress",
+      "value": "%1$s/%2$s"
+    },
+    {
+      "name": "size_only",
+      "value": "%1$s"
+    },
+    {
+      "name": "pair_text",
+      "value": "%1$s • %2$s"
+    },
+    {
+      "name": "triple_text",
+      "value": "%1$s • %2$s • %3$s"
+    },
+    {
+      "name": "save_page_title",
+      "value": "保存网页"
+    },
+    {
+      "name": "save_page_name_hint",
+      "value": "标题"
+    },
+    {
+      "name": "save_as_pdf",
+      "value": "保存为 PDF"
+    },
+    {
+      "name": "page_saved_to_offline",
+      "value": "网页已保存至：书签 > 离线页面"
+    },
+    {
+      "name": "view_action",
+      "value": "查看"
+    },
+    {
+      "name": "open_in_background",
+      "value": "后台打开"
+    },
+    {
+      "name": "open_new_tab_short",
+      "value": "新标签打开"
+    },
+    {
+      "name": "offline_empty_hint",
+      "value": "下列为保存的网页，无论手机是否联网你都可以浏览它们。"
+    },
+    {
+      "name": "export_action",
+      "value": "导出"
+    },
+    {
+      "name": "offline_delete_name_confirm",
+      "value": "你确定删除 %1$s 吗？"
+    },
+    {
+      "name": "site_not_supported",
+      "value": "不支持该网站"
+    },
+    {
+      "name": "res_sniffer_unsupported",
+      "value": "该网站不支持资源嗅探"
+    },
+    {
+      "name": "translate_hint",
+      "value": "文字"
+    },
+    {
+      "name": "translate_source_language",
+      "value": "源语言"
+    },
+    {
+      "name": "translate_target_language",
+      "value": "目标语言"
+    },
+    {
+      "name": "translate_swap_language",
+      "value": "交换语言"
+    },
+    {
+      "name": "translate_clear_text",
+      "value": "清除文本"
+    },
+    {
+      "name": "translate_exit",
+      "value": "退出"
+    },
+    {
+      "name": "translate_wait",
+      "value": "稍等片刻…"
+    },
+    {
+      "name": "scripts_for_host",
+      "value": "作用于 %1$s 的脚本"
+    },
+    {
+      "name": "orig_ic",
+      "value": "实验"
+    },
+    {
+      "name": "orig_to",
+      "value": "操作设定"
+    },
+    {
+      "name": "orig_cm",
+      "value": "滑动屏幕前进后退"
+    },
+    {
+      "name": "orig_a1l",
+      "value": "使用音量键翻页"
+    },
+    {
+      "name": "orig_hq",
+      "value": "启用视频播放器手势"
+    },
+    {
+      "name": "orig_hr",
+      "value": "如果可能，在全屏播放视频时允许滑动屏幕以调整视频进度、屏幕亮度、设备音量"
+    },
+    {
+      "name": "orig_m5",
+      "value": "键盘快捷键"
+    },
+    {
+      "name": "orig_hj",
+      "value": "启用内建规则"
+    },
+    {
+      "name": "orig_hk",
+      "value": "内建规则仅拦截常见广告"
+    },
+    {
+      "name": "orig_ew",
+      "value": "包括拦截的规则、标记的广告"
+    },
+    {
+      "name": "orig_jf",
+      "value": "规则订阅"
+    },
+    {
+      "name": "orig_jg",
+      "value": "订阅 Adblock Plus 规则列表"
+    },
+    {
+      "name": "orig_ia",
+      "value": "自动展开网页全文"
+    },
+    {
+      "name": "orig_ib",
+      "value": "打开网页时自动展开网页中折叠的内容"
+    },
+    {
+      "name": "orig_t9",
+      "value": "搜索工具栏"
+    },
+    {
+      "name": "orig_hn",
+      "value": "启用搜索工具栏"
+    },
+    {
+      "name": "orig_kt",
+      "value": "图像"
+    },
+    {
+      "name": "orig_cx",
+      "value": "已禁止"
+    },
+    {
+      "name": "orig_qw",
+      "value": "弹出式窗口"
+    },
+    {
+      "name": "orig_ch",
+      "value": "优先询问"
+    },
+    {
+      "name": "orig_dg",
+      "value": "基本"
+    },
+    {
+      "name": "orig_di",
+      "value": "权限"
+    },
+    {
+      "name": "orig_dx",
+      "value": "剪贴板"
+    },
+    {
+      "name": "orig_oz",
+      "value": "打开应用"
+    },
+    {
+      "name": "orig_mh",
+      "value": "位置信息"
+    },
+    {
+      "name": "orig_q5",
+      "value": "页面重定向"
+    },
+    {
+      "name": "orig_q_",
+      "value": "重定向到非同源页面前先询问"
+    },
+    {
+      "name": "orig_redirect_ask",
+      "value": "允许页面重定向吗？"
+    },
+    {
+      "name": "orig_redirect_ask_host",
+      "value": "允许页面重定向到 %s 吗？"
+    },
+    {
+      "name": "orig_redirect_allow_once",
+      "value": "允许一次"
+    },
+    {
+      "name": "orig_r4",
+      "value": "返回不重载"
+    },
+    {
+      "name": "orig_ad",
+      "value": "新建标签"
+    },
+    {
+      "name": "orig_pl",
+      "value": "下一个标签"
+    },
+    {
+      "name": "orig_pk",
+      "value": "上一个标签"
+    },
+    {
+      "name": "orig_pg",
+      "value": "网页后退"
+    },
+    {
+      "name": "orig_ph",
+      "value": "网页前进"
+    },
+    {
+      "name": "orig_pf",
+      "value": "关闭标签"
+    },
+    {
+      "name": "orig_t3",
+      "value": "展示"
+    },
+    {
+      "name": "orig_kn",
+      "value": "HTML 代码"
+    },
+    {
+      "name": "orig_d0",
+      "value": "粗体"
+    },
+    {
+      "name": "orig_lu",
+      "value": "斜体"
+    },
+    {
+      "name": "orig_su",
+      "value": "线条"
+    },
+    {
+      "name": "orig_t2",
+      "value": "隐藏"
+    },
+    {
+      "name": "orig_j3",
+      "value": "透明"
+    },
+    {
+      "name": "orig_j5",
+      "value": "图标优先"
+    },
+    {
+      "name": "orig_k9",
+      "value": "帮助"
+    },
+    {
+      "name": "orig_ot",
+      "value": "一个过滤规则一行。"
+    },
+    {
+      "name": "orig_z_",
+      "value": "警告"
+    },
+    {
+      "name": "orig_m_",
+      "value": "了解更多"
+    },
+    {
+      "name": "orig_yo",
+      "value": "安全浏览允许 WebView 通过验证链接来防止恶意软件和网络钓鱼攻击"
+    },
+    {
+      "name": "orig_yx",
+      "value": "请小心，忽略 SSL 证书警告可能会使网站的连接不安全"
+    },
+    {
+      "name": "orig_a1o",
+      "value": "现在你可以将手机连上电脑，然后在 Chrome 电脑版上通过 \"chrome://inspect\" 来调试网页。别忘了先开启设置中开发者选项里的 USB 调试。"
+    },
+    {
+      "name": "orig_n_",
+      "value": "SSL 证书用于验证网站身份和加密连接。这就像是把信放在信封中再寄出，只有你和网站可以拆开这封信。\n\n一旦你忽略 SSL 警告，则与网站的连接可能不安全，这意味着与网站传输的数据可能被人窃取。这就像把信放在一个破损的信封上然后寄出它，伪造证书的人可以拆开它。"
+    },
+    {
+      "name": "orig_yw",
+      "value": "我了解这可能导致连接不安全"
+    },
+    {
+      "name": "orig_a4",
+      "value": "收藏"
+    },
+    {
+      "name": "orig_gf",
+      "value": "已禁用"
+    },
+    {
+      "name": "orig_ni",
+      "value": "使用地址栏时，从下列内容获取建议"
+    },
+    {
+      "name": "orig_cr",
+      "value": "禁止"
+    },
+    {
+      "name": "orig_z3",
+      "value": "重置网站设定"
+    },
+    {
+      "name": "orig_bc",
+      "value": "添加例外网站"
+    },
+    {
+      "name": "orig_i4",
+      "value": "例外"
+    },
+    {
+      "name": "orig_g1",
+      "value": "为特定网站关闭电脑模式。"
+    },
+    {
+      "name": "orig_g2",
+      "value": "为特定网站打开电脑模式。"
+    },
+    {
+      "name": "orig_bi",
+      "value": "为特定网站设置浏览器标识。"
+    },
+    {
+      "name": "orig_kv",
+      "value": "禁止特定网站加载图像。"
+    },
+    {
+      "name": "orig_ku",
+      "value": "允许特定网站显示图像。"
+    },
+    {
+      "name": "orig_m0",
+      "value": "允许网页运行 JavaScript"
+    },
+    {
+      "name": "orig_lz",
+      "value": "禁止特定网站运行 JavaScript。"
+    },
+    {
+      "name": "orig_ly",
+      "value": "允许特定网站运行 JavaScript。"
+    },
+    {
+      "name": "orig_a12",
+      "value": "电脑模式下的浏览器标识"
+    },
+    {
+      "name": "orig_a13",
+      "value": "简化浏览器标识"
+    },
+    {
+      "name": "orig_a14",
+      "value": "从浏览器标识中移除设备信息及次要版本信息"
+    },
+    {
+      "name": "orig_a0b",
+      "value": "解锁"
+    },
+    {
+      "name": "orig_ml",
+      "value": "锁定"
+    },
+    {
+      "name": "orig_oy",
+      "value": "打开全部"
+    },
+    {
+      "name": "orig_o0",
+      "value": "该网站请求打开你的应用，是否继续？"
+    },
+    {
+      "name": "orig_c7",
+      "value": "允许网站打开 %1$s 吗？"
+    },
+    {
+      "name": "orig_zl",
+      "value": "操作失败"
+    },
+    {
+      "name": "orig_pm",
+      "value": "无操作"
+    },
+    {
+      "name": "orig_pu",
+      "value": "返回顶部"
+    },
+    {
+      "name": "orig_pe",
+      "value": "滑到底部"
+    },
+    {
+      "name": "orig_po",
+      "value": "打开书签"
+    },
+    {
+      "name": "orig_pq",
+      "value": "打开历史"
+    },
+    {
+      "name": "orig_qa",
+      "value": "向上翻页"
+    },
+    {
+      "name": "orig_q1",
+      "value": "向下翻页"
+    },
+    {
+      "name": "orig_pt",
+      "value": "显示标签面板"
+    },
+    {
+      "name": "orig_pr",
+      "value": "打开设置"
+    },
+    {
+      "name": "orig_pp",
+      "value": "打开下载"
+    },
+    {
+      "name": "orig_pd",
+      "value": "打开 AI 面板"
+    },
+    {
+      "name": "orig_pn",
+      "value": "打开书签对话框"
+    },
+    {
+      "name": "orig_vp",
+      "value": "标签页行为"
+    },
+    {
+      "name": "orig_j7",
+      "value": "特性行为"
+    },
+    {
+      "name": "orig_bg",
+      "value": "地址栏行为"
+    },
+    {
+      "name": "orig_a1r",
+      "value": "网页行为"
+    },
+    {
+      "name": "orig_zu",
+      "value": "点击下列按钮来设置它的长按事件，长按查看它的事件。你也可以滑动工具栏来设置滑动事件。"
+    },
+    {
+      "name": "orig_sv",
+      "value": "矩形"
+    },
+    {
+      "name": "orig_j2",
+      "value": "多彩"
+    },
+    {
+      "name": "orig_sr",
+      "value": "模糊"
+    },
+    {
+      "name": "orig_dv",
+      "value": "清除网站图标缓存"
+    },
+    {
+      "name": "orig_dw",
+      "value": "请注意，这会清除所有主页收藏的图标。图标会在你下次访问该网站时下载。"
+    },
+    {
+      "name": "orig_uf",
+      "value": "皮肤"
+    },
+    {
+      "name": "orig_cy",
+      "value": "模糊效果"
+    },
+    {
+      "name": "orig_cz",
+      "value": "为应用启用模糊效果，部分设备可能不支持"
+    },
+    {
+      "name": "orig_tu",
+      "value": "在设置中显示背景"
+    },
+    {
+      "name": "orig_tv",
+      "value": "将在下次打开设置时生效"
+    },
+    {
+      "name": "orig_yj",
+      "value": "标题不能为空"
+    },
+    {
+      "name": "orig_a11",
+      "value": "浏览器标识不能为空"
+    },
+    {
+      "name": "orig_et",
+      "value": "自定义 CSS"
+    },
+    {
+      "name": "orig_s3",
+      "value": "启动时恢复未关闭标签"
+    },
+    {
+      "name": "orig_tz",
+      "value": "显示撤销关闭标签的提示"
+    },
+    {
+      "name": "orig_u0",
+      "value": "如果开启了隐身模式，则不会显示提示"
+    },
+    {
+      "name": "orig_vs",
+      "value": "标签页设置"
+    },
+    {
+      "name": "orig_s5",
+      "value": "开启\"隐身模式\"时不会恢复未关闭标签。"
+    },
+    {
+      "name": "orig_rf",
+      "value": "关闭的标签页"
+    },
+    {
+      "name": "orig_y",
+      "value": "清空"
+    },
+    {
+      "name": "orig_jn",
+      "value": "字体"
+    },
+    {
+      "name": "orig_il",
+      "value": "导出成功"
+    },
+    {
+      "name": "orig_ue",
+      "value": "搜索框"
+    },
+    {
+      "name": "orig_ub",
+      "value": "背景"
+    },
+    {
+      "name": "orig_a1v",
+      "value": "宽度"
+    },
+    {
+      "name": "orig_k8",
+      "value": "高度"
+    },
+    {
+      "name": "orig_en",
+      "value": "圆角值"
+    },
+    {
+      "name": "orig_jo",
+      "value": "字体风格"
+    },
+    {
+      "name": "orig_b3",
+      "value": "自适应"
+    },
+    {
+      "name": "orig_ow",
+      "value": "不透明度"
+    },
+    {
+      "name": "orig_v3",
+      "value": "描边粗细"
+    },
+    {
+      "name": "orig_v2",
+      "value": "描边不透明度"
+    },
+    {
+      "name": "orig_st",
+      "value": "搜索框样式"
+    },
+    {
+      "name": "orig_yc",
+      "value": "主题色"
+    },
+    {
+      "name": "orig_j4",
+      "value": "图标样式"
+    },
+    {
+      "name": "orig_j1",
+      "value": "图标色彩"
+    },
+    {
+      "name": "orig_sq",
+      "value": "搜索框效果"
+    },
+    {
+      "name": "orig_t1",
+      "value": "搜索区域"
+    },
+    {
+      "name": "orig_j0",
+      "value": "清除图标"
+    },
+    {
+      "name": "orig_go",
+      "value": "下载目录"
+    },
+    {
+      "name": "orig_bf",
+      "value": "下载器"
+    },
+    {
+      "name": "orig_in",
+      "value": "外置视频播放器"
+    },
+    {
+      "name": "orig_dr",
+      "value": "退出时清除数据"
+    },
+    {
+      "name": "orig_pi",
+      "value": "手势，快捷方式，功能键"
+    },
+    {
+      "name": "orig_l6",
+      "value": "导入/备份书签"
+    },
+    {
+      "name": "orig_l1",
+      "value": "导入数据"
+    },
+    {
+      "name": "orig_f7",
+      "value": "导出数据"
+    },
+    {
+      "name": "orig_ih",
+      "value": "导出书签、设置、脚本和广告规则"
+    },
+    {
+      "name": "orig_ti",
+      "value": "设置默认浏览器"
+    },
+    {
+      "name": "orig_ht",
+      "value": "输入密码"
+    },
+    {
+      "name": "orig_hu",
+      "value": "你正在导出隐私数据，请输入密码以加密数据。请牢记密码，如果密码丢失，你将无法导入其中加密的数据。"
+    },
+    {
+      "name": "orig_ke",
+      "value": "密码"
+    },
+    {
+      "name": "orig_s2",
+      "value": "这将在下次启动应用时生效，你希望立即重启应用以生效吗？"
+    },
+    {
+      "name": "orig_er",
+      "value": "重启应用"
+    },
+    {
+      "name": "orig_ym",
+      "value": "自定义主页"
+    },
+    {
+      "name": "orig_f4",
+      "value": "数据已清除"
+    },
+    {
+      "name": "orig_rs",
+      "value": "这将仅在启用 JavaScript 时生效。"
+    },
+    {
+      "name": "orig_a0q",
+      "value": "开始更新…"
+    },
+    {
+      "name": "orig_h3",
+      "value": "正在开始下载…"
+    },
+    {
+      "name": "orig_a0k",
+      "value": "订阅规则更新完成。"
+    },
+    {
+      "name": "orig_b8",
+      "value": "添加规则订阅"
+    },
+    {
+      "name": "orig_a0z",
+      "value": "链接无效。"
+    },
+    {
+      "name": "orig_jd",
+      "value": "此规则订阅已存在。"
+    },
+    {
+      "name": "orig_hd",
+      "value": "编辑规则订阅"
+    },
+    {
+      "name": "orig_jr",
+      "value": "强制缩放"
+    },
+    {
+      "name": "orig_qx",
+      "value": "网站需先询问并得到许可才能显示弹出式窗口"
+    },
+    {
+      "name": "orig_b4",
+      "value": "为特定网站关闭广告拦截。"
+    },
+    {
+      "name": "orig_b5",
+      "value": "为特定网站打开广告拦截。"
+    },
+    {
+      "name": "orig_uc",
+      "value": "皮肤已变更"
+    },
+    {
+      "name": "orig_tm",
+      "value": "云同步"
+    },
+    {
+      "name": "orig_l_",
+      "value": "下载脚本"
+    },
+    {
+      "name": "orig_l9",
+      "value": "导入脚本"
+    },
+    {
+      "name": "orig_ro",
+      "value": "该脚本不完整且无法运行，你想要下载完整脚本吗？"
+    },
+    {
+      "name": "orig_sl",
+      "value": "代码 (JavaScript)"
+    },
+    {
+      "name": "orig_yh",
+      "value": "添加 Metadata 块"
+    },
+    {
+      "name": "orig_mz",
+      "value": "此脚本没有 Metadata 块所以无法保存。您想要为其添加一个默认的 Metadata 块吗？"
+    },
+    {
+      "name": "orig_zx",
+      "value": "百度翻译"
+    },
+    {
+      "name": "orig_zy",
+      "value": "谷歌翻译"
+    },
+    {
+      "name": "orig_cn",
+      "value": "色彩"
+    },
+    {
+      "name": "orig_yd",
+      "value": "暗色"
+    },
+    {
+      "name": "orig_ye",
+      "value": "亮色"
+    },
+    {
+      "name": "orig_fd",
+      "value": "默认"
+    },
+    {
+      "name": "orig_ud",
+      "value": "Logo"
+    },
+    {
+      "name": "orig_tl",
+      "value": "高级"
+    },
+    {
+      "name": "orig_ua",
+      "value": "字体大小"
+    },
+    {
+      "name": "orig_j6",
+      "value": "文字"
+    },
+    {
+      "name": "orig_qr",
+      "value": "图片"
+    },
+    {
+      "name": "orig_ez",
+      "value": "重置"
+    },
+    {
+      "name": "orig_rw",
+      "value": "重置为默认设置"
+    },
+    {
+      "name": "orig_g8",
+      "value": "你确定继续吗？"
+    },
+    {
+      "name": "orig_y9",
+      "value": "文字"
+    },
+    {
+      "name": "orig_ss",
+      "value": "透明"
+    },
+    {
+      "name": "orig_oj",
+      "value": "无"
+    },
+    {
+      "name": "orig_bold_italic",
+      "value": "粗体 斜体"
+    },
+    {
+      "name": "orig_ab",
+      "value": "修改"
+    },
+    {
+      "name": "orig_it",
+      "value": "向上、下、左、右拖动悬浮球可设置对应动作"
+    },
+    {
+      "name": "log_file_title",
+      "value": "开启日志"
+    },
+    {
+      "name": "log_file_desc",
+      "value": "开启后 WARN/ERROR 级日志追加写入本地日志文件，可随时导出，导出后自动删除本地日志。"
+    },
+    {
+      "name": "log_verbose_title",
+      "value": "详细日志"
+    },
+    {
+      "name": "log_verbose_desc",
+      "value": "开启后记录 DEBUG/INFO 等全部等级日志，日志文件体积可能较大。"
+    },
+    {
+      "name": "log_export_title",
+      "value": "导出日志"
+    },
+    {
+      "name": "log_export_desc",
+      "value": "将本地日志文件导出到系统文件管理器，导出成功后删除本地日志。"
+    },
+    {
+      "name": "log_export_none",
+      "value": "暂无日志可导出"
+    },
+    {
+      "name": "fold_auto_pc_mode",
+      "value": "展开后打开电脑模式"
+    },
+    {
+      "name": "fold_auto_pc_mode_desc",
+      "value": "当前页不重载，后续页面按电脑模式发请求"
+    },
+    {
+      "name": "fold_auto_close_pc_mode",
+      "value": "合上后关闭电脑模式"
+    },
+    {
+      "name": "fold_auto_close_pc_mode_desc",
+      "value": "合上后自动关闭电脑模式，当前页不重载"
+    },
+    {
+      "name": "fold_pc_mode_current_page",
+      "value": "立即应用当前页面"
+    },
+    {
+      "name": "fold_pc_mode_current_page_desc",
+      "value": "展开或合上切换电脑模式时，当前页立即刷新应用"
+    },
+    {
+      "name": "log_export_done",
+      "value": "日志导出成功"
+    },
+    {
+      "name": "log_export_failed",
+      "value": "日志导出失败"
+    },
+    {
+      "name": "orig_o1",
+      "value": "向上导航"
+    },
+    {
+      "name": "orig_e3",
+      "value": "关闭 %s 标签"
+    },
+    {
+      "name": "orig_gp",
+      "value": "暂停"
+    },
+    {
+      "name": "orig_gq",
+      "value": "恢复"
+    },
+    {
+      "name": "orig_i9",
+      "value": "退出"
+    },
+    {
+      "name": "orig_ji",
+      "value": "下一个"
+    },
+    {
+      "name": "orig_jj",
+      "value": "上一个"
+    },
+    {
+      "name": "orig_vr",
+      "value": "第 %1$d 个标签，共 %2$d 个"
+    },
+    {
+      "name": "orig_qu",
+      "value": "播放速度，当前 %1$s 倍"
+    },
+    {
+      "name": "more",
+      "value": "更多"
+    },
+    {
+      "name": "new_tab",
+      "value": "新标签页"
+    },
+    {
+      "name": "qr_code",
+      "value": "二维码"
+    },
+    {
+      "name": "search_history",
+      "value": "搜索历史"
+    },
+    {
+      "name": "restore_tabs",
+      "value": "恢复标签页"
+    },
+    {
+      "name": "allow",
+      "value": "放行"
+    },
+    {
+      "name": "remove",
+      "value": "移除"
+    },
+    {
+      "name": "web_mask_filter",
+      "value": "网页蒙版滤镜"
+    },
+    {
+      "name": "check_update",
+      "value": "检查更新"
+    },
+    {
+      "name": "terms_of_use",
+      "value": "使用协议"
+    },
+    {
+      "name": "privacy_policy",
+      "value": "隐私政策"
+    },
+    {
+      "name": "join_qq_group",
+      "value": "加入 QQ 群组"
+    },
+    {
+      "name": "contact_by_email",
+      "value": "通过邮件联系我"
+    },
+    {
+      "name": "wechat_account",
+      "value": "微信公众号"
+    },
+    {
+      "name": "help_translate",
+      "value": "协助翻译"
+    },
+    {
+      "name": "page_saved",
+      "value": "页面已保存"
+    },
+    {
+      "name": "widget_white_solid_name",
+      "value": "Uia · 白色实心"
+    },
+    {
+      "name": "widget_white_solid_desc",
+      "value": "白色搜索框"
+    },
+    {
+      "name": "widget_white_transparent_name",
+      "value": "Uia · 白色透明"
+    },
+    {
+      "name": "widget_white_transparent_desc",
+      "value": "透明底 + 白色描边"
+    },
+    {
+      "name": "widget_black_solid_name",
+      "value": "Uia · 黑色实心"
+    },
+    {
+      "name": "widget_black_solid_desc",
+      "value": "深色搜索框"
+    },
+    {
+      "name": "widget_black_transparent_name",
+      "value": "Uia · 黑色透明"
+    },
+    {
+      "name": "widget_black_transparent_desc",
+      "value": "透明底 + 深色描边"
+    },
+    {
+      "name": "shortcut_scan_qr",
+      "value": "扫描二维码"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "搜索"
+    },
+    {
+      "name": "shortcut_history",
+      "value": "历史"
+    },
+    {
+      "name": "shortcut_bookmark",
+      "value": "书签"
+    },
+    {
+      "name": "webpage",
+      "value": "网页"
+    },
+    {
+      "name": "bookmark_folder",
+      "value": "文件夹"
+    },
+    {
+      "name": "orig_b0",
+      "value": "查看图片"
+    },
+    {
+      "name": "orig_aq",
+      "value": "保存图片"
+    },
+    {
+      "name": "orig_a1",
+      "value": "下载图片"
+    },
+    {
+      "name": "orig_ts",
+      "value": "分享图片"
+    },
+    {
+      "name": "orig_sw",
+      "value": "以图搜图"
+    },
+    {
+      "name": "orig_ak",
+      "value": "看图模式"
+    },
+    {
+      "name": "orig_ah",
+      "value": "页面信息"
+    },
+    {
+      "name": "orig_u",
+      "value": "复制链接文本"
+    },
+    {
+      "name": "orig_m2",
+      "value": "加入 Telegram 群组"
+    },
+    {
+      "name": "orig_qj",
+      "value": "保存的密码"
+    },
+    {
+      "name": "orig_g",
+      "value": "空白页"
+    },
+    {
+      "name": "orig_cs",
+      "value": "拦截第三方 Cookies"
+    },
+    {
+      "name": "orig_e",
+      "value": "添加到主页收藏"
+    },
+    {
+      "name": "more_options",
+      "value": "更多选项"
+    },
+    {
+      "name": "home_fav_sort",
+      "value": "排序"
+    },
+    {
+      "name": "edit_home_fav",
+      "value": "编辑主页收藏"
+    },
+    {
+      "name": "copy_image",
+      "value": "复制图片"
+    },
+    {
+      "name": "required_field_hint",
+      "value": "%s 为必填项"
+    },
+    {
+      "name": "home_fav_title_hint",
+      "value": "标题"
+    },
+    {
+      "name": "home_fav_addr_hint",
+      "value": "地址"
+    },
+    {
+      "name": "qr_url_too_long",
+      "value": "链接太长，无法生成二维码"
+    },
+    {
+      "name": "qr_saved",
+      "value": "二维码已保存"
+    },
+    {
+      "name": "take_photo",
+      "value": "拍照"
+    },
+    {
+      "name": "choose_file",
+      "value": "选择文件"
+    },
+    {
+      "name": "menu_day_mode",
+      "value": "日间模式"
+    },
+    {
+      "name": "menu_exit_incognito",
+      "value": "退出隐身"
+    },
+    {
+      "name": "menu_mobile_site",
+      "value": "手机模式"
+    },
+    {
+      "name": "menu_exit_fullscreen",
+      "value": "关闭全屏"
+    },
+    {
+      "name": "menu_disable_adblock",
+      "value": "关闭拦截"
+    },
+    {
+      "name": "menu_close_reader",
+      "value": "关闭阅读模式"
+    },
+    {
+      "name": "delete_confirm_tpl",
+      "value": "这将删除 %1$s。"
+    },
+    {
+      "name": "delete_folder_msg_tpl",
+      "value": "这将删除文件夹 %1$s 及其中的书签。"
+    },
+    {
+      "name": "delete_selected_count",
+      "value": "选中的 %1$d 个项目将被删除。"
+    },
+    {
+      "name": "clear_history_scope_msg",
+      "value": "这将清空%1$s的历史记录。"
+    },
+    {
+      "name": "reset_menu_msg",
+      "value": "这将重置为默认菜单。"
+    },
+    {
+      "name": "reset_long_press_menu_msg",
+      "value": "这将重置为默认长按菜单。"
+    },
+    {
+      "name": "reset_site_conf_msg",
+      "value": "这将重置 %1$s 的站点设定。"
+    },
+    {
+      "name": "redownload_confirm_msg",
+      "value": "这将删除已有文件并重新下载 %1$s。"
+    },
+    {
+      "name": "webdav_bookmark_conflict",
+      "value": "书签冲突"
+    },
+    {
+      "name": "webdav_conflict_cloud",
+      "value": "云端"
+    },
+    {
+      "name": "webdav_conflict_local",
+      "value": "本地"
+    },
+    {
+      "name": "webdav_conflict_choose",
+      "value": "请选择一个数据版本，云端上次更新时间为 %1$s。"
+    },
+    {
+      "name": "unknown_time",
+      "value": "未知"
+    },
+    {
+      "name": "webdav_sync_failed",
+      "value": "同步失败"
+    },
+    {
+      "name": "webdav_sync_done",
+      "value": "同步完成"
+    },
+    {
+      "name": "webdav_bookmarks_updated",
+      "value": "书签已更新"
+    },
+    {
+      "name": "webdav_conflict_changed",
+      "value": "检测到冲突后，书签又有更改。请重新同步。"
+    },
+    {
+      "name": "warning",
+      "value": "警告"
+    },
+    {
+      "name": "sync_data",
+      "value": "同步的数据"
+    },
+    {
+      "name": "sync_data_none",
+      "value": "无"
+    },
+    {
+      "name": "sync_data_bookmarks",
+      "value": "书签"
+    },
+    {
+      "name": "sync_data_home_favorites",
+      "value": "主页收藏"
+    },
+    {
+      "name": "sync_data_settings",
+      "value": "设置"
+    },
+    {
+      "name": "sync_manually",
+      "value": "手动同步"
+    },
+    {
+      "name": "auto_sync",
+      "value": "自动同步"
+    },
+    {
+      "name": "webdav_confirm_upload",
+      "value": "你确认上传本地数据来覆盖云端数据吗？"
+    },
+    {
+      "name": "webdav_confirm_download",
+      "value": "你确认使用云端数据来覆盖本地数据吗？"
+    },
+    {
+      "name": "webdav_overwrite_remote",
+      "value": "用本地数据覆盖云端数据"
+    },
+    {
+      "name": "webdav_overwrite_local",
+      "value": "用云端数据覆盖本地数据"
+    },
+    {
+      "name": "webdav_merge_data",
+      "value": "合并本地与云端数据"
+    },
+    {
+      "name": "webdav_synced_at",
+      "value": "已同步 %1$s"
+    },
+    {
+      "name": "webdav_never_synced",
+      "value": "从未同步"
+    },
+    {
+      "name": "webdav_no_configuration",
+      "value": "无配置"
+    },
+    {
+      "name": "webdav_err_merge_prefix",
+      "value": "无法合并：%1$s"
+    },
+    {
+      "name": "webdav_err_push_prefix",
+      "value": "无法推送：%1$s"
+    },
+    {
+      "name": "webdav_err_pull_prefix",
+      "value": "无法拉取：%1$s"
+    }
+  ]
+}
