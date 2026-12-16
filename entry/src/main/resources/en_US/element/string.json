@@ -141,6 +141,10 @@
       "value": "Add to home screen"
     },
     {
+      "name": "add_shortcut_title",
+      "value": "Add shortcut"
+    },
+    {
       "name": "shortcut_created",
       "value": "Created home screen shortcut for %s"
     },

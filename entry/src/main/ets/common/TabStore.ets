@@ -84,10 +84,11 @@ export class TabStore {
     return false
   }
 
-  // restore_tabs 数组重建标签列表并选中 selected 项（快照已含 title）
+  // restore_tabs 数组重建标签列表并选中 selected 项（快照已含 title）。
+  // selected 无有效命中（-1/越界/指向被过滤项）时选末位
   restoreSaved(saved: SavedTab[], savedIndex: number): void {
     const tabs: TabItem[] = []
-    let restoredActiveIndex = 0
+    let restoredActiveIndex = -1
     for (let i = 0; i < saved.length; i++) {
       const entry = saved[i]
       if (entry.incognito || entry.url === '' || entry.url === 'about:blank') {
@@ -109,7 +110,7 @@ export class TabStore {
     }
     this.tabs = tabs
     if (restoredActiveIndex < 0 || restoredActiveIndex >= tabs.length) {
-      restoredActiveIndex = 0
+      restoredActiveIndex = tabs.length - 1
     }
     this.currentIndex = restoredActiveIndex
   }
@@ -695,8 +696,8 @@ export class TabStore {
 
   saveSnapshot(settings: AppSettings): void {
     const saved: SavedTab[] = []
-    let activeIndex = 0
-    const current = this.tabs[this.currentIndex]
+    // -1 = 当前标签未入快照（主页/隐身/空白），恢复时选末位
+    let activeIndex = -1
     for (let i = 0; i < this.tabs.length; i++) {
       const tab = this.tabs[i]
       if (this.isPrivateForRecords(tab) || tab.isHomePage() || tab.url === '' || tab.url === 'about:blank' || tab.pendingWindow) {
@@ -706,9 +707,6 @@ export class TabStore {
         activeIndex = saved.length
       }
       saved.push(new SavedTab(tab.url, false, tab.title))
-    }
-    if (current !== undefined && this.isPrivateForRecords(current)) {
-      activeIndex = saved.length
     }
     settings.saveTabsSnapshotSync(saved, activeIndex)
   }

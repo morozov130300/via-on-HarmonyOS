@@ -1,10 +1,6 @@
 {
   "string": [
     {
-      "name": "page_show",
-      "value": "npm 包中的页面"
-    },
-    {
       "name": "module_desc",
       "value": "Uia 浏览器主模块"
     },
@@ -171,6 +167,10 @@
     {
       "name": "add_to_desktop",
       "value": "添加到桌面"
+    },
+    {
+      "name": "add_shortcut_title",
+      "value": "添加桌面快捷方式"
     },
     {
       "name": "shortcut_created",

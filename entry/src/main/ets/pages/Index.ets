@@ -167,6 +167,8 @@ struct Index {
   @Local showMenu: boolean = false
   @Local showOpenHarmonyScanner: boolean = false
   @Local showFindBar: boolean = false
+  // 划词查找预填文本（非空优先于缓存恢复）
+  @Local findInitialText: string = ''
 
   @Local showAi: boolean = false
   // b9/g 面板呈现参数（ba() 时计算）：附件、绑定线程、宽高
@@ -725,11 +727,7 @@ struct Index {
       return true
     }
     if (this.showFindBar) {
-      this.showFindBar = false
-      try {
-        this.tabStore.current().controller.clearMatches()
-      } catch (error) {
-      }
+      this.closeFindBar()
       return true
     }
     return false
@@ -910,37 +908,31 @@ struct Index {
     }
   }
 
-  // restoreclosedtabs=2：启动时优先询问是否恢复未关闭标签
+  // restoreclosedtabs=2：启动时优先询问是否恢复未关闭标签。
+  // 对齐原版 B1：展示前即消费快照（原版先捕获数据再归档记录），
+  // 弹窗为单「确定」按钮（android.R.string.ok），返回关闭弹窗即不恢复且不再重复询问
   private askPendingRestore(): void {
     const pending = AppStorage.get<string>('uia_pending_restore_tabs') ?? ''
     if (pending === '') {
       return
     }
     const activeIndex = AppStorage.get<number>('uia_pending_restore_index') ?? 0
+    AppStorage.setOrCreate('uia_pending_restore_tabs', '')
+    AppStorage.setOrCreate('uia_pending_restore_index', 0)
     showViaConfirm(this.getUIContext(), {
       message: $r('app.string.restore_session_ask'),
-      primaryButton: {
-        value: $r('app.string.cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: $r('app.string.restore_btn'),
-        action: () => {
+      confirm: {
+        value: $r('app.string.confirm'),
+        action: (): void => {
           try {
             const saved = JSON.parse(pending) as SavedTab[]
             this.tabStore.restoreSaved(saved, activeIndex)
           } catch (error) {
             console.error(`restore pending tabs failed: ${error instanceof Error ? error.message : String(error)}`)
-          } finally {
-            AppStorage.setOrCreate('uia_pending_restore_tabs', '')
-            AppStorage.setOrCreate('uia_pending_restore_index', 0)
           }
         }
       },
-      cancel: () => {
-      },
-      autoCancel: false
+      autoCancel: true
     })
   }
 
@@ -1293,12 +1285,7 @@ struct Index {
       return true
     }
     if (this.showFindBar) {
-      this.showFindBar = false
-      try {
-        this.tabStore.current().controller.clearMatches()
-      } catch (error) {
-        console.error('clearMatches failed')
-      }
+      this.closeFindBar()
       return true
     }
     // 下载确认层：返回时取消并清理登记。
@@ -1443,12 +1430,7 @@ struct Index {
       return
     }
     if (this.showFindBar) {
-      this.showFindBar = false
-      try {
-        this.tabStore.current().controller.clearMatches()
-      } catch (error) {
-        console.error('clearMatches failed')
-      }
+      this.closeFindBar()
       return
     }
     if (this.downloadConfirm !== null) {
@@ -1698,7 +1680,24 @@ struct Index {
     if (!this.pcMainScene()) {
       return
     }
+    this.openFindBar('')
+  }
+
+  // 打开查找条：initialText 非空 = 划词预填并立即查找；空 = 恢复上次查找词。
+  // 同时淡出 FAB（160ms alpha→0），关闭时浮回。
+  private openFindBar(initialText: string): void {
+    this.findInitialText = initialText
     this.showFindBar = true
+    this.hideFab()
+  }
+
+  // 关闭查找条：复位匹配计数、FAB 浮回；页面高亮保留（导航/刷新才消失）
+  private closeFindBar(): void {
+    this.showFindBar = false
+    const tab = this.tabStore.current()
+    tab.matchOrdinal = -1
+    tab.matchCount = 0
+    this.maybeShowFab()
   }
 
   // 聚焦地址栏（带入当前网址/剪贴板语义同地址栏点击）
@@ -2882,7 +2881,7 @@ struct Index {
         }
         break
       case 'find':
-        this.showFindBar = true
+        this.openFindBar('')
         break
       case 'findNext':
         this.pcFindNext()
@@ -2993,6 +2992,10 @@ struct Index {
                     // 长按菜单「定制菜单」等条目跳转设置页
                     onOpenPage: (page: string): void => {
                       this.openPage(page)
+                    },
+                    // 划词菜单「查找」→ 打开查找条预填划词文本
+                    onFindInPage: (text: string): void => {
+                      this.openFindBar(text)
                     },
                     // 触摸事件全量喂竖滑状态机（action 0=down 1=up 2=move 3=cancel）
                     onAutoHideTouch: (action: number, x: number, y: number): void => {
@@ -3257,7 +3260,7 @@ struct Index {
             this.openPage(page)
           },
           onFindInPage: () => {
-            this.showFindBar = true
+            this.openFindBar('')
           },
           onFreeSelect: (): void => {
             // 当前页进入自由复制模式
@@ -3321,22 +3324,18 @@ struct Index {
         })
       }
       if (this.showFindBar) {
-        // 查找条宽 = 菜单可用边长 —— 贴窗口底部、靠右缘。
-        // 竖屏全宽无差异；横屏宽受限且贴右（与菜单/标签面板同规格）。
-        Row() {
-          FindBar({
-            tab: this.tabStore.current(),
-            onClose: () => {
-              this.showFindBar = false
-            }
-          })
-        }
-        .width(this.menuAvailableSizeVp())
-        .alignItems(VerticalAlign.Center)
-        .position({
-          x: this.windowWidthVp() - this.menuAvailableSizeVp(),
-          y: this.windowHeightVp() - this.bottomBarHeightVp
+        // 查找条全宽锚定内容区：布局 1（顶栏置顶）贴顶，其余贴底；
+        // 百分比定位不依赖窗口/屏幕数值，自由窗口、分屏、悬浮窗下均不越界。
+        FindBar({
+          tab: this.tabStore.current(),
+          initialText: this.findInitialText,
+          anchoredTop: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP,
+          onClose: () => {
+            this.closeFindBar()
+          }
         })
+          .position(this.effectiveLayout() === LAYOUT_TOOLBAR_TOP ? { x: 0, y: 0 } : { x: 0, y: '100%' })
+          .markAnchor(this.effectiveLayout() === LAYOUT_TOOLBAR_TOP ? { y: 0 } : { y: '100%' })
       }
       if (this.showAi) {
         // AI 面板：压暗 0.2。

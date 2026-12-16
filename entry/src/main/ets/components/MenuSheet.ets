@@ -31,11 +31,12 @@ import { UiInsets, applyStatusBarVisible } from '../common/Immersive'
 import { UiaDialogButton } from './UiaDialogButton'
 import { ViaStandardDialog, ViaStandardDialogAction, ViaStandardDialogItem } from './ViaStandardDialog'
 import { showViaToast } from './ViaToast'
-import { dialogTransition, menuTransition, menuTransitionTop, dimTransition } from '../common/Transitions'
+import { dialogTransition, menuTransition, menuTransitionTop, dimTransition, BEZIER_0202_CURVE } from '../common/Transitions'
 import { ViewSource } from '../common/ViewSource'
 import { TAB_BOUNCE_EVENT_ID } from './Toolbar'
 import { clearAllCache } from '../common/DiskCleaner'
 import { pruneScriptCaches } from '../common/GmRuntime'
+import { photoAccessHelper } from '@kit.MediaLibraryKit'
 
 // 「浏览器标识」弹窗选项文案
 class UaChoice {
@@ -156,6 +157,14 @@ export struct MenuSheet {
   @Local ahfTitleShakeX: number = 0
   @Local ahfUrlShakeX: number = 0
   private ahfLastSaveAt: number = 0
+  // 添加到桌面弹窗：图标预览可换图、标题/网址可编辑
+  @Local showAddShortcutDialog: boolean = false
+  @Local scIconPath: string = ''
+  @Local scTitle: string = ''
+  @Local scUrl: string = ''
+  @Local scTitleShakeX: number = 0
+  @Local scUrlShakeX: number = 0
+  private scCustomIcon: boolean = false
   @Local addBookmarkTitle: string = ''
   @Local addBookmarkUrl: string = ''
   // 添加/编辑书签弹窗双页状态（表单页 + 选文件夹页）
@@ -297,6 +306,9 @@ export struct MenuSheet {
       }
       if (this.showAddBookmarkDialog) {
         this.AddBookmarkDialog()
+      }
+      if (this.showAddShortcutDialog) {
+        this.AddShortcutDialog()
       }
     }
     .width('100%')
@@ -1445,6 +1457,116 @@ export struct MenuSheet {
     return Array.from(title)[0]
   }
 
+  // 添加到桌面弹窗：图标预览（48vp，可点击换图）+ 标题/网址输入 + 取消/确定
+  @Builder
+  AddShortcutDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+        Text($r('app.string.add_shortcut_title'))
+          .fontSize('16fp')
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .margin({ bottom: 6 })
+        Row() {
+          // 图标预览 48vp：点击唤起相册选图换图标
+          if (this.scIconPath !== '') {
+            Image(this.scIconPath)
+              .width(48)
+              .height(48)
+              .margin({ left: 16, right: 12, top: 8 })
+              .borderRadius(4)
+              .objectFit(ImageFit.Cover)
+              .onClick(() => {
+                this.pickShortcutIcon()
+              })
+          } else {
+            Column()
+              .width(48)
+              .height(48)
+              .margin({ left: 16, right: 12, top: 8 })
+              .onClick(() => {
+                this.pickShortcutIcon()
+              })
+          }
+          Column() {
+            // 标题输入，空值校验失败时抖动
+            TextInput({ text: this.scTitle, placeholder: $r('app.string.bookmark_title_hint') })
+              .fontSize('14fp')
+              .fontColor($r('app.color.fg'))
+              .placeholderColor($r('app.color.fg_secondary'))
+              .placeholderFont({ size: 14 })
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .height(44)
+              .width('100%')
+              .margin({ bottom: 12 })
+              .border({ width: { top: 1 }, color: $r('app.color.divider') })
+              .translate({ x: this.scTitleShakeX })
+              .onChange((value: string) => {
+                this.scTitle = value
+              })
+            // 网址输入，空值校验失败时抖动
+            TextInput({ text: this.scUrl, placeholder: $r('app.string.bookmark_url_hint') })
+              .fontSize('14fp')
+              .fontColor($r('app.color.fg'))
+              .placeholderColor($r('app.color.fg_secondary'))
+              .placeholderFont({ size: 14 })
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .height(44)
+              .width('100%')
+              .margin({ bottom: 12 })
+              .border({ width: { top: 1 }, color: $r('app.color.divider') })
+              .translate({ x: this.scUrlShakeX })
+              .onChange((value: string) => {
+                this.scUrl = value
+              })
+          }
+          .layoutWeight(1)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Top)
+        Row() {
+          Blank()
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => {
+              this.showAddShortcutDialog = false
+            }
+          })
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
+              this.confirmAddShortcut()
+            }
+          })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      }
+      .width(computeDialogWidthVp())
+      .padding({ top: 12, bottom: 12 })
+      .backgroundColor($r('app.color.dialog_bg'))
+      .borderRadius(18)
+      .border({ width: 1, color: $r('app.color.dialog_border') })
+      .transition(dialogTransition())
+      // 卡片吞掉点击：防止透传到遮罩误关弹窗
+      .onClick(() => {
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor('rgba(0,0,0,0.4)')
+    .transition(dimTransition(240))
+    .onClick(() => {
+      this.showAddShortcutDialog = false
+    })
+  }
+
   // 添加/编辑书签弹窗：双页结构（表单页 + 文件夹选择页），
   // 编辑/新增模式由入口按 URL 是否已入库判定
   @Builder
@@ -2211,48 +2333,353 @@ export struct MenuSheet {
   private static readonly SHORTCUT_CODE_LIMIT: number = 1006620004
   private static readonly SHORTCUT_ICON_MAX_BYTES: number = 100 * 1024
 
+  // 菜单「添加到桌面」：带入当前页网址/标题弹窗；
+  // 主页/内部页网址置空，标题为空时回退应用名
   private addToDesktop(): void {
     const tab = this.tabStore.current()
-    if (tab.isHomePage()) {
-      this.homePageGuard()
-      return
-    }
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const url = tab.url
+    const appName = context.resourceManager.getStringSync($r('app.string.app_name').id)
+    this.scUrl = tab.isHomePage() ? '' : tab.url
     const rawTitle = tab.title.trim()
-    const label = this.clampShortcutLabel(rawTitle !== '' ? rawTitle : hostOf(tab.url))
-    const shortcutId = `via_${md5Hex(url)}`
-    this.resolveShortcutIcon(context, url, label).then((iconPath: string):
-      Promise<productViewManager.CheckShortcutResult> => {
-      const want: Want = {
-        bundleName: context.abilityInfo.bundleName,
-        moduleName: 'entry',
-        abilityName: 'EntryAbility',
-        parameters: { 'uiaUrl': url }
+    this.scTitle = rawTitle !== '' ? rawTitle : appName
+    this.scIconPath = ''
+    this.scCustomIcon = false
+    this.scTitleShakeX = 0
+    this.scUrlShakeX = 0
+    this.showAddShortcutDialog = true
+    this.refreshShortcutPreview()
+  }
+
+  // 弹窗图标预览：站点图标缓存优先，无缓存生成首字符图标
+  private refreshShortcutPreview(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    probeFaviconCache(this.scUrl, context.filesDir).then((found: string): Promise<void> => {
+      if (found !== '') {
+        const path = found.startsWith('file://') ? found.substring(7) : found
+        try {
+          fileIo.statSync(path)
+          this.scIconPath = path
+          return Promise.resolve()
+        } catch (error) {
+          console.error(`stat shortcut preview failed: ${JSON.stringify(error)}`)
+        }
       }
-      return productViewManager.checkPinShortcutPermitted(context, shortcutId, want, label, iconPath, '')
-    }).then((result: productViewManager.CheckShortcutResult): string => {
-      if (result.code !== 0) {
-        this.reportShortcutOutcome(result.code, label)
-        return ''
-      }
-      const tid = result.tid ?? ''
-      if (tid === '') {
-        this.reportShortcutOutcome(-1, label)
-        return ''
-      }
-      this.onClose()
-      return tid
-    }).then((tid: string): Promise<void> => {
-      if (tid === '') {
-        return Promise.resolve()
-      }
-      return productViewManager.requestNewPinShortcut(context, tid).then((): void => {
-        showViaToastOptions(this.getUIContext(), { message: $r('app.string.shortcut_created', label) })
+      return this.generateLetterIcon(context, this.scUrl, this.scTitle, 216,
+        `${context.filesDir}/via_shortcut_preview.png`).then((path: string): void => {
+        this.scIconPath = path
       })
     }).catch((error: BusinessError): void => {
+      console.error(`refresh shortcut preview failed: ${error.code} ${error.message}`)
+    })
+  }
+
+  // 弹窗确认：网址空 → 抖动网址框；标题空 → 抖动标题框；
+  // 通过后按当前编辑值合成图标并走 AGC 校验/请求链路
+  private confirmAddShortcut(): void {
+    const url = this.scUrl.trim()
+    if (url === '') {
+      this.shakeShortcutInput(false)
+      return
+    }
+    const rawTitle = this.scTitle.trim()
+    if (rawTitle === '') {
+      this.shakeShortcutInput(true)
+      return
+    }
+    this.showAddShortcutDialog = false
+    const label = this.clampShortcutLabel(rawTitle)
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    this.resolveShortcutIcon(context, url, rawTitle).then((iconPath: string): Promise<void> => {
+      if (iconPath === '') {
+        this.reportShortcutOutcome(-1, '')
+        return Promise.resolve()
+      }
+      return this.requestDesktopShortcut(context, url, label, iconPath)
+    }).catch((error: BusinessError): void => {
       console.error(`add shortcut failed: ${error.code} ${error.message}`)
-      this.reportShortcutOutcome(error.code, label)
+      this.reportShortcutOutcome(-1, '')
+    })
+  }
+
+  // AGC 校验 → 系统确认弹窗 → 添加结果 toast（toast 参数为网址 host，空取前 32 字符）；
+  // 快捷方式已存在时先移除再重建（对应原版更新路径），toast 用「已更新」
+  private requestDesktopShortcut(context: common.UIAbilityContext, url: string, label: string,
+    iconPath: string): Promise<void> {
+    const shortcutId = `sc_${md5Hex(url)}`
+    const want: Want = {
+      bundleName: context.abilityInfo.bundleName,
+      moduleName: 'entry',
+      abilityName: 'EntryAbility',
+      parameters: { 'uiaUrl': url }
+    }
+    const host = hostOf(url)
+    const toastArg = host !== '' ? host : url.substring(0, 32)
+    let updated = false
+    return productViewManager.checkPinShortcutPermitted(context, shortcutId, want, label, iconPath, '')
+      .then((result: productViewManager.CheckShortcutResult): Promise<string> => {
+        if (result.code === MenuSheet.SHORTCUT_CODE_EXISTS) {
+          updated = true
+          return productViewManager.removePinShortcut(context, shortcutId).then((): Promise<string> => {
+            return productViewManager.checkPinShortcutPermitted(context, shortcutId, want, label, iconPath, '')
+              .then((recheck: productViewManager.CheckShortcutResult): string => {
+                if (recheck.code !== 0) {
+                  this.reportShortcutOutcome(recheck.code, toastArg)
+                  return ''
+                }
+                return recheck.tid ?? ''
+              })
+          }).catch((): string => {
+            this.reportShortcutOutcome(-1, toastArg)
+            return ''
+          })
+        }
+        if (result.code !== 0) {
+          this.reportShortcutOutcome(result.code, toastArg)
+          return Promise.resolve('')
+        }
+        return Promise.resolve(result.tid ?? '')
+      }).then((tid: string): Promise<void> => {
+        if (tid === '') {
+          return Promise.resolve()
+        }
+        this.onClose()
+        return productViewManager.requestNewPinShortcut(context, tid).then((): void => {
+          showViaToastOptions(this.getUIContext(), updated
+            ? { message: $r('app.string.shortcut_updated', toastArg) }
+            : { message: $r('app.string.shortcut_created', toastArg) })
+        })
+      }).catch((error: BusinessError): void => {
+        console.error(`add shortcut failed: ${error.code} ${error.message}`)
+        this.reportShortcutOutcome(error.code, toastArg)
+      })
+  }
+
+  // 抖动：translationX 0→24vp→0、iterations 3
+  private shakeShortcutInput(isTitle: boolean): void {
+    const kf: KeyframeState[] = [
+      {
+        duration: 140,
+        curve: BEZIER_0202_CURVE,
+        event: (): void => {
+          if (isTitle) {
+            this.scTitleShakeX = 24
+          } else {
+            this.scUrlShakeX = 24
+          }
+        }
+      },
+      {
+        duration: 140,
+        curve: BEZIER_0202_CURVE,
+        event: (): void => {
+          if (isTitle) {
+            this.scTitleShakeX = 0
+          } else {
+            this.scUrlShakeX = 0
+          }
+        }
+      }
+    ]
+    this.getUIContext().keyframeAnimateTo({ delay: 0, iterations: 3 }, kf)
+  }
+
+  // 相册选图换图标：原始字节拷贝到沙箱，预览与合成共用
+  private pickShortcutIcon(): void {
+    try {
+      const photoPicker = new photoAccessHelper.PhotoViewPicker()
+      const options = new photoAccessHelper.PhotoSelectOptions()
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE
+      options.maxSelectNumber = 1
+      photoPicker.select(options).then((result: photoAccessHelper.PhotoSelectResult) => {
+        if (result.photoUris.length === 0) {
+          return
+        }
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+        const dst = `${context.filesDir}/via_shortcut_custom.png`
+        const src = fileIo.openSync(result.photoUris[0], fileIo.OpenMode.READ_ONLY)
+        try {
+          fileIo.copyFileSync(src.fd, dst)
+        } finally {
+          fileIo.closeSync(src)
+        }
+        this.scCustomIcon = true
+        this.scIconPath = dst
+      }).catch((error: BusinessError) => {
+        console.error(`pick shortcut icon failed: ${error.code} ${error.message}`)
+      })
+    } catch (error) {
+      console.error('open photo picker failed')
+    }
+  }
+
+  // 最终快捷方式图标：自定义图标 > 站点图标缓存 > 首字符图标；
+  // 一律经 composeShortcutIcon 加 32% 边距导出
+  private resolveShortcutIcon(context: common.UIAbilityContext, url: string,
+    title: string): Promise<string> {
+    if (this.scCustomIcon && this.scIconPath !== '') {
+      return this.composeShortcutIcon(context, this.scIconPath)
+    }
+    return probeFaviconCache(url, context.filesDir).then((found: string): Promise<string> => {
+      if (found !== '') {
+        const path = found.startsWith('file://') ? found.substring(7) : found
+        try {
+          fileIo.statSync(path)
+          return this.composeShortcutIcon(context, path)
+        } catch (error) {
+          console.error(`stat shortcut icon failed: ${JSON.stringify(error)}`)
+        }
+      }
+      return this.generateLetterIcon(context, url, title, 147,
+        `${context.filesDir}/via_shortcut_base.png`).then((path: string): Promise<string> => {
+        return this.composeShortcutIcon(context, path)
+      })
+    })
+  }
+
+  // 合成最终图标：216px 画布，边距底色取源图左上角像素，
+  // 源图等比缩到 68% 居中绘制；PNG 超 100KB 时改存 WebP
+  private composeShortcutIcon(context: common.UIAbilityContext, srcPath: string): Promise<string> {
+    const size = 216
+    const inner = 147
+    const offset = 34
+    const source = image.createImageSource(`file://${srcPath}`)
+    return source.createPixelMap({ desiredPixelFormat: image.PixelMapFormat.RGBA_8888 })
+      .then((src: image.PixelMap): Promise<image.PixelMap> => {
+        return this.readCornerColor(src).then((): image.PixelMap => {
+          return this.drawComposedIcon(src, size, inner, offset)
+        })
+      }).then((composed: image.PixelMap): Promise<string> => {
+        source.release()
+        return this.packShortcutIcon(context, composed)
+      }).catch((error: BusinessError): string => {
+        source.release()
+        console.error(`compose shortcut icon failed: ${error.code} ${error.message}`)
+        return ''
+      })
+  }
+
+  // 按源图左上角色铺 216 画布边距，源图等比缩到 147 居中绘制
+  private drawComposedIcon(src: image.PixelMap, size: number, inner: number,
+    offset: number): image.PixelMap {
+    const info = src.getImageInfoSync()
+    // 等比缩到 147 内（只缩小不放大）
+    const scale = Math.min(inner / info.size.width, inner / info.size.height, 1)
+    const dstW = info.size.width * scale
+    const dstH = info.size.height * scale
+    const pixelMap = image.createPixelMapSync(new ArrayBuffer(size * size * 4), {
+      size: { width: size, height: size },
+      pixelFormat: image.PixelMapFormat.RGBA_8888
+    })
+    const bg = this.cornerColorCache
+    const canvas = new drawing.Canvas(pixelMap)
+    canvas.drawColor(bg.alpha, bg.red, bg.green, bg.blue)
+    canvas.drawImageRect(src, {
+      left: offset + (inner - dstW) / 2,
+      top: offset + (inner - dstH) / 2,
+      right: offset + (inner + dstW) / 2,
+      bottom: offset + (inner + dstH) / 2
+    }, new drawing.SamplingOptions(drawing.FilterMode.FILTER_MODE_LINEAR))
+    src.release()
+    return pixelMap
+  }
+
+  // 打包最终图标：PNG ≤100KB 直接用，超限改存 WebP（quality 80）
+  private packShortcutIcon(context: common.UIAbilityContext, pixelMap: image.PixelMap): Promise<string> {
+    const packer = image.createImagePacker()
+    let webp = false
+    return packer.packToData(pixelMap, { format: 'image/png', quality: 100 })
+      .then((data: ArrayBuffer): Promise<ArrayBuffer> => {
+        if (data.byteLength <= MenuSheet.SHORTCUT_ICON_MAX_BYTES) {
+          return Promise.resolve(data)
+        }
+        webp = true
+        return packer.packToData(pixelMap, { format: 'image/webp', quality: 80 })
+      }).then((data: ArrayBuffer): string => {
+        packer.release()
+        pixelMap.release()
+        const iconPath = `${context.filesDir}/via_shortcut_icon.${webp ? 'webp' : 'png'}`
+        const file = fileIo.openSync(iconPath,
+          fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+        try {
+          fileIo.writeSync(file.fd, data)
+        } finally {
+          fileIo.closeSync(file)
+        }
+        return iconPath
+      }).catch((error: BusinessError): string => {
+        packer.release()
+        pixelMap.release()
+        console.error(`pack shortcut icon failed: ${error.code} ${error.message}`)
+        return ''
+      })
+  }
+
+  // 源图左上角像素色（边距底色），读取失败回退白色
+  private cornerColorCache: common2D.Color = { alpha: 255, red: 255, green: 255, blue: 255 }
+
+  private readCornerColor(src: image.PixelMap): Promise<void> {
+    const buffer = new ArrayBuffer(4)
+    const area: image.PositionArea = {
+      pixels: buffer,
+      offset: 0,
+      stride: 4,
+      region: { x: 0, y: 0, size: { width: 1, height: 1 } }
+    }
+    return src.readPixels(area).then((): void => {
+      const px = new Uint8Array(buffer)
+      this.cornerColorCache = { alpha: px[3], red: px[0], green: px[1], blue: px[2] }
+    }).catch((): void => {
+      this.cornerColorCache = { alpha: 255, red: 255, green: 255, blue: 255 }
+    })
+  }
+
+  // 首字符图标：纯色底（颜色由网址 MD5 派生）+ 居中白色首字符，导出 PNG
+  private generateLetterIcon(context: common.UIAbilityContext, url: string, title: string,
+    size: number, outPath: string): Promise<string> {
+    const buffer = new ArrayBuffer(size * size * 4)
+    const pixelMapOptions: image.InitializationOptions = {
+      size: { width: size, height: size },
+      pixelFormat: image.PixelMapFormat.RGBA_8888
+    }
+    const pixelMap = image.createPixelMapSync(buffer, pixelMapOptions)
+    const canvas = new drawing.Canvas(pixelMap)
+    const bgBrush = new drawing.Brush()
+    bgBrush.setColor(this.shortcutLetterColor(url))
+    canvas.attachBrush(bgBrush)
+    canvas.drawRect(0, 0, size, size)
+    canvas.detachBrush()
+    const cp = title.codePointAt(0)
+    if (cp !== undefined) {
+      const font = new drawing.Font()
+      font.setSize(size / 4)
+      const text = String.fromCodePoint(cp)
+      const textWidth = font.measureText(text, drawing.TextEncoding.TEXT_ENCODING_UTF8)
+      const blob = drawing.TextBlob.makeFromString(text, font)
+      if (blob !== undefined) {
+        const fgBrush = new drawing.Brush()
+        fgBrush.setColor({ alpha: 255, red: 255, green: 255, blue: 255 })
+        canvas.attachBrush(fgBrush)
+        canvas.drawTextBlob(blob, (size - textWidth) / 2, size * 0.62)
+        canvas.detachBrush()
+      }
+    }
+    const packer = image.createImagePacker()
+    return packer.packToData(pixelMap, { format: 'image/png', quality: 100 }).then((data: ArrayBuffer): string => {
+      packer.release()
+      pixelMap.release()
+      const file = fileIo.openSync(outPath,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+      try {
+        fileIo.writeSync(file.fd, data)
+      } finally {
+        fileIo.closeSync(file)
+      }
+      return outPath
+    }).catch((error: BusinessError): string => {
+      packer.release()
+      pixelMap.release()
+      console.error(`pack shortcut icon failed: ${error.code} ${error.message}`)
+      return ''
     })
   }
 
@@ -2270,83 +2697,17 @@ export struct MenuSheet {
     showViaToastOptions(this.getUIContext(), { message: $r('app.string.shortcut_failed') })
   }
 
-  // 快捷方式图标：优先用站点图标缓存（≤100KB），否则生成首字符图标
-  private resolveShortcutIcon(context: common.UIAbilityContext, url: string, label: string): Promise<string> {
-    return probeFaviconCache(url, context.filesDir).then((found: string): Promise<string> => {
-      if (found !== '') {
-        const path = found.startsWith('file://') ? found.substring(7) : found
-        try {
-          if (fileIo.statSync(path).size <= MenuSheet.SHORTCUT_ICON_MAX_BYTES) {
-            return Promise.resolve(path)
-          }
-        } catch (error) {
-          console.error(`stat shortcut icon failed: ${JSON.stringify(error)}`)
-        }
-      }
-      return this.generateLetterIcon(context, url, label)
-    })
-  }
-
-  // 首字符图标：纯色圆角底（颜色由网址 MD5 派生）+ 居中白色首字符，导出 PNG
-  private generateLetterIcon(context: common.UIAbilityContext, url: string, label: string): Promise<string> {
-    const size = 216
-    const pixelMap = image.createPixelMapSync(new ArrayBuffer(size * size * 4), {
-      size: { width: size, height: size },
-      pixelFormat: image.PixelMapFormat.RGBA_8888
-    })
-    const canvas = new drawing.Canvas(pixelMap)
-    const colorText = this.shortcutLetterColor(url)
-    const colorMatch = colorText.match(/rgb\((\d+),(\d+),(\d+)\)/)
-    const red = colorMatch ? Number(colorMatch[1]) : 102
-    const green = colorMatch ? Number(colorMatch[2]) : 102
-    const blue = colorMatch ? Number(colorMatch[3]) : 102
-    canvas.drawColor(255, red, green, blue)
-    const cp = label.codePointAt(0)
-    if (cp !== undefined) {
-      const pen = new drawing.Pen()
-      pen.setColor(255, 255, 255, 255)
-      pen.setAntiAlias(true)
-      canvas.attachPen(pen)
-      const font = new drawing.Font()
-      font.setSize(size / 4)
-      const text = String.fromCodePoint(cp)
-      const blob = drawing.TextBlob.makeFromString(text, font)
-      const bounds = blob.bounds()
-      canvas.drawTextBlob(blob, (size - (bounds.right - bounds.left)) / 2, size * 0.62)
-      canvas.detachPen()
-    }
-    const packer = image.createImagePacker()
-    return packer.packToData(pixelMap, { format: 'image/png', quality: 100 }).then((data: ArrayBuffer): string => {
-      packer.release()
-      pixelMap.release()
-      const iconPath = `${context.filesDir}/via_shortcut_icon.png`
-      const file = fileIo.openSync(iconPath,
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-      try {
-        fileIo.writeSync(file.fd, data)
-      } finally {
-        fileIo.closeSync(file)
-      }
-      return iconPath
-    }).catch((error: BusinessError): string => {
-      packer.release()
-      pixelMap.release()
-      console.error(`pack shortcut icon failed: ${error.code} ${error.message}`)
-      return ''
-    })
-  }
-
   // 图标底色：MD5(url) 十六进制串取三段 %128 + 100 得到 RGB
-  private shortcutLetterColor(url: string): string {
+  private shortcutLetterColor(url: string): common2D.Color {
     const h = md5Hex(url)
     if (h.length < 6) {
-      return '#666666'
+      return { alpha: 255, red: 102, green: 102, blue: 102 }
     }
     const mid = Math.floor(h.length / 2)
     const r = 100 + parseInt(h.substring(0, 3), 16) % 128
     const g = 100 + parseInt(h.substring(h.length - 3), 16) % 128
     const b = 100 + parseInt(h.substring(mid - 3, mid), 16) % 128
-    return `rgb(${r},${g},${b})`
+    return { alpha: 255, red: r, green: g, blue: b }
   }
 
   // 桌面名称上限 255 字符；截断时避开代理对边界

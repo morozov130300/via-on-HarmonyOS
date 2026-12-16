@@ -3,7 +3,7 @@ import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { TOAST_SHORT } from '../common/ToastDuration'
 import { pasteboard } from '@kit.BasicServicesKit'
-import { common, Want } from '@kit.AbilityKit'
+import { bundleManager, common, Want } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { TabStore } from '../common/TabStore'
 import { UpdateChecker } from '../common/UpdateChecker'
@@ -14,6 +14,7 @@ import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 const PRIVACY_POLICY_URL: string = 'https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2088394613189516032'
+const PUBLIC_REPOSITORY_URL: string = 'https://github.com/morozov130300/via-on-HarmonyOS'
 const CONTACT_EMAIL: string = 'jihuanyu417@126.com'
 
 @ComponentV2
@@ -122,13 +123,13 @@ export struct SettingsAboutPage {
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.fg'))
               .maxLines(1)
-            Text('7.4.0')
+            Text(this.getLocalVersionName())
               .fontSize(14)
               .fontColor($r('app.color.fg'))
               .margin({ top: 2 })
               .onClick(() => {
                 showViaConfirm(this.getUIContext(), {
-                  title: '7.4.0',
+                  title: this.getLocalVersionName(),
                   message: this.sloganText(),
                   confirm: {
                     value: $r('app.string.confirm'),
@@ -155,6 +156,9 @@ export struct SettingsAboutPage {
           this.AboutRow('开源许可协议', () => {
             this.navPathStack.pushPathByName('licensePage', '', true)
           }, 'ssi_d_1')
+          this.AboutRow('仓库地址', () => {
+            this.copyRepositoryUrl()
+          })
           this.AboutValueRow('备案号', '无')
         }
         .width('100%')
@@ -225,6 +229,15 @@ export struct SettingsAboutPage {
     })
   }
 
+  private getLocalVersionName(): string {
+    try {
+      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
+      return info.versionName
+    } catch (error) {
+      return ''
+    }
+  }
+
   // CN 地区（Locale country）显示中文 slogan，否则 Less is more.
   private sloganText(): string {
     if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
@@ -261,6 +274,15 @@ export struct SettingsAboutPage {
     .width('100%')
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .alignItems(HorizontalAlign.Start)
+  }
+
+  private copyRepositoryUrl(): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, PUBLIC_REPOSITORY_URL)
+    pasteboard.getSystemPasteboard().setData(data).then(() => {
+      showViaToastOptions(this.getUIContext(), { message: '已复制链接' })
+    }).catch(() => {
+      console.error('copy repository URL failed')
+    })
   }
 
   // 当前标签加载链接，并退出设置页显示浏览器。

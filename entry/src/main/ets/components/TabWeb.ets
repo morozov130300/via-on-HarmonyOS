@@ -189,6 +189,8 @@ export struct TabWeb {
   @Param onPageThemeColor: () => void = (): void => {}
   // 定制菜单（37）等菜单条目跳转设置页，经 Index.openPage 导航
   @Param onOpenPage: (page: string) => void = (page: string): void => {}
+  // 划词菜单「查找」→ 打开页内查找条并预填划词文本（经 Index.openFindBar）
+  @Param onFindInPage: (text: string) => void = (text: string): void => {}
   // —— 竖滑隐藏操作栏触摸转发。ArkWeb 原生层吃事件、父容器手势收不到，
   // 故在 Web 组件上并行挂 PanGesture（All 方向，与横滑前进/后退共存），把
   // down/move/up/cancel 喂给 Index 注入的状态机。
@@ -426,14 +428,9 @@ export struct TabWeb {
       return true
     }
     if (menuItem.id.equals(TextMenuItemId.of(EDIT_MENU_ID_UIA_FIND))) {
-      // 页内查找（预填划词）。
-      // ArkTS FindBar 无法从本组件拉起，直接以同一 searchAllAsync 管线执行查找
+      // 划词查找：取选中文本后打开查找条预填并立即查找
       this.fetchSelection((text: string): void => {
-        try {
-          this.tab.controller.searchAllAsync(text)
-        } catch (error) {
-          console.error('find selection failed')
-        }
+        this.onFindInPage(text)
       })
       return true
     }
