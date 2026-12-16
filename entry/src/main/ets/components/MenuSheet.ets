@@ -1502,7 +1502,6 @@ export struct MenuSheet {
               .backgroundColor(Color.Transparent)
               .padding({ left: 0, right: 0 })
               .height(44)
-              .width('100%')
               .margin({ bottom: 12 })
               .border({ width: { top: 1 }, color: $r('app.color.divider') })
               .translate({ x: this.scTitleShakeX })
@@ -1518,7 +1517,6 @@ export struct MenuSheet {
               .backgroundColor(Color.Transparent)
               .padding({ left: 0, right: 0 })
               .height(44)
-              .width('100%')
               .margin({ bottom: 12 })
               .border({ width: { top: 1 }, color: $r('app.color.divider') })
               .translate({ x: this.scUrlShakeX })
@@ -1526,9 +1524,10 @@ export struct MenuSheet {
                 this.scUrl = value
               })
           }
-          .width(computeDialogWidthVp() - 76)
+          .layoutWeight(1)
         }
         .width('100%')
+        .padding({ right: 16 })
         .alignItems(VerticalAlign.Top)
         Row() {
           Blank()
