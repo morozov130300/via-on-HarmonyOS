@@ -1526,7 +1526,7 @@ export struct MenuSheet {
                 this.scUrl = value
               })
           }
-          .layoutWeight(1)
+          .width(computeDialogWidthVp() - 76)
         }
         .width('100%')
         .alignItems(VerticalAlign.Top)

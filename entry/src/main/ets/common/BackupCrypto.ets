@@ -28,7 +28,7 @@ export class BackupCrypto {
     return bytes
   }
 
-  // z8/v0.g：MD5 小写 hex（文件名生成，走系统 crypto）
+  // MD5 小写 hex（文件名生成，走系统 crypto）
   static async md5Hex(text: string): Promise<string> {
     const md = cryptoFramework.createMd('MD5')
     await md.update({ data: BackupCrypto.utf8Encode(text) })

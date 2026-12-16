@@ -271,7 +271,7 @@ export struct Toolbar {
         this.onOpenSearch()
         break
       case 5:
-        this.tabStore.newTab(false)
+        this.tabStore.newTab(this.tabStore.sessionIncognito)
         break
       case 6:
         this.onCommand('addBookmark')

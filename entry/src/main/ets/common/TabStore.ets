@@ -318,10 +318,10 @@ export class TabStore {
   }
 
   newTab(incognito: boolean): boolean {
-    const tab = new TabItem(this.nextTabId, incognito)
-    this.nextTabId = this.nextTabId + 1
     const settings = AppSettings.getInstance()
-    if (!incognito) {
+    const tab = new TabItem(this.nextTabId, incognito || this.sessionIncognito)
+    this.nextTabId = this.nextTabId + 1
+    if (!tab.incognito) {
       // 主页四选：0=主页 1=自定义 2=空白页 3=书签
       if (settings.homepageMode === 1 && settings.homeUrl !== '') {
         tab.initialUrl = settings.homeUrl
