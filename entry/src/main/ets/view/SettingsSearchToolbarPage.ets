@@ -46,7 +46,8 @@ export struct SettingsSearchToolbarPage {
 
   private allEngines(): SearchEngineDef[] {
     const locale = i18n.System.getSystemLanguage()
-    const engines = getBuiltinEngines(locale.startsWith('zh'), locale.startsWith('ru'))
+    const isChina = i18n.System.getSystemRegion().toUpperCase() === 'CN'
+    const engines = getBuiltinEngines(isChina, locale.startsWith('ru'))
     const all: SearchEngineDef[] = []
     for (let i = 0; i < engines.length; i++) {
       all.push(engines[i])

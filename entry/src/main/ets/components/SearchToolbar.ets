@@ -3,7 +3,7 @@ import { showViaConfirm } from './ViaConfirmDialog'
 import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
 import {
-  SearchEngineDef, getBuiltinEngines, applyTemplate, matchSearchWord, isUrlLike
+  SearchEngineDef, getSearchToolbarEngines, applyTemplate, matchSearchWord, isUrlLike, hostOf
 } from '../common/SearchEngines'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { i18n } from '@kit.LocalizationKit'
@@ -71,7 +71,8 @@ export struct SearchToolbar {
 
   private allEngines(): SearchEngineDef[] {
     const locale = i18n.System.getSystemLanguage()
-    const engines = getBuiltinEngines(locale.startsWith('zh'), locale.startsWith('ru'))
+    const isChina = i18n.System.getSystemRegion().toUpperCase() === 'CN'
+    const engines = getSearchToolbarEngines(isChina, locale.startsWith('ru'), this.settings.siteDesktopEnabled(hostOf(this.tab.url)))
     const all: SearchEngineDef[] = []
     for (let i = 0; i < engines.length; i++) {
       all.push(engines[i])
@@ -111,13 +112,8 @@ export struct SearchToolbar {
     return result
   }
 
-  // 遍历可见引擎模板匹配 url，取首个非空词命中的下标；无命中返回 -1
-  @Computed
-  get matchIdx(): number {
-    const url = this.tab.url
-    if (url === '' || url === 'about:blank') {
-      return -1
-    }
+  // 原版按可见引擎顺序逐个使用该引擎的 URL 模板匹配，首个非空搜索词为当前引擎。
+  private matchedEngineIndex(url: string): number {
     const engines = this.visibleEngines
     for (let i = 0; i < engines.length; i++) {
       const word = matchSearchWord(url, engines[i].template)
@@ -128,21 +124,26 @@ export struct SearchToolbar {
     return -1
   }
 
-  // 当前页命中的引擎搜索词（用于在其他引擎上重建搜索）
+  // 当前页命中的引擎索引；无命中返回 -1
+  @Computed
+  get matchIdx(): number {
+    const url = this.tab.url
+    if (url === '' || url === 'about:blank') {
+      return -1
+    }
+    return this.matchedEngineIndex(url)
+  }
+
+  // 当前页搜索词按已命中的引擎模板提取
   @Computed
   get matchWord(): string {
     const url = this.tab.url
-    if (url === '' || url === 'about:blank') {
+    const index = this.matchIdx
+    if (url === '' || index < 0) {
       return ''
     }
-    const engines = this.visibleEngines
-    for (let i = 0; i < engines.length; i++) {
-      const word = matchSearchWord(url, engines[i].template)
-      if (word !== null && word !== '') {
-        return word
-      }
-    }
-    return ''
+    const word = matchSearchWord(url, this.visibleEngines[index].template)
+    return word !== null ? word : ''
   }
 
   // 设置开启 && 非无痕 && 非主页 && 有命中引擎

@@ -310,7 +310,12 @@ export struct SettingsGeneralPage {
     }
     const dir = this.settings.downloadDir
     const slash = dir.lastIndexOf('/')
-    return slash >= 0 && slash < dir.length - 1 ? dir.substring(slash + 1) : dir
+    const encodedName = slash >= 0 && slash < dir.length - 1 ? dir.substring(slash + 1) : dir
+    try {
+      return decodeURIComponent(encodedName)
+    } catch (error) {
+      return encodedName
+    }
   }
 
   // 屏幕方向单选弹窗，回调取 idx+1

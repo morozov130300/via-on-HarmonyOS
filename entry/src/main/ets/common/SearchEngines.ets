@@ -150,6 +150,26 @@ export function getBuiltinEngines(isZh: boolean, isRu: boolean): SearchEngineDef
   return list
 }
 
+// 原版搜索工具栏根据当前页桌面模式选择内置引擎 URL 模板。
+export function getSearchToolbarEngines(isChina: boolean, isRu: boolean, desktop: boolean): SearchEngineDef[] {
+  const engines = getBuiltinEngines(isChina, isRu)
+  for (let i = 0; i < engines.length; i++) {
+    const engine = engines[i]
+    if (engine.key === 'baidu') {
+      engine.template = desktop ? 'https://www.baidu.com/s?ie=utf-8&word=%s' : 'https://m.baidu.com/s?word=%s'
+    } else if (engine.key === 'bing') {
+      engine.template = 'https://www.bing.com/search?q=%s'
+    } else if (engine.key === 'yandex') {
+      engine.template = desktop ? 'https://yandex.com/search/?text=%s' : 'https://yandex.com/search/touch/?text=%s'
+    } else if (engine.key === 'sogou') {
+      engine.template = desktop ? 'https://www.sogou.com/web?query=%s' : 'https://wap.sogou.com/web/sl?keyword=%s'
+    } else if (engine.key === 'so360') {
+      engine.template = desktop ? 'https://www.so.com/s?q=%s' : 'https://m.so.com/s?q=%s'
+    }
+  }
+  return engines
+}
+
 // 默认搜索引擎固定为必应
 export function defaultEngineKey(isZh: boolean): string {
   return 'bing'
