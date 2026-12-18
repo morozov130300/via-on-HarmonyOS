@@ -120,6 +120,8 @@ export struct HomeFavEditor {
             .padding({ left: 4, right: 4, top: 14, bottom: 14 })
             .constraintSize({ maxWidth: 360 })
             .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
           // h.c：动作 minW/maxW 56/200、14sp accent 粗体、setAllCaps、F(1,8) 四边 8dp
           Text($r('app.string.undo'))
             .fontSize('14fp')

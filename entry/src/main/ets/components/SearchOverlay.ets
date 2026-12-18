@@ -21,6 +21,7 @@ import {
 import { ViaIcon } from './ViaIcon'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { SearchEngineDialog } from './SearchEngineDialog'
+import { parseUiaDeepLink } from '../common/DeepLink'
 
 // 输入行高 = 图标槽 = 建议行图标 = 48dp
 const URL_BAR_HEIGHT: number = 48
@@ -384,6 +385,8 @@ export struct SearchOverlay {
   @Param toolbarBg: string = ''
   @Param nightActive: boolean = false
   @Param themeEpoch: number = 0
+  // 输入命中内部命令协议（uia:// / via:// / v://）时交宿主分发，不当作搜索词或网址
+  @Event onOpenCommand: (url: string) => void = (_url: string) => {}
   @Local inputText: string = ''
   @Local rows: SuggestRow[] = []
   @Local showExpandEditor: boolean = false
@@ -1077,6 +1080,12 @@ export struct SearchOverlay {
   private commit(text: string): void {
     const input = text.trim()
     if (input === '') {
+      return
+    }
+    // 内部命令协议先于网址/搜索判定分发（否则 via://skins 会被当搜索词）
+    if (parseUiaDeepLink(input) !== null) {
+      this.onOpenCommand(input)
+      this.onClose()
       return
     }
     let target: string

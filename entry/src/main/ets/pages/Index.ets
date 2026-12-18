@@ -28,6 +28,7 @@ import { TabPanel } from '../components/TabPanel'
 import { AppBarHeader } from '../components/AppBar'
 import { MenuSheet } from '../components/MenuSheet'
 import { showViaToast } from '../components/ViaToast'
+import { ViaIcon } from '../components/ViaIcon'
 import { OpenHarmonyQrScanner } from '../components/OpenHarmonyQrScanner'
 import { TranslateMenuDialog, openTranslateMenu } from '../components/TranslateMenu'
 import { buildAutoPageTranslateJs } from '../common/TranslateInject'
@@ -67,7 +68,7 @@ import { computeDialogWidthVp } from '../components/ViaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
-import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_PARALLAX_RATIO } from '../view/PageTransitions'
+import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_EXIT_RATIO } from '../view/PageTransitions'
 
 const EXIT_INTERVAL: number = 1500
 const PROGRESS_GRADIENT: LinearGradient = {
@@ -150,16 +151,16 @@ struct Index {
   // 主标签容器控制器：后台新开标签经 preloadItems 强制构建 TabContent
   // （Tabs/TabContent 懒构建，不构建则 Web 不挂载、页面不加载、标题不刷新）
   private tabsController: TabsController = new TabsController()
-  // 主页内容视差位移（vp）：隐藏时从 0→-30%，显示时从 -30%→0，
+  // 主页内容位移（vp）：隐藏时从 0→整页左边界外，显示时从屏幕左侧外→0，
   // 由 setInterception.willShow 与页面转场同帧驱动（见 aboutToAppear）
-  @Local homeParallaxX: number = 0
+  @Local homeSlideX: number = 0
   // 主页内容是否参与渲染：页面常驻栈内时停渲染，
-  // 返回前先恢复——避免「设置背景」等透明页透出停在 -30% 处的主页
+  // 返回前先恢复；离开主页转场结束后才停止渲染
   @Local homeContentVisible: boolean = true
-  // 主页实测宽（vp）：-30% 视差换算基准（onAreaChange 回写）
+  // 主页实测宽（vp）：整页左移量的换算基准（onAreaChange 回写）
   private homeWidthVp: number = 0
-  // 视差代数：防上一次 push 的 onFinish 在快速往返时误停主页渲染
-  private homeParallaxGen: number = 0
+  // 转场代数：防上一次 push 的 onFinish 在快速往返时误停主页渲染
+  private homeSlideGen: number = 0
   @Local ready: boolean = false
   @Local showSearch: boolean = false
   @Local searchInitialText: string = ''
@@ -199,6 +200,7 @@ struct Index {
   }
   @Local snackbarText: string = ''
   @Local snackbarActionText: string = ''
+  @Local snackbarIcon: Resource | null = null
   @Local snackbarActionPressed: boolean = false
   private snackbarCallback: (() => void) | null = null
   private snackbarTimer: number = -1
@@ -417,44 +419,44 @@ struct Index {
 
   aboutToAppear(): void {
     this.bootstrap()
-    // 主页内容转场钩子：打开设置、书签等二级页时，浏览器内容作为被隐藏的旧页
-    // 整体做 exit 位移 0→-30%，返回时 popEnter -30%→0，时长 220ms。
+    // 主页内容转场钩子：打开设置、书签等二级页时，主页整页随旧页一起向左移出屏幕，
+    // 位移 0→-100%，返回时 -100%→0，时长 220ms。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
-    // 故经 setInterception.willShow（转场前回调）驱动 homeParallaxX；
+    // 故经 setInterception.willShow（转场前回调）驱动 homeSlideX；
     // 曲线为余弦型加减速（ACCELERATE_DECELERATE_CURVE），
     // 与 buildNavSlide 内驱动页面位移的 animateTo 同曲线、同时长。
     this.mainNavStack.setInterception({
       willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
         operation: NavigationOperation, isAnimated: boolean): void => {
         if (to === 'navBar' && operation === NavigationOperation.POP) {
-          // 返回主页：先恢复渲染（此刻仍处 -30%、被退出页覆盖不可见），再随转场回位
+          // 返回主页：先恢复渲染（此刻仍在屏幕左侧外），再随转场回到原位
           this.homeContentVisible = true
-          this.homeParallaxGen++
+          this.homeSlideGen++
           if (isAnimated) {
             this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
-              this.homeParallaxX = 0
+              this.homeSlideX = 0
             })
           } else {
-            this.homeParallaxX = 0
+            this.homeSlideX = 0
           }
         } else if (from === 'navBar' && operation === NavigationOperation.PUSH) {
-          // 离开主页：主页整体左移让位，转场结束后停渲染（代数守卫防快速往返误隐）
-          this.homeParallaxGen++
+          // 离开主页：整页左移离屏，转场结束后停渲染（代数守卫防快速往返误隐）
+          this.homeSlideGen++
           if (isAnimated) {
-            const gen: number = this.homeParallaxGen
+            const gen: number = this.homeSlideGen
             this.getUIContext().animateTo({
               duration: NAV_SLIDE_DURATION_MS,
               curve: ACCELERATE_DECELERATE_CURVE,
               onFinish: (): void => {
-                if (gen === this.homeParallaxGen) {
+                if (gen === this.homeSlideGen) {
                   this.homeContentVisible = false
                 }
               }
             }, () => {
-              this.homeParallaxX = -this.homeWidthVp * NAV_SLIDE_PARALLAX_RATIO
+              this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
             })
           } else {
-            this.homeParallaxX = -this.homeWidthVp * NAV_SLIDE_PARALLAX_RATIO
+            this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
             this.homeContentVisible = false
           }
         }
@@ -1247,10 +1249,10 @@ struct Index {
     applyStatusBarVisible(win, visible)
   }
 
-  // 工具栏显隐不联动系统状态栏；按状态栏设置与全屏状态独立控制。
-  private syncSystemBarsForToolbar(_hidden: boolean): void {
-    this.systemBarsHiddenByToolbar = false
-    const visible = this.settings.showStatusBar && !this.settings.fullScreen
+  // 两栏收起联动系统状态栏：收起落定→隐藏，恢复→按状态栏设置与全屏状态显示。
+  private syncSystemBarsForToolbar(hidden: boolean): void {
+    this.systemBarsHiddenByToolbar = hidden
+    const visible = this.settings.showStatusBar && !this.settings.fullScreen && !hidden
     this.applySystemBarsVisible(visible)
   }
 
@@ -2608,6 +2610,14 @@ struct Index {
     }
   }
 
+  // 进度条锚点 y：布局 1 = 顶栏下沿；布局 0/2/3 = 底栏上沿（窗口高 - 底栏实测高）
+  private progressAnchorY(): number {
+    if (this.effectiveLayout() === LAYOUT_TOOLBAR_TOP) {
+      return this.topBarHeightVp > 0 ? this.topBarHeightVp : (48 + this.effectiveInsetTop())
+    }
+    return this.windowHeightVp() - this.bottomBarHeightVp
+  }
+
   // 顶栏位移量 = 隐藏进度 × 顶栏实测高（ty=-p*h）
   private topBarTranslate(): number {
     if (this.toolbarAnim.progress <= 0) {
@@ -3119,14 +3129,14 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        // 主页内容视差位移 + 停渲染：与页面转场同帧（详见 aboutToAppear setInterception 注释）
-        .translate({ x: this.homeParallaxX })
+        // 主页内容整页位移 + 停渲染：与页面转场同帧（详见 aboutToAppear setInterception 注释）
+        .translate({ x: this.homeSlideX })
         .visibility(this.homeContentVisible ? Visibility.Visible : Visibility.None)
         .onAreaChange((_old: Area, newArea: Area) => {
           this.homeWidthVp = Number(newArea.width)
-          // 停渲染期间窗口尺寸变化（旋转/PC 拖拽）：同步视差起点，返回转场按新宽度回位
+          // 停渲染期间窗口尺寸变化（旋转/PC 拖拽）：同步屏外起点，返回转场按新宽度回位
           if (!this.homeContentVisible) {
-            this.homeParallaxX = -Number(newArea.width) * NAV_SLIDE_PARALLAX_RATIO
+            this.homeSlideX = -Number(newArea.width) * NAV_SLIDE_EXIT_RATIO
           }
         })
       }
@@ -3149,17 +3159,15 @@ struct Index {
         // 进度条：#59C2E5 → #A687E0 渐变，高 2dp
         // 进度条显隐直接切换，
         // 无窗口动画、无淡入淡出，故此处不加 transition。
-        // 进度条 translationY 同步 —— 顶栏隐藏时随顶栏上移出屏、
-        // 底栏隐藏时随底栏下移
+        // 锚点：布局 1 紧贴顶栏下沿；布局 0/2/3 紧贴底栏上沿。
+        // 位移 = p * 所属栏高：布局 1 随顶栏上移，布局 0/2/3 随底栏下移，
+        // 全程贴着所属栏的边缘一起出屏。
         Progress({ value: this.tabStore.current().progress, total: 100, type: ProgressType.Linear })
           .width('100%')
           .height(2)
           .color(PROGRESS_GRADIENT)
           .backgroundColor(Color.Transparent)
-          .position({ x: 0, y: this.effectiveInsetTop() })
-          // 进度条 translationY = p * height2：
-          //   顶栏有子视图（布局1）时 height2 = -顶栏高 → 随顶栏上移；
-          //   否则 height2 = 底栏高 → 随底栏下移。故布局 0/2/3 必须用底栏位移。
+          .position({ x: 0, y: this.progressAnchorY() })
           .translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
             ? -this.topBarTranslate() : this.bottomBarTranslate() })
       }
@@ -3220,6 +3228,10 @@ struct Index {
             themeEpoch: this.settings.colorEpoch,
             onClose: () => {
               this.showSearch = false
+            },
+            // 地址栏输入的内部命令走与外部深链同一分发管线
+            onOpenCommand: (url: string): void => {
+              this.openExternalLink(url, false)
             }
           })
         }
@@ -3407,7 +3419,8 @@ struct Index {
                 '查看',
                 (): void => {
                   this.openPage('downloads')
-                }
+                },
+                $r('app.media.uia_ic_downloader')
               )
             }
           },
@@ -3456,12 +3469,18 @@ struct Index {
       if (this.snackbarText !== '') {
         Column() {
           Row() {
+            if (this.snackbarIcon !== null) {
+              ViaIcon({ icon: this.snackbarIcon, iconSize: 22, iconColor: '#FFFFFF' })
+                .margin({ right: 4 })
+            }
             Text(this.snackbarText)
-            .fontSize(14)
-            .fontColor('#FFFFFF')
-            .padding({ left: 4, right: 4, top: 14, bottom: 14 })
-            .constraintSize({ maxWidth: 360 })
-            .layoutWeight(1)
+              .fontSize(14)
+              .fontColor('#FFFFFF')
+              .padding({ left: 4, right: 4, top: 14, bottom: 14 })
+              .constraintSize({ maxWidth: 360 })
+              .flexShrink(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.snackbarActionText !== '') {
             Text(this.snackbarActionText)
               .fontSize(14)
@@ -3471,6 +3490,7 @@ struct Index {
               .textAlign(TextAlign.Center)
               .textCase(TextCase.UpperCase)
               .constraintSize({ minWidth: 56, maxWidth: 200 })
+              .flexShrink(0)
               .onTouch((event: TouchEvent) => {
                 if (event.type === TouchType.Down) {
                   this.snackbarActionPressed = true
@@ -3483,6 +3503,7 @@ struct Index {
                 const cb = this.snackbarCallback
                 this.snackbarText = ''
                 this.snackbarActionText = ''
+                this.snackbarIcon = null
                 this.snackbarCallback = null
                 if (this.snackbarTimer >= 0) {
                   clearTimeout(this.snackbarTimer)
@@ -3494,6 +3515,8 @@ struct Index {
               })
           }
         }
+        .width('auto')
+        .constraintSize({ maxWidth: 360 })
         .padding({ left: 16, right: 16 })
         .backgroundColor('#CC1E1E1E')
         .borderRadius(30)
@@ -3805,9 +3828,11 @@ struct Index {
     }
   }
 
-  private showSnackbar(text: string, actionText: string, onAction: (() => void) | null): void {
+  private showSnackbar(text: string, actionText: string, onAction: (() => void) | null,
+    icon: Resource | null = null): void {
     this.snackbarText = text
     this.snackbarActionText = actionText
+    this.snackbarIcon = icon
     this.snackbarCallback = onAction
     if (this.snackbarTimer >= 0) {
       clearTimeout(this.snackbarTimer)
@@ -3815,6 +3840,7 @@ struct Index {
     this.snackbarTimer = setTimeout(() => {
       this.snackbarText = ''
       this.snackbarActionText = ''
+      this.snackbarIcon = null
       this.snackbarCallback = null
       this.snackbarTimer = -1
     }, actionText === '' ? 1600 : 3500)
