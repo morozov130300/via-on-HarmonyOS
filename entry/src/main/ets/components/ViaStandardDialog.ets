@@ -69,7 +69,7 @@ export struct ViaStandardDialog {
               .onClick(() => {
                 entry.action()
               })
-            }, (entry: ViaStandardDialogItem) => entry.label.toString())
+            }, (entry: ViaStandardDialogItem) => `${entry.label}_${entry.selected ? 1 : 0}`)
           }
           .width('100%')
         }
