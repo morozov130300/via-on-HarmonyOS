@@ -4,7 +4,7 @@ import { AppSettings } from './Settings'
 import { parseHomeCss } from './HomeCss'
 
 // 工具栏/地址栏按背景亮度二分支，图标与文字各一套色。
-//   g6.y.C(int) = (r*0.299 + g*0.587 + b*0.114) >= 192 → 亮背景
+//   亮度 = r*0.299 + g*0.587 + b*0.114，>= 192 → 亮背景
 //   夜间           → 图标 #9f9f9f、文字 #beffffff
 //   亮背景         → 图标 #232323、文字 #de000000
 //   其余（暗背景）→ 图标白、文字白
@@ -127,29 +127,36 @@ export function normalizeThemeColor(raw: string): string {
   return hex
 }
 
-// 工具栏底色（含网页 theme-color 自适应、主页自设背景色夜间联动）。
-// 抽成公共函数供 Toolbar / 顶栏地址栏 / Index 底栏容器共用。
-export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): ResourceColor {
+// 工具栏的站点底色：网页 theme-color 自适应生效时取页面主题色，否则取默认底色。
+// 主页自设背景色只属于主页内容，不计入站点底色；进入内容页后应直接显示目标色。
+export function toolbarMotionBackgroundColor(tab: TabItem, settings: AppSettings): ResourceColor {
   if (settings.toolbarColorAdapt && !settings.isNightActive()) {
     const themed: string = normalizeThemeColor(tab.themeColor)
     if (themed !== '') {
       return themed
     }
   }
+  return $r('app.color.home_bg')
+}
+
+// 工具栏实际呈现底色（含网页 theme-color 自适应、主页自设背景色夜间联动）。
+// 供图标/文字对比度计算及非动画取色使用；主页自设色随主页覆盖层即时显隐，不参与站点色补间。
+export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): ResourceColor {
+  const base: ResourceColor = toolbarMotionBackgroundColor(tab, settings)
+  if (typeof base === 'string') {
+    return base
+  }
   // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
   if (tab.isHomePage() && !tab.pendingWindow && settings.homeBgColor !== '') {
     return settings.nightBlend(settings.homeBgColor)
   }
-  return $r('app.color.home_bg')
+  return base
 }
 
-// 系统栏内容明暗与工具栏图标同一来源——
-// 夜间 → 白色内容；否则对工具栏实际背景（theme-color 自适应/主页自设背景/默认
-// home_bg）判亮度，>=192 → 深色内容（l3.p appearance 8），否则白色内容。
-// 主页自设背景对 nightBlend 后的色值判
-// 亮度等价——夜间已被 isNightActive 拦截，非夜间 nightBlend 原样返回原始色。
-// tab undefined（tabStore 未初始化，启动极早期）按默认 home_bg 资源色判定，与窗口
-// 底色（applyWindowBackgroundColor 同资源）保持一致。
+// 系统栏内容明暗与工具栏图标同一来源：夜间取白色内容；否则按工具栏实际背景
+// （theme-color 自适应/主页自设背景/默认 home_bg）判亮度，>=192 取深色内容，否则白色内容。
+// 主页自设背景色在非夜间按 nightBlend 后的颜色判亮度。
+// tab 为空（启动极早期）按默认 home_bg 资源色判定，与窗口底色保持一致。
 export function systemBarDarkContent(tab: TabItem | undefined, settings: AppSettings,
   context: common.UIAbilityContext): boolean {
   if (settings.isNightActive()) {

@@ -61,7 +61,7 @@ import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_RED
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { RemoteConfig } from '../common/RemoteConfig'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
-import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
+import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough, toolbarMotionBackgroundColor } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
 import { computeDialogWidthVp } from '../components/ViaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
@@ -119,7 +119,7 @@ const LAYOUT_TRADITIONAL: number = 0
 const LAYOUT_TOOLBAR_TOP: number = 1
 const LAYOUT_TOOLBAR_BOTTOM: number = 2
 const LAYOUT_DOUBLE: number = 3
-// 配色过渡动画时长（ms）
+// 站点配色过渡时长（ms）
 const COLOR_ANIM_DURATION: number = 240
 
 // 隐藏进度的载体：@Trace 保证每帧进度写入只更新
@@ -139,8 +139,8 @@ struct Index {
   // 反映系统栏当前是否可见：@Local 让 effectiveInset* 与布局同步刷新。
   @Local systemBarsVisible: boolean = true
   private systemBarsHiddenByToolbar: boolean = false
-  // 工具栏当前背景色的动画值（240ms 渐变驱动）。
-  // 空串 = 未初始化（首次直接落值不动画）。
+  // 工具栏站点底色的当前显示值，由 240ms 补间驱动。
+  // 空串 = 尚未写入初值（首次直接落值不动画）。主页自设背景色不走此值。
   @Local animatedToolbarBg: string = ''
   // 同上：@Monitor('tabStore.currentIndex') 的监听根需为状态变量
   @Local tabStore: TabStore = TabStore.getInstance()
@@ -331,19 +331,24 @@ struct Index {
     this.syncSystemBarContentColor()
   }
 
-  // 背景色变化时 240ms 渐变到新色；颜色没变则瞬切。本端用
-  // animateTo 驱动 @Local 动画色，底栏容器与工具栏背景统一从这里取值。
+  // 站点底色变化时用 animateTo 驱动 @Local 动画色；颜色没变不动画。
+  // 主页自设背景色不计入站点底色：主页上直接落站点初值，离开主页后无需等补间褪色。
   private runToolbarColorAnimation(): void {
     const tab = this.tabStore.current()
     if (tab === undefined) {
       return
     }
-    const targetHex = resolveColorHex(toolbarBackgroundColor(tab, this.settings),
+    const targetHex = resolveColorHex(toolbarMotionBackgroundColor(tab, this.settings),
       this.getUIContext().getHostContext() as common.UIAbilityContext)
     if (targetHex === this.animatedToolbarBg) {
       return
     }
-    // animateTo 闭包内改 @Local 状态即按 duration 补间（隐式动画），ArgbEvaluator 等价
+    // 首次落值或处于主页时直接赋值：主页自设色由内容层即时显隐，
+    // 站点动画只从真实站点底色出发，不能以不存在/过期的动画初值补间。
+    if (this.animatedToolbarBg === '' || tab.isHomePage()) {
+      this.animatedToolbarBg = targetHex
+      return
+    }
     this.getUIContext().animateTo({ duration: COLOR_ANIM_DURATION, curve: Curve.Linear }, () => {
       this.animatedToolbarBg = targetHex
     })
@@ -1918,20 +1923,25 @@ struct Index {
     AppStorage.setOrCreate('uia_bottom_bar_height_vp', this.bottomBarHeightVp)
   }
 
-  // 底栏容器背景取动画值 animatedToolbarBg（ArgbEvaluator 渐变）；
-  // 未初始化（空串）回退直接计算值 —— 首帧不起动画。
+  // 顶/底栏容器统一取色：主页自设背景色直接取自当前主页状态，随主页覆盖层即时显隐；
+  // 其余情况取站点底色的动画值，未初始化时回退直接计算值，首帧不起动画。
   private animatedOrComputedBg(): ResourceColor {
     // 透明分支直接返回透明色、不起 240ms 动画
     if (this.barBgThrough()) {
       return Color.Transparent
     }
+    const tab = this.tabStore.current()
+    // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
+    if (tab.isHomePage() && !tab.pendingWindow && this.settings.homeBgColor !== '') {
+      return this.settings.nightBlend(this.settings.homeBgColor)
+    }
     if (this.animatedToolbarBg !== '') {
       return this.animatedToolbarBg
     }
-    return toolbarBackgroundColor(this.tabStore.current(), this.settings)
+    return toolbarBackgroundColor(tab, this.settings)
   }
 
-  // 主页有自定义背景图（bginfo bit7）时底栏容器/搜索工具栏背景全透明，壁纸透出；顶栏容器同口径。
+  // 主页有自定义背景图时底栏容器/搜索工具栏背景全透明，壁纸透出；顶栏容器同口径。
   private barBgThrough(): boolean {
     return homeWallpaperThrough(this.tabStore.current(), this.settings)
   }
@@ -1941,17 +1951,17 @@ struct Index {
     if (this.barBgThrough()) {
       return Color.Transparent
     }
-    // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
+    // 主页自设背景色仅在主页即时呈现，离开主页立即恢复默认底色。
     if (this.tabStore.current().isHomePage() && !this.tabStore.current().pendingWindow
       && this.settings.homeBgColor !== '') {
-      // 自设背景色经夜间黑滤镜后用于工具栏
+      // 自设背景色在夜间按夜间混合规则处理。
       return this.settings.nightBlend(this.settings.homeBgColor)
     }
     return $r('app.color.home_bg')
   }
 
-  // 工具栏当前背景色：仅 theme-color 适配生效（背景为 hex 自定义色）时
-  // 返回该色，否则空串。夜间强制默认色。
+  // 传给搜索浮层的自定义底色：theme-color 适配或主页自设背景生效且为字符串色时返回，否则空串。
+  // 夜间强制默认色。
   private toolbarCustomBg(): string {
     if (this.settings.isNightActive()) {
       return ''
