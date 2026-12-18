@@ -970,7 +970,7 @@ export struct DownloadPage {
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
       .width('100%')
-      Row({ space: 8 }) {
+      Row({ space: 12 }) {
         Checkbox()
           .select(this.deleteWithFile)
           .onChange((value: boolean) => {
@@ -979,11 +979,15 @@ export struct DownloadPage {
         Text($r('app.string.delete_with_file_option'))
           .fontSize(14)
           .fontColor($r('app.color.fg'))
-          .onClick(() => {
-            this.deleteWithFile = !this.deleteWithFile
-          })
+          .layoutWeight(1)
       }
       .width('100%')
+      .height(48)
+      .padding({ left: 16, right: 16 })
+      .alignItems(VerticalAlign.Center)
+      .onClick(() => {
+        this.deleteWithFile = !this.deleteWithFile
+      })
       Row() {
         Blank().layoutWeight(1)
         UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {

@@ -302,7 +302,7 @@ export struct UserScriptsPage {
             Scroll() {
               Column() {
                 ForEach(this.updateNames, (name: string, index: number) => {
-                  Row() {
+                  Row({ space: 12 }) {
                     Checkbox()
                       .select(this.updateChecked[index])
                       .selectedColor($r('app.color.accent'))
@@ -317,7 +317,12 @@ export struct UserScriptsPage {
                       .layoutWeight(1)
                   }
                   .width('100%')
-                  .height(36)
+                  .height(48)
+                  .padding({ left: 12, right: 12 })
+                  .alignItems(VerticalAlign.Center)
+                  .onClick(() => {
+                    this.updateChecked[index] = !this.updateChecked[index]
+                  })
                 }, (name: string, index: number) => `${index}_${name}`)
               }
               .width('100%')

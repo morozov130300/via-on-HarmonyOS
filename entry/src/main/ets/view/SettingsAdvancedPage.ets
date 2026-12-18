@@ -302,7 +302,7 @@ export struct SettingsAdvancedPage {
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       // 复选框默认不勾
-      Row({ space: 10 }) {
+      Row({ space: 12 }) {
         Checkbox()
           .select(this.sslAck)
           .selectedColor($r('app.color.accent'))
@@ -313,13 +313,14 @@ export struct SettingsAdvancedPage {
           .fontSize(14)
           .fontColor($r('app.color.fg'))
           .layoutWeight(1)
-          .onClick(() => {
-            this.sslAck = !this.sslAck
-          })
       }
       .width('100%')
+      .height(48)
       .alignItems(VerticalAlign.Center)
-      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      .padding({ left: 16, right: 16 })
+      .onClick(() => {
+        this.sslAck = !this.sslAck
+      })
       Row() {
         Blank()
         Text($r('app.string.cancel'))
