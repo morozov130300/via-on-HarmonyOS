@@ -260,7 +260,7 @@ export struct SettingsPage {
     // 时长 220ms、先加速后减速曲线，使用 NavDestination 原生转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })

@@ -106,14 +106,14 @@ export function dimTransition(duration: number): TransitionEffect {
   return TransitionEffect.OPACITY.animation({ duration, curve: Curve.Linear })
 }
 
-// 页面左右平移转场：时长 220ms，插值器 accelerate_decelerate。
-//   进场：translate fromXDelta=+100% → 0   （从右侧推入）
-//   退场：translate fromXDelta=0 → -30%    （旧页向左让位 30%）
-//   返回进场：translate fromXDelta=-30% → 0    （返回时旧页从 -30% 回到 0）
-//   返回退场：translate fromXDelta=0 → +100%   （退出页向右移出）
-// 落地方式：页面推入转场由 view/PageTransitions.ets 的 buildNavSlide() 通过
-//   NavDestination.customTransition 驱动（58 个子页已全部接入），此处不再提供
-//   TransitionEffect 版本的 slidePage* —— 旧实现无调用点，已删除以免误用。
+// 页面左右平移转场：时长 220ms，曲线为余弦型加减速（ACCELERATE_DECELERATE_CURVE）。
+//   进场：自身从 +100% 移到 0           （从右侧推入）
+//   退场：自身从 0 移到 -30%            （旧页向左让位 30%）
+//   返回进场：自身从 -30% 移到 0        （回归页回到原位）
+//   返回退场：自身从 0 移到 +100%       （退出页向右移出）
+// 落地方式：页面左右位移由 view/PageTransitions.ets 的 buildNavSlide() 在 NavDestination
+//   的 customTransition 回调内用 animateTo 驱动，主页视差由 Index 的 setInterception 驱动；
+//   两处共用本文件的 ACCELERATE_DECELERATE_CURVE 与 buildNavSlide 导出的时长/幅度常量。
 
 // 淡入/淡出：均为 240ms，无 interpolator → 线性 alpha
 export function fadeInTransition(): TransitionEffect {

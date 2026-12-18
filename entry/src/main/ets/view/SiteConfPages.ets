@@ -332,7 +332,7 @@ export struct SiteConfDetailPage {
     // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })
@@ -1180,7 +1180,7 @@ export struct DesktopModePage {
     // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })
@@ -1698,7 +1698,7 @@ export struct UaExceptionPage {
     // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })
@@ -2316,7 +2316,7 @@ export struct ImageSettingPage {
     // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })
@@ -2854,7 +2854,7 @@ export struct JavaScriptSettingPage {
     // 左右推入转场：220ms 加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })

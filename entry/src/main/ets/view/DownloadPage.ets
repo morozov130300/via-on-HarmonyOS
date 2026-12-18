@@ -1538,7 +1538,7 @@ export struct DownloadPage {
     // 页面转场：220ms、先加速后减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })

@@ -219,7 +219,7 @@ export struct PdfViewerPage {
     // 时长 integer/b=220、accelerate_decelerate —— PDF 页同样经 g6.i.h(this, za.g.class, ...) 打开
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(operation, isEnter, (value: string): void => {
+      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
     })

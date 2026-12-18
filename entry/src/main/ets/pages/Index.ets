@@ -413,10 +413,11 @@ struct Index {
   aboutToAppear(): void {
     this.bootstrap()
     // 主页内容转场钩子：打开设置、书签等二级页时，浏览器内容作为被隐藏的旧页
-    // 整体做 exit 位移 0→-30%（anim/g，220ms），返回时 popEnter -30%→0（anim/h）。
+    // 整体做 exit 位移 0→-30%，返回时 popEnter -30%→0，时长 220ms。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
     // 故经 setInterception.willShow（转场前回调）驱动 homeParallaxX；
-    // 时长/曲线与 buildNavSlide 完全一致（220ms + Curve.EaseInOut）保证同速。
+    // 曲线为余弦型加减速（ACCELERATE_DECELERATE_CURVE），
+    // 与 buildNavSlide 内驱动页面位移的 animateTo 同曲线、同时长。
     this.mainNavStack.setInterception({
       willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
         operation: NavigationOperation, isAnimated: boolean): void => {
@@ -425,7 +426,7 @@ struct Index {
           this.homeContentVisible = true
           this.homeParallaxGen++
           if (isAnimated) {
-            this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: Curve.EaseInOut }, () => {
+            this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
               this.homeParallaxX = 0
             })
           } else {
@@ -438,7 +439,7 @@ struct Index {
             const gen: number = this.homeParallaxGen
             this.getUIContext().animateTo({
               duration: NAV_SLIDE_DURATION_MS,
-              curve: Curve.EaseInOut,
+              curve: ACCELERATE_DECELERATE_CURVE,
               onFinish: (): void => {
                 if (gen === this.homeParallaxGen) {
                   this.homeContentVisible = false
@@ -3446,55 +3447,52 @@ struct Index {
         Column() {
           Row() {
             Text(this.snackbarText)
-              .fontSize(14)
-              .fontColor('#FFFFFF')
-              .constraintSize({ maxWidth: 360 })
-              .layoutWeight(1)
-            if (this.snackbarActionText !== '') {
+            .fontSize(14)
+            .fontColor('#FFFFFF')
+            .padding({ left: 4, right: 4, top: 14, bottom: 14 })
+            .constraintSize({ maxWidth: 360 })
+            .layoutWeight(1)
+          if (this.snackbarActionText !== '') {
             Text(this.snackbarActionText)
               .fontSize(14)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.accent'))
-              .constraintSize({ minWidth: 56, maxWidth: 200 })
-              .padding({ left: 8, right: 0 })
+              .padding(8)
               .textAlign(TextAlign.Center)
               .textCase(TextCase.UpperCase)
-                .backgroundColor(this.snackbarActionPressed ? '#30808080' : Color.Transparent)
-                .borderRadius(18)
-                .onTouch((event: TouchEvent) => {
-                  if (event.type === TouchType.Down) {
-                    this.snackbarActionPressed = true
-                  } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-                    this.snackbarActionPressed = false
-                  }
-                  return false
-                })
-                .onClick(() => {
-                  const cb = this.snackbarCallback
-                  this.snackbarText = ''
-                  this.snackbarActionText = ''
-                  this.snackbarCallback = null
-                  if (this.snackbarTimer >= 0) {
-                    clearTimeout(this.snackbarTimer)
-                    this.snackbarTimer = -1
-                  }
-                  if (cb !== null) {
-                    cb()
-                  }
-                })
-            }
+              .constraintSize({ minWidth: 56, maxWidth: 200 })
+              .onTouch((event: TouchEvent) => {
+                if (event.type === TouchType.Down) {
+                  this.snackbarActionPressed = true
+                } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                  this.snackbarActionPressed = false
+                }
+                return false
+              })
+              .onClick(() => {
+                const cb = this.snackbarCallback
+                this.snackbarText = ''
+                this.snackbarActionText = ''
+                this.snackbarCallback = null
+                if (this.snackbarTimer >= 0) {
+                  clearTimeout(this.snackbarTimer)
+                  this.snackbarTimer = -1
+                }
+                if (cb !== null) {
+                  cb()
+                }
+              })
           }
-        .width('auto')
-        .constraintSize({ maxWidth: 360 })
-        .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+        }
+        .padding({ left: 16, right: 16 })
         .backgroundColor('#CC1E1E1E')
-        .borderRadius(16)
-        .margin({ left: 16, right: 16, bottom: 120 + this.effectiveInsetBottom() })
+        .borderRadius(30)
+        .margin({ left: 16, right: 16, top: 16, bottom: 120 + this.effectiveInsetBottom() })
           // Snackbar 进场 alpha 0→1 与 translationY 20→0 同播，180ms 减速插值
           .transition(TransitionEffect.OPACITY.animation({ duration: 180, curve: DECELERATE_CURVE })
             .combine(TransitionEffect.translate({ y: 20 })
               .animation({ duration: 180, curve: DECELERATE_CURVE })))
-        }
+      }
         .width('100%')
         .height('100%')
         .justifyContent(FlexAlign.End)
