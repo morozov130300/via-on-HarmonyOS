@@ -1615,23 +1615,6 @@ export class DownloadEngine {
     }
   }
 
-  // 目标文件已存在时，扩展名前自动加 `_+时间戳hex` 后缀（冲突处理）
-  private conflictFreeName(fileName: string): string {
-    try {
-      if (!fileIo.accessSync(`${this.saveDir}/${fileName}`)) {
-        return fileName
-      }
-    } catch (error) {
-      return fileName
-    }
-    const suffix = `_${Date.now().toString(16)}`
-    const dot = fileName.lastIndexOf('.')
-    if (dot > 0) {
-      return `${fileName.substring(0, dot)}${suffix}${fileName.substring(dot)}`
-    }
-    return `${fileName}${suffix}`
-  }
-
   // 新建任务入库并入队（threads：新建下载弹窗 8 线程，默认单线程）
   // cookie：网页内下载接管时注入 Web Cookie，保证登录态下载
   // mime：网页下载时由 WebDownloadItem 透传，避免 MIME 空缺图标误显
@@ -1645,7 +1628,7 @@ export class DownloadEngine {
     this.databaseReady = true
     const rec = new DownloadRec()
     rec.url = url
-    rec.path = `${this.saveDir}/${this.conflictFreeName(fileName)}`
+    rec.path = await DownloadPaths.createTarget(fileName, this.saveDir)
     rec.mime = mime
     rec.size = 0
     rec.received = 0
@@ -1803,6 +1786,10 @@ export class DownloadEngine {
   async resumeById(id: number): Promise<void> {
     const rec = await this.db.getDownloadById(id)
     if (rec !== null) {
+      if (engineStateIsFailed(rec.state)) {
+        await this.restartTask(rec)
+        return
+      }
       await this.resumeTask(rec)
     }
   }
@@ -1938,12 +1925,8 @@ export class DownloadEngine {
     DownloadNotifier.getInstance().notify(task.rec)
   }
 
-  // 完成：导出到用户下载目录（设置 downloadDir 时文件落用户目录、删沙箱中转、DB path 指向用户目录）
+  // 完成任务后持久化状态并更新通知。
   async onTaskCompleted(task: EngineTask): Promise<void> {
-    const finalPath = await DownloadPaths.exportFromSandbox(task.rec.path)
-    if (finalPath !== task.rec.path) {
-      task.rec.path = finalPath
-    }
     try {
       this.persistTask(task)
       this.notifyTaskChanged(task)

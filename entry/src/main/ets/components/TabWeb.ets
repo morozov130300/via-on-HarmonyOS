@@ -526,8 +526,7 @@ export struct TabWeb {
   build() {
     Stack() {
       Web({ src: 'about:blank', controller: this.tab.controller, incognitoMode: this.tab.incognito })
-        // 站点隐身已由 TabStore.newTabAt 在建标签时并入 tab.incognito，
-        // 故此处 incognitoMode 即等同「该站点整 WebView 实例隔离」。
+        // incognitoMode 在 WebView 实例创建时固定，隐身状态变化会重建该标签组件。
         // WebView 背景透明，主页壁纸由外壳绘制透出；普通网页自绘白底不受影响
         .backgroundColor(Color.Transparent)
         // 站点 JavaScript 覆盖优先于全局设置
@@ -2079,7 +2078,7 @@ export struct TabWeb {
   }
 
   private saveHistory(url: string): void {
-    if (this.tab.incognito || this.settings.siteIncognitoEnabled(hostOf(url), false) || !url.startsWith('http')) {
+    if (this.tab.incognito || !url.startsWith('http')) {
       return
     }
     const title = this.tab.title !== '' ? this.tab.title : url

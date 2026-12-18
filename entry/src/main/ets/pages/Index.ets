@@ -1319,16 +1319,12 @@ struct Index {
     }
     const tab = this.tabStore.current()
     // 隐身会话：可后退则后退，多标签关当前标签，否则结束会话
-    if (this.tabStore.sessionIncognito && tab.incognito) {
+    if (this.tabStore.sessionIncognito) {
       if (this.tabStore.canGoBack(tab)) {
         this.tabStore.goBack(tab)
         return true
       }
-      if (this.tabStore.tabs.length > 1) {
-        this.tabStore.closeTab(this.tabStore.currentIndex)
-        return true
-      }
-      this.tabStore.exitIncognitoSession(false)
+      this.tabStore.closeTab(this.tabStore.currentIndex)
       return true
     }
     if (!tab.isHomePage()) {
@@ -3039,7 +3035,7 @@ struct Index {
                   }
                 }
               }
-            }, (tab: TabItem) => tab.id.toString())
+            }, (tab: TabItem) => `${tab.id}_${tab.webGeneration}`)
           }
           .scrollable(false)
           .barHeight(0)

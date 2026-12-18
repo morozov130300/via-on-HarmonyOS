@@ -4,6 +4,7 @@ import { ClosedTabsStore, ClosedBatchResult, ClosedSingleResult } from './Closed
 import { emitter } from '@kit.BasicServicesKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { hostOf } from './SearchEngines'
+import { webview } from '@kit.ArkWeb'
 
 const BLANK_URL: string = 'about:blank'
 // 主页模式=书签：新标签打开书签页
@@ -21,6 +22,7 @@ export class TabStore {
   @Trace currentIndex: number = 0
   // 隐身为全局会话模型：true 时菜单显示「退出隐身浏览」
   @Trace sessionIncognito: boolean = false
+  @Trace privateIncognitoCleanup: boolean = false
   private nextTabId: number = 1
   // 最近一次关闭标签的 URL。
   //   「刚关过标签且 URL 非空」→ 前进到底时可重开
@@ -97,7 +99,7 @@ export class TabStore {
       if (i === savedIndex) {
         restoredActiveIndex = tabs.length
       }
-      const tab = new TabItem(this.nextTabId, false)
+      const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(entry.url))
       this.nextTabId = this.nextTabId + 1
       tab.initialUrl = entry.url
       tab.url = entry.url
@@ -140,7 +142,7 @@ export class TabStore {
       if (dup) {
         continue
       }
-      const tab = new TabItem(this.nextTabId, false)
+      const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(entry.url))
       this.nextTabId = this.nextTabId + 1
       tab.initialUrl = entry.url
       tab.url = entry.url
@@ -317,9 +319,20 @@ export class TabStore {
     return true
   }
 
+  private isIncognitoForUrl(url: string, requested: boolean = false): boolean {
+    if (this.sessionIncognito) {
+      return true
+    }
+    if (requested) {
+      return true
+    }
+    return AppSettings.getInstance().siteIncognitoEnabled(hostOf(url), false)
+  }
+
   newTab(incognito: boolean): boolean {
     const settings = AppSettings.getInstance()
-    const tab = new TabItem(this.nextTabId, incognito || this.sessionIncognito)
+    const homeUrl = settings.homepageMode === 1 ? settings.homeUrl : ''
+    const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(homeUrl, incognito))
     this.nextTabId = this.nextTabId + 1
     if (!tab.incognito) {
       // 主页四选：0=主页 1=自定义 2=空白页 3=书签
@@ -345,8 +358,9 @@ export class TabStore {
     if (url === '') {
       return -1
     }
+    const incognito = this.isIncognitoForUrl(url)
     for (let i = 0; i < this.tabs.length; i++) {
-      if (this.tabs[i].url === url) {
+      if (this.tabs[i].url === url && this.tabs[i].incognito === incognito) {
         return i
       }
     }
@@ -355,9 +369,7 @@ export class TabStore {
 
   newTabAt(url: string, background: boolean): boolean {
     const settings = AppSettings.getInstance()
-    // 建标签前按站点设置判定该站点是否隐身；
-    // 站点隐身 = 整 WebView 实例级隔离（incognitoMode），不能只在历史/恢复库层面过滤。
-    const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
+    const siteIncognito = this.isIncognitoForUrl(url)
     const tab = new TabItem(this.nextTabId, siteIncognito)
     this.nextTabId = this.nextTabId + 1
     tab.initialUrl = url
@@ -379,7 +391,7 @@ export class TabStore {
   // 限制），故正文由调用方以纯文本 HTML 生成后传入 file:// 地址。
   newTabAtAfterCurrent(url: string): boolean {
     const settings = AppSettings.getInstance()
-    const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
+    const siteIncognito = this.isIncognitoForUrl(url)
     const tab = new TabItem(this.nextTabId, siteIncognito)
     this.nextTabId = this.nextTabId + 1
     tab.initialUrl = url
@@ -393,7 +405,7 @@ export class TabStore {
 
   // 关闭标签入恢复库（非隐身非主页标签关闭时写入恢复库）
   private isPrivateForRecords(tab: TabItem): boolean {
-    return tab.incognito || AppSettings.getInstance().siteIncognitoEnabled(hostOf(tab.url), false)
+    return tab.incognito || this.privateIncognitoCleanup || this.isIncognitoForUrl(tab.url)
   }
 
   private closeInfoOf(tab: TabItem): ClosedSingleResult | null {
@@ -421,7 +433,7 @@ export class TabStore {
     closed.close()
     this.tabs.splice(index, 1)
     if (this.tabs.length === 0) {
-      const tab = new TabItem(this.nextTabId, false)
+      const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(''))
       this.nextTabId = this.nextTabId + 1
       this.tabs.push(tab)
       this.currentIndex = 0
@@ -485,7 +497,7 @@ export class TabStore {
       this.tabs[i].close()
     }
     this.tabs = []
-    const tab = new TabItem(this.nextTabId, false)
+    const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(''))
     this.nextTabId = this.nextTabId + 1
     this.tabs.push(tab)
     this.currentIndex = 0
@@ -530,7 +542,7 @@ export class TabStore {
     const settings = AppSettings.getInstance()
     for (let i = 0; i < result.urls.length; i++) {
       const url = result.urls[i]
-      const siteIncognito = settings.siteIncognitoEnabled(hostOf(url), this.sessionIncognito)
+      const siteIncognito = this.isIncognitoForUrl(url)
       const tab = new TabItem(this.nextTabId, siteIncognito)
       this.nextTabId = this.nextTabId + 1
       tab.initialUrl = url
@@ -604,7 +616,7 @@ export class TabStore {
 
   // 新建后台标签，不切换当前页
   newTabBackground(incognito: boolean): void {
-    const tab = new TabItem(this.nextTabId, incognito)
+    const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl('', incognito))
     this.nextTabId = this.nextTabId + 1
     this.tabs.push(tab)
   }
@@ -711,11 +723,44 @@ export class TabStore {
     settings.saveTabsSnapshotSync(saved, activeIndex)
   }
 
+  setSessionIncognito(enabled: boolean): void {
+    if (this.sessionIncognito === enabled) {
+      return
+    }
+    this.sessionIncognito = enabled
+    const settings = AppSettings.getInstance()
+    for (let i = 0; i < this.tabs.length; i++) {
+      const tab = this.tabs[i]
+      const incognito = this.isIncognitoForUrl(tab.url)
+      if (tab.incognito !== incognito) {
+        const url = tab.url
+        try {
+          tab.controller.stop()
+        } catch (error) {
+          console.warn(`stop tab ${tab.id} before privacy switch failed`)
+        }
+        tab.controller = new webview.WebviewController()
+        tab.initialUrl = url
+        tab.pendingLoad = ''
+        tab.initialDocCommitted = false
+        tab.loading = false
+        tab.progress = 0
+        tab.canBack = false
+        tab.canForward = false
+        tab.incognito = incognito
+        tab.webGeneration++
+      }
+    }
+    this.snapshot(settings)
+  }
+
   // 新窗口即新标签，返回待绑定的 TabItem。
   // 这类标签要打 pendingWindow 标，目标页落定前不按主页呈现。
   openWindowTab(): TabItem {
     const current = this.tabs[this.currentIndex]
-    const tab = new TabItem(this.nextTabId, current !== undefined ? current.incognito : false)
+    const currentUrl = current !== undefined ? current.url : ''
+    const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(currentUrl,
+      current !== undefined && current.incognito))
     this.nextTabId = this.nextTabId + 1
     tab.pendingWindow = true
     this.tabs.push(tab)
@@ -733,27 +778,20 @@ export class TabStore {
     return count
   }
 
-  // 关闭全部隐身标签，无普通标签时补空白页，退出隐身会话
   exitIncognitoSession(closeAll: boolean): void {
     if (closeAll) {
-      const kept: TabItem[] = []
-      for (let i = 0; i < this.tabs.length; i++) {
-        if (!this.tabs[i].incognito) {
-          kept.push(this.tabs[i])
-        } else {
-          this.tabs[i].close()
-        }
-      }
-      if (kept.length === 0) {
-        kept.push(new TabItem(this.nextTabId, false))
-        this.nextTabId = this.nextTabId + 1
-      }
-      this.tabs = kept
-      if (this.currentIndex >= kept.length) {
-        this.currentIndex = kept.length - 1
+      this.privateIncognitoCleanup = true
+      const oldTabs = this.tabs
+      const replacement = new TabItem(this.nextTabId, false)
+      this.nextTabId = this.nextTabId + 1
+      this.tabs = [replacement]
+      this.currentIndex = 0
+      for (let i = oldTabs.length - 1; i >= 0; i--) {
+        oldTabs[i].close()
       }
     }
-    this.sessionIncognito = false
+    this.setSessionIncognito(false)
+    this.privateIncognitoCleanup = false
     this.snapshot(AppSettings.getInstance())
   }
 }

@@ -64,6 +64,7 @@ export class NetworkLogEntry {
 export class TabItem {
   readonly id: number
   @Trace incognito: boolean
+  @Trace webGeneration: number = 0
   @Trace title: string
   @Trace url: string
   @Trace progress: number

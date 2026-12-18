@@ -1474,7 +1474,7 @@ export struct MenuSheet {
         Row() {
           // 图标预览 48vp：点击唤起相册选图换图标
           if (this.scIconPath !== '') {
-            Image(this.scIconPath)
+            Image(`file://${this.scIconPath}`)
               .width(48)
               .height(48)
               .margin({ left: 16, right: 12, top: 8 })
@@ -1484,10 +1484,13 @@ export struct MenuSheet {
                 this.pickShortcutIcon()
               })
           } else {
-            Column()
+            Text(this.ahfIconText())
+              .fontSize('20fp')
+              .fontColor($r('app.color.fg_secondary'))
               .width(48)
               .height(48)
               .margin({ left: 16, right: 12, top: 8 })
+              .textAlign(TextAlign.Center)
               .onClick(() => {
                 this.pickShortcutIcon()
               })
@@ -1508,6 +1511,8 @@ export struct MenuSheet {
               .onChange((value: string) => {
                 this.scTitle = value
               })
+              .width('100%')
+              .clip(true)
             // 网址输入，空值校验失败时抖动
             TextInput({ text: this.scUrl, placeholder: $r('app.string.bookmark_url_hint') })
               .fontSize('14fp')
@@ -1523,6 +1528,8 @@ export struct MenuSheet {
               .onChange((value: string) => {
                 this.scUrl = value
               })
+              .width('100%')
+              .clip(true)
           }
           .layoutWeight(1)
         }
@@ -3171,21 +3178,23 @@ export struct MenuSheet {
     showViaToastOptions(this.getUIContext(), { message: $r('app.string.no_page_open')})
   }
 
-  // !隐身→进入；已隐身且（标签>1 或 当前页可后退/非主页/可前进/有嗅探媒体，d.w9 的 O6/P6 判定）
-  // → 确认框（关闭/保留）；否则直接退出
+  // 进入隐身；退出时按导航历史、主页状态和媒体嗅探结果确认是否处理标签。
   private openIncognito(): void {
     this.onClose()
     if (!this.tabStore.sessionIncognito) {
-      this.tabStore.sessionIncognito = true
-      this.tabStore.newTab(true)
+      this.tabStore.setSessionIncognito(true)
       showViaToast(this.getUIContext(), $r('app.string.entered_incognito'), $r('app.media.uia_menu_incognito'))
       // 进入隐身前标签栈回弹
       emitter.emit({ eventId: TAB_BOUNCE_EVENT_ID })
       return
     }
     const current = this.tabStore.current()
-    const needAsk = this.tabStore.incognitoTabCount() > 1 ||
-      this.tabStore.canGoBack(current) || !current.isHomePage() ||
+    const currentUrl = current.url
+    const customHomeUrl = this.settings.homepageMode === 1 ? this.settings.homeUrl : ''
+    const isOriginalHomePage = currentUrl === '' ||
+      (customHomeUrl !== '' &&
+        (currentUrl === customHomeUrl || currentUrl === `${customHomeUrl}/`))
+    const needAsk = this.tabStore.tabs.length > 1 || this.tabStore.canGoBack(current) || !isOriginalHomePage ||
       this.tabStore.canGoForward(current) || current.sniffedMedia.length > 0
     if (needAsk) {
       showViaConfirm(this.getUIContext(), {
