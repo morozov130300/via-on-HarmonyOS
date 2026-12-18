@@ -1069,6 +1069,11 @@ class TaskRunner {
     }
     if (err === null) {
       this.engine.setTaskState(task, ENGINE_STATE_DOWNLOADING)
+      try {
+        await DownloadPaths.activateDownloadDir()
+      } catch (error) {
+        console.error('activate download directory failed')
+      }
       this.openFile()
       err = await this.execute()
       if (err !== null && err.code !== 1 && !this.cancelled) {
@@ -1106,15 +1111,17 @@ class TaskRunner {
   }
 
   private openFile(): void {
+    const path = DownloadPaths.filePath(this.task.rec.path)
     try {
-      if (!fileIo.accessSync(this.task.rec.path)) {
-        this.file = fileIo.openSync(this.task.rec.path,
-          fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-      } else {
-        this.file = fileIo.openSync(this.task.rec.path, fileIo.OpenMode.READ_WRITE)
-      }
+      // 已有文件直接打开续传；不存在时新建目标文件
+      this.file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE)
     } catch (error) {
-      this.file = null
+      try {
+        this.file = fileIo.openSync(path,
+          fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+      } catch (createError) {
+        this.file = null
+      }
     }
   }
 
@@ -1283,7 +1290,7 @@ class TaskRunner {
         continue
       }
       // m5.e.a.c()：最终响应应用探测结果
-      const matched = this.applyProbeResult(responseHeaders)
+      const matched = await this.applyProbeResult(responseHeaders)
       if (matched) {
         this.removeSession(session)
         session.destroy()
@@ -1327,7 +1334,7 @@ class TaskRunner {
   }
 
   // m5.e.q()：应用探测结果（修正 MIME/文件名/总长/续传判定/ETag/线程数）；false=类型与任务不匹配
-  private applyProbeResult(responseHeaders: Record<string, string>): boolean {
+  private async applyProbeResult(responseHeaders: Record<string, string>): Promise<boolean> {
     const task = this.task
     let contentType = headerValue(responseHeaders, 'Content-Type')
     if (contentType !== '') {
@@ -1364,7 +1371,7 @@ class TaskRunner {
           name = `${name}.${ext}`
         }
       }
-      task.rec.path = `${this.engine.saveDirOf()}/${name}`
+      task.rec.path = await DownloadPaths.createTarget(name, this.engine.saveDirOf())
       task.rec.mime = contentType
     } else if (task.isMimeUnknown()) {
       // m5.e.q()：X() 时回写真实 MIME（缺失回退 octet-stream）
@@ -1401,9 +1408,7 @@ class TaskRunner {
   }
 
   private baseName(): string {
-    const path = this.task.rec.path
-    const slash = path.lastIndexOf('/')
-    return slash >= 0 ? path.substring(slash + 1) : path
+    return DownloadPaths.decodedName(this.task.rec.path)
   }
 
   // m5.e.i()+n()+r()
@@ -1422,11 +1427,15 @@ class TaskRunner {
     task.chunks = chunks
     task.rec.received = task.downloadedSize()
     // m5.e.r()：文件长度≠预期时无条件截断/预分配到精确总长，仅 ≤0 才重置分块
+    if (this.file === null) {
+      this.openFile()
+    }
     try {
       const expected = task.isResumable() ? task.rec.size : 0
       let size = -1
-      if (fileIo.accessSync(task.rec.path)) {
-        size = fileIo.statSync(task.rec.path).size
+      if (this.file !== null) {
+        // 通过文件描述符读取大小，兼容沙箱路径与用户文件 URI
+        size = fileIo.statSync(this.file.fd).size
       }
       if (size !== expected) {
         if (size >= 0 && size <= 0) {
@@ -1435,10 +1444,7 @@ class TaskRunner {
             task.chunks[i].downloaded = 0
           }
         }
-        // 截断/预分配（openFile 已持句柄；size<0=文件不存在，CREATE 后同样校正）
-        if (this.file === null) {
-          this.openFile()
-        }
+        // 截断/预分配（size<0=文件不存在，CREATE 后同样校正）
         if (this.file !== null) {
           if (size > expected) {
             fileIo.truncateSync(this.file.fd, expected)

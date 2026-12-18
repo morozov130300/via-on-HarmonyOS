@@ -170,8 +170,8 @@ export class BlobDownloader {
           }
           t.targetPath = path
           try {
-            t.file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE |
-              fileIo.OpenMode.TRUNC)
+            t.file = fileIo.openSync(DownloadPaths.filePath(path),
+              fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
             for (let i = 0; i < t.pendingChunks.length; i++) {
               fileIo.writeSync(t.file.fd, t.pendingChunks[i].buffer, {
                 offset: t.pendingBytes,
@@ -261,8 +261,8 @@ export class BlobDownloader {
     }
     this.cleanup(t)
     try {
-      if (t.targetPath !== '' && fileIo.accessSync(t.targetPath)) {
-        fileIo.unlinkSync(t.targetPath)
+      if (t.targetPath !== '' && DownloadPaths.exists(t.targetPath)) {
+        DownloadPaths.delete(t.targetPath)
       }
     } catch (error) {
     }
@@ -280,7 +280,7 @@ export class BlobDownloader {
       }
       t.file = null
     }
-    if (t.targetPath === '' || !fileIo.accessSync(t.targetPath)) {
+    if (t.targetPath === '' || !DownloadPaths.exists(t.targetPath)) {
       this.fail(t, 6)
       return
     }
