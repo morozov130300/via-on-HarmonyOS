@@ -8,7 +8,7 @@ import { AppSettings } from '../common/Settings'
 import { HOME_FAV_ICON_STYLES, HOME_FAV_SHADOWS, homeFavColor } from '../common/HomeStyle'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 import { resolveScanTarget } from '../common/ScanLauncher'
-import { probeFaviconCache } from '../common/FavIcons'
+import { deleteFaviconCache, probeFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
 import { ViaIcon } from './ViaIcon'
 
 // ma.e1「管理收藏」底部弹层：v0（管理页）+ o（编辑页）双页（layout s.xml / z.xml 复刻）
@@ -387,7 +387,7 @@ export struct HomeFavEditor {
 
   // o.m3：300ms 防抖；title 不 trim 查空、url trim 查空；空 → 抖动 + toast 必填；
   // url = a2.w（合法 URI 规范化、否则搜索引擎 URL）；成功 → favoriteChanged + 回管理页
-  private saveEdit(): void {
+  private async saveEdit(): Promise<void> {
     const now = Date.now()
     if (now - this.lastDoneAt < 300) {
       return
@@ -410,8 +410,33 @@ export struct HomeFavEditor {
       return
     }
     const target = resolveScanTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
+    const ctx = this.getUIContext().getHostContext()
     // c3 图标语义：pickedIcon null=保持原 icon、''=清除、path=新图标
-    const newIcon = this.pickedIcon === null ? item.icon : this.pickedIcon
+    let newIcon = this.pickedIcon === null ? item.icon : this.pickedIcon
+    if (this.pickedIcon === '') {
+      newIcon = ''
+      if (ctx !== undefined) {
+        await deleteFaviconCache(item.url, ctx.filesDir)
+        if (target !== item.url) {
+          await deleteFaviconCache(target, ctx.filesDir)
+        }
+      }
+    } else if (this.pickedIcon !== null) {
+      if (ctx !== undefined) {
+        const saved = await saveImageFaviconCache(this.pickedIcon, target, ctx.filesDir)
+        if (saved !== '') {
+          newIcon = saved
+        }
+        if (target !== item.url) {
+          await deleteFaviconCache(item.url, ctx.filesDir)
+        }
+      }
+    } else if (target !== item.url && ctx !== undefined) {
+      const found = await probeFaviconCache(target, ctx.filesDir)
+      if (found !== '') {
+        newIcon = found
+      }
+    }
     this.db.updateHomeFav(item.id, title, target, newIcon).then(() => {
       item.title = title
       item.url = target
@@ -582,19 +607,19 @@ export struct HomeFavEditor {
     return Math.max(0, (this.screenW - unit * this.manageColumns()) / 2)
   }
 
-  // j0：宽、高任一为 0 时以另一边补齐，双 0 兜底 54
+  // j0：宽、高任一为 0 时以另一边补齐，双 0 兜底 48
   private favSize(): number {
     if (this.settings.homeFavWidth !== 0) {
       return this.settings.homeFavWidth
     }
-    return this.settings.homeFavHeight !== 0 ? this.settings.homeFavHeight : 54
+    return this.settings.homeFavHeight !== 0 ? this.settings.homeFavHeight : 48
   }
 
   private favHeight(): number {
     if (this.settings.homeFavHeight !== 0) {
       return this.settings.homeFavHeight
     }
-    return this.settings.homeFavWidth !== 0 ? this.settings.homeFavWidth : 54
+    return this.settings.homeFavWidth !== 0 ? this.settings.homeFavWidth : 48
   }
 
   // j0：radius = corner% × min(宽,高) / 2

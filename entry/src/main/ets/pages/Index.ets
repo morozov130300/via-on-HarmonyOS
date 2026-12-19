@@ -1,6 +1,7 @@
 import { showViaToastOptions } from '../components/ViaToast'
 import { TabItem, RuleSubEntry, BookmarkFolderRec } from '../common/Types'
 import { maybeAutoWebDavSync } from '../common/BookmarkSync'
+import { repaintTransparentFaviconCache } from '../common/FavIcons'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { AppSettings, SavedTab, applyOrientationSetting } from '../common/Settings'
@@ -447,6 +448,12 @@ struct Index {
 
   aboutToAppear(): void {
     this.bootstrap()
+    // 旧版本存下的主页图标含透明像素：启动后补白
+    const favCtx = this.getUIContext().getHostContext()
+    if (favCtx !== undefined) {
+      repaintTransparentFaviconCache(favCtx.filesDir).catch(() => {
+      })
+    }
     // 主页内容转场钩子：打开设置、书签等二级页时，主页整页随旧页一起向左移出屏幕，
     // 位移 0→-100%，返回时 -100%→0，时长 220ms。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，

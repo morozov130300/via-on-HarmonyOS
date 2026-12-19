@@ -6,9 +6,16 @@ import { HomeFavRec } from './Types'
 import { HOME_FAV_SHADOWS, HOME_LOGO_STYLES, HOME_LOGO_TYPES, HOME_PILL_STYLES,
   homeFavColor } from './HomeStyle'
 import { BrowserDb } from './Database'
-import { probeFaviconCache } from './FavIcons'
+import { favIconRelativePath, HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache } from './FavIcons'
 import { parseHomeCss } from './HomeCss'
 import { i18n } from '@kit.LocalizationKit'
+import { emitter } from '@kit.BasicServicesKit'
+
+// 主页收藏增删改后调用：数据源置为待重读，并通知显示中的主页标签重新生成并重载文档
+export function notifyHomeFavsChanged(): void {
+  HomeDocSource.getInstance().invalidate()
+  emitter.emit({ eventId: HOME_FAVICON_UPDATED_EVENT_ID })
+}
 
 // 系统语言区域是否为右到左布局
 export function isRtlLanguage(): boolean {
@@ -27,8 +34,7 @@ export const HOME_DOC_REQUEST_EVENT_ID: number = 30004
 // 主页文档：生成 homepage.html + homepage.css，由主页标签以 file:// 加载。
 // 样式表由主页设置拼出固定规则，用户「自定义 CSS」原文追加在末尾，交给浏览器引擎执行。
 
-const HOME_DIR: string = 'homepage'
-const HOME_HTML: string = 'homepage.html'
+const HOME_HTML: string = 'homepage2.html'
 const HOME_CSS: string = 'homepage.css'
 
 const HOME_LOGO: string = 'logo.png'
@@ -43,8 +49,19 @@ function attrEscape(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-function isNetworkUrl(url: string): boolean {
-  return url.startsWith('http://') || url.startsWith('https://')
+// 收藏网址是脚本（javascript: 且长度大于 10）：链接改为在主页内直接执行
+function isScriptUrl(url: string): boolean {
+  return url.length > 10 && url.substring(0, 11).toLowerCase() === 'javascript:'
+}
+
+// 主页收藏链接（href 为收藏 id，相对主页文档解析后路径末段即 id）→ 收藏 id；非收藏链接返回 -1
+export function parseHomeFavId(url: string): number {
+  let raw = url.includes('/') ? url.substring(url.lastIndexOf('/') + 1) : url
+  const query = raw.indexOf('?')
+  if (query >= 0) {
+    raw = raw.substring(0, query)
+  }
+  return /^[1-9][0-9]*$/.test(raw) ? Number(raw) : -1
 }
 
 // 参与生成的设置项签名，任一变化即需重新生成
@@ -66,14 +83,14 @@ function favSize(s: AppSettings): number {
   if (s.homeFavWidth !== 0) {
     return s.homeFavWidth
   }
-  return s.homeFavHeight !== 0 ? s.homeFavHeight : 54
+  return s.homeFavHeight !== 0 ? s.homeFavHeight : 48
 }
 
 function favHeight(s: AppSettings): number {
   if (s.homeFavHeight !== 0) {
     return s.homeFavHeight
   }
-  return s.homeFavWidth !== 0 ? s.homeFavWidth : 54
+  return s.homeFavWidth !== 0 ? s.homeFavWidth : 48
 }
 
 function favRadius(s: AppSettings): number {
@@ -87,16 +104,17 @@ function favColorDisabled(s: AppSettings): boolean {
 
 // ============ 样式表 ============
 
-export function buildHomeCss(s: AppSettings, isNight: boolean, systemDark: boolean): string {
+export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   const rules: string[] = []
   const hasBgImage = s.homeBgImage !== '' || homeCssBgUrl(s.customCss) !== ''
   const hasBgColor = s.homeBgColor !== ''
-  const pillAlpha = s.homePillOpacity / 100
-  const strokeAlpha = s.homePillStrokeOpacity / 100
   const usingLine = HOME_PILL_STYLES[s.homePillStyle] === '线条'
   const borderProp = usingLine ? 'border-bottom' : 'border'
+  // 线条样式：背景不透明度与圆角按 0 生效（设置值保留，切回矩形后恢复）
+  const pillAlpha = usingLine ? 0 : s.homePillOpacity / 100
+  const strokeAlpha = s.homePillStrokeOpacity / 100
   const strokeW = s.homePillStrokeWidth
-  const radius = (s.homePillCorner / 100) * (strokeW + 23)
+  const radius = usingLine ? 0 : (s.homePillCorner / 100) * (strokeW + 23)
   const searchShown = s.homeAdvArea === 0
   const blur = s.homeAdvEffect === 1
   let str6 = '#1b1b1b'
@@ -226,9 +244,9 @@ export function buildHomeCss(s: AppSettings, isNight: boolean, systemDark: boole
   if (isRtlLanguage()) {
     rules.push('html { direction: rtl; } #box_container { text-align: right; } #search_submit { float: left; }')
   }
-  // 页面的 prefers-color-scheme 跟随系统深色：系统与应用夜间一致时写互补分支（浅色规则覆盖深色基础样式）；
-  // 不一致时写与应用夜间相同的值，使该分支永不命中（避免被系统状态覆盖成另一套配色）
-  const mediaScheme = z3 === systemDark ? (z3 ? 'light' : 'dark') : (z3 ? 'dark' : 'light')
+  // 深色分支：写与应用夜间相反的 prefers-color-scheme；主页文档的深浅色跟随应用夜间
+  //（TabWeb/HomeDocWeb 的 darkMode），该分支用于系统/应用夜间不一致时的互补配色
+  const mediaScheme = isNight ? 'light' : 'dark'
   rules.push(`@media (prefers-color-scheme: ${mediaScheme}){`)
   rules.push(`html { -webkit-tap-highlight-color: ${str16}; }`)
   rules.push(`.logo { color: ${str7}; }`)
@@ -276,10 +294,11 @@ function logoTagHome(s: AppSettings): string {
 
 // ============ 文档 ============
 
-// 主页文档输入：收藏列表 + 多彩底色表
+// 主页文档输入：收藏列表 + 多彩底色表 + 每项图标地址
 export class HomeDocFavs {
   favs: HomeFavRec[] = []
   colors: Record<string, string> = {}
+  iconUrls: Record<number, string> = {}
 }
 
 export function buildHomeHtml(s: AppSettings, items: HomeDocFavs, bookmarksTitle: string,
@@ -306,14 +325,14 @@ export function buildHomeHtml(s: AppSettings, items: HomeDocFavs, bookmarksTitle
     for (const item of favs) {
       const title = item.title.trim().replace(/<.*?>/g, '')
       const color = favColorDisabled(s) ? '' : (items.colors[item.url] ?? '')
-      // 取到图标：不画多彩底色与首字，图标直接铺在透明底上
-      const showIcon = iconFirst && item.icon !== ''
-      const noBgStyle = showIcon || color === '' || favColorDisabled(s)
-      html += '<div class="box"><p class="title" aria-hidden="true" ' +
-        `${noBgStyle ? '' : ` style="background:${color};"`}>${showIcon || title === '' ? '' : firstCodePoint(title)}</p>` +
-        `<div class="overlay"${showIcon ? ` style="background: url('${item.icon}') no-repeat;background-size: cover;background-position:center center;"` : ''}></div>` +
+      const iconUrl = items.iconUrls[item.id] ?? ''
+      // 首字始终输出，图标作为覆盖层叠加在首字上
+      const hasOverlay = iconFirst && iconUrl !== ''
+      html += '<div class="box"><p class="title" aria-hidden="true"' +
+        `${color === '' ? '' : ` style="background:${color};"`}>${firstCodePoint(title)}</p>` +
+        `<div class="overlay"${hasOverlay ? ` style="background: url('${iconUrl}') no-repeat;background-size: cover;background-position:center center;"` : ''}></div>` +
         `<p class="url" aria-hidden="true">${title}</p>` +
-        `<a href="v://favorites?id=${encodeURIComponent(String(item.id))}"${isNetworkUrl(item.url) ? '' : ` data-script="${attrEscape(item.url)}" onclick="location.href=this.dataset.script;return false"`} title="${attrEscape(title)}"></a></div>`
+        `<a href="${item.id}"${isScriptUrl(item.url) ? ` data-script="${attrEscape(item.url)}" onclick="location.href=this.dataset.script;return false"` : ''} title="${attrEscape(title)}"></a></div>`
     }
     html += '</div></div>'
   }
@@ -375,27 +394,30 @@ export class HomeDocFile {
     return HomeDocFile.instance
   }
 
-  private signature: string = ''
+  private cssSignature: string = ''
+  private htmlSignature: string = ''
   private dir: string = ''
 
-  // 输入签名变化才重写文件（尽量少磁盘擦写）；返回主页文档 file:// 地址
+  // 样式与结构分别按签名判等，内容变了才重写对应文件（尽量少磁盘擦写）；返回主页文档 file:// 地址
   ensure(context: common.Context, css: string, html: string): string {
-    const sig = `${css}\u0003${html}`
     if (this.dir === '') {
-      this.dir = `${context.filesDir}/${HOME_DIR}`
-      // accessSync 对不存在的路径返回 false，不抛异常
-      if (!fileIo.accessSync(this.dir)) {
-        fileIo.mkdirSync(this.dir)
-      }
+      this.dir = context.filesDir
     }
     const url = `file://${this.dir}/${HOME_HTML}`
-    if (sig === this.signature) {
+    const cssChanged = css !== this.cssSignature
+    const htmlChanged = html !== this.htmlSignature
+    if (!cssChanged && !htmlChanged) {
       return url
     }
-    this.signature = sig
     try {
-      this.writeText(`${this.dir}/${HOME_CSS}`, css)
-      this.writeText(`${this.dir}/${HOME_HTML}`, html)
+      if (cssChanged) {
+        this.cssSignature = css
+        this.writeText(`${this.dir}/${HOME_CSS}`, css)
+      }
+      if (htmlChanged) {
+        this.htmlSignature = html
+        this.writeText(`${this.dir}/${HOME_HTML}`, html)
+      }
       if (!fileIo.accessSync(`${this.dir}/${HOME_LOGO}`)) {
         const raw = context.resourceManager.getMediaContentSync($r('app.media.foreground').id)
         const file = fileIo.openSync(`${this.dir}/${HOME_LOGO}`,
@@ -408,7 +430,8 @@ export class HomeDocFile {
       }
     } catch (error) {
       console.error(`write home doc failed: ${(error as BusinessError).message}`)
-      this.signature = ''
+      this.cssSignature = ''
+      this.htmlSignature = ''
       return ''
     }
     return url
@@ -421,7 +444,8 @@ export class HomeDocFile {
 
   // 外部要求重写（如收藏变更后签名恰好未变）
   invalidate(): void {
-    this.signature = ''
+    this.cssSignature = ''
+    this.htmlSignature = ''
   }
 
   private writeText(path: string, text: string): void {
@@ -448,6 +472,7 @@ export class HomeDocSource {
 
   private favs: HomeFavRec[] = []
   private colors: Record<string, string> = {}
+  private iconUrls: Record<number, string> = {}
   private dirty: boolean = true
 
   invalidate(): void {
@@ -495,6 +520,7 @@ export class HomeDocSource {
     if (this.dirty) {
       this.dirty = false
       this.colors = {}
+      this.iconUrls = {}
       try {
         const items = await BrowserDb.getInstance().listHomeFavs()
         for (const item of items) {
@@ -504,6 +530,12 @@ export class HomeDocSource {
               item.icon = found
             }
           }
+          let iconUrl = await favIconRelativePath(item.url)
+          // 非缓存目录的自选图标（相册 URI 等）直接引用，其余统一用相对图标缓存路径
+          if (item.icon !== '' && !isSiteIconCachePath(item.icon, context.filesDir)) {
+            iconUrl = item.icon
+          }
+          this.iconUrls[item.id] = iconUrl
         }
         this.favs = items
         for (const item of items) {
@@ -523,7 +555,8 @@ export class HomeDocSource {
     const favs = new HomeDocFavs()
     favs.favs = this.favs
     favs.colors = this.colors
-    const css = buildHomeCss(s, s.getApplicationDark(), s.getSystemDark())
+    favs.iconUrls = this.iconUrls
+    const css = buildHomeCss(s, s.getApplicationDark())
     let bookmarksTitle = 'Bookmarks'
     let searchTitle = 'Search'
     try {
@@ -540,6 +573,11 @@ export class HomeDocSource {
   // 最近一次生成的样式与结构，供预览判断能否只换样式不重载
   lastCss: string = ''
   lastHtml: string = ''
+}
+
+function isSiteIconCachePath(icon: string, filesDir: string): boolean {
+  const dir = `${filesDir}/icon/`
+  return icon.startsWith(`file://${dir}`) || icon.startsWith(dir)
 }
 
 // 主页文档网址判定（主页标签以该文档呈现主页）

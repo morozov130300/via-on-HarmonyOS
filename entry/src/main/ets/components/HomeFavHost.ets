@@ -10,7 +10,7 @@ import { HomeFavRec } from '../common/Types'
 import { AppSettings } from '../common/Settings'
 import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { isUrlLike, normalizeUrl } from '../common/SearchEngines'
-import { HOME_FAVICON_UPDATED_EVENT_ID } from '../common/FavIcons'
+import { deleteFaviconCache, HOME_FAVICON_UPDATED_EVENT_ID, saveImageFaviconCache } from '../common/FavIcons'
 import { HomeDocSource, HOME_FAV_MENU_EVENT_ID } from '../common/HomePageDoc'
 import { HomeFavEditor } from './HomeFavEditor'
 import { ContextMenuPopup, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
@@ -41,6 +41,7 @@ export struct HomeFavHost {
   @Local editName: string = ''
   @Local editUrl: string = ''
   @Local editIcon: string = ''
+  private editIconCleared: boolean = false
   @Local editNameShake: number = 0
   @Local editUrlShake: number = 0
   private screenH: number = 780
@@ -74,7 +75,7 @@ export struct HomeFavHost {
   // 主页首行收藏数：与主页样式表的列数规则一致
   private homeFirstRow(): number {
     const s = this.settings
-    const size = s.homeFavWidth !== 0 ? s.homeFavWidth : (s.homeFavHeight !== 0 ? s.homeFavHeight : 54)
+    const size = s.homeFavWidth !== 0 ? s.homeFavWidth : (s.homeFavHeight !== 0 ? s.homeFavHeight : 48)
     const unit = size + 18
     const w = this.vpW > 0 ? this.vpW : 360
     const shown = s.homeAdvArea === 0 ? 1 : 0
@@ -179,6 +180,7 @@ export struct HomeFavHost {
     this.editName = item.title
     this.editUrl = item.url
     this.editIcon = item.icon
+    this.editIconCleared = false
     this.editNameShake = 0
     this.editUrlShake = 0
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -212,7 +214,7 @@ export struct HomeFavHost {
   }
 
   // ma.h0 确定：空值抖动 + toast「%s 为必填项」，通过则落库刷新
-  private saveEditFav(): void {
+  private async saveEditFav(): Promise<void> {
     const name = this.editName.trim()
     const url = this.editUrl.trim()
     if (name === '') {
@@ -225,7 +227,30 @@ export struct HomeFavHost {
       this.showRequiredHint('home_fav_addr_hint')
       return
     }
-    this.db.updateHomeFav(this.editingFavId, name, normalizeUrl(url), this.editIcon).then(() => {
+    const target = normalizeUrl(url)
+    const oldUrl = this.editUrl
+    let newIcon = this.editIcon
+    const ctx = this.getUIContext().getHostContext()
+    if (ctx !== undefined) {
+      if (this.editIconCleared || this.editIcon === '') {
+        newIcon = ''
+        if (this.editIconCleared) {
+          await deleteFaviconCache(oldUrl, ctx.filesDir)
+          if (target !== oldUrl) {
+            await deleteFaviconCache(target, ctx.filesDir)
+          }
+        }
+      } else {
+        const saved = await saveImageFaviconCache(this.editIcon, target, ctx.filesDir)
+        if (saved !== '') {
+          newIcon = saved
+        }
+        if (target !== oldUrl) {
+          await deleteFaviconCache(oldUrl, ctx.filesDir)
+        }
+      }
+    }
+    this.db.updateHomeFav(this.editingFavId, name, target, newIcon).then(() => {
       this.closeEditDialog()
       this.notifyFavsChanged()
     }).catch(() => {
@@ -282,6 +307,7 @@ export struct HomeFavHost {
       photoPicker.select(options).then((result: photoAccessHelper.PhotoSelectResult) => {
         if (result.photoUris.length > 0) {
           this.editIcon = result.photoUris[0]
+          this.editIconCleared = false
         }
       }).catch((error: BusinessError) => {
         console.error(`pick icon failed: ${error.message}`)
@@ -330,6 +356,7 @@ export struct HomeFavHost {
               .position({ x: 24, y: -6 })
               .onClick(() => {
                 this.editIcon = ''
+                this.editIconCleared = true
               })
           }
         }

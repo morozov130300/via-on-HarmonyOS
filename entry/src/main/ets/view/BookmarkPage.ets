@@ -6,6 +6,7 @@ import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { dialogTransition, dimTransition } from '../common/Transitions'
 import { BrowserDb } from '../common/Database'
+import { notifyHomeFavsChanged } from '../common/HomePageDoc'
 import { TabStore } from '../common/TabStore'
 import { BackupManager } from '../common/Backup'
 import { parseBookmarksHtml } from '../common/BookmarkHtml'
@@ -740,6 +741,7 @@ export struct BookmarkPage {
         }
       }
       this.db.addHomeFav(title, url, '', favs.length).then(() => {
+        notifyHomeFavsChanged()
         this.toastMsg('已添加到主页收藏')
       }).catch((error: BusinessError) => {
         console.error(`add home fav failed: ${error.message}`)

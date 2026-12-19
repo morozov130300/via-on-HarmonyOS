@@ -20,7 +20,7 @@ import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
 import { BrowserDb } from '../common/Database'
-import { HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache, saveFaviconCache } from '../common/FavIcons'
+import { HOME_FAVICON_UPDATED_EVENT_ID, downloadFaviconCache, saveFaviconCache } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
 import { RedirectControl } from '../common/RedirectControl'
@@ -56,7 +56,7 @@ import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink
 // 按档位分发拉起外部应用（openLink/makeCall/startAbility）
 import { dispatchAppLaunch } from './AppLaunch'
 // 主页文档（file:// 加载的生成页）与主页收藏长按菜单事件
-import { HomeDocSource, isHomeDocUrl, homeDocSettingsSignature, HOME_FAV_MENU_EVENT_ID,
+import { HomeDocSource, isHomeDocUrl, homeDocSettingsSignature, parseHomeFavId, HOME_FAV_MENU_EVENT_ID,
   HOME_DOC_REQUEST_EVENT_ID } from '../common/HomePageDoc'
 import { SuggestRequest, suggestSourceKeyOf, pushSuggestionsJs } from '../common/SearchSuggest'
 
@@ -303,6 +303,30 @@ export struct TabWeb {
     this.ensureHomeDoc(true)
   }
 
+  // 页面给出的触屏图标地址按当前页面来源解析为 http(s) 绝对地址
+  private resolveTouchIconUrl(iconUrl: string, pageUrl: string): string {
+    const raw = iconUrl.trim()
+    if (raw === '') {
+      return ''
+    }
+    let resolved = raw
+    const schemeEnd = pageUrl.indexOf('://')
+    if (schemeEnd > 0) {
+      if (raw.startsWith('//')) {
+        resolved = `${pageUrl.substring(0, schemeEnd)}:${raw}`
+      } else if (raw.startsWith('/')) {
+        const hostStart = schemeEnd + 3
+        const pathStart = pageUrl.indexOf('/', hostStart)
+        const origin = pathStart > 0 ? pageUrl.substring(0, pathStart) : pageUrl
+        resolved = `${origin}${raw}`
+      }
+    }
+    if (resolved.startsWith('http://') || resolved.startsWith('https://')) {
+      return resolved
+    }
+    return ''
+  }
+
   // 主页文档开始加载：标签保持主页态
   private onHomeDocBegin(): void {
     this.homeDocAlive = true
@@ -374,20 +398,14 @@ export struct TabWeb {
     })
   }
 
-  // 主页收藏链接（v://favorites?id=N）：当前标签打开该收藏网址
+  // 主页收藏链接（href 为收藏 id）：当前标签打开该收藏网址
   private openHomeFavLink(url: string): boolean {
-    const prefix = 'v://favorites?id='
-    if (url.length < prefix.length || url.substring(0, prefix.length) !== prefix) {
+    const id = parseHomeFavId(url)
+    if (id < 0) {
       return false
     }
-    let id = -1
-    try {
-      id = Number(url.substring(prefix.length))
-    } catch (error) {
-      return true
-    }
     const fav = HomeDocSource.getInstance().favById(id)
-    if (fav !== null && fav.url !== '') {
+    if (fav !== null && fav.url !== '' && !fav.url.toLowerCase().startsWith('javascript:')) {
       const target = fav.url
       // 拦截回调内直接 loadUrl 会使内核重载当前文档并打断这次导航，
       // 延后到回调之外发起
@@ -400,15 +418,9 @@ export struct TabWeb {
 
   // 主页收藏长按：交给主页收藏菜单宿主（HomeFavHost）弹出
   private openHomeFavMenu(link: string, xVp: number, yVp: number): boolean {
-    const prefix = 'v://favorites?id='
-    if (link.length < prefix.length || link.substring(0, prefix.length) !== prefix) {
+    const id = parseHomeFavId(link)
+    if (id < 0) {
       return false
-    }
-    let id = -1
-    try {
-      id = Number(link.substring(prefix.length))
-    } catch (error) {
-      return true
     }
     emitter.emit({ eventId: HOME_FAV_MENU_EVENT_ID },
       { data: { 'id': `${id}`, 'x': `${xVp}`, 'y': `${yVp}` } })
@@ -778,8 +790,8 @@ export struct TabWeb {
         .mixedMode(MixedMode.Compatible)
         .textZoomRatio(this.textZoomForTab(this.tab.isHomeShown() ? '' : this.tab.url))
         // 强制网页深色由全局夜间设置控制；主页文档不强制深色，
-        // 但主页样式的 prefers-color-scheme 分支依赖系统深色，故主页文档始终跟随系统深浅色。
-        .darkMode(this.tab.isHomeShown() ? WebDarkMode.On
+        // 但其深浅色（prefers-color-scheme）跟随应用夜间，样式表按此写基础配色与互补分支。
+        .darkMode(this.tab.isHomeShown() ? (this.settings.isNightActive() ? WebDarkMode.On : WebDarkMode.Off)
           : (this.settings.isNightActive() && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off))
         .forceDarkAccess(!this.tab.isHomeShown() && this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
@@ -1277,20 +1289,44 @@ export struct TabWeb {
             return
           }
           this.tab.icon = event.favicon
+          // 网页回调图标按原样存入站点图标目录（filesDir/favicons），不用于主页；
+          // 已有文件不覆盖
           const iconUrl = this.tab.url
-          // 图标同时落缓存文件（filesDir/icon/<基名>.png），
-          // 供主页收藏渲染期按网址探测
           const ctx = this.getUIContext().getHostContext()
           if (ctx !== undefined) {
-            saveFaviconCache(event.favicon, iconUrl, ctx.filesDir).then(async (): Promise<void> => {
-              const iconPath = await probeFaviconCache(iconUrl, ctx.filesDir)
-              if (iconPath !== '') {
-                await BrowserDb.getInstance().setHomeFavIconByUrl(iconUrl, iconPath)
-              }
-              emitter.emit({ eventId: HOME_FAVICON_UPDATED_EVENT_ID })
-            }).catch(() => {
+            saveFaviconCache(event.favicon, iconUrl, ctx.filesDir, false).catch(() => {
             })
           }
+        })
+        // 网页声明触屏图标地址：下载原图并压缩写入主页图标缓存
+        .onTouchIconUrlReceived((event: OnTouchIconUrlReceivedEvent) => {
+          if (this.homeDocAlive) {
+            return
+          }
+          const rawUrl = event.url
+          if (rawUrl === '' || rawUrl.indexOf('favicon.ico') >= 0) {
+            return
+          }
+          const pageUrl = this.tab.url
+          if (pageUrl === '' || pageUrl.startsWith('file://')) {
+            return
+          }
+          const iconUrl = this.resolveTouchIconUrl(rawUrl, pageUrl)
+          if (iconUrl === '') {
+            return
+          }
+          const ctx = this.getUIContext().getHostContext()
+          if (ctx === undefined) {
+            return
+          }
+          // 已有图标文件不覆盖
+          downloadFaviconCache(iconUrl, pageUrl, ctx.filesDir, false).then(async (iconPath: string): Promise<void> => {
+            if (iconPath !== '') {
+              await BrowserDb.getInstance().setHomeFavIconByUrl(pageUrl, iconPath)
+              emitter.emit({ eventId: HOME_FAVICON_UPDATED_EVENT_ID })
+            }
+          }).catch(() => {
+          })
         })
         .onContextMenuShow((event?: OnContextMenuShowEvent) => {
           return this.handleContextMenu(event)

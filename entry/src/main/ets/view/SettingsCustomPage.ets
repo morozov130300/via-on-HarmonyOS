@@ -8,6 +8,8 @@ import { TOAST_SHORT } from '../common/ToastDuration'
 import { HomeDocWeb } from '../components/HomeDocWeb'
 import { AppSettings } from '../common/Settings'
 import { BrowserDb } from '../common/Database'
+import { clearFaviconCache } from '../common/FavIcons'
+import { luminanceOf } from '../common/ChromeColors'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { AppIcon } from '../components/AppIcon'
 import { UiaIcon } from '../components/UiaIcon'
@@ -166,9 +168,22 @@ export struct SettingsCustomPage {
     return path.startsWith('file://') ? path : `file://${path}`
   }
 
+  // 壁纸遮罩不透明度：夜间有下限（自设背景色亮度 >=192 为 128，否则 64；未设置按白色计），
+  // 取下限与「不透明度% × 255」的较大者；非夜间下限为 0
   private homeBgOverlayAlpha(): string {
-    const alpha = Math.round(this.settings.homeBgOpacity * 2.55)
+    const night = this.settings.isNightActive()
+    const color = this.settings.homeBgColor === '' ? '#ffffff' : this.settings.homeBgColor
+    const floor = !night ? 0 : (luminanceOf(color) >= 192 ? 128 : 64)
+    const alpha = Math.max(floor, Math.round(this.settings.homeBgOpacity * 2.55))
     return alpha.toString(16).padStart(2, '0')
+  }
+
+  // 预览底色：自设主页背景色（夜间按夜间混合），未设置取默认主页色
+  private previewBackColor(): ResourceColor {
+    if (this.settings.homeBgColor !== '') {
+      return this.settings.nightBlend(this.settings.homeBgColor)
+    }
+    return $r('app.color.home_bg')
   }
 
   private bindAppBar(): void {
@@ -194,6 +209,12 @@ export struct SettingsCustomPage {
           Stack({ alignContent: Alignment.Bottom }) {
             // 预览整体缩放 0.95 居中，壁纸/遮罩/主页内容共用 24vp 圆角裁切区域。
             Stack() {
+              // 主页背景色由预览下方这层原生视图绘制，网页透明透出
+              Column()
+                .width('100%')
+                .height('100%')
+                .backgroundColor(this.previewBackColor())
+                .hitTestBehavior(HitTestMode.None)
               if (this.settings.homeBgImage !== '') {
                 Image(this.homeImageUrl())
                   .width('100%')
@@ -214,7 +235,6 @@ export struct SettingsCustomPage {
             .height('100%')
             .scale({ x: 0.95, y: 0.95 })
             .borderRadius(24)
-            .backgroundColor(PANEL_BG_FALLBACK)
             .clip(true)
 
             // 分区面板：固定高 136vp（上 40vp 滑杆位 + 下 96vp 条目位），内容顶对齐；
@@ -556,8 +576,7 @@ export struct SettingsCustomPage {
       case 'pill_stroke_o':
         return `${this.settings.homePillStrokeOpacity}%`
       case 'pill_style':
-        // 线形态：标题换成「线条」、不显示数值；矩形态：标题「搜索框样式」+ 数值「矩形」
-        return this.settings.homePillStyle === 0 ? PILL_STYLES_R[0] : ''
+        return PILL_STYLES_R[this.settings.homePillStyle]
       case 'bg_color':
         if (this.settings.homeBgImage !== '') {
           return $r('app.string.orig_qr')
@@ -589,8 +608,7 @@ export struct SettingsCustomPage {
   }
 
   private paramLabel(param: CustomParam): ResourceStr {
-    return param.id === 'pill_style' && this.settings.homePillStyle === 1
-      ? $r('app.string.orig_su') : param.label
+    return param.label
   }
 
   private logoTypeResource(index: number): Resource {
@@ -1232,6 +1250,10 @@ export struct SettingsCustomPage {
             if (this.confirmKind === 'clear') {
               this.settings.bumpIconEpoch()
               BrowserDb.getInstance().clearHomeFavIcons()
+              const ctx = this.getUIContext().getHostContext()
+              if (ctx !== undefined) {
+                clearFaviconCache(ctx.filesDir)
+              }
               showViaToastOptions(this.getUIContext(), { message: $r('app.string.cleared')})
             } else {
               this.settings.resetHomeStyle()

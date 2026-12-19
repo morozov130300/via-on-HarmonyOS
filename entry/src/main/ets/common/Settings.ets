@@ -227,7 +227,7 @@ export class AppSettings {
   @Trace homeLogoHtml: string = ''
   @Trace homeFavCorner: number = 100
   @Trace homeFavShadow: number = 0
-  @Trace homeFavWidth: number = 46
+  @Trace homeFavWidth: number = 64
   @Trace homeFavHeight: number = 0
   @Trace homeFavIconStyle: number = 0
   @Trace homeBgOpacity: number = 0
@@ -527,7 +527,7 @@ export class AppSettings {
       this.homeLogoHtml = await this.readString('homeLogoHtml', '')
       this.homeFavCorner = await this.readNumber('homeFavCorner', 100)
       this.homeFavShadow = await this.readNumber('homeFavShadow', 0)
-      this.homeFavWidth = await this.readNumber('homeFavWidth', 46)
+      this.homeFavWidth = await this.readNumber('homeFavWidth', 64)
       this.homeFavHeight = await this.readNumber('homeFavHeight', 0)
       this.homeFavIconStyle = await this.readNumber('homeFavIconStyle', 0)
       this.homeBgOpacity = await this.readNumber('homeBgOpacity', 0)

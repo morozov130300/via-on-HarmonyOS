@@ -15,7 +15,8 @@ import { AppSettings, applyOrientationSetting } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
 import { BookmarkFolderRec, BookmarkRec, HomeFavRec, md5Hex } from '../common/Types'
-import { probeFaviconCache } from '../common/FavIcons'
+import { probePageIconCache } from '../common/FavIcons'
+import { notifyHomeFavsChanged } from '../common/HomePageDoc'
 import { hostOf } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { RemoteConfig } from '../common/RemoteConfig'
@@ -2359,7 +2360,7 @@ export struct MenuSheet {
   // 弹窗图标预览：站点图标缓存优先，无缓存生成首字符图标
   private refreshShortcutPreview(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    probeFaviconCache(this.scUrl, context.filesDir).then((found: string): Promise<void> => {
+    probePageIconCache(this.scUrl, context.filesDir).then((found: string): Promise<void> => {
       if (found !== '') {
         const path = found.startsWith('file://') ? found.substring(7) : found
         try {
@@ -2525,7 +2526,7 @@ export struct MenuSheet {
     if (this.scCustomIcon && this.scIconPath !== '') {
       return this.composeShortcutIcon(context, this.scIconPath)
     }
-    return probeFaviconCache(url, context.filesDir).then((found: string): Promise<string> => {
+    return probePageIconCache(url, context.filesDir).then((found: string): Promise<string> => {
       if (found !== '') {
         const path = found.startsWith('file://') ? found.substring(7) : found
         try {
@@ -3025,6 +3026,7 @@ export struct MenuSheet {
       ? db.listHomeFavs().then((items: HomeFavRec[]) => {
         return db.addHomeFav(title, normalizedUrl, '', items.length)
       }).then((_id: number) => {
+        notifyHomeFavsChanged()
       })
       : Promise.resolve()
     Promise.all([persist, homeFavAdd]).then(() => {
@@ -3480,6 +3482,7 @@ export struct MenuSheet {
     db.listHomeFavs().then((items) => {
       // 主页收藏为独立表（与书签分开）
       db.addHomeFav(title, url, '', items.length).then(() => {
+        notifyHomeFavsChanged()
         this.showAddHomeFavDialog = false
         this.onClose()
         showViaToastOptions(this.getUIContext(), { message: $r('app.string.home_fav_added')})
