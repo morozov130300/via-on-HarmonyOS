@@ -1,27 +1,17 @@
 import { showViaToastOptions } from './ViaToast'
 import { http } from '@kit.NetworkKit'
-import { display, curves, window, AnimatorOptions, AnimatorResult } from '@kit.ArkUI'
+import { display, curves, window, AnimatorResult } from '@kit.ArkUI'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { UiInsets } from '../common/Immersive'
 import { TabStore } from '../common/TabStore'
-import { DECELERATE_CURVE } from '../common/Transitions'
 import { ViaStandardDialog } from './ViaStandardDialog'
-
-// 进度动画内部域 0..1000；80% 阈值 = 800
-const PROG_MAX: number = 1000
-const PROG_THRESHOLD: number = 800
+import { SmoothProgressAnimator, createLinearAnimatorOptions } from '../common/SmoothProgress'
 
 // 面板进出场：160ms 加速曲线，alpha 0→1 与 translationY ±120 同步
 const PROG_ACCELERATE_CURVE: ICurve = curves.customCurve((t: number): number => t * t)
-
-// 进度动画四条分支
-const PROG_KIND_RUSH: number = 0   // 冲 80% 阈值 + 走到目标
-const PROG_KIND_QUAD: number = 1   // 二次方冲到阈值
-const PROG_KIND_LINEAR: number = 2 // 线性走到目标
-const PROG_KIND_FADE: number = 3   // 到 max 且 alpha 渐隐，结束隐藏归零
 
 // 划词翻译面板：
 // - 布局：输入框 + 48dp 图标 + 2dp 分割线 + 2dp 进度条 + 结果文本 + 48dp 复制图标
@@ -440,12 +430,7 @@ export struct TranslatePanel {
       }
     }
     this.state.cancelProgressListener = (): void => {
-      if (this.progAnimator !== null) {
-        this.progAnimator.cancel()
-        this.progAnimator = null
-      }
-      this.progValue = 0
-      this.progShown = 0
+      this.progressAnimatorImpl.reset()
     }
   }
 
@@ -453,10 +438,7 @@ export struct TranslatePanel {
     this.state.progressAnimator = null
     this.state.enterResultListener = null
     this.state.cancelProgressListener = null
-    if (this.progAnimator !== null) {
-      this.progAnimator.cancel()
-      this.progAnimator = null
-    }
+    this.progressAnimatorImpl.reset()
   }
 
   // 布局 1 → 顶右，其余 → 底右
@@ -475,130 +457,18 @@ export struct TranslatePanel {
 
   // ── 进度动画状态机（输入域 0-100 → 内部域 0-1000）────────────
   private animateProgress(value: number, finished: boolean): void {
-    this.wG(value * 10, !finished)
+    this.progressAnimatorImpl.feed(value * 10, !finished)
   }
 
-  // 当前进度（0..1000 域）
-  private progValue: number = 0
-  // 0 = 未显示，1 = 显示中
-  private progShown: number = 0
-  private progAnimator: AnimatorResult | null = null
-
-  // 目标进度入栈：未显示且未到 max 时先显示
-  private wG(progress: number, force: boolean): void {
-    if (this.progShown === 0 && progress < PROG_MAX) {
-      this.state.progressAlpha = 1.0
-      this.state.progressVisible = true
-      this.progShown = 1
-    }
-    if (this.progShown !== 0) {
-      this.wE(progress, this.progValue, force)
-    }
-  }
-
-  // 守卫：目标未到 max 且当前非 0 且间距 < max/8 → 不启动新动画
-  private wE(target: number, current: number, force: boolean): void {
-    if (target < PROG_MAX && current !== 0 && Math.abs(target - current) < PROG_MAX / 8) {
-      return
-    }
-    // 先取消上一个动画并把 alpha 复位成 1
-    if (this.progAnimator !== null) {
-      this.progAnimator.cancel()
-      this.progAnimator = null
-    }
-    this.state.progressAlpha = 1.0
-    let duration = Math.abs(current - target)
-    const threshold = PROG_THRESHOLD
-    if (target < threshold) {
-      if (force || current < target) {
-        // 分支 a：时长 = |800-目标|*30 + |当前-目标|
-        const rush = Math.abs(threshold - target) * 30 + duration
-        const ratio = duration === 0 ? 0 : rush / duration
-        this.startProgAnimator(target, current, rush, PROG_KIND_RUSH, threshold, ratio)
-        return
-      }
-      // 分支 b：时长 = |800-当前|*30，二次方插值
-      duration = Math.abs(threshold - current) * 30
-      this.startProgAnimator(target, current, duration, PROG_KIND_QUAD, threshold, 0)
-      return
-    }
-    if (target < PROG_MAX) {
-      // 分支 c：时长 = |当前-目标|，线性插值
-      this.startProgAnimator(target, current, duration, PROG_KIND_LINEAR, threshold, 0)
-      return
-    }
-    // 分支 d：目标已到 max，时长减半，进度冲到 max 且 alpha 1→0，结束后隐藏归零
-    this.startProgAnimator(target, current, duration / 2, PROG_KIND_FADE, threshold, 0)
-  }
-
-  // 0..1 数值动画 + 减速插值
-  private startProgAnimator(target: number, current: number, duration: number, kind: number,
-    threshold: number, ratio: number): void {
-    if (duration <= 0) {
-      this.applyProgFrame(target, current, 1, kind, threshold, ratio)
-      this.finishProgFrame(kind)
-      return
-    }
-    const options: AnimatorOptions = {
-      duration: duration,
-      // ArkUI 原生 animator 的 easing 是字符串曲线，无法直接传 ICurve。
-      // 显式 'linear' 让 onFrame 的 progress 为 [begin,end] 线性原值，
-      // 再在回调里手动叠加 DECELERATE_CURVE（1-(1-t)²）实现减速插值。
-      easing: 'linear',
-      delay: 0,
-      fill: 'forwards',
-      direction: 'normal',
-      iterations: 1,
-      begin: 0,
-      end: 1
-    }
-    const animator = this.getUIContext().createAnimator(options)
-    this.progAnimator = animator
-    animator.onFrame = (progress: number): void => {
-      const t = DECELERATE_CURVE.interpolate(progress)
-      this.applyProgFrame(target, current, t, kind, threshold, ratio)
-    }
-    animator.onFinish = (): void => {
-      this.progAnimator = null
-      this.finishProgFrame(kind)
-    }
-    animator.play()
-  }
-
-  // 各分支的进度公式
-  private applyProgFrame(target: number, current: number, f: number, kind: number,
-    threshold: number, ratio: number): void {
-    let next = 0
-    if (kind === PROG_KIND_RUSH) {
-      // a：current + min(ratio*f, 1)*(target-current) + f*|threshold-target|
-      next = current + Math.min(ratio * f, 1.0) * (target - current) + f * Math.abs(threshold - target)
-    } else if (kind === PROG_KIND_QUAD) {
-      // b：current + f²*|threshold-current|
-      next = current + f * f * Math.abs(threshold - current)
-    } else if (kind === PROG_KIND_LINEAR) {
-      // c：current + f*(target-current)
-      next = current + f * (target - current)
-    } else {
-      // d：current + (max-current)*f，同时 setAlpha(1-f)
-      next = current + (PROG_MAX - current) * f
-      this.state.progressAlpha = 1.0 - f
-    }
-    const clamped = Math.max(0, Math.min(PROG_MAX, Math.round(next)))
-    this.progValue = clamped
-    // Progress 组件域是 0..100
-    this.state.progressValue = clamped / 10
-  }
-
-  // 渐隐分支结束：隐藏 + 归零 + 复位
-  private finishProgFrame(kind: number): void {
-    if (kind !== PROG_KIND_FADE) {
-      return
-    }
-    this.state.progressVisible = false
-    this.progValue = 0
-    this.state.progressValue = 0
-    this.progShown = 0
-  }
+  // 进度值、透明度、显隐统一由状态机持有，变更时同步到面板状态
+  private progressAnimatorImpl: SmoothProgressAnimator = new SmoothProgressAnimator(
+    (visible: boolean, alpha: number, value: number): void => {
+      this.state.progressVisible = visible
+      this.state.progressAlpha = alpha
+      // Progress 组件域是 0..100
+      this.state.progressValue = value / 10
+    },
+    (duration: number): AnimatorResult => this.getUIContext().createAnimator(createLinearAnimatorOptions(duration)))
 
   // 语言单选列表
   private openLangPicker(title: ResourceStr, includeAuto: boolean, current: string,

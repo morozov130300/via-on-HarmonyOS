@@ -69,6 +69,8 @@ import { ViaListDialog } from '../components/ViaListDialog'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
 import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_EXIT_RATIO } from '../view/PageTransitions'
+import { SmoothProgressAnimator, createLinearAnimatorOptions } from '../common/SmoothProgress'
+import { AnimatorResult } from '@kit.ArkUI'
 
 const EXIT_INTERVAL: number = 1500
 const PROGRESS_GRADIENT: LinearGradient = {
@@ -201,6 +203,19 @@ struct Index {
   @Local snackbarText: string = ''
   @Local snackbarActionText: string = ''
   @Local snackbarIcon: Resource | null = null
+  // 加载进度条显隐 / 透明度 / 进度（0..100），由进度状态机驱动
+  @Local loadBarVisible: boolean = false
+  @Local loadBarAlpha: number = 1.0
+  @Local loadBarValue: number = 0
+  // 加载进度状态机：网页进度 +20 后进入内部域 0..1000，
+  // 到满值后淡出、隐藏并归零
+  private loadBar: SmoothProgressAnimator = new SmoothProgressAnimator(
+    (visible: boolean, alpha: number, value: number): void => {
+      this.loadBarVisible = visible
+      this.loadBarAlpha = alpha
+      this.loadBarValue = value / 10
+    },
+    (duration: number): AnimatorResult => this.getUIContext().createAnimator(createLinearAnimatorOptions(duration)))
   @Local snackbarActionPressed: boolean = false
   private snackbarCallback: (() => void) | null = null
   private snackbarTimer: number = -1
@@ -360,6 +375,19 @@ struct Index {
   @Monitor('tabStore.currentIndex')
   onCurrentTabChange(): void {
     this.syncSystemBarContentColor()
+    // 进度条按新标签的当前加载状态重新起步
+    this.loadBar.reset()
+    this.onTabLoadProgress(this.tabStore.current(), this.tabStore.current().progress)
+  }
+
+  // 当前显示标签的网页进度 → 进度条（非当前标签的回调丢弃）。
+  // 进度 = 网页进度 + 20：未到 80 即显示满值，到 100 走收尾淡出。
+  // 主页加载一律按 100 收尾，进度条不出现。
+  private onTabLoadProgress(tab: TabItem, webProgress: number): void {
+    if (tab !== this.tabStore.current()) {
+      return
+    }
+    this.loadBar.feed(((tab.isHomePage() ? 100 : webProgress) + 20) * 10, false)
   }
 
   // theme-color 开关/主页背景变化都会改变工具栏实际底色，系统栏跟随
@@ -616,6 +644,7 @@ struct Index {
         sourceTab.loading = false
         sourceTab.progress = 100
         sourceTab.isError = false
+        this.onTabLoadProgress(sourceTab, 100)
       }
     })
     // 主页模式=书签：新标签打开书签页
@@ -657,6 +686,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.loadBar.reset()
+    this.cancelToolbarAnimator()
     if (this.landscapeListener !== null) {
       this.landscapeListener.off('change')
       this.landscapeListener = null
@@ -2027,8 +2058,9 @@ struct Index {
     return true
   }
 
-  // 拖动开始：取消进行中的动画
+  // 拖动开始：取消进行中的结算动画，其后进度完全由手指驱动
   private onToolbarDragStart(): void {
+    this.cancelToolbarAnimator()
     this.toolbarAnimRunning = false
   }
 
@@ -2075,26 +2107,47 @@ struct Index {
     this.toolbarAnim.progress = Math.max(0, Math.min(1, f))
   }
 
+  // 结算动画驱动器；拖动开始时取消，被取消动画的结束回调不再落定
+  private toolbarAnimator: AnimatorResult | null = null
+
+  // 取消进行中的结算动画（先摘回调再取消）
+  private cancelToolbarAnimator(): void {
+    const animator = this.toolbarAnimator
+    if (animator === null) {
+      return
+    }
+    this.toolbarAnimator = null
+    animator.onFrame = (): void => {}
+    animator.onFinish = (): void => {}
+    animator.cancel()
+  }
+
   // 动画到目标进度（ValueAnimator 当前进度→目标），
   //   时长 = |目标-当前| * 180ms，插值器 PathInterpolator(0.2,0.2,0.8,0.8)，
   //   结束落定可见性
   private setToolbarsShownAnimated(show: boolean): void {
     const target = show ? 0 : 1
-    if (Math.abs(this.toolbarAnim.progress - target) < 0.001) {
+    const from = this.toolbarAnim.progress
+    if (Math.abs(from - target) < 0.001) {
       this.finishToolbarsState(show)
       return
     }
     this.toolbarAnimRunning = true
-    this.getUIContext().animateTo({
-      duration: Math.max(1, Math.round(Math.abs(target - this.toolbarAnim.progress) * 180)),
-      curve: BEZIER_0202_CURVE,
-      onFinish: (): void => {
-        this.toolbarAnimRunning = false
-        this.finishToolbarsState(show)
+    const animator = this.getUIContext().createAnimator(
+      createLinearAnimatorOptions(Math.max(1, Math.floor(Math.abs(target - from) * 180))))
+    this.toolbarAnimator = animator
+    animator.onFrame = (t: number): void => {
+      this.toolbarAnim.progress = from + (target - from) * BEZIER_0202_CURVE.interpolate(t)
+    }
+    animator.onFinish = (): void => {
+      if (this.toolbarAnimator !== animator) {
+        return
       }
-    }, () => {
-      this.toolbarAnim.progress = target
-    })
+      this.toolbarAnimator = null
+      this.toolbarAnimRunning = false
+      this.finishToolbarsState(show)
+    }
+    animator.play()
   }
 
   // 落定位移；显示恢复可见，隐藏后隐藏；显示态落定。FAB 联动：显示→隐藏 FAB，隐藏→浮现 FAB
@@ -2113,6 +2166,7 @@ struct Index {
 
   // 拖动中越界：立即落定，无动画
   private setToolbarsShownImmediate(show: boolean): void {
+    this.cancelToolbarAnimator()
     this.toolbarAnimRunning = false
     this.finishToolbarsState(show)
   }
@@ -2610,12 +2664,10 @@ struct Index {
     }
   }
 
-  // 进度条锚点 y：布局 1 = 顶栏下沿；布局 0/2/3 = 底栏上沿（窗口高 - 底栏实测高）
-  private progressAnchorY(): number {
-    if (this.effectiveLayout() === LAYOUT_TOOLBAR_TOP) {
-      return this.topBarHeightVp > 0 ? this.topBarHeightVp : (48 + this.effectiveInsetTop())
-    }
-    return this.windowHeightVp() - this.bottomBarHeightVp
+  // 进度条是否挂在顶栏下沿：布局 0（传统）/1（工具栏在上）顶栏内有地址栏或工具栏
+  private progressAnchoredToTop(): boolean {
+    const layout = this.effectiveLayout()
+    return layout === LAYOUT_TRADITIONAL || layout === LAYOUT_TOOLBAR_TOP
   }
 
   // 顶栏位移量 = 隐藏进度 × 顶栏实测高（ty=-p*h）
@@ -3004,6 +3056,8 @@ struct Index {
                     onPcKey: (event: KeyEvent): boolean => this.handlePcKey(event),
                     // 页面加载/标题落定时确保 FAB 在场
                     onPageSettle: (): void => this.maybeShowFab(),
+                    // 网页进度 → 顶部加载进度条
+                    onLoadProgress: (webProgress: number): void => this.onTabLoadProgress(tab, webProgress),
                     // 网页 theme-color 落定 → 系统栏/工具栏配色刷新
                     onPageThemeColor: (): void => this.onTabThemeColorSettled(),
                     // 长按菜单「定制菜单」等条目跳转设置页
@@ -3155,21 +3209,29 @@ struct Index {
         && this.isSettingsStackActive() })
         .position({ x: 0, y: 0 })
 
-      if (this.tabStore.current().loading) {
-        // 进度条：#59C2E5 → #A687E0 渐变，高 2dp
-        // 进度条显隐直接切换，
-        // 无窗口动画、无淡入淡出，故此处不加 transition。
-        // 锚点：布局 1 紧贴顶栏下沿；布局 0/2/3 紧贴底栏上沿。
-        // 位移 = p * 所属栏高：布局 1 随顶栏上移，布局 0/2/3 随底栏下移，
-        // 全程贴着所属栏的边缘一起出屏。
-        Progress({ value: this.tabStore.current().progress, total: 100, type: ProgressType.Linear })
+      if (this.loadBarVisible) {
+        // 进度条：#59C2E5 → #A687E0 渐变，高 3dp、圆角 2dp，底色透明。
+        // 显隐、透明度、进度值由进度状态机驱动（到满值后淡出再隐藏）。
+        // 进度条锚点：布局 0（传统）/1（工具栏在上）顶栏有子视图 → 顶栏下沿；
+        // 布局 2（工具栏在下）/3（双行）顶栏无子视图 → 底栏上沿（窗口高 - 底栏实测高）。
+        // 收起位移 = p * 所属栏高：布局 0/1 随顶栏上移，布局 2/3 随底栏下移。
+        // 工具栏收起落定后（进度 = 1）位移归零、锚点失效，进度条回到屏幕最顶端。
+        Stack({ alignContent: Alignment.Start }) {
+          Column()
+            .width(`${this.loadBarValue}%`)
+            .height('100%')
+            .linearGradient(PROGRESS_GRADIENT)
+        }
           .width('100%')
-          .height(2)
-          .color(PROGRESS_GRADIENT)
-          .backgroundColor(Color.Transparent)
-          .position({ x: 0, y: this.progressAnchorY() })
-          .translate({ y: this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
-            ? -this.topBarTranslate() : this.bottomBarTranslate() })
+          .height(3)
+          .borderRadius(2)
+          .clip(true)
+          .opacity(this.loadBarAlpha)
+          .position({ x: 0, y: this.toolbarAnim.progress >= 1 ? 0 : (this.progressAnchoredToTop()
+            ? (this.topBarHeightVp > 0 ? this.topBarHeightVp : (48 + this.effectiveInsetTop()))
+            : (this.windowHeightVp() - this.bottomBarHeightVp)) })
+          .translate({ y: this.toolbarAnim.progress >= 1 ? 0 : (this.progressAnchoredToTop()
+            ? -this.topBarTranslate() : this.bottomBarTranslate()) })
       }
 
       // 模式2（点击隐藏）隐藏后的悬浮钮——

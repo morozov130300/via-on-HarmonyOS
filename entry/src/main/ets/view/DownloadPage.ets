@@ -134,6 +134,10 @@ function fileNameFromUrl(url: string): string {
   const base = queryStart >= 0 ? url.substring(0, queryStart) : url
   const slash = base.lastIndexOf('/')
   let name = slash >= 0 ? base.substring(slash + 1) : ''
+  try {
+    name = decodeURIComponent(name)
+  } catch (error) {
+  }
   name = name.replace(/[\\/:*?"<>|]/g, '_')
   if (name.length > 100) {
     name = name.substring(name.length - 100)

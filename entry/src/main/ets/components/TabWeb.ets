@@ -185,6 +185,8 @@ export struct TabWeb {
   @Param onPcKey: (event: KeyEvent) => boolean = (_event: KeyEvent): boolean => false
   // 页面回调：仅模式2 且已隐藏时确保 FAB 显示
   @Param onPageSettle: () => void = (): void => {}
+  // 网页进度（0..100）→ 宿主顶部加载进度条
+  @Param onLoadProgress: (webProgress: number) => void = (_webProgress: number): void => {}
   // 网页 theme-color 落定 → 宿主刷新工具栏/系统栏配色
   @Param onPageThemeColor: () => void = (): void => {}
   // 定制菜单（37）等菜单条目跳转设置页，经 Index.openPage 导航
@@ -215,6 +217,9 @@ export struct TabWeb {
   private initialDocFallbackTimer: number = -1
   // 组件属性回调之外的兜底计时器：初始空白文档若不回调 onPageEnd，也要能推进首屏
   private builtinDocTimer: number = -1
+  // 本标签首个真实页面已提交（onPageBegin 见到非初始空白文档）。
+  // 此前 Web 透明且无内容，视口由不透明底色垫住，不透出下层。
+  @Local firstPageCommitted: boolean = false
   // 首屏 initialUrl 只加载一次（onPageEnd 与兜底计时器谁先到谁执行）
   private initialUrlLoaded: boolean = false
   // 本组件持有指示层的可视载体与横滑状态机实例。
@@ -525,6 +530,14 @@ export struct TabWeb {
 
   build() {
     Stack() {
+      // 非主页标签首个页面提交前的视口底色（Web 透明，见下方 backgroundColor）
+      if (!this.firstPageCommitted && !this.tab.isHomePage()) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor($r('app.color.page_bg'))
+          .hitTestBehavior(HitTestMode.None)
+      }
       Web({ src: 'about:blank', controller: this.tab.controller, incognitoMode: this.tab.incognito })
         // incognitoMode 在 WebView 实例创建时固定，隐身状态变化会重建该标签组件。
         // WebView 背景透明，主页壁纸由外壳绘制透出；普通网页自绘白底不受影响
@@ -704,6 +717,7 @@ export struct TabWeb {
             return
           }
           this.tab.url = event.url
+          this.firstPageCommitted = true
           this.applyBackForwardCache(event.url)
           this.tabStore.snapshot(this.settings)
           this.tab.loading = event.url !== 'about:blank' && event.url !== ''
@@ -754,6 +768,8 @@ export struct TabWeb {
           this.tabStore.snapshot(this.settings)
           this.tab.loading = false
           this.tab.progress = 100
+          // 页面落定即收尾进度条（对应原版页面完成回调）
+          this.onLoadProgress(100)
           if (this.clearHistoryOnce) {
             this.clearHistoryOnce = false
             try {
@@ -774,6 +790,7 @@ export struct TabWeb {
         })
         .onProgressChange((event: OnProgressChangeEvent) => {
           this.tab.progress = event.newProgress
+          this.onLoadProgress(event.newProgress)
         })
         // 同文档导航（history.pushState / replaceState / 锚点跳转）不触发 onPageBegin/onPageEnd，
         // 但会新增/切换历史项。不回填 canBack/canForward 的话，单页应用里按钮状态永远停在旧值。

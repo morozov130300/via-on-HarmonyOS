@@ -75,12 +75,19 @@ export function dlTitleOf(rec: DownloadRec): string {
   return name !== '' ? name : rec.url
 }
 
-export function baseNameOf(path: string): string {
-  const index = path.lastIndexOf('/')
-  if (index >= 0 && index < path.length - 1) {
-    return path.substring(index + 1)
+// 解码路径末段文件名（用户目录路径的文件名段以 URI 编码存储，解码失败回退原文）
+export function decodedName(path: string): string {
+  const slash = path.lastIndexOf('/')
+  const name = slash >= 0 ? path.substring(slash + 1) : path
+  try {
+    return decodeURIComponent(name)
+  } catch (error) {
+    return name
   }
-  return path
+}
+
+export function baseNameOf(path: string): string {
+  return decodedName(path)
 }
 
 // 条目状态行

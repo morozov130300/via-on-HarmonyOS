@@ -1,18 +1,9 @@
 // 下载任务直接写入用户选择的目录；未选择时写入应用下载目录。
 import { fileIo, fileShare, fileUri } from '@kit.CoreFileKit'
+import { decodedName } from './DownloadNotifier'
 import { AppSettings } from './Settings'
 
 const USER_DIRECTORY_URI_PREFIX: string = 'file://docs/'
-
-function decodedName(path: string): string {
-  const slash = path.lastIndexOf('/')
-  const name = slash >= 0 ? path.substring(slash + 1) : path
-  try {
-    return decodeURIComponent(name)
-  } catch (error) {
-    return name
-  }
-}
 
 function pathForFile(path: string): string {
   return DownloadPaths.isUserFileUri(path) ? new fileUri.FileUri(path).path : path
