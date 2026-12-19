@@ -206,6 +206,11 @@
       "buildFunction": "SkinPageBuilder"
     },
     {
+      "name": "skinHelp",
+      "pageSourceFile": "src/main/ets/view/SkinHelpPage.ets",
+      "buildFunction": "SkinHelpPageBuilder"
+    },
+    {
       "name": "settingsAdBlock",
       "pageSourceFile": "src/main/ets/view/SettingsAdBlockPage.ets",
       "buildFunction": "SettingsAdBlockPageBuilder"

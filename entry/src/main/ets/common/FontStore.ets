@@ -39,8 +39,14 @@ export class FontStore {
     }
   }
 
+  // 列表只收录小写扩展名（与原版一致）
   private isFontName(name: string): boolean {
     return name.endsWith('.ttf') || name.endsWith('.otf') || name.endsWith('.woff') || name.endsWith('.woff2')
+  }
+
+  // 导入时扩展名忽略大小写
+  private isImportableName(name: string): boolean {
+    return this.isFontName(name.toLowerCase())
   }
 
   // 默认项 + 目录内字体文件，忽略大小写按名排序
@@ -51,7 +57,11 @@ export class FontStore {
       return result
     }
     const names = fileIo.listFileSync(dir).filter((name: string) => this.isFontName(name))
-    names.sort((a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase()))
+    names.sort((a: string, b: string) => {
+      const left = a.toLowerCase()
+      const right = b.toLowerCase()
+      return left < right ? -1 : (left > right ? 1 : 0)
+    })
     for (const name of names) {
       result.push(new FontEntry(name, `${dir}/${name}`))
     }
@@ -72,7 +82,7 @@ export class FontStore {
     } catch (error) {
       // 保留原样
     }
-    if (!this.isFontName(name)) {
+    if (!this.isImportableName(name)) {
       return 1
     }
     this.ensureDir(context)
@@ -110,9 +120,41 @@ export class FontStore {
     }
   }
 
-  // 重命名（保留扩展名，目标重名则自动加序号），返回新文件名或 null
+  // 文件名清洗：去首尾空白、非法字符替换为 -、UTF-8 编码不超过 200 字节
+  private sanitizeBase(value: string): string {
+    let text = value.trim()
+    if (text === '') {
+      return ''
+    }
+    text = text.replace(/[/\\:*?"<>|]/g, '-')
+    while (this.utf8Length(text) > 200) {
+      text = text.substring(0, text.length - 1)
+    }
+    return text
+  }
+
+  private utf8Length(text: string): number {
+    let size = 0
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i)
+      if (code < 0x80) {
+        size = size + 1
+      } else if (code < 0x800) {
+        size = size + 2
+      } else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < text.length) {
+        size = size + 4
+        i = i + 1
+      } else {
+        size = size + 3
+      }
+    }
+    return size
+  }
+
+  // 重命名（保留扩展名，目标重名则追加 " (1)"/" (2)"…），返回新文件名或 null
   rename(context: common.Context, oldName: string, newBase: string): string | null {
-    if (oldName === '' || newBase === '') {
+    const base = this.sanitizeBase(newBase)
+    if (oldName === '' || base === '') {
       return null
     }
     const dir = this.dir(context)
@@ -122,12 +164,12 @@ export class FontStore {
     }
     const dot = oldName.lastIndexOf('.')
     const ext = dot > 0 ? `.${oldName.substring(dot + 1)}` : ''
-    let target = `${newBase}${ext}`
-    // 目标重名时追加 (1)/(2)…
+    let target = `${base}${ext}`
+    // 目标重名时追加 " (1)"、" (2)"…
     let seq = 0
     while (target !== oldName && fileIo.accessSync(`${dir}/${target}`)) {
       seq = seq + 1
-      target = `${newBase}(${seq})${ext}`
+      target = `${base} (${seq})${ext}`
     }
     try {
       fileIo.renameSync(oldPath, `${dir}/${target}`)

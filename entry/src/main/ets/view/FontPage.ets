@@ -29,6 +29,12 @@ export struct FontPage {
   @Local slideOffset: string = '0'
   @Local entries: FontEntry[] = []
   @Local renaming: FontEntry | null = null
+  // 已注册预览字体的文件名；fontTick 用于注册完成后触发列表重绘
+  private registeredPreviews: Set<string> = new Set()
+  // 预览字体注册队列（接口不支持并发调用，逐个注册）
+  private previewQueue: FontEntry[] = []
+  private previewPumpScheduled: boolean = false
+  @Local fontTick: number = 0
 
   private getContextCtx(): common.Context {
     return this.getUIContext().getHostContext() as common.Context
@@ -36,6 +42,67 @@ export struct FontPage {
 
   private reload(): void {
     this.entries = this.store.list(this.getContextCtx())
+    this.registerPreviews()
+  }
+
+  // 每个字体文件注册独立字体族用于列表预览；文件名确定字体族名
+  private familyOf(name: string): string {
+    if (name === '') {
+      return ''
+    }
+    let hash = 0
+    for (let i = 0; i < name.length; i++) {
+      hash = (hash * 31 + name.charCodeAt(i)) >>> 0
+    }
+    return `uia_font_${hash}`
+  }
+
+  private registerPreviews(): void {
+    for (const entry of this.entries) {
+      if (entry.name === '' || this.registeredPreviews.has(entry.name)) {
+        continue
+      }
+      let queued = false
+      for (const pending of this.previewQueue) {
+        if (pending.name === entry.name) {
+          queued = true
+          break
+        }
+      }
+      if (!queued) {
+        this.previewQueue.push(entry)
+      }
+    }
+    this.pumpPreviews()
+  }
+
+  // 逐个注册，注册完成后触发重绘以显示该字体的预览
+  private pumpPreviews(): void {
+    if (this.previewPumpScheduled || this.previewQueue.length === 0) {
+      return
+    }
+    this.previewPumpScheduled = true
+    setTimeout(() => {
+      this.previewPumpScheduled = false
+      const entry = this.previewQueue.shift()
+      if (entry !== undefined && !this.registeredPreviews.has(entry.name)) {
+        this.registeredPreviews.add(entry.name)
+        try {
+          this.getUIContext().getFont().registerFont({
+            familyName: this.familyOf(entry.name),
+            familySrc: `file://${entry.path}`
+          })
+        } catch (error) {
+          // 字体无效时保持系统字体展示
+        }
+        this.fontTick = this.fontTick + 1
+        // 注册异步完成后再刷一次，确保预览字体已生效
+        setTimeout(() => {
+          this.fontTick = this.fontTick + 1
+        }, 300)
+      }
+      this.pumpPreviews()
+    }, 250)
   }
 
   private bindAppBar(): void {
@@ -177,6 +244,7 @@ export struct FontPage {
               SettingRadioRow({
                 rowLabel: entry.name === '' ? $r('app.string.ua_default') : entry.name,
                 isSelected: this.settings.uiFont === entry.name,
+                rowFontFamily: this.familyOf(entry.name),
                 onTapRow: () => {
                   this.selectFont(entry)
                 },
@@ -185,7 +253,7 @@ export struct FontPage {
                 }
               })
             }
-          }, (entry: FontEntry) => `${entry.name}_${this.settings.uiFont}`)
+          }, (entry: FontEntry) => `${entry.name}_${this.settings.uiFont}_${this.fontTick}`)
         }
         .width('100%')
         .layoutWeight(1)
@@ -326,14 +394,15 @@ struct FontRenameOverlay {
 
   private confirm(): void {
     const name = this.text.trim()
-    if (name === '' || name === this.entry.name) {
+    if (name === '') {
       this.onClose()
       return
     }
     const context = this.getUIContext().getHostContext() as common.Context
     const dot = this.entry.name.lastIndexOf('.')
     const base = dot > 0 ? this.entry.name.substring(0, dot) : this.entry.name
-    if (name === base) {
+    // 与原版一致：输入与去扩展名文件名忽略大小写相同则不做改动
+    if (name.toLowerCase() === base.toLowerCase()) {
       this.onClose()
       return
     }

@@ -1,5 +1,4 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { common } from '@kit.AbilityKit'
 import { picker } from '@kit.CoreFileKit'
@@ -42,6 +41,11 @@ export struct SkinPage {
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.orig_uf'),
+      rightIcon2: $r('app.media.uia_ic_help'),
+      rightIcon2Desc: $r('app.string.orig_k9'),
+      onRight2: () => {
+        this.navPathStack.pushPathByName('skinHelp', '', true)
+      },
       rightIcon: $r('app.media.uia_ic_add'),
       onBack: () => {
         this.navPathStack.pop()

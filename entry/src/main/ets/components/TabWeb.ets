@@ -88,7 +88,7 @@ const USER_SCRIPT_BRIDGE_JS: string = '(function(){' +
   '})()'
 
 // @font-face ViaCustomFont + body 字体族 CSS（排除图标字体），__PATH__ 运行时替换
-const CUSTOM_FONT_JS: string = '(function(){var i=\'via_custom_font\';var f=\'@font-face{font-family:ViaCustomFont;font-display:swap;src:url("__PATH__")}body,body :not(.bi):not(.bx):not(.bxr):not(.docon):not(.fa):not(.fab):not(.fad):not(.fal):not(.far):not(.fas):not(.glyphicon):not(.icon):not(.la):not(.las):not(.material-icons):not(.material-icons-outlined):not(.material-icons-round):not(.material-icons-sharp):not(.material-icons-two-tone):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-symbols-sharp):not(.md):not(.typcn):not(.uni-btn-icon):not(.uni-icons):not(ion-icon):not(mat-icon):not(maticon):not(mdui-icon):not(i[data-feather]):not(span[data-feather]):not(i[class^="ri-"]):not(span[class^="ri-"]):not([class*="fa-"]):not([class*="mce-i-"]):not([class*=FONT]):not([class*=Font]):not([class*=ICON]):not([class*=Icon]):not([class*=arrow]):not([class*=font]):not([class*=icon]):not([class*=player]){font-family:ViaCustomFont,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji"!important}\';var s=document.getElementById(i);if(s){s.innerHTML=f}else{s=document.createElement(\'style\');s.id=i;s.type=\'text/css\';s.innerHTML=f;document.head.appendChild(s)}})();'
+const CUSTOM_FONT_JS: string = '(function(){var i=\'via_custom_font\';var f=\'@font-face{font-family:ViaCustomFont;font-display:swap;src:url("__PATH__")}body,body :not(.bi):not(.bx):not(.bxr):not(.docon):not(.fa):not(.fab):not(.fad):not(.fal):not(.far):not(.fas):not(.glyphicon):not(.icon):not(.la):not(.las):not(.material-icons):not(.material-icons-outlined):not(.material-icons-round):not(.material-icons-sharp):not(.material-icons-two-tone):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-symbols-sharp):not(.md):not(.typcn):not(.uni-btn-icon):not(.uni-icons):not(ion-icon):not(mat-icon):not(maticon):not(mdui-icon):not(i[data-feather]):not(span[data-feather]):not(i[class^="ri-"]):not(span[class^="ri-"]):not([class*="fa-"]):not([class*="mce-i-"]):not([class*=FONT]):not([class*=Font]):not([class*=ICON]):not([class*=Icon]):not([class*=arrow]):not([class*=font]):not([class*=icon]):not([class*=player]):not([class*=sf]){font-family:ViaCustomFont,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji"!important}\';var s=document.getElementById(i);if(s){s.innerHTML=f}else{s=document.createElement(\'style\');s.id=i;s.type=\'text/css\';s.innerHTML=f;(document.head||document.documentElement).appendChild(s)}})();'
 
 interface ScriptRunMsg {
   action: number
@@ -2938,26 +2938,35 @@ export struct TabWeb {
     if (this.settings.uiFont === '') {
       return
     }
-    const js = CUSTOM_FONT_JS.replace('__PATH__', `/${this.settings.uiFont}`)
+    let encoded = this.settings.uiFont
+    try {
+      encoded = encodeURIComponent(this.settings.uiFont)
+    } catch (error) {
+      // 编码失败时按原名注入
+    }
+    const js = CUSTOM_FONT_JS.replace('__PATH__', `/${encoded}`)
     this.tab.controller.runJavaScript(js).catch(() => {
       console.error('inject custom font failed')
     })
   }
 
-  // 请求 URL 以 URL 编码后的字体名结尾 → 回源 fonts 目录，
+  // 请求 URL 末段（解码后）等于所选字体名 → 回源 fonts 目录，
   // 头 Cache-Control immutable / ACAO * / Content-Type（mime 按扩展名，默认 font/ttf）
   private interceptFont(requestUrl: string): WebResourceResponse | null {
     const fontName = this.settings.uiFont
     if (fontName === '') {
       return null
     }
-    let encoded = ''
+    const queryIndex = requestUrl.indexOf('?')
+    const path = queryIndex >= 0 ? requestUrl.substring(0, queryIndex) : requestUrl
+    const slash = path.lastIndexOf('/')
+    let lastName = slash >= 0 ? path.substring(slash + 1) : path
     try {
-      encoded = encodeURIComponent(fontName)
+      lastName = decodeURIComponent(lastName)
     } catch (error) {
-      encoded = fontName
+      // 保持原样比较
     }
-    if (!requestUrl.endsWith(encoded)) {
+    if (lastName !== fontName) {
       return null
     }
     const context = this.getUIContext().getHostContext()
@@ -2973,7 +2982,6 @@ export struct TabWeb {
     response.setResponseCode(200)
     response.setReasonMessage('OK')
     response.setResponseMimeType(mime)
-    response.setResponseEncoding('UTF-8')
     response.setResponseData(bytes)
     response.setResponseHeader([
       { headerKey: 'Cache-Control', headerValue: 'immutable' },
@@ -3136,8 +3144,12 @@ export struct TabWeb {
   }
 
   private refreshPrivacyScripts(url: string): void {
-    // 桥 JS 始终在文档开始注入，隐私脚本按需拼接
-    const script = this.buildPrivacyScript(url) + USER_SCRIPT_BRIDGE_JS
+    // 桥 JS 始终在文档开始注入，隐私脚本按需拼接；
+    // 自定义字体同样在文档开始注入，首帧即按所选字体渲染
+    let script = this.buildPrivacyScript(url) + USER_SCRIPT_BRIDGE_JS
+    if (this.settings.uiFont !== '') {
+      script += CUSTOM_FONT_JS.replace('__PATH__', `/${encodeURIComponent(this.settings.uiFont)}`)
+    }
     this.privacyScripts = [{ script: script, scriptRules: ['*'] }]
   }
 

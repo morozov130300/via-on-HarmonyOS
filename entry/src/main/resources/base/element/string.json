@@ -2915,6 +2915,18 @@
     {
       "name": "webdav_err_pull_prefix",
       "value": "无法拉取：%1$s"
+    },
+    {
+      "name": "skin_help_title",
+      "value": "皮肤图标"
+    },
+    {
+      "name": "skin_help_ui",
+      "value": "界面图标"
+    },
+    {
+      "name": "skin_help_menu",
+      "value": "菜单图标"
     }
   ]
 }

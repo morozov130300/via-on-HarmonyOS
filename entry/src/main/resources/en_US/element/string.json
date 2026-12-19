@@ -2871,6 +2871,18 @@
     {
       "name": "webdav_err_pull_prefix",
       "value": "Cannot pull: %1$s"
+    },
+    {
+      "name": "skin_help_title",
+      "value": "Skin icons"
+    },
+    {
+      "name": "skin_help_ui",
+      "value": "Interface icons"
+    },
+    {
+      "name": "skin_help_menu",
+      "value": "Menu icons"
     }
   ]
 }

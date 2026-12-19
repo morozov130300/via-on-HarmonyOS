@@ -71,6 +71,8 @@ export struct SettingNavRow {
 export struct SettingRadioRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param @Require isSelected: boolean = false
+  // 行文字字体族：空 = 跟随界面默认（系统字体）
+  @Param rowFontFamily: string = ''
   @Param searchId: string = ''
   @Event onTapRow: () => void = () => {}
   @Event onLongPressRow: () => void = () => {}
@@ -86,6 +88,7 @@ export struct SettingRadioRow {
       Text(this.rowLabel)
         .fontSize(14)
         .fontColor($r('app.color.fg'))
+        .fontFamily(this.rowFontFamily)
         .layoutWeight(1)
         .maxLines(1)
     }

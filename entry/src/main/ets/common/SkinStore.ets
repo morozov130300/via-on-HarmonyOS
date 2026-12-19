@@ -75,23 +75,6 @@ export class SkinStore {
     return result
   }
 
-  private hasSkinIcons(path: string): boolean {
-    try {
-      const names = fileIo.listFileSync(path)
-      for (const name of names) {
-        if (name.startsWith('ic_') && name.endsWith('.png')) {
-          const iconPath = `${path}/${name}`
-          if (fileIo.statSync(iconPath).isFile()) {
-            return true
-          }
-        }
-      }
-    } catch (error) {
-      return false
-    }
-    return false
-  }
-
   private removeTree(path: string): boolean {
     try {
       const stat = fileIo.statSync(path)
@@ -188,16 +171,23 @@ export class SkinStore {
       }
       const importDir = `${this.dir(context)}/.skin_import_${Date.now()}`
       const destDir = this.skinPath(context, name)
+      // decompressFile 要求输出目录已存在，否则直接解压失败
+      try {
+        fileIo.mkdirSync(importDir, true)
+      } catch (error) {
+        try {
+          fileIo.unlinkSync(tempZip)
+        } catch (cleanupError) {
+          // 忽略临时文件清理失败
+        }
+        resolve(null)
+        return
+      }
       zlib.decompressFile(tempZip, importDir).then(() => {
         try {
           fileIo.unlinkSync(tempZip)
         } catch (error) {
           // Ignore temporary archive cleanup failures.
-        }
-        if (!this.hasSkinIcons(importDir)) {
-          this.removeTree(importDir)
-          resolve(null)
-          return
         }
         const backupDir = `${this.dir(context)}/.skin_backup_${Date.now()}`
         let hasBackup = false
