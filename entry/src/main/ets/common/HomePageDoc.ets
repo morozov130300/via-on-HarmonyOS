@@ -532,8 +532,14 @@ export class HomeDocSource {
     } catch (error) {
     }
     const html = buildHomeHtml(s, favs, bookmarksTitle, searchTitle)
+    this.lastCss = css
+    this.lastHtml = html
     return HomeDocFile.getInstance().ensure(context, css, html)
   }
+
+  // 最近一次生成的样式与结构，供预览判断能否只换样式不重载
+  lastCss: string = ''
+  lastHtml: string = ''
 }
 
 // 主页文档网址判定（主页标签以该文档呈现主页）

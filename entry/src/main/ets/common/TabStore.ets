@@ -650,6 +650,7 @@ export class TabStore {
     tab.errorDesc = ''
     tab.initialUrl = ''
     tab.url = settings.homepageMode === 2 ? BLANK_URL : ''
+    tab.leavingHome = false
     tab.title = ''
     tab.loading = false
     tab.progress = 100
@@ -685,8 +686,9 @@ export class TabStore {
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
-    // 加载新址时 url 需即刻落定（主页判断随之失效），视图当场切走主页态，
-    // 不等 onPageBegin —— 否则导航发起至加载开始之间界面仍按主页呈现。
+    // 加载新址时 url 需即刻落定（数据/快照随之切换），视图在目标页开始加载前仍按主页呈现
+    //（WebView 内此间显示的仍是主页文档），由 leavingHome 标记。
+    tab.leavingHome = tab.isHomePage()
     tab.url = url
     // PC 冷启动窗口：Web 初始 about:blank 文档尚未真实提交（提交晚于 attach 数秒），
     // 此刻 loadUrl 会被排队中的空白文档 abort（ERR_ABORTED，MateBook 真机日志复现）；

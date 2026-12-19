@@ -1965,7 +1965,7 @@ struct Index {
     }
     const tab = this.tabStore.current()
     // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
-    if (tab.isHomePage() && !tab.pendingWindow && this.settings.homeBgColor !== '') {
+    if (tab.isHomeShown() && !tab.pendingWindow && this.settings.homeBgColor !== '') {
       return this.settings.nightBlend(this.settings.homeBgColor)
     }
     if (this.animatedToolbarBg !== '') {
@@ -1985,7 +1985,7 @@ struct Index {
       return Color.Transparent
     }
     // 主页自设背景色仅在主页即时呈现，离开主页立即恢复默认底色。
-    if (this.tabStore.current().isHomePage() && !this.tabStore.current().pendingWindow
+    if (this.tabStore.current().isHomeShown() && !this.tabStore.current().pendingWindow
       && this.settings.homeBgColor !== '') {
       // 自设背景色在夜间按夜间混合规则处理。
       return this.settings.nightBlend(this.settings.homeBgColor)
@@ -2214,7 +2214,7 @@ struct Index {
   // 悬浮球常驻开关——开启时非主页始终显示（点击显示工具栏、四向动作、长按拖动吸附）
   private fabBallActive(): boolean {
     return this.settings.fabEnabled && !this.settings.gameMode
-      && !this.tabStore.current().isHomePage()
+      && !this.tabStore.current().isHomeShown()
   }
 
   // 显示工具栏时 FAB 淡出（alpha→0 位移-32dp 160ms 后隐藏）
@@ -3623,7 +3623,7 @@ struct Index {
     const dim = Math.round(this.settings.homeBgOpacity / 100 * 255)
     const bgColor = this.settings.homeBgColor
     let floorAlpha = 128
-    if (this.tabStore.current().isHomePage() && bgColor !== '' && bgColor.length >= 7) {
+    if (this.tabStore.current().isHomeShown() && bgColor !== '' && bgColor.length >= 7) {
       const r = parseInt(bgColor.substring(1, 3), 16)
       const g = parseInt(bgColor.substring(3, 5), 16)
       const b = parseInt(bgColor.substring(5, 7), 16)
@@ -3715,7 +3715,7 @@ struct Index {
   // 窗口待定标签目标页落定前、空白页主页不绘制；有背景图时透明露出壁纸
   private homeBackColorActive(): boolean {
     const tab = this.tabStore.current()
-    return tab.isHomePage() && !tab.pendingWindow && this.settings.homepageMode !== 2 &&
+    return tab.isHomeShown() && !tab.pendingWindow && this.settings.homepageMode !== 2 &&
       !homeWallpaperThrough(tab, this.settings)
   }
 

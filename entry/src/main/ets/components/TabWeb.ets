@@ -306,6 +306,7 @@ export struct TabWeb {
   // 主页文档开始加载：标签保持主页态
   private onHomeDocBegin(): void {
     this.homeDocAlive = true
+    this.tab.leavingHome = false
     HomeDocSource.getInstance().pageProbe = (js: string): Promise<string> => this.tab.controller.runJavaScript(js)
     this.tab.url = ''
     this.firstPageCommitted = true
@@ -766,7 +767,8 @@ export struct TabWeb {
         // WebView 背景透明，主页壁纸由外壳绘制透出；普通网页自绘白底不受影响
         .backgroundColor(Color.Transparent)
         // 站点 JavaScript 覆盖优先于全局设置
-        .javaScriptAccess(this.settings.siteJavaScriptEnabled(hostOf(this.tab.url)))
+        .javaScriptAccess(this.settings.siteJavaScriptEnabled(
+          hostOf(this.tab.isHomeShown() ? '' : this.tab.url)))
         .domStorageAccess(true)
         .databaseAccess(true)
         .fileAccess(true)
@@ -774,12 +776,12 @@ export struct TabWeb {
         .multiWindowAccess(true)
         .imageAccess(this.imageAllowedNow())
         .mixedMode(MixedMode.Compatible)
-        .textZoomRatio(this.textZoomForTab(this.tab.url))
+        .textZoomRatio(this.textZoomForTab(this.tab.isHomeShown() ? '' : this.tab.url))
         // 强制网页深色由全局夜间设置控制；主页文档不强制深色，
         // 但主页样式的 prefers-color-scheme 分支依赖系统深色，故主页文档始终跟随系统深浅色。
-        .darkMode(this.tab.isHomePage() ? WebDarkMode.On
+        .darkMode(this.tab.isHomeShown() ? WebDarkMode.On
           : (this.settings.isNightActive() && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off))
-        .forceDarkAccess(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss)
+        .forceDarkAccess(!this.tab.isHomeShown() && this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // window.uia 桥
         .javaScriptProxy({
@@ -939,8 +941,9 @@ export struct TabWeb {
             return
           }
           this.homeDocAlive = false
+          // 目标页开始加载：离开主页呈现态
+          this.tab.leavingHome = false
           HomeDocSource.getInstance().pageProbe = null
-          // 初始 about:blank 文档的页面回调一律忽略：
           // 不过滤就会把已恢复的 tab.url 顶成主页。
           // 注意 onPageBegin 出现时 about:blank 尚未 commit：真机日志（2026-12-07
           // MateBook）在 begin 补载的 loadUrl 9ms 后仍被 commit 以 ERR_ABORTED 打掉，
@@ -1084,6 +1087,8 @@ export struct TabWeb {
             this.tab.isError = true
             this.tab.errorDesc = event.error.getErrorInfo()
             this.tab.loading = false
+            // 目标页加载出错：退出主页呈现态，按错误页呈现
+            this.tab.leavingHome = false
           }
         })
         .onPermissionRequest((event: OnPermissionRequestEvent) => {

@@ -93,6 +93,9 @@ export class TabItem {
   // 目标页落定前不呈现主页覆盖层（否则闪主页）。
   // 首个真实页面 commit 后即清除。
   @Trace pendingWindow: boolean = false
+  // 已从主页发起离开主页的导航、目标页尚未开始加载：界面仍按主页呈现
+  //（目标页开始加载或加载出错时清除）
+  @Trace leavingHome: boolean = false
   // ArkWeb 初始 about:blank 文档「真实提交」标记（PC 自由窗口下提交晚于 onControllerAttached
   // 数秒）。提交前宿主 loadUrl 会被仍在排队的空白文档 abort（ERR_ABORTED），表现为冷启动后
   // 立刻搜索无响应；未提交期间 TabStore.navigate/gotoHome 先把目标记入 pendingLoad 排队，
@@ -127,6 +130,11 @@ export class TabItem {
 
   isHomePage(): boolean {
     return this.url === '' || this.url === 'about:blank'
+  }
+
+  // 主页呈现态：标签在主页，或离开主页的导航已发起但目标页尚未开始加载（WebView 内仍是主页文档）
+  isHomeShown(): boolean {
+    return this.isHomePage() || this.leavingHome
   }
 
   close(): void {

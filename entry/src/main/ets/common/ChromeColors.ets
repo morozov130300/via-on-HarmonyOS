@@ -82,7 +82,7 @@ export function homeWallpaperThrough(tab: TabItem, settings: AppSettings): boole
   if (tab.pendingWindow) {
     return false
   }
-  if (!tab.isHomePage()) {
+  if (!tab.isHomeShown()) {
     return false
   }
   if (settings.homeBgImage !== '') {
@@ -147,7 +147,7 @@ export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): Res
     return base
   }
   // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
-  if (tab.isHomePage() && !tab.pendingWindow && settings.homeBgColor !== '') {
+  if (tab.isHomeShown() && !tab.pendingWindow && settings.homeBgColor !== '') {
     return settings.nightBlend(settings.homeBgColor)
   }
   return base

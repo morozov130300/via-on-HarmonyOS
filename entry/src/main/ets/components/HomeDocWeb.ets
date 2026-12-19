@@ -21,6 +21,13 @@ export struct HomeDocWeb {
     return homeDocSettingsSignature(this.settings)
   }
 
+  // 预览当前呈现的文档结构 / 样式 / 文档背景样式（空串 = 尚未呈现）
+  private shownHtml: string = ''
+  private shownCss: string = ''
+  private shownBgCss: string = ''
+  // 当前设置对应的文档背景样式
+  private bgCss: string = ''
+
   @Monitor('docSig')
   onDocSettingsChanged(): void {
     this.refreshBgScript()
@@ -60,6 +67,7 @@ export struct HomeDocWeb {
       }
       css = `html{background:${this.settings.nightBlend(color)}}`
     }
+    this.bgCss = css
     this.bgScript = [{ script: `try{var s=document.createElement('style');s.textContent='${css}';(document.head||document.documentElement).appendChild(s)}catch(e){}`,
       scriptRules: ['*'] }]
   }
@@ -81,12 +89,33 @@ export struct HomeDocWeb {
         this.docUrl = url
         return
       }
+      const source = HomeDocSource.getInstance()
+      // 结构与文档背景未变（仅样式变化，如拖动尺寸滑杆）：原位替换样式，不重载文档，
+      // 已呈现的收藏图标保持不闪
+      if (this.ready && source.lastHtml === this.shownHtml && source.lastCss !== this.shownCss
+        && this.bgCss === this.shownBgCss) {
+        this.applyCss(source.lastCss)
+        return
+      }
       if (this.ready) {
         this.reloadDoc()
       } else {
         this.pendingReload = true
       }
     })
+  }
+
+  // 把新生成的主页样式追加到文档末尾覆盖原样式表（同优先级后者生效，顺序与样式文件一致）
+  private applyCss(css: string): void {
+    this.shownCss = css
+    const js = `(function(){var d=document,id='uia_live_style',s=d.getElementById(id);` +
+      `if(!s){s=d.createElement('style');s.id=id;(d.head||d.documentElement).appendChild(s)}` +
+      `s.textContent=${JSON.stringify(css)}})()`
+    try {
+      this.controller.runJavaScript(js)
+    } catch (error) {
+      console.error('apply home preview css failed')
+    }
   }
 
   private reloadDoc(): void {
@@ -111,6 +140,11 @@ export struct HomeDocWeb {
         .height('100%')
         .hitTestBehavior(HitTestMode.None)
         .onPageEnd(() => {
+          // 重载后文档即最新生成结果
+          const source = HomeDocSource.getInstance()
+          this.shownHtml = source.lastHtml
+          this.shownCss = source.lastCss
+          this.shownBgCss = this.bgCss
           this.ready = true
           if (this.pendingReload) {
             this.pendingReload = false
