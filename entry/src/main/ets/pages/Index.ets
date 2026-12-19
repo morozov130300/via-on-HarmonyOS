@@ -154,15 +154,13 @@ struct Index {
   // 主标签容器控制器：后台新开标签经 preloadItems 强制构建 TabContent
   // （Tabs/TabContent 懒构建，不构建则 Web 不挂载、页面不加载、标题不刷新）
   private tabsController: TabsController = new TabsController()
-  // 主页内容位移（vp）：隐藏时从 0→整页左边界外，显示时从屏幕左侧外→0，
+  // 主页内容位移（vp）：离开主页时左移 30%，返回时回到 0，
   // 由 setInterception.willShow 与页面转场同帧驱动（见 aboutToAppear）
   @Local homeSlideX: number = 0
-  // 主页内容是否参与渲染：页面常驻栈内时停渲染，
-  // 返回前先恢复；离开主页转场结束后才停止渲染
+  // 主页内容在普通覆盖期间停止渲染，返回前恢复
   @Local homeContentVisible: boolean = true
-  // 主页实测宽（vp）：整页左移量的换算基准（onAreaChange 回写）
+  // 主页实测宽（vp）：视差位移按宽度换算（onAreaChange 回写）
   private homeWidthVp: number = 0
-  // 转场代数：防上一次 push 的 onFinish 在快速往返时误停主页渲染
   private homeSlideGen: number = 0
   @Local ready: boolean = false
   @Local showSearch: boolean = false
@@ -454,8 +452,8 @@ struct Index {
       repaintTransparentFaviconCache(favCtx.filesDir).catch(() => {
       })
     }
-    // 主页内容转场钩子：打开设置、书签等二级页时，主页整页随旧页一起向左移出屏幕，
-    // 位移 0→-100%，返回时 -100%→0，时长 220ms。
+    // 主页内容转场钩子：打开设置、书签等二级页时，主页随旧页向左让位 30%，
+    // 返回时 -30%→0，保持可渲染以供交互式返回露出。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
     // 故经 setInterception.willShow（转场前回调）驱动 homeSlideX；
     // 曲线为余弦型加减速（ACCELERATE_DECELERATE_CURVE），
@@ -464,9 +462,9 @@ struct Index {
       willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
         operation: NavigationOperation, isAnimated: boolean): void => {
         if (to === 'navBar' && operation === NavigationOperation.POP) {
-          // 返回主页：先恢复渲染（此刻仍在屏幕左侧外），再随转场回到原位
           this.homeContentVisible = true
           this.homeSlideGen++
+          this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
           if (isAnimated) {
             this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
               this.homeSlideX = 0
@@ -475,7 +473,6 @@ struct Index {
             this.homeSlideX = 0
           }
         } else if (from === 'navBar' && operation === NavigationOperation.PUSH) {
-          // 离开主页：整页左移离屏，转场结束后停渲染（代数守卫防快速往返误隐）
           this.homeSlideGen++
           if (isAnimated) {
             const gen: number = this.homeSlideGen
@@ -3150,8 +3147,7 @@ struct Index {
           // 包裹容器自身 HitTestMode.None：空白区不拦截触摸、不阻塞子节点，
           // 网页/主页照常收到手势与点击。
           // 工具栏不再按栈深摘除：打开二级页时
-          // 随 fragment 一起 exit 位移/回位（主页 setInterception 视差），
-          // 页面常驻栈内时随主页一起停渲染。
+          // 随页面转场同步位移；二级页覆盖期间保留下层内容以供滑动返回揭示。
           if (!this.settings.gameMode && !this.videoOverlay.active) {
             Column() {
               this.TopBarArea()
@@ -3174,12 +3170,11 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        // 主页内容整页位移 + 停渲染：与页面转场同帧（详见 aboutToAppear setInterception 注释）
+        // 主页内容按原版视差位移；离开后停渲染
         .translate({ x: this.homeSlideX })
         .visibility(this.homeContentVisible ? Visibility.Visible : Visibility.None)
         .onAreaChange((_old: Area, newArea: Area) => {
           this.homeWidthVp = Number(newArea.width)
-          // 停渲染期间窗口尺寸变化（旋转/PC 拖拽）：同步屏外起点，返回转场按新宽度回位
           if (!this.homeContentVisible) {
             this.homeSlideX = -Number(newArea.width) * NAV_SLIDE_EXIT_RATIO
           }

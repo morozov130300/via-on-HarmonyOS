@@ -2,8 +2,8 @@
 //
 // 位移规则（PUSH/POP 各两段）：
 //   PUSH + 进入页：自身从 +100% 移到 0
-//   PUSH + 旧栈顶：自身从 0 移到 -100%，整页从左侧完全离屏
-//   POP  + 回归页：自身从 -100% 移到 0
+//   PUSH + 旧栈顶：自身从 0 移到 -30%
+//   POP  + 回归页：自身从 -30% 移到 0
 //   POP  + 退出页：自身从 0 移到 +100%
 //   时长 220ms，曲线为余弦型加减速（ACCELERATE_DECELERATE_CURVE）。
 //
@@ -13,14 +13,14 @@
 // 不是本文件使用的余弦型加减速，因此任何位移/透明度动画都不得省略 curve。
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 
-// 平移幅度：进入/退出页全宽 100%，旧页从左侧完全离屏
+// 页面进入/退出使用全宽，旧页按 Via 原版让位 30%
 const SLIDE_FULL: string = '100%'
-const SLIDE_LEFT_OUT: string = '-100%'
+const SLIDE_PARALLAX: string = '-30%'
 const SLIDE_NONE: string = '0'
 // 页面与主页内容转场共用同一时长
 export const NAV_SLIDE_DURATION_MS: number = 220
-// 主页内容按实测宽度整页左移离屏，与旧页 -100% 保持一致
-export const NAV_SLIDE_EXIT_RATIO: number = 1
+// fractions/b = -30%，旧页退出时左移 30%
+export const NAV_SLIDE_EXIT_RATIO: number = 0.3
 
 // 生成 NavDestination 自定义转场。
 // setTranslate 写入页面位移状态（slideOffset），由调用方所在页面的 UIContext 驱动动画。
@@ -44,14 +44,14 @@ export function buildNavSlide(
       fromX = SLIDE_FULL
       toX = SLIDE_NONE
     } else {
-      // 旧页整页向左移出屏幕
+      // 旧页向左让位 30%
       fromX = SLIDE_NONE
-      toX = SLIDE_LEFT_OUT
+      toX = SLIDE_PARALLAX
     }
   } else if (operation === NavigationOperation.POP) {
     if (isEnter) {
-      // 回归页自屏幕左侧外回到 0
-      fromX = SLIDE_LEFT_OUT
+      // 回归页自 -30% 回到 0
+      fromX = SLIDE_PARALLAX
       toX = SLIDE_NONE
     } else {
       // 退出页向右 +100% 移出

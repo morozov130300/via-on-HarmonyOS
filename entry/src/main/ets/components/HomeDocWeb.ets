@@ -3,7 +3,6 @@ import { emitter } from '@kit.BasicServicesKit'
 import { AppSettings } from '../common/Settings'
 import { HomeDocSource, homeDocSettingsSignature } from '../common/HomePageDoc'
 import { HOME_FAVICON_UPDATED_EVENT_ID } from '../common/FavIcons'
-import Logger from '../common/Logger'
 
 // 主页文档预览：定制页内嵌，加载生成的主页文档。
 // 豁免项：主页设置变化且文档结构未变（仅样式变化，如拖动滑杆）时，不整篇重载，
@@ -60,16 +59,10 @@ export struct HomeDocWeb {
         const source = HomeDocSource.getInstance()
         if (source.lastHtml === this.shownHtml) {
           if (source.lastCss !== this.shownCss) {
-            Logger.info('HDP', 'applyCss')
             this.applyCss(source.lastCss)
           }
           return
         }
-        { let i = 0
-          while (i < source.lastHtml.length && i < this.shownHtml.length && source.lastHtml[i] === this.shownHtml[i]) {
-            i++
-          }
-          Logger.info('HDP', 'reloadDoc diff@' + i + ' A=' + source.lastHtml.substring(Math.max(0, i - 60), i + 90) + ' B=' + this.shownHtml.substring(Math.max(0, i - 60), i + 90)) }
         this.reloadDoc()
       } else {
         this.pendingReload = true
@@ -91,7 +84,6 @@ export struct HomeDocWeb {
   }
 
   private reloadDoc(): void {
-    Logger.info('HDP', 'loadUrl')
     try {
       this.controller.loadUrl(this.docUrl)
     } catch (error) {
@@ -112,11 +104,7 @@ export struct HomeDocWeb {
         .width('100%')
         .height('100%')
         .hitTestBehavior(HitTestMode.None)
-        .onPageBegin((e) => {
-          Logger.info('HDP', 'pageBegin ' + e.url)
-        })
         .onPageEnd(() => {
-          Logger.info('HDP', 'pageEnd')
           // 重载后文档即最新生成结果
           const source = HomeDocSource.getInstance()
           this.shownHtml = source.lastHtml

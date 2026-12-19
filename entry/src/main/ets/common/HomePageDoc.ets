@@ -474,6 +474,8 @@ export class HomeDocSource {
   private colors: Record<string, string> = {}
   private iconUrls: Record<number, string> = {}
   private dirty: boolean = true
+  // 进行中的收藏重读任务：主页标签与定制预览会同时调用 ensure，必须共用同一次重读
+  private reloadTask: Promise<void> | null = null
 
   invalidate(): void {
     this.dirty = true
@@ -515,42 +517,63 @@ export class HomeDocSource {
     return this.favs
   }
 
+  // 重读主页收藏：读完后一次性替换快照，避免读到写了一半的数据
+  private async reloadFavs(context: common.Context, s: AppSettings): Promise<void> {
+    this.dirty = false
+    const colors: Record<string, string> = {}
+    const iconUrls: Record<number, string> = {}
+    let items: HomeFavRec[] = []
+    try {
+      items = await BrowserDb.getInstance().listHomeFavs()
+      for (const item of items) {
+        if (item.url !== '') {
+          const found = await probeFaviconCache(item.url, context.filesDir)
+          if (found !== '') {
+            item.icon = found
+          }
+        }
+        let iconUrl = await favIconRelativePath(item.url)
+        // 非缓存目录的自选图标（相册 URI 等）直接引用，其余统一用相对图标缓存路径
+        if (item.icon !== '' && !isSiteIconCachePath(item.icon, context.filesDir)) {
+          iconUrl = item.icon
+        }
+        iconUrls[item.id] = iconUrl
+      }
+      for (const item of items) {
+        if (favColorDisabled(s) || colors[item.url] !== undefined) {
+          continue
+        }
+        try {
+          colors[item.url] = await homeFavColor(item.url)
+        } catch (error) {
+          colors[item.url] = ''
+        }
+      }
+    } catch (error) {
+      console.error(`list home favs failed: ${(error as BusinessError).message}`)
+    }
+    this.favs = items
+    this.colors = colors
+    this.iconUrls = iconUrls
+  }
+
   // 生成主页文档；返回 file:// 地址，失败返回空串
   async ensure(context: common.Context, s: AppSettings): Promise<string> {
-    if (this.dirty) {
-      this.dirty = false
-      this.colors = {}
-      this.iconUrls = {}
-      try {
-        const items = await BrowserDb.getInstance().listHomeFavs()
-        for (const item of items) {
-          if (item.url !== '') {
-            const found = await probeFaviconCache(item.url, context.filesDir)
-            if (found !== '') {
-              item.icon = found
-            }
+    // 并发调用共用同一次重读，全部等待完成后再生成，保证同一时刻生成的文档一致
+    while (this.dirty) {
+      if (this.reloadTask === null) {
+        const task = this.reloadFavs(context, s)
+        this.reloadTask = task
+        task.then(() => {
+          if (this.reloadTask === task) {
+            this.reloadTask = null
           }
-          let iconUrl = await favIconRelativePath(item.url)
-          // 非缓存目录的自选图标（相册 URI 等）直接引用，其余统一用相对图标缓存路径
-          if (item.icon !== '' && !isSiteIconCachePath(item.icon, context.filesDir)) {
-            iconUrl = item.icon
-          }
-          this.iconUrls[item.id] = iconUrl
-        }
-        this.favs = items
-        for (const item of items) {
-          if (favColorDisabled(s) || this.colors[item.url] !== undefined) {
-            continue
-          }
-          try {
-            this.colors[item.url] = await homeFavColor(item.url)
-          } catch (error) {
-            this.colors[item.url] = ''
-          }
-        }
-      } catch (error) {
-        console.error(`list home favs failed: ${(error as BusinessError).message}`)
+        })
       }
+      await this.reloadTask
+    }
+    if (this.reloadTask !== null) {
+      await this.reloadTask
     }
     const favs = new HomeDocFavs()
     favs.favs = this.favs

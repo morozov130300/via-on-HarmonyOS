@@ -2,7 +2,7 @@ import { AppSettings } from '../common/Settings'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { SettingsEdgeBackTracker, SettingsSwipeRevealState } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingsIndexEntry, searchSettingsEntries, resolveText } from '../common/SettingsSearchIndex'
 
@@ -14,6 +14,7 @@ export struct SettingsPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
+  private swipeReveal: SettingsSwipeRevealState = SettingsSwipeRevealState.getInstance()
   private searchController: TextInputController = new TextInputController()
   private settingsScroller: Scroller = new Scroller()
   private lastTitleTap: number = 0
@@ -234,25 +235,32 @@ export struct SettingsPage {
       .onActionUpdate((event: GestureEvent): void => {
         const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
         if (progress >= 0) {
+          if (!this.swipeReveal.active) {
+            this.swipeReveal.start()
+          }
+          this.swipeReveal.update(progress)
           this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
         }
       })
       .onActionEnd((event: GestureEvent): void => {
         const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
         if (commit) {
+          this.swipeReveal.commit()
           this.navPathStack.pop()
           return
         }
-        // 未提交：按回弹结算时长与五次方曲线回弹
+        // 未提交：内容与露出页按同一进度回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
+          this.swipeReveal.finish()
         })
       })
       .onActionCancel((): void => {
         const duration: number = this.settingsEdgeBackTracker.onPanCancel()
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
+          this.swipeReveal.finish()
         })
       }))
     .translate({ x: this.slideOffset })
@@ -260,6 +268,15 @@ export struct SettingsPage {
     // 时长 220ms、先加速后减速曲线，使用 NavDestination 原生转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
+      if (operation === NavigationOperation.POP && !isEnter && this.swipeReveal.committing) {
+        return [{
+          duration: 1,
+          delay: 0,
+          curve: Curve.Linear,
+          event: (): void => {
+          }
+        }]
+      }
       return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
