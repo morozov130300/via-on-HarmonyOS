@@ -17,6 +17,8 @@ export interface AppBarSlots {
   onRight?: () => void
   onRight2?: () => void
   onTitle?: () => void
+  // 深色标题栏：底色 #222222、文字与图标白色、无分割线
+  dark?: boolean
 }
 
 // sys.symbol.* 是 SymbolGlyph 专用资源，Image（ViaIcon 内部）加载不出来 → 槽位空图不可见；
@@ -42,6 +44,7 @@ export class AppBar {
   @Trace rightIcon2: Resource | null = null
   @Trace rightIconDesc: Resource | null = null
   @Trace rightIcon2Desc: Resource | null = null
+  @Trace dark: boolean = false
   private owner: object | null = null
   private backAction: (() => void) | null = null
   private rightAction: (() => void) | null = null
@@ -81,6 +84,7 @@ export class AppBar {
     this.rightAction = slots.onRight ?? null
     this.rightAction2 = slots.onRight2 ?? null
     this.titleAction = slots.onTitle ?? null
+    this.dark = slots.dark ?? false
     this.visible = true
   }
 
@@ -172,12 +176,16 @@ export struct AppBarHeader {
     }
   }
 
+  private fgColor(): ResourceColor {
+    return this.bar.dark ? Color.White : $r('app.color.appbar_text')
+  }
+
   build() {
     if (this.bar.visible) {
       Column() {
         Row() {
           Stack({ alignContent: Alignment.Center }) {
-            ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
+            ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: this.fgColor() })
           }            .width(48)
             .height(52)
             .padding({ left: 13, right: 13 })
@@ -190,7 +198,7 @@ export struct AppBarHeader {
           Text(this.bar.title)
             .fontSize('16fp')
             .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.appbar_text'))
+            .fontColor(this.fgColor())
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(24)
@@ -201,7 +209,7 @@ export struct AppBarHeader {
             .layoutWeight(1)
           if (this.bar.rightIcon2 !== null) {
             Stack({ alignContent: Alignment.Center }) {
-              this.BarIcon(this.bar.rightIcon2, 22, $r('app.color.appbar_icon'))
+              this.BarIcon(this.bar.rightIcon2, 22, this.fgColor())
             }
               .width(48)
               .height(52)
@@ -214,7 +222,7 @@ export struct AppBarHeader {
           } else if (this.bar.rightText2 !== '') {
             Text(this.bar.rightText2)
               .fontSize('14fp')
-              .fontColor($r('app.color.appbar_text'))
+              .fontColor(this.fgColor())
               .maxLines(1)
               .textCase(TextCase.UpperCase)
               .height(52)
@@ -227,7 +235,7 @@ export struct AppBarHeader {
           }
           if (this.bar.rightIcon !== null) {
             Stack({ alignContent: Alignment.Center }) {
-              this.BarIcon(this.bar.rightIcon, 22, $r('app.color.appbar_icon'))
+              this.BarIcon(this.bar.rightIcon, 22, this.fgColor())
             }
               .width(48)
               .height(52)
@@ -240,7 +248,7 @@ export struct AppBarHeader {
           } else if (this.bar.rightText !== '') {
             Text(this.bar.rightText)
               .fontSize('14fp')
-              .fontColor($r('app.color.appbar_text'))
+              .fontColor(this.fgColor())
               .maxLines(1)
               .textCase(TextCase.UpperCase)
               .height(52)
@@ -257,11 +265,12 @@ export struct AppBarHeader {
         Divider()
           .vertical(false)
           .strokeWidth(this.dividerHeight)
-          .color($r('app.color.appbar_divider'))
+          .color(this.bar.dark ? Color.Transparent : $r('app.color.appbar_divider'))
       }
       .width('100%')
       .padding({ top: this.insets.top })
-      .backgroundColor(this.transparentBackground ? Color.Transparent : $r('app.color.page_bg'))
+      .backgroundColor(this.bar.dark ? '#222222'
+        : (this.transparentBackground ? Color.Transparent : $r('app.color.page_bg')))
     }
   }
 }

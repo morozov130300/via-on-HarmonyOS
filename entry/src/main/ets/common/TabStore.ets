@@ -5,6 +5,7 @@ import { emitter } from '@kit.BasicServicesKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { hostOf } from './SearchEngines'
 import { webview } from '@kit.ArkWeb'
+import { HomeDocFile, HOME_DOC_REQUEST_EVENT_ID } from './HomePageDoc'
 
 const BLANK_URL: string = 'about:blank'
 // 主页模式=书签：新标签打开书签页
@@ -654,6 +655,18 @@ export class TabStore {
     tab.progress = 100
     tab.pendingLoad = ''
     this.snapshot(settings)
+    // 默认主页：由主页标签重新生成并加载主页文档（文档未就绪时先回空白页）
+    if (settings.homepageMode === 0) {
+      try {
+        // 初始空白文档未真实提交前 loadUrl 必被其 abort（ERR_ABORTED），先排队
+        if (!tab.initialDocCommitted) {
+          tab.pendingLoad = HomeDocFile.getInstance().url() === '' ? BLANK_URL : HomeDocFile.getInstance().url()
+        }
+      } finally {
+        emitter.emit({ eventId: HOME_DOC_REQUEST_EVENT_ID })
+      }
+      return
+    }
     try {
       // 初始空白文档未真实提交前 loadUrl 必被其 abort（ERR_ABORTED），先排队
       if (!tab.initialDocCommitted) {
@@ -672,8 +685,8 @@ export class TabStore {
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
-    // 加载新址时 url 需即刻落定（主页判断随之失效），主页覆盖层当场切走，
-    // 视口先呈空白/背景色，不等 onPageBegin —— 否则导航发起至加载开始之间会闪主页。
+    // 加载新址时 url 需即刻落定（主页判断随之失效），视图当场切走主页态，
+    // 不等 onPageBegin —— 否则导航发起至加载开始之间界面仍按主页呈现。
     tab.url = url
     // PC 冷启动窗口：Web 初始 about:blank 文档尚未真实提交（提交晚于 attach 数秒），
     // 此刻 loadUrl 会被排队中的空白文档 abort（ERR_ABORTED，MateBook 真机日志复现）；

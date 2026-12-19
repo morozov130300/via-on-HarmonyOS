@@ -55,6 +55,10 @@ import { SslWhitelistStore, SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_
 import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
 // 按档位分发拉起外部应用（openLink/makeCall/startAbility）
 import { dispatchAppLaunch } from './AppLaunch'
+// 主页文档（file:// 加载的生成页）与主页收藏长按菜单事件
+import { HomeDocSource, isHomeDocUrl, homeDocSettingsSignature, HOME_FAV_MENU_EVENT_ID,
+  HOME_DOC_REQUEST_EVENT_ID } from '../common/HomePageDoc'
+import { SuggestRequest, suggestSourceKeyOf, pushSuggestionsJs } from '../common/SearchSuggest'
 
 // 媒体类资源扩展名白名单（75 项）
 const MEDIA_EXTENSIONS: string[] = ['aa', 'aac', 'aax', 'act', 'aiff', 'amr', 'amv', 'ape', 'asf', 'au',
@@ -205,6 +209,210 @@ export struct TabWeb {
   // 首个页面加载完成时清一次历史：抵消 ArkWeb 初始 about:blank 入栈导致的
   // 「新标签第一个页面就显示可后退」。
   private clearHistoryOnce: boolean = false
+  // 当前显示的是主页文档（主页标签以 file:// 生成页呈现主页）
+  private homeDocAlive: boolean = false
+  private homeDocLoaded: boolean = false
+  private homeSuggestRequest: SuggestRequest = new SuggestRequest()
+  // 主页设置变化后的延迟重载计时器（-1 = 无待执行）
+  private homeDocReloadTimer: number = -1
+  // 主页相关设置签名：变化即重新生成并重载主页文档
+  @Computed
+  get homeDocSettingsSig(): string {
+    return homeDocSettingsSignature(this.settings)
+  }
+
+  @Monitor('homeDocSettingsSig')
+  onHomeDocSettingsChanged(): void {
+    // 设置变化（含清除图标缓存）后重新读取收藏并重写文档；
+    // 正在显示的主页延迟重载一次，使改动立即呈现（连续调节时合并为最后一次）
+    HomeDocSource.getInstance().invalidate()
+    this.ensureHomeDoc(false)
+    if (this.homeDocReloadTimer !== -1) {
+      clearTimeout(this.homeDocReloadTimer)
+    }
+    this.homeDocReloadTimer = setTimeout((): void => {
+      this.homeDocReloadTimer = -1
+      this.ensureHomeDoc(true)
+    }, 250)
+  }
+
+  aboutToDisappear(): void {
+    emitter.off(HOME_FAVICON_UPDATED_EVENT_ID)
+    emitter.off(HOME_DOC_REQUEST_EVENT_ID)
+    this.homeSuggestRequest.cancel()
+    if (this.homeDocReloadTimer !== -1) {
+      clearTimeout(this.homeDocReloadTimer)
+      this.homeDocReloadTimer = -1
+    }
+  }
+
+  // 生成主页文档（仅默认主页模式且标签在主页时）。
+  // reload=false：只重写文件，正在显示的主页不重载，下次加载主页时生效；
+  // reload=true：收藏变化或回主页，重写后立即加载
+  private ensureHomeDoc(reload: boolean): void {
+    if (this.settings.homepageMode !== 0 || !this.tab.isHomePage()) {
+      return
+    }
+    const ctx = this.getUIContext().getHostContext()
+    if (ctx === undefined) {
+      return
+    }
+    HomeDocSource.getInstance().ensure(ctx, this.settings).then((url: string): void => {
+      if (!this.tab.isHomePage() || (this.homeDocAlive && !reload)) {
+        return
+      }
+      if (url === '') {
+        // 主页文档生成失败：回主页路径下页面空白时先回空白页
+        if (reload && !this.homeDocAlive) {
+          this.loadHomeDoc('')
+        }
+        return
+      }
+      this.loadHomeDoc(url)
+    })
+  }
+
+  // 主页文档无站点：无条件恢复系统默认 UA。桌面 UA 下页面不按 viewport meta 布局（按 980px 宽），
+  // 主页会被整页缩小；且内核对 UA 的记忆可跨 WebView 实例保留，不能按本地记录判等跳过。
+  private resetUaForHome(): void {
+    try {
+      this.tab.controller.setCustomUserAgent('')
+      this.lastAppliedUa = ''
+    } catch (error) {
+      console.error('reset user agent failed')
+    }
+  }
+
+  private loadHomeDoc(url: string): void {
+    // 主页文档无站点：先恢复系统默认 UA
+    this.resetUaForHome()
+    try {
+      this.tab.controller.loadUrl(url === '' ? 'about:blank' : url)
+      // 组件自带的初始空白文档也在历史栈里，首次加载主页文档后清一次
+      if (url !== '' && !this.homeDocLoaded) {
+        this.homeDocLoaded = true
+        this.clearHistoryOnce = true
+      }
+    } catch (error) {
+      console.error('load home doc failed')
+    }
+  }
+
+  private onHomeFavsChanged(): void {
+    HomeDocSource.getInstance().invalidate()
+    this.ensureHomeDoc(true)
+  }
+
+  // 主页文档开始加载：标签保持主页态
+  private onHomeDocBegin(): void {
+    this.homeDocAlive = true
+    HomeDocSource.getInstance().pageProbe = (js: string): Promise<string> => this.tab.controller.runJavaScript(js)
+    this.tab.url = ''
+    this.firstPageCommitted = true
+    this.tab.loading = true
+    this.tab.isError = false
+    this.tab.sniffedMedia = []
+    this.tab.liveZoom = 0
+    this.tab.readerActive = false
+    this.tabStore.snapshot(this.settings)
+    this.tab.themeColor = ThemeColorCache.getInstance().get('')
+    this.onPageThemeColor()
+    this.updateNavState()
+    this.onPageSettle()
+  }
+
+  private onHomeDocEnd(): void {
+    this.homeDocAlive = true
+    this.tab.url = ''
+    this.tabStore.snapshot(this.settings)
+    this.tab.loading = false
+    this.tab.progress = 100
+    this.onLoadProgress(100)
+    this.onLoadProgress(100)
+    if (this.clearHistoryOnce) {
+      this.clearHistoryOnce = false
+      try {
+        this.tab.controller.clearHistory()
+      } catch (error) {
+        console.error('clear home doc history failed')
+      }
+    }
+    this.updateNavState()
+    // 历史栈返回的主页文档带着离开时的站点 UA（按 980px 宽布局）：落定后复位，
+    // 内核随即按默认 UA 重载当前文档（即主页自身）。回调外发起，避免打断进行中的导航
+    if (this.lastAppliedUa !== '') {
+      setTimeout((): void => {
+        this.resetUaForHome()
+      }, 0)
+    }
+  }
+
+  // 主页页内搜索框建议（action 106）：网络建议回推给页内 OpenSuggestion
+  private pushHomeSuggestions(text: string): void {
+    if (!this.homeDocAlive) {
+      return
+    }
+    const query = text.trim()
+    const sourceKey = suggestSourceKeyOf(this.settings.engineKey)
+    if (query === '' || sourceKey === '' || !this.settings.isNetworkSuggestOn() || query.length > 200) {
+      this.homeSuggestRequest.cancel()
+      this.runHomeSuggestJs([])
+      return
+    }
+    this.homeSuggestRequest.fetch(sourceKey, query).then((words: string[]): void => {
+      this.runHomeSuggestJs(words)
+    }).catch((): void => {
+    })
+  }
+
+  private runHomeSuggestJs(words: string[]): void {
+    if (!this.homeDocAlive) {
+      return
+    }
+    this.tab.controller.runJavaScript(pushSuggestionsJs(words)).catch((): void => {
+    })
+  }
+
+  // 主页收藏链接（v://favorites?id=N）：当前标签打开该收藏网址
+  private openHomeFavLink(url: string): boolean {
+    const prefix = 'v://favorites?id='
+    if (url.length < prefix.length || url.substring(0, prefix.length) !== prefix) {
+      return false
+    }
+    let id = -1
+    try {
+      id = Number(url.substring(prefix.length))
+    } catch (error) {
+      return true
+    }
+    const fav = HomeDocSource.getInstance().favById(id)
+    if (fav !== null && fav.url !== '') {
+      const target = fav.url
+      // 拦截回调内直接 loadUrl 会使内核重载当前文档并打断这次导航，
+      // 延后到回调之外发起
+      setTimeout((): void => {
+        this.tabStore.navigate(target)
+      }, 0)
+    }
+    return true
+  }
+
+  // 主页收藏长按：交给主页收藏菜单宿主（HomeFavHost）弹出
+  private openHomeFavMenu(link: string, xVp: number, yVp: number): boolean {
+    const prefix = 'v://favorites?id='
+    if (link.length < prefix.length || link.substring(0, prefix.length) !== prefix) {
+      return false
+    }
+    let id = -1
+    try {
+      id = Number(link.substring(prefix.length))
+    } catch (error) {
+      return true
+    }
+    emitter.emit({ eventId: HOME_FAV_MENU_EVENT_ID },
+      { data: { 'id': `${id}`, 'x': `${xVp}`, 'y': `${yVp}` } })
+    return true
+  }
   // 组件自带 about:blank 文档（Web({ src: 'about:blank' })）的生命周期窗口。
   // 这段窗口内的页面回调必须忽略，
   // 否则会把已恢复的 tab.url 顶成 about:blank（主页覆盖层闪出、快照写成空 URL）。
@@ -356,7 +564,15 @@ export struct TabWeb {
       }
     }
     this.refreshPrivacyScripts(this.tab.url)
-    // 监听 Wi-Fi 状态，供「仅 Wi-Fi 有图」判断
+    // 主页收藏/图标变化 → 重新生成主页文档
+    emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, () => {
+      this.onHomeFavsChanged()
+    })
+    emitter.on({ eventId: HOME_DOC_REQUEST_EVENT_ID }, () => {
+      if (this.tabStore.current() === this.tab) {
+        this.ensureHomeDoc(true)
+      }
+    })
     NetMonitor.getInstance().start()
     try {
       webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
@@ -458,8 +674,9 @@ export struct TabWeb {
       return
     }
     this.initialUrlLoaded = true
-    // 空白主页（主页模式=空白页/普通主页）无需加载，HomePage 覆盖层直接呈现
+    // 空白主页（主页模式=空白页）无需加载；默认主页加载生成的 HomeDocFile 主页文档
     if (this.tab.initialUrl === '' || this.tab.initialUrl === 'about:blank') {
+      this.ensureHomeDoc(true)
       return
     }
     try {
@@ -524,6 +741,11 @@ export struct TabWeb {
       } else {
         this.tab.controller.loadUrl(url)
       }
+      // 排队的是主页文档：初始空白文档仍在历史栈里，主页文档落定后清一次
+      if (isHomeDocUrl(url)) {
+        this.homeDocLoaded = true
+        this.clearHistoryOnce = true
+      }
     } catch (error) {
       console.error('flush pending load failed')
     }
@@ -553,9 +775,10 @@ export struct TabWeb {
         .imageAccess(this.imageAllowedNow())
         .mixedMode(MixedMode.Compatible)
         .textZoomRatio(this.textZoomForTab(this.tab.url))
-        // 强制网页深色由全局夜间设置控制；主页 about:blank 不参与强制深色，以免遮住外壳壁纸。
-        .darkMode(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss
-          ? WebDarkMode.On : WebDarkMode.Off)
+        // 强制网页深色由全局夜间设置控制；主页文档不强制深色，
+        // 但主页样式的 prefers-color-scheme 分支依赖系统深色，故主页文档始终跟随系统深浅色。
+        .darkMode(this.tab.isHomePage() ? WebDarkMode.On
+          : (this.settings.isNightActive() && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off))
         .forceDarkAccess(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // window.uia 桥
@@ -610,6 +833,10 @@ export struct TabWeb {
                 console.error('blocker jump load failed')
               }
             }
+            return true
+          }
+          // 主页收藏链接：按 id 取收藏网址在当前标签打开
+          if (event.data.isMainFrame() && this.homeDocAlive && this.openHomeFavLink(url)) {
             return true
           }
           // 内部命令消费即拦住不让 Web 加载。
@@ -706,6 +933,13 @@ export struct TabWeb {
         })
         .onPageBegin((event: OnPageBeginEvent) => {
           Logger.info('WebNavigation', `page begin url=${event.url} initialDocSeen=${this.initialDocSeen}`)
+          // 主页文档：标签保持主页态（url 为空），只走主页相关的状态更新
+          if (isHomeDocUrl(event.url)) {
+            this.onHomeDocBegin()
+            return
+          }
+          this.homeDocAlive = false
+          HomeDocSource.getInstance().pageProbe = null
           // 初始 about:blank 文档的页面回调一律忽略：
           // 不过滤就会把已恢复的 tab.url 顶成主页。
           // 注意 onPageBegin 出现时 about:blank 尚未 commit：真机日志（2026-12-07
@@ -763,6 +997,11 @@ export struct TabWeb {
             this.settleBuiltinDoc()
             return
           }
+          if (isHomeDocUrl(event.url)) {
+            this.onHomeDocEnd()
+            return
+          }
+          this.homeDocAlive = false
           this.tab.url = event.url
           // blob 传输来源页变化检测
           BlobDownloader.getInstance().onPageEnd(this.tab.id, event.url)
@@ -790,6 +1029,9 @@ export struct TabWeb {
           this.syncThemeColor()
         })
         .onProgressChange((event: OnProgressChangeEvent) => {
+          if (this.homeDocAlive) {
+            return
+          }
           this.tab.progress = event.newProgress
           this.onLoadProgress(event.newProgress)
         })
@@ -806,7 +1048,7 @@ export struct TabWeb {
           // Via 的主页/空白页是内部页（标题「空白页」），
           // 从不以 about:blank 作为 chrome 文档。该标题不得进入 tab.title——
           // 否则离开主页导航后、真实标题到达前，地址栏标题模式显示残留的 about:blank。
-          if (event.title === 'about:blank') {
+          if (event.title === 'about:blank' || this.homeDocAlive) {
             return
           }
           this.tab.title = event.title
@@ -835,6 +1077,9 @@ export struct TabWeb {
         })
         .onErrorReceive((event: OnErrorReceiveEvent) => {
           Logger.warn('WebNavigation', `load error url=${event.request.getRequestUrl()} mainFrame=${event.request.isMainFrame()} error=${event.error.getErrorInfo()}`)
+          if (this.homeDocAlive) {
+            return
+          }
           if (event.request.isMainFrame()) {
             this.tab.isError = true
             this.tab.errorDesc = event.error.getErrorInfo()
@@ -1023,6 +1268,9 @@ export struct TabWeb {
         })
         // 捕获站点图标供标签列表使用
         .onFaviconReceived((event: OnFaviconReceivedEvent) => {
+          if (this.homeDocAlive) {
+            return
+          }
           this.tab.icon = event.favicon
           const iconUrl = this.tab.url
           // 图标同时落缓存文件（filesDir/icon/<基名>.png），
@@ -2114,6 +2362,11 @@ export struct TabWeb {
     if (event === undefined) {
       return false
     }
+    // 主页文档：收藏链接走主页收藏菜单，其余不弹
+    if (this.homeDocAlive) {
+      return this.openHomeFavMenu(event.param.getLinkUrl(), this.getUIContext().px2vp(event.param.x()),
+        this.getUIContext().px2vp(event.param.y()))
+    }
     const link = event.param.getLinkUrl()
     const src = event.param.getSourceUrl()
     if (link === '' && src === '') {
@@ -3038,6 +3291,9 @@ export struct TabWeb {
       } else if (parsed.action === 108) {
         // CSP 拦截回落 → 百度/谷歌跳转菜单
         openTranslateMenu()
+      } else if (parsed.action === 106) {
+        // 主页页内搜索框输入 → 网络建议回推给页内 OpenSuggestion
+        this.pushHomeSuggestions(typeof parsed.text === 'string' ? parsed.text : '')
       } else if (parsed.action === 120) {
         // blob 下载 chunk/end/error 分片回传
         BlobDownloader.getInstance().onPageMessage(this.tab.id, msg)

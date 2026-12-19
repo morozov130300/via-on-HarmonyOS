@@ -5,7 +5,7 @@ import { TOAST_SHORT } from '../common/ToastDuration'
 // 点数值型条目在条目上方展开主题色导轨滑杆实时调节预览；
 // 点选项型条目弹单选弹窗（Logo）或循环切换（样式/风格）；
 // 背景色/主题色条目展开调色板；清除图标/重置弹确认框；自定义 CSS 跳独立编辑页。
-import { HomePage } from '../components/HomePage'
+import { HomeDocWeb } from '../components/HomeDocWeb'
 import { AppSettings } from '../common/Settings'
 import { BrowserDb } from '../common/Database'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
@@ -53,8 +53,20 @@ const PALETTE_COLOR: number = 2
 // 收起位移 = 面板自身高度（滑到 TabBar 背后），展开从下方滑回。对应鸿蒙 translate 动画。
 const PANEL_ANIM_MS: number = 200
 const PANEL_CURVE: ICurve = curves.cubicBezierCurve(0.2, 0.2, 0.8, 0.8)
-// 参数面板容器固定高 136vp（SeekBar 40 + 条目行 96）
+// 参数面板容器固定高 136vp（滑杆位 40 + 条目行 96）
 const PANEL_BOX_HEIGHT: number = 136
+// 面板与分类栏底色：80% 不透明深色
+const PANEL_BG: string = '#CC121212'
+// 面板与分类栏收起时顶部圆角半径
+const PANEL_RADIUS: number = 24
+// 页面与预览的默认底色
+const PANEL_BG_FALLBACK: string = '#121212'
+// 分区条目每页个数
+const PAGE_SIZE: number = 5
+// 条目行高度（底部留 12vp）
+const STRIP_HEIGHT: number = 96
+// 面板/分类栏文字与图标常规色（深色底上）
+const PANEL_TEXT: ResourceColor = '#FFFFFF'
 
 // 选项文案资源（HomeStyle 的同名 string 数组供 HomePage 做语义判断用），
 // 这里单独持有 Resource 版供定制页显示，避免破坏主页逻辑。
@@ -70,11 +82,13 @@ const FAV_ICON_STYLES_R: Resource[] = [$r('app.string.orig_j5'), $r('app.string.
 const FAV_SHADOWS_R: Resource[] = [$r('app.string.orig_j2'), $r('app.string.orig_j3')]
 const ADV_EFFECTS_R: Resource[] = [$r('app.string.orig_ss'), $r('app.string.orig_sr')]
 const ADV_AREAS_R: Resource[] = [$r('app.string.orig_t3'), $r('app.string.orig_t2')]
+// 高级「搜索位置」：0 地址栏 1 主页
+const ADV_SEARCH_POS_R: Resource[] = [$r('app.string.orig_sy'), $r('app.string.home_page')]
 
 class CustomParam {
   id: string
   icon: Resource
-  label: Resource
+  label: ResourceStr
   kind: string
   min: number = 0
   max: number = 100
@@ -86,7 +100,7 @@ class CustomParam {
   // 部分图标是同一 PNG 旋转 90° 复用（宽高条目共用本体），用旋转角度等价
   rotateDeg: number = 0
 
-  constructor(id: string, icon: Resource, label: Resource, kind: string) {
+  constructor(id: string, icon: Resource, label: ResourceStr, kind: string) {
     this.id = id
     this.icon = icon
     this.label = label
@@ -102,10 +116,11 @@ export struct SettingsCustomPage {
   // 本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   private insets: UiInsets = UiInsets.getInstance()
-  @Local activeTab: number = 0
+  @Local activeTab: number = -1
   // 分类 accent 高亮在点击瞬间切换/清除
   // （clearCheck/check 同步），与面板内容态（activeTab，动画结束才落 -1）分离
-  @Local tabHighlight: number = 0
+  // 初始收起：无分类选中、面板隐藏（-1 = 收起态）
+  @Local tabHighlight: number = -1
   @Local activeSlider: string = ''
   @Local sliderPos: number = 0
   // 面板实际宽度（vp）：色板每格宽 = ceil(容器宽 / 56vp) 再摊平
@@ -123,8 +138,13 @@ export struct SettingsCustomPage {
   // 参数面板（滑杆 + 条目行）收起/展开动画：-1 收起态；展开/收起期间保持上一次
   // 有效分类，动画结束才真正切 activeTab，避免内容在动画中途被清空跳变。
   @Local panelTab: number = 0
-  @Local panelShift: number = 0
-  @Local panelVisible: boolean = true
+  @Local panelShift: number = 160
+  // 分类栏是否处于「面板已展开」态（展开结束后顶部圆角取消）
+  @Local tabExpanded: boolean = false
+  // 面板动画结束回调的定时器句柄（-1 = 无）
+  private panelTimer: number = -1
+  // 条目行当前页（切分类时回到第一页）
+  @Local stripIndex: number = 0
   // 拖动中的滑杆值镜像：拖动回调只更新条目对象并
   // 重绑那一条（数值文本逐帧刷新）；滑杆本体
   // 纯手势驱动不被代码回写。移植等价：value 用 sliderPos（滑杆自己的镜像，onChange
@@ -154,6 +174,7 @@ export struct SettingsCustomPage {
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.customize'),
+      dark: true,
       onBack: () => {
         this.navPathStack.pop()
       }
@@ -169,8 +190,9 @@ export struct SettingsCustomPage {
       Stack() {
         Column() {
           AppBarSpacer()
-          Column() {
-            // 预览卡片内直接绘制壁纸，供透明的 HomePage 内容透出。
+          // 预览占满标题栏与分类栏之间；分区面板悬浮叠在预览底部（不挤占预览高度）
+          Stack({ alignContent: Alignment.Bottom }) {
+            // 预览整体缩放 0.95 居中，壁纸/遮罩/主页内容共用 24vp 圆角裁切区域。
             Stack() {
               if (this.settings.homeBgImage !== '') {
                 Image(this.homeImageUrl())
@@ -184,38 +206,42 @@ export struct SettingsCustomPage {
                   .backgroundColor(`#${this.homeBgOverlayAlpha()}000000`)
                   .hitTestBehavior(HitTestMode.None)
               }
-              HomePage({ onSearchTap: () => {
-              }, preview: true })
+              HomeDocWeb()
                 .width('100%')
                 .height('100%')
             }
             .width('100%')
             .height('100%')
-          }
-          // 预览卡片：缩放裁切，图像与主页内容共用圆角区域。
-          .width('95%')
-          .layoutWeight(1)
-          .borderRadius(18)
-          .backgroundColor($r('app.color.page_bg'))
-          .clip(true)
+            .scale({ x: 0.95, y: 0.95 })
+            .borderRadius(24)
+            .backgroundColor(PANEL_BG_FALLBACK)
+            .clip(true)
 
-          // 参数面板容器：固定 136vp 容器（SeekBar + 条目行
-          // 同属一块），收起动画只做 translationY 平移——收起滑到 136 处被带背景色的 TabBar
-          // 盖住（无淡出），展开从 160 滑回 0。收起态保持挂载，动画才不跳变。
-          Column() {
-            this.SliderRail()
-            if (this.activeTab === TAB_BG && this.bgPalette) {
-              this.PaletteRow()
-            } else {
-              this.ParamStrip()
+            // 分区面板：固定高 136vp（上 40vp 滑杆位 + 下 96vp 条目位），内容顶对齐；
+            // 底色 #CC121212、顶部 24vp 圆角。始终挂载，收起 = 整体下移到自身高度处
+            // （被预览区裁切），展开 = 滑回 0；均为 200ms、cubic(0.2,0.2,0.8,0.8)。
+            Column() {
+              this.SliderRail()
+              if (this.activeTab === TAB_BG && this.bgPalette) {
+                this.PaletteRow()
+              } else {
+                this.ParamStrip()
+              }
             }
+            .width('100%')
+            .height(PANEL_BOX_HEIGHT)
+            .translate({ y: this.panelShift })
+            .borderRadius({ topLeft: 24, topRight: 24 })
+            .backgroundColor(PANEL_BG)
+            .hitTestBehavior(this.panelShift === 0 ? HitTestMode.Default : HitTestMode.None)
+            .onAreaChange((_old: Area, area: Area) => {
+              this.panelWidth = Number(area.width)
+            })
           }
           .width('100%')
-          .translate({ y: this.panelShift })
-          .visibility(this.panelVisible ? Visibility.Visible : Visibility.None)
-          .onAreaChange((_old: Area, area: Area) => {
-            this.panelWidth = Number(area.width)
-          })
+          .layoutWeight(1)
+          .clip(true)
+
           this.TabBar()
         }
         .width('100%')
@@ -235,7 +261,7 @@ export struct SettingsCustomPage {
       .height('100%')
     }
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
-      ? Color.Transparent : $r('app.color.page_bg'))
+      ? Color.Transparent : PANEL_BG_FALLBACK)
     .hideTitleBar(true)
     .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
@@ -302,16 +328,21 @@ export struct SettingsCustomPage {
 
   // ---------- 分类条目 ----------
 
+  // Logo 分区条目随类型变化：
+  //   默认/图片 → Logo + 宽度 + 高度 + 圆角值；
+  //   文字 → Logo + 字体大小 + 字体风格；
+  //   HTML 代码/无 → 仅 Logo。
   private logoParams(): CustomParam[] {
     const params: CustomParam[] = []
     const logoType = new CustomParam('logo_type', $r('app.media.uia_ic_c_logo_text'), $r('app.string.orig_ud'), KIND_ACTION)
     params.push(logoType)
-    // 宽度图标（双向箭头，横向本体）、
-    // 高度图标（同一图经 90° 旋转 → 竖向）
-    params.push(this.dimParam('logo_width', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_a1v'), HOME_DIM_MIN, HOME_DIM_MAX, 0))
-    params.push(this.dimParam('logo_height', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_k8'), HOME_DIM_MIN, HOME_DIM_MAX, 90))
-    params.push(this.pctParam('logo_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
-    if (this.settings.homeLogoType === 2) {
+    if (this.settings.homeLogoType === 0 || this.settings.homeLogoType === 1) {
+      // 宽度图标（双向箭头，横向本体）、
+      // 高度图标（同一图经 90° 旋转 → 竖向）
+      params.push(this.dimParam('logo_width', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_a1v'), HOME_DIM_MIN, HOME_DIM_MAX, 0))
+      params.push(this.dimParam('logo_height', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_k8'), HOME_DIM_MIN, HOME_DIM_MAX, 90))
+      params.push(this.pctParam('logo_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
+    } else if (this.settings.homeLogoType === 2) {
       const font = new CustomParam('logo_font', $r('app.media.uia_ic_c_font_size'), $r('app.string.orig_ua'), KIND_SLIDER)
       font.min = HOME_LOGO_FONT_MIN
       font.max = HOME_LOGO_FONT_MAX
@@ -402,6 +433,8 @@ export struct SettingsCustomPage {
     const params: CustomParam[] = []
     // 图标：效果=空心圆角矩形、区域、CSS（加号）、
     // 清除图标（垃圾桶）、重置（循环箭头）
+    // 高级分区条目顺序：搜索位置、搜索框效果、搜索区域、自定义 CSS、清除图标、重置
+    params.push(new CustomParam('adv_search_pos', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_sx'), KIND_ACTION))
     params.push(new CustomParam('adv_effect', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_sq'), KIND_ACTION))
     params.push(new CustomParam('adv_area', $r('app.media.uia_ic_c_adv_area'), $r('app.string.orig_t1'), KIND_ACTION))
     params.push(new CustomParam('adv_css', $r('app.media.uia_ic_c_adv_css'), $r('app.string.orig_et'), KIND_ACTION))
@@ -422,47 +455,55 @@ export struct SettingsCustomPage {
     }
   }
 
-  // 收起/展开动画：200ms、cubicBezier(0.2,0.2,0.8,0.8)。
-  // 收起 = translationY → 面板高度（136vp 固定容器，滑进 TabBar 底下）；
-  // 展开 = 从 160vp 处滑回 0。
-  // 切换分类时内容直接换、面板不重演入场。
+  // 收起/展开动画：200ms、cubicBezier(0.2,0.2,0.8,0.8)，只做 translateY。
+  // 收起 = 0 → 面板高度 136vp（整体移出预览区被裁切），结束后内容清空、分类栏恢复顶部圆角；
+  // 展开 = 首次从 160vp、其后从 136vp 滑回 0，结束后分类栏圆角取消（变直角）。
+  // 已展开时切换分类：内容即时切换、无位移。
   private animatePanel(target: number): void {
     const ctx = this.getUIContext()
     // 高亮即时切换：check()/clearCheck() 同步执行，不等待 200ms 动画
     this.tabHighlight = target
     if (target < 0) {
-      // 收起：滑到面板高度处（TabBar 背景覆盖），结束后隐藏并落 activeTab=-1
-      this.activeTab = this.panelTab
+      // 收起：动画期间内容保持，结束后才清空
       ctx.animateTo({ duration: PANEL_ANIM_MS, curve: PANEL_CURVE }, () => {
         this.panelShift = PANEL_BOX_HEIGHT
       })
-      setTimeout(() => {
-        this.panelVisible = false
+      this.schedulePanel(PANEL_ANIM_MS, () => {
         this.activeTab = -1
-        this.syncBgPalette()
-      }, PANEL_ANIM_MS)
+        this.tabExpanded = false
+      })
       return
     }
     this.activeTab = target
     this.panelTab = target
+    // 切分类回到第一页
+    this.stripIndex = 0
     // 进分类即决定显示色板还是条目列表，切换分类同步决定
     this.syncBgPalette()
-    if (!this.panelVisible) {
-      // 展开：置于下方 160vp 滑回 0
-      this.panelVisible = true
-      this.panelShift = 160
+    if (this.panelShift !== 0) {
       ctx.animateTo({ duration: PANEL_ANIM_MS, curve: PANEL_CURVE }, () => {
         this.panelShift = 0
       })
-      return
+      this.schedulePanel(PANEL_ANIM_MS, () => {
+        this.tabExpanded = true
+      })
     }
-    // 已展开时换分类：内容即时切换，无位移动画
-    this.panelShift = 0
+  }
+
+  // 面板动画结束回调：同一时刻只保留一个，连点时以最后一次为准
+  private schedulePanel(delay: number, action: () => void): void {
+    if (this.panelTimer >= 0) {
+      clearTimeout(this.panelTimer)
+    }
+    this.panelTimer = setTimeout(() => {
+      this.panelTimer = -1
+      action()
+    }, delay)
   }
 
   private currentParams(): CustomParam[] {
-    // 面板收起动画期间/收起态：参数区不渲染内容
-    if (this.activeTab < 0 || this.panelShift !== 0) {
+    // 收起态：参数区不渲染内容
+    if (this.activeTab < 0) {
       return []
     }
     if (this.activeTab === 0) {
@@ -515,7 +556,8 @@ export struct SettingsCustomPage {
       case 'pill_stroke_o':
         return `${this.settings.homePillStrokeOpacity}%`
       case 'pill_style':
-        return PILL_STYLES_R[this.settings.homePillStyle]
+        // 线形态：标题换成「线条」、不显示数值；矩形态：标题「搜索框样式」+ 数值「矩形」
+        return this.settings.homePillStyle === 0 ? PILL_STYLES_R[0] : ''
       case 'bg_color':
         if (this.settings.homeBgImage !== '') {
           return $r('app.string.orig_qr')
@@ -539,9 +581,16 @@ export struct SettingsCustomPage {
         return ADV_EFFECTS_R[this.settings.homeAdvEffect]
       case 'adv_area':
         return ADV_AREAS_R[this.settings.homeAdvArea]
+      case 'adv_search_pos':
+        return ADV_SEARCH_POS_R[this.settings.homeSearchPosition]
       default:
         return ''
     }
+  }
+
+  private paramLabel(param: CustomParam): ResourceStr {
+    return param.id === 'pill_style' && this.settings.homePillStyle === 1
+      ? $r('app.string.orig_su') : param.label
   }
 
   private logoTypeResource(index: number): Resource {
@@ -711,6 +760,10 @@ export struct SettingsCustomPage {
     }
     this.activeSlider = ''
     this.dragValue = -1
+    if (param.id === 'adv_search_pos') {
+      this.settings.setHomeSearchPosition(this.settings.homeSearchPosition === 0 ? 1 : 0)
+      return
+    }
     switch (param.id) {
       case 'logo_type':
         this.logoDialogShow = true
@@ -768,16 +821,17 @@ export struct SettingsCustomPage {
   // accent 进度条/滑块严格跟手。End/Click 时 commitSlider 持久化。
   @Builder
   SliderRail() {
-    if (this.activeSlider !== '') {
-      Column() {
+    // 滑杆位固定 40vp：未选数值条目时留空占位，条目行位置不随滑杆显隐跳动
+    Column() {
+      if (this.activeSlider !== '') {
         ForEach(this.currentParams(), (param: CustomParam) => {
           if (param.id === this.activeSlider) {
             Slider({ value: this.sliderPos, min: param.min, max: param.max, step: 1, style: SliderStyle.OutSet })
-              .width('96%')
+              .width('100%')
               .trackColor('#4A4E5C')
               .selectedColor($r('app.color.accent'))
               .blockColor($r('app.color.accent'))
-              .trackThickness(2)
+              .trackThickness(3)
               .blockSize({ width: 14, height: 14 })
               .onChange((value: number, mode: SliderChangeMode) => {
                 if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
@@ -792,51 +846,88 @@ export struct SettingsCustomPage {
                 }
               })
           }
-        }, (param: CustomParam) => param.id)
+        }, (param: CustomParam) => `${this.activeTab}_${param.id}`)
       }
-      .width('100%')
-      .padding({ top: 8, bottom: 2 })
-    }
-  }
-
-  @Builder
-  ParamStrip() {
-    Row({ space: 4 }) {
-      ForEach(this.currentParams(), (param: CustomParam) => {
-        Column({ space: 5 }) {
-          // 选中态：图标着色 accent，未选中用常规文字色。
-          // 图标是带自身 RGB 的 PNG，Image.fillColor 只对 SVG 生效，PNG 会原样渲染成灰色，
-          // 必须用 colorFilter（UiaIcon 的等价 SRC_IN 着色）才是深色。
-          // rotateDeg：宽高条目图标本体旋转 90° 复用
-          UiaIcon({
-            icon: param.icon,
-            iconSize: 22,
-            iconColor: this.activeSlider === param.id ? $r('app.color.accent') : $r('app.color.fg'),
-            rotateDeg: param.rotateDeg
-          })
-          Text(param.label)
-            .fontSize(11)
-            .fontColor(this.activeSlider === param.id ? $r('app.color.accent') : $r('app.color.fg'))
-            .maxLines(1)
-          // 名称行与数值行同用一套配色（常规=文字色、选中=accent），
-          // 数值行不是次要灰；选中条目图标同染 accent
-          Text(this.displayValue(param))
-            .fontSize(10)
-            .fontColor(this.activeSlider === param.id ? $r('app.color.accent') : $r('app.color.fg'))
-            .maxLines(1)
-        }
-        .layoutWeight(1)
-        .padding({ top: 4, bottom: 4 })
-        .alignItems(HorizontalAlign.Center)
-        .onClick(() => {
-          this.onParamTap(param)
-        })
-        // ForEach key 只取稳定 id：滑杆拖动时 paramValue 每帧变化，若拼进 key 会被判定整项替换、
-        // 销毁重建 item（含 Image 图标）→ 图标闪烁。V2 下 Text(paramValue) 读 @Trace 字段自动局部刷新。
-      }, (param: CustomParam) => param.id)
     }
     .width('100%')
-    .padding({ left: 6, right: 6 })
+    .height(PANEL_BOX_HEIGHT - STRIP_HEIGHT)
+    .padding({ left: 24, right: 24, top: 9, bottom: 12 })
+  }
+
+  // 条目分页：每页 PAGE_SIZE 个，页间横向滑动翻页（不足一页的条目右侧留空）
+  private pagesOf(params: CustomParam[]): CustomParam[][] {
+    const pages: CustomParam[][] = []
+    for (let i = 0; i < params.length; i += PAGE_SIZE) {
+      pages.push(params.slice(i, i + PAGE_SIZE))
+    }
+    return pages
+  }
+
+  // 条目行高 96vp（底部留 12vp）；条目 = 24vp 图标（顶距 12vp）+ 名称（最多两行）+ 数值（单行，空则不显示）
+  @Builder
+  ParamStrip() {
+    Swiper() {
+      // 页与条目的 key 都带分类号：切换分类时整组换新，不复用上一分类的页节点
+      ForEach(this.pagesOf(this.currentParams()), (page: CustomParam[], pageIndex: number) => {
+        Row() {
+          ForEach(page, (param: CustomParam) => {
+            Column({ space: 2 }) {
+              // 选中态：图标着色 accent，未选中用常规文字色。
+              // 图标是带自身 RGB 的 PNG，Image.fillColor 只对 SVG 生效，PNG 会原样渲染成灰色，
+              // 必须用 colorFilter（UiaIcon 的等价 SRC_IN 着色）才是深色。
+              // rotateDeg：宽高条目图标本体旋转 90° 复用
+              UiaIcon({
+                icon: param.icon,
+                iconSize: 24,
+                iconColor: this.activeSlider === param.id ? $r('app.color.accent') : PANEL_TEXT,
+                rotateDeg: param.rotateDeg
+              })
+                .margin({ top: 12 })
+              Text(this.paramLabel(param))
+                .fontSize(11)
+                .fontColor(this.activeSlider === param.id ? $r('app.color.accent') : PANEL_TEXT)
+                .maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .textAlign(TextAlign.Center)
+                .padding({ left: 4, right: 4, top: 2 })
+              // 名称行与数值行同用一套配色（常规=文字色、选中=accent）；
+              // 数值为空（如 Logo 字体风格「常规」、搜索框「线条」态）时不占行
+              if (this.displayValue(param) !== '') {
+                Text(this.displayValue(param))
+                  .fontSize(11)
+                  .fontColor(this.activeSlider === param.id ? $r('app.color.accent') : PANEL_TEXT)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .textAlign(TextAlign.Center)
+                  .padding({ left: 4, right: 4, top: 2 })
+              }
+            }
+            .layoutWeight(1)
+            .padding({ bottom: 4 })
+            .alignItems(HorizontalAlign.Center)
+            .onClick(() => {
+              this.onParamTap(param)
+            })
+            // ForEach key 只取稳定 id：滑杆拖动时 paramValue 每帧变化，若拼进 key 会被判定整项替换、
+            // 销毁重建 item（含 Image 图标）→ 图标闪烁。V2 下 Text(paramValue) 读 @Trace 字段自动局部刷新。
+          }, (param: CustomParam) => `${this.activeTab}_${param.id}`)
+          // 末页不足 5 个：右侧补空位，条目宽度与满页一致
+          if (page.length < PAGE_SIZE) {
+            Blank().layoutWeight(PAGE_SIZE - page.length)
+          }
+        }
+        .width('100%')
+      }, (_page: CustomParam[], pageIndex: number) => `${this.activeTab}_${pageIndex}`)
+    }
+    .id(`custom_strip_${this.activeTab}`)
+    .width('100%')
+    .height(STRIP_HEIGHT)
+    .index(this.stripIndex)
+    .loop(false)
+    .indicator(false)
+    .onChange((index: number) => {
+      this.stripIndex = index
+    })
   }
 
   // 背景色板（24 项）
@@ -952,13 +1043,13 @@ export struct SettingsCustomPage {
       Row() {
         ForEach(this.tabs, (tab: Resource, index: number) => {
           Text(tab)
-            .fontSize(13)
+            .fontSize(14)
             // 分类高亮 = 单选选中态（选中→accent，
             // 其余 fg），点击瞬时切换，不参与 200ms 面板动画
-            .fontColor(this.tabHighlight === index ? $r('app.color.accent') : $r('app.color.fg'))
+            .fontColor(this.tabHighlight === index ? $r('app.color.accent') : PANEL_TEXT)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
-            .height(40)
+            .height(48)
             .onClick(() => {
               // 点已选中的分类 = 面板下滑收起并清除高亮；
               // 点其它分类 = 面板从下方滑回并切换内容。activeTab=-1 表示收起态。
@@ -973,14 +1064,18 @@ export struct SettingsCustomPage {
         }, (_tab: Resource, index: number) => index.toString())
       }
       .width('100%')
-      .height(44)
-      .padding({ bottom: 4 })
+      .height(48)
     }
     .width('100%')
     // 底部组件避让导航条：容器 padding 把标签行推入安全区，容器自身底色铺满含导航条的
     // 整段（背景不避让），否则导航条那一段没有背景会「缺肉」。与 HistoryPage 底栏一致。
     .padding({ bottom: this.insets.bottom })
-    .backgroundColor($r('app.color.page_bg'))
+    // 底色同分区面板；收起时顶部 24vp 圆角，面板展开结束后变直角
+    .borderRadius({
+      topLeft: this.tabExpanded ? 0 : PANEL_RADIUS,
+      topRight: this.tabExpanded ? 0 : PANEL_RADIUS
+    })
+    .backgroundColor(PANEL_BG)
   }
 
   // ---------- 弹窗 ----------
@@ -1013,14 +1108,20 @@ export struct SettingsCustomPage {
           .width('100%')
           .padding({ left: 16, right: 16, top: 12, bottom: 12 })
           .onClick(() => {
-            this.settings.setHomeLogoType(index)
             this.logoDialogShow = false
-            if (index === 1) {
+            // 类型在对应动作完成后才生效：文字/HTML 以输入弹窗确认、图片以选图成功为准，
+            // 取消则维持原类型
+            if (index === 0) {
+              this.applyDefaultLogo()
+            } else if (index === 1) {
               this.pickImage(true)
             } else if (index === 2) {
               this.openTextInput('text')
             } else if (index === 3) {
               this.openTextInput('html')
+            } else if (index === 4) {
+              this.settings.setHomeLogoHtml('<br>')
+              this.settings.setHomeLogoType(4)
             }
           })
         }, (_label: Resource, index: number) => index.toString())
@@ -1137,14 +1238,8 @@ export struct SettingsCustomPage {
             }
             this.confirmKind = ''
             this.activeSlider = ''
-            this.bgPalette = false
-            // 重置后回到默认分类并确保面板展开
-            // （面板保持展开态、内容回到默认值）
-            this.panelVisible = true
-            this.panelShift = 0
-            this.panelTab = 0
-            this.tabHighlight = 0
-            this.activeTab = 0
+            this.dragValue = -1
+            // 重置后留在当前分类，条目按重置后的值刷新（背景分类按有无背景图决定色板/条目）
             this.syncBgPalette()
           } })
         }
@@ -1166,6 +1261,15 @@ export struct SettingsCustomPage {
     .onClick(() => {
       this.confirmKind = ''
     })
+  }
+
+  // Logo 选「默认」：清 HTML、宽度 72、高度与圆角归 0（自适应）
+  private applyDefaultLogo(): void {
+    this.settings.setHomeLogoHtml('')
+    this.settings.setHomeLogoWidth(72)
+    this.settings.setHomeLogoHeight(0)
+    this.settings.setHomeLogoCorner(0)
+    this.settings.setHomeLogoType(0)
   }
 
   private openTextInput(kind: string): void {
@@ -1211,11 +1315,12 @@ export struct SettingsCustomPage {
           return
         }
         if (isLogo) {
-          // 选图片后宽80/高80/圆角100
+          // 选图片后类型 1、宽80/高80/圆角100
           this.settings.setHomeLogoImage(dest)
           this.settings.setHomeLogoWidth(80)
           this.settings.setHomeLogoHeight(80)
           this.settings.setHomeLogoCorner(100)
+          this.settings.setHomeLogoType(1)
         } else {
           // 取图片左上角像素做界面主色取样，
           // 清空自设背景色、写图片路径，随后把列表换回参数条目。

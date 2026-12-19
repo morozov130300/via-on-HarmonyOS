@@ -58,7 +58,7 @@ const SYNC_KEYS: string[] = [
   'homePillStyle', 'homeFavCorner', 'homeFavShadow', 'homeFavIconStyle',
   'homeFavWidth', 'homeFavHeight',
   'homeBgOpacity', 'homeThemeColor', 'homeIconEpoch',
-  'homeAdvEffect', 'homeAdvArea',
+  'homeAdvEffect', 'homeAdvArea', 'homeSearchPosition',
   'readerAuto', 'customCss', 'appLanguage', 'menuHidden', 'longPressHidden',
   'menuOrder', 'toolbarHidden', 'scriptautoupdate', 'lastScriptUpdate', 'aibackend', 'aimodel',
   'readerConfirm', 'readerTheme', 'readerFontSize', 'readerCustomCss',
@@ -235,6 +235,8 @@ export class AppSettings {
   @Trace homeIconEpoch: number = 0
   @Trace homeAdvEffect: number = 0
   @Trace homeAdvArea: number = 0
+  // 高级「搜索位置」：0 地址栏 1 主页
+  @Trace homeSearchPosition: number = 0
   @Trace readerAuto: boolean = false
   @Trace customCss: string = ''
   @Trace readerConfirm: boolean = false
@@ -540,6 +542,7 @@ export class AppSettings {
       this.homeIconEpoch = await this.readNumber('homeIconEpoch', 0)
       this.homeAdvEffect = await this.readNumber('homeAdvEffect', 0)
       this.homeAdvArea = await this.readNumber('homeAdvArea', 0)
+      this.homeSearchPosition = await this.readNumber('homeSearchPosition', 0)
       this.readerAuto = await this.readBoolean('readerAuto', false)
       this.customCss = await this.readString('customCss', '')
       this.readerConfirm = await this.readBoolean('readerConfirm', false)
@@ -1847,6 +1850,11 @@ export class AppSettings {
     this.flushKey('homeAdvArea', index)
   }
 
+  setHomeSearchPosition(index: number): void {
+    this.homeSearchPosition = index
+    this.flushKey('homeSearchPosition', index)
+  }
+
   setReaderAuto(on: boolean): void {
     this.readerAuto = on
     this.flushKey('readerAuto', on)
@@ -2176,6 +2184,7 @@ export class AppSettings {
     this.setCustomCss('')
     this.setHomeAdvEffect(0)
     this.setHomeAdvArea(0)
+    this.setHomeSearchPosition(0)
   }
 
   siteDesktopEnabled(host: string): boolean {

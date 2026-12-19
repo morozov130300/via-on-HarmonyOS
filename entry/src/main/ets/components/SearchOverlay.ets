@@ -1,6 +1,4 @@
-import { http } from '@kit.NetworkKit'
 import { showViaConfirm } from './ViaConfirmDialog'
-import { util } from '@kit.ArkTS'
 import { i18n } from '@kit.LocalizationKit'
 import { display } from '@kit.ArkUI'
 import { AppSettings, CustomEngineRec } from '../common/Settings'
@@ -11,9 +9,7 @@ import {
   getBuiltinEngines,
   applyTemplate,
   buildSearchUrl,
-  buildSuggestUrl,
   findEngine,
-  findSuggestSource,
   isUrlLike,
   normalizeUrl,
   engineKeyFromId
@@ -22,6 +18,7 @@ import { ViaIcon } from './ViaIcon'
 import { computeDialogWidthVp } from './ViaDialogCard'
 import { SearchEngineDialog } from './SearchEngineDialog'
 import { parseUiaDeepLink } from '../common/DeepLink'
+import { SuggestRequest, suggestSourceKeyOf } from '../common/SearchSuggest'
 
 // 输入行高 = 图标槽 = 建议行图标 = 48dp
 const URL_BAR_HEIGHT: number = 48
@@ -38,8 +35,6 @@ const URL_ROW_HEIGHT: number = 56
 // 固定 5 条
 const SUGGEST_LIMIT: number = 5
 // connectTimeout 3000，UA 固定 Mozilla/5.0
-const SUGGEST_TIMEOUT: number = 3000
-const SUGGEST_UA: string = 'Mozilla/5.0'
 // 建议 LRU 缓存 128 条，缓存键 "source:query"
 const SUGGEST_CACHE_SIZE: number = 128
 // 网络建议仅当输入长度 ≤ 200
@@ -403,7 +398,7 @@ export struct SearchOverlay {
   private clearButtonArmed: boolean = false
   private engineDialogId: number = -1
   private timerId: number = -1
-  private currentRequest: http.HttpRequest | null = null
+  private suggestRequest: SuggestRequest = new SuggestRequest()
   // LRU 建议缓存，键 "source:query"
   private cache: Map<string, string[]> = new Map()
   private bookmarks: LinkItem[] = []
@@ -558,10 +553,7 @@ export struct SearchOverlay {
 
   aboutToDisappear(): void {
     this.cancelPending()
-    if (this.currentRequest !== null) {
-      this.currentRequest.destroy()
-      this.currentRequest = null
-    }
+    this.suggestRequest.cancel()
   }
 
   build() {
@@ -1181,13 +1173,7 @@ export struct SearchOverlay {
   }
 
   private suggestSourceKey(): string {
-    // 引擎 → 建议源（google/bing/so360/baidu），其余引擎无建议接口
-    const key = this.settings.engineKey
-    if (key.startsWith('custom')) {
-      return ''
-    }
-    const source = findSuggestSource(key)
-    return source !== null ? key : ''
+    return suggestSourceKeyOf(this.settings.engineKey)
   }
 
   // 候选（URL/标签页/书签/历史/计算器）先发，网络建议后发追加
@@ -1305,191 +1291,11 @@ export struct SearchOverlay {
   }
 
   private requestSuggestions(sourceKey: string, query: string): void {
-    if (this.currentRequest !== null) {
-      this.currentRequest.destroy()
-      this.currentRequest = null
-    }
-    const locale = i18n.System.getSystemLanguage()
-    const parts = locale.split('-')
-    const language = parts.length > 0 ? parts[0] : 'zh'
-    const region = parts.length > 1 ? parts[1] : ''
-    const url = buildSuggestUrl(sourceKey, query, language, region)
-    if (url === null) {
-      return
-    }
-    const request: http.HttpRequest = http.createHttp()
-    this.currentRequest = request
-    request.request(url, {
-      method: http.RequestMethod.GET,
-      connectTimeout: SUGGEST_TIMEOUT,
-      readTimeout: SUGGEST_TIMEOUT,
-      usingCache: false,
-      expectDataType: http.HttpDataType.ARRAY_BUFFER,
-      header: { 'User-Agent': SUGGEST_UA }
-    }).then((response: http.HttpResponse) => {
-      if (this.currentRequest !== request) {
-        return
-      }
-      this.currentRequest = null
-      const words = this.parseSuggestions(sourceKey, response, query)
+    this.suggestRequest.fetch(sourceKey, query).then((words: string[]) => {
       this.cachePut(`${sourceKey}:${query}`, words)
       this.applyNetworkRows(query, words)
-      request.destroy()
-    }).catch((error: BusinessError) => {
-      if (this.currentRequest === request) {
-        this.currentRequest = null
-      }
-      request.destroy()
+    }).catch(() => {
     })
   }
 
-  private parseSuggestions(sourceKey: string, response: http.HttpResponse, query: string): string[] {
-    if (sourceKey === 'baidu') {
-      // GB2312 + suggestion({...}) 前缀 + 实体反转义（仅百度）
-      return this.parseBaidu(response)
-    }
-    if (sourceKey === 'bing') {
-      return this.parseBing(response)
-    }
-    if (sourceKey === 'so360') {
-      return this.parse360(response)
-    }
-    return this.parseGoogle(response)
-  }
-
-  // Google：XML <suggestion data="..."/>
-  private parseGoogle(response: http.HttpResponse): string[] {
-    const raw = response.result
-    if (typeof raw !== 'string') {
-      return []
-    }
-    const body: string = raw
-    const list: string[] = []
-    const regex = /<suggestion data="([^"]*)"/g
-    let match = regex.exec(body)
-    while (match !== null && list.length < SUGGEST_LIMIT) {
-      // 反转义 HTML 实体
-      list.push(unescapeEntities(match[1]))
-      match = regex.exec(body)
-    }
-    return list
-  }
-
-  // 百度：GB2312 JSONP suggestion({"s":[...]})
-  private parseBaidu(response: http.HttpResponse): string[] {
-    const raw = response.result
-    let body: string
-    if (typeof raw === 'string') {
-      body = raw
-    } else if (raw instanceof ArrayBuffer) {
-      try {
-        const decoder = util.TextDecoder.create('gb2312')
-        body = decoder.decodeToString(new Uint8Array(raw))
-      } catch (error) {
-        return []
-      }
-    } else {
-      return []
-    }
-    // startsWith("suggestion({")，substring(11, lastIndexOf(')'))，取 "s" 数组
-    if (body.length < 15 || !body.startsWith('suggestion({')) {
-      return []
-    }
-    const end = body.lastIndexOf(')')
-    const jsonText = body.substring(11, end > 0 ? end : body.length)
-    try {
-      const json = JSON.parse(jsonText) as Record<string, Object>
-      const words = json['s'] as Object[]
-      const list: string[] = []
-      if (words instanceof Array) {
-        for (const word of words) {
-          if (typeof word === 'string' && list.length < SUGGEST_LIMIT) {
-            // 实体反转义（仅百度做此处理）
-            list.push(unescapeEntities(word as string))
-          }
-        }
-      }
-      return list
-    } catch (error) {
-      return []
-    }
-  }
-
-  // 必应：JSON {"AS":{"Results":[{"Suggests":[{"Txt":"..."}]}]}}
-  private parseBing(response: http.HttpResponse): string[] {
-    const raw = response.result
-    if (typeof raw !== 'string') {
-      return []
-    }
-    const body: string = raw
-    if (body.length < 20) {
-      return []
-    }
-    const suggestsIndex = body.indexOf(',"Suggests":[')
-    if (suggestsIndex < 0) {
-      return []
-    }
-    const end = body.indexOf(']}]}}', suggestsIndex + 13)
-    if (end <= suggestsIndex + 13) {
-      return []
-    }
-    try {
-      const json = JSON.parse(body.substring(suggestsIndex + 12, end + 1)) as Object[]
-      const list: string[] = []
-      for (const item of json) {
-        const txt = (item as Record<string, Object>)['Txt']
-        if (typeof txt === 'string' && txt !== '' && list.length < SUGGEST_LIMIT) {
-          list.push(txt)
-        }
-      }
-      return list
-    } catch (error) {
-      return []
-    }
-  }
-
-  // 360：JSON {"result":[{"word":"..."}]}
-  private parse360(response: http.HttpResponse): string[] {
-    const raw = response.result
-    if (typeof raw !== 'string') {
-      return []
-    }
-    const body: string = raw
-    if (body.length < 10) {
-      return []
-    }
-    try {
-      const json = JSON.parse(body) as Record<string, Object>
-      const words = json['result'] as Object[]
-      const list: string[] = []
-      if (words instanceof Array) {
-        for (const word of words) {
-          if (list.length >= SUGGEST_LIMIT) {
-            break
-          }
-          const text = (word as Record<string, Object>)['word']
-          if (typeof text === 'string' && text !== '') {
-            list.push(text)
-          }
-        }
-      }
-      return list
-    } catch (error) {
-      return []
-    }
-  }
-}
-
-// HTML 实体反转义（含数字实体）
-function unescapeEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#39;/g, "'")
-    .replace(/&#(\d+);/g, (match: string, code: string): string => {
-      return String.fromCharCode(Number(code))
-    })
 }

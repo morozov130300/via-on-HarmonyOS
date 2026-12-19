@@ -2193,6 +2193,14 @@
       "value": "搜索框效果"
     },
     {
+      "name": "orig_sx",
+      "value": "搜索位置"
+    },
+    {
+      "name": "orig_sy",
+      "value": "地址栏"
+    },
+    {
       "name": "orig_t1",
       "value": "搜索区域"
     },

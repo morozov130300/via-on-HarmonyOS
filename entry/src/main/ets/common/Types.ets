@@ -716,58 +716,66 @@ export function md5Hex(text: string): string {
   }
 }
 
-// glob/regex 匹配（小写化；/regex/ 去斜杠补 .*；仅 '*' 通配；scheme://*.host 双匹配）
+// 规则匹配（模式与网址均小写化）：
+// 空模式命中全部；/regex/ 为正则（未以 ^ 开头补 .*，未以 $ 结尾补 .*，非法正则不命中）；
+// 不含 * 的模式要求与网址完全相等；含 * 走逐段回溯通配；
+// 模式中 "://*." 位于下标 1~9 时，另以去首字符（即 "*."）再试一次
 export function globMatches(pattern: string, url: string): boolean {
   const lowerPattern = pattern.toLowerCase()
   const lowerUrl = url.toLowerCase()
-  if (lowerPattern.length >= 2 && lowerPattern.startsWith('/') && lowerPattern.endsWith('/')) {
-    return wildcardOnlyMatch(lowerPattern.substring(1, lowerPattern.length - 1), lowerUrl)
-  }
-  if (wildcardOnlyMatch(lowerPattern, lowerUrl)) {
+  if (lowerPattern.length === 0) {
     return true
   }
-  const schemeIndex = lowerPattern.indexOf('://')
-  if (schemeIndex > 0) {
-    const rest = lowerPattern.substring(schemeIndex + 3)
-    if (rest.startsWith('*.')) {
-      const hostPattern = lowerPattern.substring(0, schemeIndex + 3) + rest.substring(2)
-      return wildcardOnlyMatch(hostPattern, lowerUrl) ||
-        wildcardOnlyMatch(lowerPattern.substring(0, schemeIndex + 3) + rest.substring(1), lowerUrl)
+  if (lowerPattern.length >= 2 && lowerPattern.charAt(0) === '/' && lowerPattern.charAt(lowerPattern.length - 1) === '/') {
+    let body = lowerPattern.charAt(1) !== '^' ? '.*' : ''
+    body += lowerPattern.substring(1, lowerPattern.length - 1)
+    if (lowerPattern.charAt(lowerPattern.length - 2) !== '$') {
+      body += '.*'
+    }
+    try {
+      return new RegExp(body).test(lowerUrl)
+    } catch (error) {
+      return false
     }
   }
-  return false
+  if (lowerPattern.indexOf('*') < 0) {
+    return lowerPattern === lowerUrl
+  }
+  const starHostIndex = lowerPattern.indexOf('://*.')
+  if (starHostIndex > 0 && starHostIndex < 10) {
+    return wildcardOnlyMatch(lowerPattern, lowerUrl) ||
+      wildcardOnlyMatch(lowerPattern.substring(starHostIndex + 3, starHostIndex + 5), lowerUrl)
+  }
+  return wildcardOnlyMatch(lowerPattern, lowerUrl)
 }
 
-// 仅 '*' 通配（无 '^'/'|'），逐段前缀匹配
+// 仅 '*' 通配的逐段回溯匹配
 export function wildcardOnlyMatch(pattern: string, text: string): boolean {
-  if (pattern === text) {
-    return true
-  }
-  const stars = pattern.split('*')
-  let index = 0
-  for (let i = 0; i < stars.length; i++) {
-    const part = stars[i]
-    if (part === '') {
-      continue
-    }
-    if (i === 0) {
-      if (!text.startsWith(part)) {
-        return false
-      }
-      index = part.length
+  let textIndex = 0
+  let patternIndex = 0
+  let lastStar = -1
+  let starTextIndex = -1
+  while (textIndex < text.length) {
+    if (patternIndex < pattern.length && pattern.charAt(patternIndex) === text.charAt(textIndex)) {
+      textIndex++
+      patternIndex++
+    } else if (patternIndex < pattern.length && pattern.charAt(patternIndex) === '*') {
+      lastStar = patternIndex
+      patternIndex++
+      starTextIndex = textIndex
     } else {
-      const found = text.indexOf(part, index)
-      if (found < 0) {
+      if (lastStar === -1) {
         return false
       }
-      index = found + part.length
+      patternIndex = lastStar + 1
+      starTextIndex++
+      textIndex = starTextIndex
     }
   }
-  const lastPart = stars[stars.length - 1]
-  if (lastPart !== '' && !text.endsWith(lastPart)) {
-    return false
+  while (patternIndex < pattern.length && pattern.charAt(patternIndex) === '*') {
+    patternIndex++
   }
-  return true
+  return patternIndex === pattern.length
 }
 
 export function parseJsonArray(text: string): string[] {

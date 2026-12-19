@@ -18,7 +18,7 @@ import { http } from '@kit.NetworkKit'
 import { BlobDownloader, blobToastText, BLOB_TOAST_EVENT_ID } from '../common/BlobDownloader'
 import { RedirectControl } from '../common/RedirectControl'
 import { TabWeb } from '../components/TabWeb'
-import { HomePage } from '../components/HomePage'
+import { HomeFavHost } from '../components/HomeFavHost'
 import { parseHomeCss } from '../common/HomeCss'
 import { AddressBar } from '../components/AddressBar'
 import { Toolbar, toolbarBackgroundColor } from '../components/Toolbar'
@@ -3018,6 +3018,13 @@ struct Index {
       // 主页背景图由外壳全屏绘制，网页透明，
       // 工具栏透明分支直接透出同一张图。
       // 主页场景在此全屏画一次；HomePage 不再自绘（避免 cover 裁切不一致出现接缝）。
+      if (!this.isSettingsStackActive() && this.homeBackColorActive()) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(this.homeBackColor())
+          .hitTestBehavior(HitTestMode.None)
+      }
       if (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
         Image(this.homeBackgroundImageUrl())
           .width('100%')
@@ -3073,35 +3080,12 @@ struct Index {
                       this.autoHideGesture.onTouch(action, x, y)
                     }
                   })
-                  // 主页是同一 WebView 的内部页，
-                  // 手势触点同样在 WebView 上——HomePage 覆盖层把手势回调透传给状态机。
-                  // 新建窗口标签目标页落定前不按主页呈现，
-                  // 故 pendingWindow 的空 URL 标签不放出覆盖层（否则跳转新站前闪主页）。
-                  // 空白页主页（homepageMode=2）不放覆盖层：
-                  // 呈现 about:blank 空白画布，标题走「空白页」而非主页。
+                  // 主页内容是同一 WebView 内加载的主页文档（file:// 生成页）。
+                  // 覆盖层只承载主页收藏的长按菜单、编辑对话框与收藏管理弹层，自身不接收触摸。
+                  // 新建窗口标签目标页落定前不按主页呈现（pendingWindow 的空 URL 标签不放覆盖层）。
+                  // 空白页主页（homepageMode=2）无主页文档。
                   if (tab.isHomePage() && !tab.pendingWindow && this.settings.homepageMode !== 2) {
-                    HomePage({
-                      searchOpen: this.showSearch,
-                      onSearchTap: () => {
-                        this.searchInitialText = ''
-                        this.showSearch = true
-                      },
-                      onScanResult: (text: string) => {
-                        const target = resolveScanTarget(text, this.settings.engineKey,
-                          this.settings.activeEngineTemplate())
-                        if (target !== '') {
-                          this.tabStore.navigate(target)
-                        }
-                      },
-                      onLogoTap: () => {
-                        // logo 点击 → 打开书签管理页
-                        this.openPage('bookmarks')
-                      },
-                      onAutoHideTouch: (action: number, x: number, y: number): void => {
-                        this.autoHideGesture.onTouch(action, x, y)
-                      },
-                      // 工具栏隐藏时禁用主页下拉搜索
-                      gestureEnabledQuery: (): boolean => this.toolbarShown || this.fabVisible || this.fabBallActive(),
+                    HomeFavHost({
                       // 长按收藏菜单「定制菜单」跳转设置页
                       onOpenPage: (page: string): void => {
                         this.openPage(page)
@@ -3198,8 +3182,10 @@ struct Index {
       .height('100%')
       // 原版 edge-to-edge：网页视口从屏幕顶边开始，透明状态栏叠在网页上方。
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
+      // 主页（背景图或背景色）在下方的全屏底层绘制，此层透明透出
       .backgroundColor((this.settings.isShowSettingsBackground() && this.isSettingsStackActive())
-        || (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings))
+        || (!this.isSettingsStackActive() && (homeWallpaperThrough(this.tabStore.current(), this.settings)
+          || this.homeBackColorActive()))
         ? Color.Transparent : $r('app.color.page_bg'))
       .hideTitleBar(true)
       .mode(NavigationMode.Stack)
@@ -3723,6 +3709,22 @@ struct Index {
 
   private homeCssBackgroundUrl(): string {
     return parseHomeCss(this.settings.customCss).urlValue(['body', 'html', '#content'])
+  }
+
+  // 主页底色：主页标签的 WebView 透明，背景色由外壳在其下方绘制。
+  // 窗口待定标签目标页落定前、空白页主页不绘制；有背景图时透明露出壁纸
+  private homeBackColorActive(): boolean {
+    const tab = this.tabStore.current()
+    return tab.isHomePage() && !tab.pendingWindow && this.settings.homepageMode !== 2 &&
+      !homeWallpaperThrough(tab, this.settings)
+  }
+
+  private homeBackColor(): ResourceColor {
+    if (this.settings.homeBgColor !== '') {
+      // 自设背景色在夜间按夜间混合规则处理
+      return this.settings.nightBlend(this.settings.homeBgColor)
+    }
+    return $r('app.color.home_bg')
   }
 
   private isBlurSupported(): boolean {
