@@ -74,12 +74,13 @@ const GIF_PLACEHOLDER: Uint8Array = new Uint8Array([
 
 // 用户脚本桥：runAt 1=文档开始/2=DOMContentLoaded/4=load，
 // 经 window.uia.postMessage({action:101,runAt,from}) 回传主线程分发；
-// 附加 top=window.top===window 供 @noframes 脚本过滤 iframe
+// 附加 top=window.top===window 供 @noframes 脚本过滤 iframe。
+// 三段各自 try/catch 互不拖累，且不访问 documentElement：避免观察未就绪节点抛错中断后续阶段注册
 const USER_SCRIPT_BRIDGE_JS: string = '(function(){' +
   'var e=function(r){try{window.uia.postMessage(JSON.stringify({action:101,runAt:r,from:location.href,top:window.top===window}))}catch(x){}};' +
-  'new MutationObserver(function(){e(1);this.disconnect()}).observe(document.documentElement,{childList:true,subtree:true});' +
-  'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){e(2)})}else{e(2)}' +
-  'if(document.readyState==="complete"){e(4)}else{window.addEventListener("load",function(){e(4)})}' +
+  'try{e(1)}catch(x){}' +
+  'try{if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){e(2)})}else{e(2)}}catch(x){}' +
+  'try{if(document.readyState!=="complete"){window.addEventListener("load",function(){e(4)})}else{e(4)}}catch(x){}' +
   '})()'
 
 // @font-face ViaCustomFont + body 字体族 CSS（排除图标字体），__PATH__ 运行时替换
