@@ -397,7 +397,7 @@ export class HomeDocFile {
       this.writeText(`${this.dir}/${HOME_CSS}`, css)
       this.writeText(`${this.dir}/${HOME_HTML}`, html)
       if (!fileIo.accessSync(`${this.dir}/${HOME_LOGO}`)) {
-        const raw = context.resourceManager.getRawFileContentSync(HOME_LOGO)
+        const raw = context.resourceManager.getMediaContentSync($r('app.media.foreground').id)
         const file = fileIo.openSync(`${this.dir}/${HOME_LOGO}`,
           fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
         try {

@@ -115,7 +115,7 @@
         "description": "$string:EntryAbility_desc",
         "icon": "$media:layered_image",
         "label": "$string:EntryAbility_label",
-        "startWindowIcon": "$media:startIcon",
+        "startWindowIcon": "$media:foreground",
         "startWindowBackground": "$color:start_window_background",
             // 主 Activity 跟随系统屏幕方向。
         // → auto_rotation_restricted：四向跟随传感器、受控制中心旋转锁控制，与安卓默认行为 1:1。

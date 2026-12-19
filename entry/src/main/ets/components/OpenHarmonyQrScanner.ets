@@ -1,21 +1,20 @@
 import camera from '@ohos.multimedia.camera'
 import image from '@ohos.multimedia.image'
-import { BarcodeFormat, decodeFromYUV } from '@ohos/zxing'
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import taskpool from '@ohos.taskpool'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
 import { decodeImageFile } from '../common/QrImageDecoder'
+import { decodeQrYuv } from '../common/QrZxingCodec'
 
 // OpenHarmony 设备专用扫码器（无 ScanKit 时兜底）：
-// Camera Kit 预览流经 ImageReceiver 直取 Y 平面 → 紧凑灰度缓冲 → @ohos/zxing 纯 ArkTS 解码。
+// Camera Kit 预览流经 ImageReceiver 直取 Y 平面 → 紧凑灰度缓冲 → 内置纯 ArkTS 解码核。
 //
-// 解码核 @ohos/zxing 是 ZXing 的 ArkTS 移植版（纯 TS，无 native so）。相机预览的 Y 平面本身
+// 解码核为纯 ArkTS 实现（无 native so）。相机预览的 Y 平面本身
 // 就是灰度图，RGBLuminanceSource 单通道构造器直接吃它，省掉 Y→RGBA 的 4 倍内存与转换。
 //
 // 解码在 taskpool 里跑：HybridBinarizer + 检测是纯计算，放主线程会卡住取景与手势。
-// 只扫二维码；formatKeys 跨线程只能传 number[]
-const QR_FORMATS: number[] = [BarcodeFormat.QR_CODE as number]
+// 只扫二维码。
 
 // 中心裁切区域（软件变焦用）
 interface ScanRegion {
@@ -397,8 +396,7 @@ export struct OpenHarmonyQrScanner {
   // taskpool 解码：纯 ArkTS 检测 + 二值化，扔到并发线程，主线程只管取景与手势
   private async decodeLuminance(frame: CopyResult): Promise<string> {
     try {
-      const task = new taskpool.Task(decodeFromYUV, frame.pixels, frame.width, frame.height, frame.width,
-        QR_FORMATS)
+      const task = new taskpool.Task(decodeQrYuv, frame.pixels, frame.width, frame.height, frame.width)
       task.setTransferList([frame.pixels.buffer])
       const text = await taskpool.execute(task) as string
       return text === undefined || text === null ? '' : text

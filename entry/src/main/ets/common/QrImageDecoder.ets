@@ -1,6 +1,6 @@
 import { detectBarcode, scanBarcode } from '@kit.ScanKit'
 import { image } from '@kit.ImageKit'
-import { BarcodeFormat, decodeFromPixels } from '@ohos/zxing'
+import { decodeQrPixels } from './QrZxingCodec'
 import { fileIo } from '@kit.CoreFileKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import taskpool from '@ohos.taskpool'
@@ -8,7 +8,7 @@ import taskpool from '@ohos.taskpool'
 // 静态图片识码：图片长按识码、下载记录二维码缓存共用。
 //
 // 双后端：系统 ScanKit 的 detectBarcode 识别率更高（多码制、复杂场景调优），能用就用；
-// OpenHarmony 设备没有 ScanKit 时回落到 @ohos/zxing（纯 ArkTS 移植版 ZXing）兜底。
+// OpenHarmony 设备没有 ScanKit 时回落到内置的纯 ArkTS 二维码解码核兜底。
 // 旧实现只调 detectBarcode，在这种设备上直接静默失败。
 //
 // 解码在 taskpool 里跑：纯 ArkTS 的 QR 检测是纯计算，放主线程会卡 UI。
@@ -16,9 +16,6 @@ import taskpool from '@ohos.taskpool'
 function systemDecodeAvailable(): boolean {
   return canIUse('SystemCapability.Multimedia.Scan.ScanBarcode')
 }
-
-// 只扫二维码；formatKeys 是 BarcodeFormat 的枚举值数组，跨线程只能传 number[]
-const QR_FORMATS: number[] = [BarcodeFormat.QR_CODE as number]
 
 // 超过这个宽度先缩放：4K 截图逐像素跑 HybridBinarizer 太慢，且对识别率无增益
 const MAX_DECODE_WIDTH: number = 1600
@@ -39,7 +36,7 @@ export async function decodePixelMapWithLib(pixelMap: image.PixelMap): Promise<s
     const buffer = new ArrayBuffer(pixelMap.getPixelBytesNumber())
     await pixelMap.readPixelsToBuffer(buffer)
     // RGBA_8888 的像素按 32 位读进来，RGBLuminanceSource 内部取 R/G/B 算灰度
-    const task = new taskpool.Task(decodeFromPixels, new Int32Array(buffer), width, height, QR_FORMATS)
+    const task = new taskpool.Task(decodeQrPixels, new Int32Array(buffer), width, height)
     task.setTransferList([buffer])
     const text = await taskpool.execute(task) as string
     if (text !== undefined && text !== null && text !== '') {

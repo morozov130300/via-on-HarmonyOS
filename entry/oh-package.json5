@@ -5,9 +5,7 @@
   "main": "",
   "author": "",
   "license": "GPL-3.0-or-later",
-  "dependencies": {
-    "@ohos/zxing": "2.1.6"
-  },
+  "dependencies": {},
   "devDependencies": {},
   "dynamicDependencies": {}
 }
