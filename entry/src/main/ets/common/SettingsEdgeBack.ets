@@ -1,5 +1,44 @@
 import { SwipeBackGesture } from './SwipeBackGesture'
 
+@ObservedV2
+export class SettingsSwipeRevealState {
+  @Trace active: boolean = false
+  @Trace committing: boolean = false
+  @Trace progress: number = 0
+
+  private static instance: SettingsSwipeRevealState = new SettingsSwipeRevealState()
+
+  static getInstance(): SettingsSwipeRevealState {
+    return SettingsSwipeRevealState.instance
+  }
+
+  start(): void {
+    this.active = true
+    this.committing = false
+    this.progress = 0
+  }
+
+  update(progress: number): void {
+    this.progress = progress
+  }
+
+  beginCommit(): void {
+    this.committing = true
+  }
+
+  finishCancel(): void {
+    this.active = false
+    this.committing = false
+    this.progress = 0
+  }
+
+  finishCommit(): void {
+    this.active = false
+    this.committing = false
+    this.progress = 0
+  }
+}
+
 // 全站页面共用的「滑动返回」跟踪器。
 //
 // 语义对齐滑动返回容器：

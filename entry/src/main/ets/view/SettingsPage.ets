@@ -245,22 +245,51 @@ export struct SettingsPage {
       .onActionEnd((event: GestureEvent): void => {
         const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
         if (commit) {
-          this.swipeReveal.commit()
-          this.navPathStack.pop()
+          this.swipeReveal.beginCommit()
+          const duration: number = this.settingsEdgeBackTracker.settleDuration(true, event.velocityX)
+          this.getUIContext().animateTo({
+            duration: duration,
+            curve: VIEW_DRAG_CURVE,
+            onFinish: (): void => {
+              this.navPathStack.pop()
+              this.swipeReveal.finishCommit()
+            }
+          }, () => {
+            this.slideOffset = `${this.settingsEdgeBackTracker.width()}`
+            this.swipeReveal.update(1)
+          })
+          return
+        }
+        if (!this.swipeReveal.active) {
           return
         }
         // 未提交：内容与露出页按同一进度回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+        this.getUIContext().animateTo({
+          duration: duration,
+          curve: VIEW_DRAG_CURVE,
+          onFinish: (): void => {
+            this.swipeReveal.finishCancel()
+          }
+        }, () => {
           this.slideOffset = '0'
-          this.swipeReveal.finish()
+          this.swipeReveal.update(0)
         })
       })
       .onActionCancel((): void => {
         const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
+        if (!this.swipeReveal.active) {
+          return
+        }
+        this.getUIContext().animateTo({
+          duration: duration,
+          curve: VIEW_DRAG_CURVE,
+          onFinish: (): void => {
+            this.swipeReveal.finishCancel()
+          }
+        }, () => {
           this.slideOffset = '0'
-          this.swipeReveal.finish()
+          this.swipeReveal.update(0)
         })
       }))
     .translate({ x: this.slideOffset })

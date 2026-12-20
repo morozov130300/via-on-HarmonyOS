@@ -749,25 +749,25 @@ export function matchSearchWord(url: string, template: string): string | null {
     if (urlSlash < 0) {
       return null
     }
-    if (urlSlash === tplSlash) {
-      if (!url.startsWith(template.substring(0, tplSlash - 1))) {
-        const families: string[] = ['.baidu.com', '.bing.com', '/www.google.com', '.sogou.com']
-        let familyOk = false
-        for (let fi = 0; fi < families.length; fi++) {
-          if (lastIndexOfFrom(template, families[fi], tplSlash) > 0 &&
-            lastIndexOfFrom(url, families[fi], urlSlash) > 0) {
-            familyOk = true
-            break
-          }
-        }
-        if (!familyOk) {
-          return null
+    // 同位且前缀一致才视为同一模板；否则按 4 个域族回退，均不命中即不匹配
+    // （斜杠位置不同也必须拒绝，否则 google 模板会误命中 bing 等同结构 URL）
+    if (!(urlSlash === tplSlash && url.startsWith(template.substring(0, tplSlash - 1)))) {
+      const families: string[] = ['.baidu.com', '.bing.com', '/www.google.com', '.sogou.com']
+      let familyOk = false
+      for (let fi = 0; fi < families.length; fi++) {
+        if (lastIndexOfFrom(template, families[fi], tplSlash) > 0 &&
+          lastIndexOfFrom(url, families[fi], urlSlash) > 0) {
+          familyOk = true
+          break
         }
       }
-      if (lastIndexOfFrom(url, '.baidu.com', urlSlash) > 0 && template.indexOf('/s?', tplSlash) > 0) {
-        if (url.indexOf('/s?', urlSlash) < 0) {
-          return null
-        }
+      if (!familyOk) {
+        return null
+      }
+    }
+    if (lastIndexOfFrom(url, '.baidu.com', urlSlash) > 0 && template.indexOf('/s?', tplSlash) > 0) {
+      if (url.indexOf('/s?', urlSlash) < 0) {
+        return null
       }
     }
   }

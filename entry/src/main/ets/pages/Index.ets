@@ -70,6 +70,7 @@ import { ViaListDialog } from '../components/ViaListDialog'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
 import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_EXIT_RATIO } from '../view/PageTransitions'
+import { SettingsSwipeRevealState } from '../common/SettingsEdgeBack'
 import { SmoothProgressAnimator, createLinearAnimatorOptions } from '../common/SmoothProgress'
 import { AnimatorResult } from '@kit.ArkUI'
 
@@ -159,6 +160,7 @@ struct Index {
   @Local homeSlideX: number = 0
   // 主页内容在普通覆盖期间停止渲染，返回前恢复
   @Local homeContentVisible: boolean = true
+  @Local settingsSwipeReveal: SettingsSwipeRevealState = SettingsSwipeRevealState.getInstance()
   // 主页实测宽（vp）：视差位移按宽度换算（onAreaChange 回写）
   private homeWidthVp: number = 0
   private homeSlideGen: number = 0
@@ -453,7 +455,7 @@ struct Index {
       })
     }
     // 主页内容转场钩子：打开设置、书签等二级页时，主页随旧页向左让位 30%，
-    // 返回时 -30%→0，保持可渲染以供交互式返回露出。
+    // 返回时 -30%→0，根设置页手势期间由 SettingsSwipeRevealState 控制揭示。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
     // 故经 setInterception.willShow（转场前回调）驱动 homeSlideX；
     // 曲线为余弦型加减速（ACCELERATE_DECELERATE_CURVE），
@@ -3146,8 +3148,7 @@ struct Index {
           // 传统布局两栏同现会叠到同一边）。
           // 包裹容器自身 HitTestMode.None：空白区不拦截触摸、不阻塞子节点，
           // 网页/主页照常收到手势与点击。
-          // 工具栏不再按栈深摘除：打开二级页时
-          // 随页面转场同步位移；二级页覆盖期间保留下层内容以供滑动返回揭示。
+          // 工具栏随主页内容按原版视差位移。
           if (!this.settings.gameMode && !this.videoOverlay.active) {
             Column() {
               this.TopBarArea()
@@ -3166,13 +3167,15 @@ struct Index {
             .justifyContent(FlexAlign.End)
             .hitTestBehavior(HitTestMode.None)
           }
-          }
         }
         .width('100%')
         .height('100%')
-        // 主页内容按原版视差位移；离开后停渲染
-        .translate({ x: this.homeSlideX })
-        .visibility(this.homeContentVisible ? Visibility.Visible : Visibility.None)
+        // 主页在页面转场期间按原版位移；离开后停渲染
+        .translate({ x: this.settingsSwipeReveal.active
+          ? this.homeWidthVp * NAV_SLIDE_EXIT_RATIO * (1 - this.settingsSwipeReveal.progress)
+          : this.homeSlideX })
+        .visibility(this.homeContentVisible || this.settingsSwipeReveal.active
+          ? Visibility.Visible : Visibility.None)
         .onAreaChange((_old: Area, newArea: Area) => {
           this.homeWidthVp = Number(newArea.width)
           if (!this.homeContentVisible) {
