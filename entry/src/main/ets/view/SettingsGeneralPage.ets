@@ -1,6 +1,7 @@
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { TOAST_SHORT, TOAST_MEDIUM } from '../common/ToastDuration'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { AnimatorResult } from '@kit.ArkUI'
 import { fileIo, fileShare, picker } from '@kit.CoreFileKit'
 import { webview } from '@kit.ArkWeb'
 import { AppSettings, applyOrientationSetting } from '../common/Settings'
@@ -11,8 +12,9 @@ import { uaByKey } from '../common/UaTable'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
+import { SettingsEdgeBackTracker, SettingsSwipeRevealState } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { createLinearAnimatorOptions } from '../common/SmoothProgress'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { dialogTransition } from '../common/Transitions'
@@ -27,6 +29,9 @@ export struct SettingsGeneralPage {
   private db: BrowserDb = BrowserDb.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
+  private swipeReveal: SettingsSwipeRevealState = SettingsSwipeRevealState.getInstance()
+  private swipePopStarted: boolean = false
+  private swipeSettleAnimator: AnimatorResult | null = null
   // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
 
@@ -92,6 +97,47 @@ export struct SettingsGeneralPage {
       this.showHighlight(x, y, w, h)
     })
     consumeSearchTarget(this.getUIContext(), params, host, 'searchScroll_SettingsGeneralPage', 'searchRoot_SettingsGeneralPage')
+  }
+
+  private settleSettingsSwipe(commit: boolean, velocityX: number): void {
+    const animator: AnimatorResult | null = this.swipeSettleAnimator
+    if (animator !== null) {
+      this.swipeSettleAnimator = null
+      animator.onFrame = (): void => {}
+      animator.onFinish = (): void => {}
+      animator.cancel()
+    }
+    const from: number = this.swipeReveal.progress
+    const target: number = commit ? 1 : 0
+    const duration: number = this.settingsEdgeBackTracker.settleDuration(commit, velocityX)
+    if (duration <= 0 || Math.abs(target - from) < 0.001) {
+      this.swipeReveal.update(target)
+      if (commit) {
+        this.swipeReveal.beginCommit()
+      } else {
+        this.swipeReveal.cancel()
+      }
+      return
+    }
+    const nextAnimator = this.getUIContext().createAnimator(createLinearAnimatorOptions(duration))
+    this.swipeSettleAnimator = nextAnimator
+    nextAnimator.onFrame = (progress: number): void => {
+      const eased: number = VIEW_DRAG_CURVE.interpolate(progress)
+      this.swipeReveal.update(from + (target - from) * eased)
+    }
+    nextAnimator.onFinish = (): void => {
+      if (this.swipeSettleAnimator !== nextAnimator) {
+        return
+      }
+      this.swipeSettleAnimator = null
+      this.swipeReveal.update(target)
+      if (commit) {
+        this.swipeReveal.beginCommit()
+      } else {
+        this.swipeReveal.cancel()
+      }
+    }
+    nextAnimator.play()
   }
 
   build() {
@@ -205,7 +251,7 @@ export struct SettingsGeneralPage {
           }
           .width('100%')
         }
-.width('100%')
+        .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
         .id('searchScroll_SettingsGeneralPage')
@@ -219,37 +265,49 @@ export struct SettingsGeneralPage {
     .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
         this.settingsEdgeBackTracker.onPanStart(event)
+        this.swipePopStarted = false
       })
       .onActionUpdate((event: GestureEvent): void => {
         const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
         if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
+          if (!this.swipePopStarted) {
+            this.swipePopStarted = true
+            this.swipeReveal.start()
+            this.navPathStack.pop()
+          }
+          this.swipeReveal.update(progress)
         }
       })
       .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
+        if (!this.swipePopStarted) {
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
+        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
+        this.settleSettingsSwipe(commit, event.velocityX)
       })
       .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
+        if (this.swipePopStarted) {
+          this.settleSettingsSwipe(false, 0)
+        }
+        this.settingsEdgeBackTracker.onPanCancel()
       }))
     .id('searchRoot_SettingsGeneralPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
+    .translate({ x: this.swipeReveal.active
+      ? `${this.swipeReveal.progress * this.settingsEdgeBackTracker.width()}`
+      : this.slideOffset })
     // 转场时长 220ms、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
+      if (operation === NavigationOperation.POP && !isEnter && this.swipeReveal.active) {
+        return [{
+          duration: 1,
+          delay: 0,
+          curve: Curve.Linear,
+          event: (): void => {
+          }
+        }]
+      }
       return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })

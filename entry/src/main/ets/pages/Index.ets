@@ -71,6 +71,7 @@ import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DEC
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
 import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_EXIT_RATIO } from '../view/PageTransitions'
 import { SettingsSwipeRevealState } from '../common/SettingsEdgeBack'
+import { SWIPE_BACK_DIM } from '../common/SwipeBackGesture'
 import { SmoothProgressAnimator, createLinearAnimatorOptions } from '../common/SmoothProgress'
 import { AnimatorResult } from '@kit.ArkUI'
 
@@ -458,21 +459,25 @@ struct Index {
     // 返回时 -30%→0，根设置页手势期间由 SettingsSwipeRevealState 控制揭示。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
     // 故经 setInterception.willShow（转场前回调）驱动 homeSlideX；
-    // 曲线为余弦型加减速（ACCELERATE_DECELERATE_CURVE），
-    // 与 buildNavSlide 内驱动页面位移的 animateTo 同曲线、同时长。
+    // 曲线为余弦型加减速，与 buildNavSlide 内驱动页面位移的 animateTo 同曲线、同时长。
     this.mainNavStack.setInterception({
       willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
         operation: NavigationOperation, isAnimated: boolean): void => {
         if (to === 'navBar' && operation === NavigationOperation.POP) {
           this.homeContentVisible = true
           this.homeSlideGen++
-          this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
-          if (isAnimated) {
-            this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
-              this.homeSlideX = 0
-            })
+          if (this.settingsSwipeReveal.active) {
+            this.homeSlideX = Math.max(this.homeWidthVp * NAV_SLIDE_EXIT_RATIO, 40) *
+              (1 - this.settingsSwipeReveal.progress)
           } else {
-            this.homeSlideX = 0
+            this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
+            if (isAnimated) {
+              this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
+                this.homeSlideX = 0
+              })
+            } else {
+              this.homeSlideX = 0
+            }
           }
         } else if (from === 'navBar' && operation === NavigationOperation.PUSH) {
           this.homeSlideGen++
@@ -3017,6 +3022,19 @@ struct Index {
     }
   }
 
+  @Builder
+  SettingsSwipeDim() {
+    if (this.settingsSwipeReveal.active && this.settingsSwipeReveal.progress > 0) {
+      Column()
+        .width(`${this.settingsSwipeReveal.progress * this.homeWidthVp}`)
+        .height('100%')
+        .backgroundColor(Color.Black)
+        .opacity(SWIPE_BACK_DIM * (1 - this.settingsSwipeReveal.progress))
+        .position({ x: 0, y: 0 })
+        .hitTestBehavior(HitTestMode.None)
+    }
+  }
+
   build() {
     // 根布局：全屏容器，网页铺满，
     // 顶栏/底栏悬浮其上，用 translationY 收放 —— 网页不位移，隐藏时自然扩到全屏。
@@ -3120,6 +3138,7 @@ struct Index {
           // 标签面板弹出时网页层叠加 30px 模糊，
           // 与压暗层 alpha 同帧（160ms）；关闭时撤掉。模糊半径 30f 为 px，故转 vp。
           .blur(this.showTabPanel && this.settings.isBlurEffect() ? this.getUIContext().px2vp(30) : 0)
+          }
 
           // 压暗层按结构放回 TabPanel 内部：
           //   它和面板是同一父节点的兄弟（先加入 → 在面板下方），
@@ -3171,18 +3190,18 @@ struct Index {
         .width('100%')
         .height('100%')
         // 主页在页面转场期间按原版位移；离开后停渲染
-        .translate({ x: this.settingsSwipeReveal.active
-          ? this.homeWidthVp * NAV_SLIDE_EXIT_RATIO * (1 - this.settingsSwipeReveal.progress)
-          : this.homeSlideX })
-        .visibility(this.homeContentVisible || this.settingsSwipeReveal.active
-          ? Visibility.Visible : Visibility.None)
-        .onAreaChange((_old: Area, newArea: Area) => {
-          this.homeWidthVp = Number(newArea.width)
-          if (!this.homeContentVisible) {
-            this.homeSlideX = -Number(newArea.width) * NAV_SLIDE_EXIT_RATIO
-          }
-        })
-      }
+          .translate({ x: this.settingsSwipeReveal.active
+            ? Math.max(this.homeWidthVp * NAV_SLIDE_EXIT_RATIO, 40) * (1 - this.settingsSwipeReveal.progress)
+            : this.homeSlideX })
+          .visibility(this.homeContentVisible || this.settingsSwipeReveal.active
+            ? Visibility.Visible : Visibility.None)
+          .onAreaChange((_old: Area, newArea: Area) => {
+            this.homeWidthVp = Number(newArea.width)
+            if (!this.homeContentVisible) {
+              this.homeSlideX = -Number(newArea.width) * NAV_SLIDE_EXIT_RATIO
+            }
+          })
+        }
       .width('100%')
       .height('100%')
       // 原版 edge-to-edge：网页视口从屏幕顶边开始，透明状态栏叠在网页上方。
@@ -3194,6 +3213,28 @@ struct Index {
         ? Color.Transparent : $r('app.color.page_bg'))
       .hideTitleBar(true)
       .mode(NavigationMode.Stack)
+      .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
+        operation: NavigationOperation): NavigationAnimatedTransition | undefined => {
+        if (operation !== NavigationOperation.POP || to.index !== -1 || from.name !== 'settingsGeneral') {
+          return undefined
+        }
+        return {
+          isInteractive: true,
+          transition: (proxy: NavigationTransitionProxy): void => {
+            this.settingsSwipeReveal.setProxy(proxy)
+          },
+          onTransitionEnd: (success: boolean): void => {
+            if (success && this.settingsSwipeReveal.committing) {
+              this.settingsSwipeReveal.finishCommit()
+            } else {
+              this.homeContentVisible = false
+              this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
+              this.settingsSwipeReveal.finishCancel()
+            }
+          }
+        }
+      })
+      .overlay(this.SettingsSwipeDim())
 
       // 全局唯一标题栏：由各 NavDestination 页面在 onReady/onWillAppear 时改写其内容
       AppBarHeader({ transparentBackground: this.settings.isShowSettingsBackground()

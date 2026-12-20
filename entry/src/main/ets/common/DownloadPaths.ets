@@ -136,19 +136,19 @@ export class DownloadPaths {
         let candidate = name
         let attempt = 0
         while (attempt < 1000) {
-          const options = new fileIo.Options()
-          options.mode = fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.EXCL
-          try {
-            destinationUri = `${dir}${dir.endsWith('/') ? '' : '/'}${encodeURIComponent(candidate)}`
-            destination = fileIo.openSync(destinationUri, options.mode)
+          destinationUri = `${dir}${dir.endsWith('/') ? '' : '/'}${encodeURIComponent(candidate)}`
+          if (!DownloadPaths.exists(destinationUri)) {
             break
-          } catch (error) {
-            attempt++
-            const dot = name.lastIndexOf('.')
-            const stem = dot > 0 ? name.substring(0, dot) : name
-            const extension = dot > 0 ? name.substring(dot) : ''
-            candidate = `${stem} (${attempt})${extension}`
           }
+          attempt++
+          const dot = name.lastIndexOf('.')
+          const stem = dot > 0 ? name.substring(0, dot) : name
+          const extension = dot > 0 ? name.substring(dot) : ''
+          candidate = `${stem} (${attempt})${extension}`
+        }
+        if (attempt < 1000) {
+          destination = fileIo.openSync(destinationUri,
+            fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE)
         }
         if (destination === null) {
           throw new Error('Unable to create a unique file in selected directory')
@@ -165,7 +165,7 @@ export class DownloadPaths {
           fileIo.closeSync(destination)
         }
       }
-      if (!this.exists(destinationUri)) {
+      if (!DownloadPaths.exists(destinationUri)) {
         throw new Error('Exported download is not accessible')
       }
       fileIo.unlinkSync(sandboxPath)

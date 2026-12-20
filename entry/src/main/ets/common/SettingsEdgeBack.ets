@@ -5,6 +5,9 @@ export class SettingsSwipeRevealState {
   @Trace active: boolean = false
   @Trace committing: boolean = false
   @Trace progress: number = 0
+  private proxy: NavigationTransitionProxy | undefined = undefined
+  private finishRequested: boolean = false
+  private cancelRequested: boolean = false
 
   private static instance: SettingsSwipeRevealState = new SettingsSwipeRevealState()
 
@@ -16,26 +19,58 @@ export class SettingsSwipeRevealState {
     this.active = true
     this.committing = false
     this.progress = 0
+    this.finishRequested = false
+    this.cancelRequested = false
+    this.proxy = undefined
+  }
+
+  setProxy(proxy: NavigationTransitionProxy): void {
+    this.proxy = proxy
+    proxy.updateTransition?.(this.progress)
+    if (this.finishRequested) {
+      this.finishRequested = false
+      proxy.finishTransition()
+    } else if (this.cancelRequested) {
+      this.cancelRequested = false
+      proxy.cancelTransition?.()
+    }
   }
 
   update(progress: number): void {
     this.progress = progress
+    this.proxy?.updateTransition?.(progress)
   }
 
   beginCommit(): void {
     this.committing = true
+    if (this.proxy === undefined) {
+      this.finishRequested = true
+    } else {
+      this.proxy.finishTransition()
+    }
+  }
+
+  cancel(): void {
+    this.committing = false
+    if (this.proxy === undefined) {
+      this.cancelRequested = true
+    } else {
+      this.proxy.cancelTransition?.()
+    }
   }
 
   finishCancel(): void {
     this.active = false
     this.committing = false
     this.progress = 0
+    this.proxy = undefined
   }
 
   finishCommit(): void {
     this.active = false
     this.committing = false
     this.progress = 0
+    this.proxy = undefined
   }
 }
 

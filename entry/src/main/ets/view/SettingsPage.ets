@@ -2,8 +2,6 @@ import { AppSettings } from '../common/Settings'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker, SettingsSwipeRevealState } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingsIndexEntry, searchSettingsEntries, resolveText } from '../common/SettingsSearchIndex'
 
 // 设置根页。标题五连点（500ms 内第 5 次）切换 labflag 位1，
@@ -13,13 +11,11 @@ import { SettingsIndexEntry, searchSettingsEntries, resolveText } from '../commo
 export struct SettingsPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  private swipeReveal: SettingsSwipeRevealState = SettingsSwipeRevealState.getInstance()
   private searchController: TextInputController = new TextInputController()
   private settingsScroller: Scroller = new Scroller()
   private lastTitleTap: number = 0
   private titleTapCount: number = 0
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
+  // 设置内页面转场位移
   @Local slideOffset: string = '0'
   // 设置内搜索
   @Local searchKeyword: string = ''
@@ -228,84 +224,10 @@ export struct SettingsPage {
     .backgroundColor(this.settings.isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          if (!this.swipeReveal.active) {
-            this.swipeReveal.start()
-          }
-          this.swipeReveal.update(progress)
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.swipeReveal.beginCommit()
-          const duration: number = this.settingsEdgeBackTracker.settleDuration(true, event.velocityX)
-          this.getUIContext().animateTo({
-            duration: duration,
-            curve: VIEW_DRAG_CURVE,
-            onFinish: (): void => {
-              this.navPathStack.pop()
-              this.swipeReveal.finishCommit()
-            }
-          }, () => {
-            this.slideOffset = `${this.settingsEdgeBackTracker.width()}`
-            this.swipeReveal.update(1)
-          })
-          return
-        }
-        if (!this.swipeReveal.active) {
-          return
-        }
-        // 未提交：内容与露出页按同一进度回弹
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({
-          duration: duration,
-          curve: VIEW_DRAG_CURVE,
-          onFinish: (): void => {
-            this.swipeReveal.finishCancel()
-          }
-        }, () => {
-          this.slideOffset = '0'
-          this.swipeReveal.update(0)
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        if (!this.swipeReveal.active) {
-          return
-        }
-        this.getUIContext().animateTo({
-          duration: duration,
-          curve: VIEW_DRAG_CURVE,
-          onFinish: (): void => {
-            this.swipeReveal.finishCancel()
-          }
-        }, () => {
-          this.slideOffset = '0'
-          this.swipeReveal.update(0)
-        })
-      }))
     .translate({ x: this.slideOffset })
-    // 转场动画：页面推入自右滑入、返回自左滑出，
-    // 时长 220ms、先加速后减速曲线，使用 NavDestination 原生转场接口
+    // 转场动画：页面推入自右滑入、返回自左滑出，使用 NavDestination 原生转场接口
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
-      if (operation === NavigationOperation.POP && !isEnter && this.swipeReveal.committing) {
-        return [{
-          duration: 1,
-          delay: 0,
-          curve: Curve.Linear,
-          event: (): void => {
-          }
-        }]
-      }
       return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
         this.slideOffset = value
       })
