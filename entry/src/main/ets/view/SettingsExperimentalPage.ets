@@ -1,6 +1,5 @@
 import { showViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { common } from '@kit.AbilityKit'
 import { display } from '@kit.ArkUI'
 import { AppSettings } from '../common/Settings'

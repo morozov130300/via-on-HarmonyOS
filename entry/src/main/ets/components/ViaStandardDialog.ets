@@ -1,4 +1,4 @@
-import { computeDialogWidthVp, dialogTransition } from './ViaDialogCard'
+import { computeDialogWidthVp, dialogTransition } from './UiaDialogCard'
 import { UiaDialogButton } from './UiaDialogButton'
 
 export class ViaStandardDialogItem {

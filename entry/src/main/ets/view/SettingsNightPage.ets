@@ -1,11 +1,9 @@
 import { showViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { i18n } from '@kit.LocalizationKit'
 import { AppSettings } from '../common/Settings'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { dialogTransition } from '../common/Transitions'
 import { UiaDialogCard, computeDialogWidthVp } from '../components/UiaDialogCard'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
@@ -59,16 +57,6 @@ export struct SettingsNightPage {
     }).catch(() => {
       console.error('open night filter dialog failed')
     })
-  }
-
-  private closeFilterDialog(): void {
-    if (this.filterDialogId >= 0) {
-      try {
-        this.getUIContext().getPromptAction().closeCustomDialog(this.filterDialogId)
-      } catch (error) {
-        console.error('close night filter dialog failed')
-      }
-    }
   }
 
   // 开启强制网页暗色且未启用 JavaScript 时 toast

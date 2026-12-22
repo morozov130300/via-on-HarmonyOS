@@ -1,8 +1,6 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { BookmarkRec, BookmarkFolderRec, HomeFavRec } from '../common/Types'
-import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { dialogTransition, dimTransition } from '../common/Transitions'
 import { BrowserDb } from '../common/Database'
@@ -1420,30 +1418,12 @@ export struct BookmarkPage {
     .backgroundColor($r('app.color.surface'))
   }
 
-  private currentFolderTitle(): string {
-    if (this.folderStack.length === 0) {
-      return ''
-    }
-    return this.folderStack[this.folderStack.length - 1].title
-  }
-
   // 文件夹层级：进入子文件夹（标题「%1$s 文件夹」），返回上级或退出页面
   private enterFolder(folder: BookmarkFolderRec): void {
     this.folderStack.push(new FolderStackEntry(folder.id, folder.title))
     this.currentFolderId = folder.id
     this.query = ''
     this.reload()
-  }
-
-  private navigateBack(): void {
-    if (this.folderStack.length > 0) {
-      this.folderStack.pop()
-      const parent = this.folderStack.length > 0 ? this.folderStack[this.folderStack.length - 1] : null
-      this.currentFolderId = parent !== null ? parent.id : 0
-      this.reload()
-      return
-    }
-    this.onRequestPop()
   }
 
   private reload(): void {

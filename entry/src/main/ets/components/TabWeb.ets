@@ -15,7 +15,7 @@ import { decodeImageFile } from '../common/QrImageDecoder'
 import { QrImageGenerator } from '../common/QrImageGenerator'
 import { camera, cameraPicker } from '@kit.CameraKit'
 import { TabItem, NetworkLogEntry, globMatches, parseJsonArray, SiteSetting, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
-import { computeDialogWidthVp } from './ViaDialogCard'
+import { computeDialogWidthVp } from './UiaDialogCard'
 import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
@@ -38,11 +38,10 @@ import { TranslateState } from './TranslatePanel'
 import { openTranslateMenu } from './TranslateMenu'
 import { FreeSelectState } from './FreeSelectPanel'
 import { MARK_AD_INJECT_JS } from './MenuSheet'
-import { ContextMenuPopup, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
+import { ContextMenuState, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
 import { freeSelectArmJs } from '../common/FreeSelect'
 import { AppIcon } from './AppIcon'
 // 横滑指示层（返回图标 rotate180 复用）
-import { ViaIcon } from './ViaIcon'
 // 横滑前进/后退状态机（网页+主页两触点共用）
 import { SwipeNavGesture } from '../common/SwipeNavGesture'
 // 横滑指示层（TabWeb/HomePage 共用）
@@ -239,6 +238,7 @@ export struct TabWeb {
   aboutToDisappear(): void {
     emitter.off(HOME_FAVICON_UPDATED_EVENT_ID)
     emitter.off(HOME_DOC_REQUEST_EVENT_ID)
+    ContextMenuState.getInstance().hideIfOwner(this.ctxOwner())
     this.homeSuggestRequest.cancel()
     if (this.homeDocReloadTimer !== -1) {
       clearTimeout(this.homeDocReloadTimer)
@@ -250,7 +250,8 @@ export struct TabWeb {
   // reload=false：只重写文件，正在显示的主页不重载，下次加载主页时生效；
   // reload=true：收藏变化或回主页，重写后立即加载
   private ensureHomeDoc(reload: boolean): void {
-    if (this.settings.homepageMode !== 0 || !this.tab.isHomePage()) {
+    // 新建窗口标签在目标页落定前 URL 为空，但不是主页标签，不能向其 WebView 载入主页文档
+    if (this.settings.homepageMode !== 0 || !this.tab.isHomePage() || this.tab.pendingWindow) {
       return
     }
     const ctx = this.getUIContext().getHostContext()
@@ -258,7 +259,7 @@ export struct TabWeb {
       return
     }
     HomeDocSource.getInstance().ensure(ctx, this.settings).then((url: string): void => {
-      if (!this.tab.isHomePage() || (this.homeDocAlive && !reload)) {
+      if (!this.tab.isHomePage() || this.tab.pendingWindow || (this.homeDocAlive && !reload)) {
         return
       }
       if (url === '') {
@@ -417,13 +418,13 @@ export struct TabWeb {
   }
 
   // 主页收藏长按：交给主页收藏菜单宿主（HomeFavHost）弹出
-  private openHomeFavMenu(link: string, xVp: number, yVp: number): boolean {
+  private openHomeFavMenu(link: string, xWindowVp: number, yWindowVp: number): boolean {
     const id = parseHomeFavId(link)
     if (id < 0) {
       return false
     }
     emitter.emit({ eventId: HOME_FAV_MENU_EVENT_ID },
-      { data: { 'id': `${id}`, 'x': `${xVp}`, 'y': `${yVp}` } })
+      { data: { 'owner': this.ctxOwner(), 'id': `${id}`, 'x': `${xWindowVp}`, 'y': `${yWindowVp}` } })
     return true
   }
   // 组件自带 about:blank 文档（Web({ src: 'about:blank' })）的生命周期窗口。
@@ -471,12 +472,15 @@ export struct TabWeb {
   // —— 链接二维码弹窗 ——
   @Local qrPixelMap: image.PixelMap | undefined = undefined
   private qrDialogId: number = -1
-  // —— 长按上下文菜单（触点锚定卡片）——
-  @Local ctxMenuVisible: boolean = false
-  @Local ctxExpand: boolean = false
-  @Local ctxEntries: CtxMenuEntry[] = []
-  @Local ctxAnchorX: number = 0
-  @Local ctxAnchorY: number = 0
+  // —— 长按上下文菜单（触点锚定卡片，窗口级覆盖层）——
+  // 锚点与条目由根层 ContextMenuPopup 绘制；这里只保存窗口坐标锚点与候选条目
+  private ctxEntries: CtxMenuEntry[] = []
+  private ctxAnchorX: number = 0
+  private ctxAnchorY: number = 0
+  // 最近一次触摸/鼠标指针的窗口坐标（vp）与时间，用于把长按/右键锚点换算到窗口坐标
+  private pointerWindowX: number = -1
+  private pointerWindowY: number = -1
+  private pointerWindowTime: number = 0
   // E1 过滤前的完整候选条目（「更多选项」展开态重过滤用）
   private ctxCandidates: CtxMenuEntry[] = []
   // 主列表条目数下限（Z7 size2）：web 分支 = 0
@@ -778,6 +782,15 @@ export struct TabWeb {
         // incognitoMode 在 WebView 实例创建时固定，隐身状态变化会重建该标签组件。
         // WebView 背景透明，主页壁纸由外壳绘制透出；普通网页自绘白底不受影响
         .backgroundColor(Color.Transparent)
+        .id(this.webHostId())
+        // 长按/右键菜单锚点取指针的窗口坐标（vp）：记录按下与触摸移动位置，
+        // 菜单在根层按窗口坐标定位，不随网页视口与工具栏的位移漂移
+        .onTouch((event: TouchEvent) => {
+          this.recordTouchAnchor(event)
+        })
+        .onMouse((event: MouseEvent) => {
+          this.recordMouseAnchor(event)
+        })
         // 站点 JavaScript 覆盖优先于全局设置
         .javaScriptAccess(this.settings.siteJavaScriptEnabled(
           hostOf(this.tab.isHomeShown() ? '' : this.tab.url)))
@@ -1503,16 +1516,6 @@ export struct TabWeb {
           }
         })
       }
-      // 长按上下文菜单（触点锚定卡片）
-      ContextMenuPopup({
-        visible: this.ctxMenuVisible,
-        entries: this.ctxEntries,
-        anchorX: this.ctxAnchorX,
-        anchorY: this.ctxAnchorY,
-        onClose: (): void => {
-          this.closeCtxMenu()
-        }
-      })
     }
   }
 
@@ -2403,23 +2406,70 @@ export struct TabWeb {
     if (event === undefined) {
       return false
     }
+    const anchor = this.contextMenuAnchor(event.param.x(), event.param.y())
     // 主页文档：收藏链接走主页收藏菜单，其余不弹
     if (this.homeDocAlive) {
-      return this.openHomeFavMenu(event.param.getLinkUrl(), this.getUIContext().px2vp(event.param.x()),
-        this.getUIContext().px2vp(event.param.y()))
+      return this.openHomeFavMenu(event.param.getLinkUrl(), anchor[0], anchor[1])
     }
     const link = event.param.getLinkUrl()
     const src = event.param.getSourceUrl()
     if (link === '' && src === '') {
       return false
     }
-    this.openWebContextMenu(event, link, src)
+    this.openWebContextMenu(event, link, src, anchor)
     return true
   }
 
+  // 窗口坐标锚点（vp）：优先取最近一次触摸/右键指针的窗口坐标；
+  // 无近期指针事件（键盘触发等）时用 Web 组件矩形把组件内坐标换算到窗口坐标
+  private contextMenuAnchor(xPx: number, yPx: number): number[] {
+    if (this.pointerWindowX >= 0 && Date.now() - this.pointerWindowTime <= 2000) {
+      return [this.pointerWindowX, this.pointerWindowY]
+    }
+    const ui = this.getUIContext()
+    let ox = 0
+    let oy = 0
+    try {
+      const rect = ui.getComponentUtils().getRectangleById(this.webHostId())
+      ox = ui.px2vp(rect.windowOffset.x)
+      oy = ui.px2vp(rect.windowOffset.y)
+    } catch (error) {
+      console.error('get web rect failed')
+    }
+    return [ox + ui.px2vp(xPx), oy + ui.px2vp(yPx)]
+  }
+
+  private webHostId(): string {
+    return `uia_tabweb_${this.tab.id}`
+  }
+
+  private ctxOwner(): string {
+    return `tab_${this.tab.id}`
+  }
+
+  private recordTouchAnchor(event: TouchEvent): void {
+    if (event.type !== TouchType.Down && event.type !== TouchType.Move) {
+      return
+    }
+    if (event.touches.length > 0) {
+      this.pointerWindowX = event.touches[0].windowX
+      this.pointerWindowY = event.touches[0].windowY
+      this.pointerWindowTime = Date.now()
+    }
+  }
+
+  private recordMouseAnchor(event: MouseEvent): void {
+    if (event.action !== MouseAction.Press && event.action !== MouseAction.Release) {
+      return
+    }
+    this.pointerWindowX = event.windowX
+    this.pointerWindowY = event.windowY
+    this.pointerWindowTime = Date.now()
+  }
+
   // Z7 候选条目构建 + E1 过滤 + 展示。
-  // 触点坐标：WebContextMenuParam.x()/y() = 相对 Web 组件左上角 px → vp。
-  private openWebContextMenu(event: OnContextMenuShowEvent, link: string, src: string): void {
+  // 触摸/右键的窗口锚点由调用方换算后传入（vp）。
+  private openWebContextMenu(event: OnContextMenuShowEvent, link: string, src: string, anchor: number[]): void {
     const selection = event.param.getSelectionText()
     const pageHttp = this.tab.url.startsWith('http://') || this.tab.url.startsWith('https://')
     // 按图片 src 判定：http/data:/file:// 均可分享/识码
@@ -2522,16 +2572,12 @@ export struct TabWeb {
     }
     this.ctxCandidates = candidates
     this.ctxSize2 = 0
-    this.ctxAnchorX = this.getUIContext().px2vp(event.param.x())
-    this.ctxAnchorY = this.getUIContext().px2vp(event.param.y())
+    this.ctxAnchorX = anchor[0]
+    this.ctxAnchorY = anchor[1]
     this.applyCtxFilter(false)
     if (this.ctxEntries.length > 0) {
-      this.ctxMenuVisible = true
+      ContextMenuState.getInstance().show(this.ctxEntries, this.ctxAnchorX, this.ctxAnchorY, this.ctxOwner())
     }
-  }
-
-  private closeCtxMenu(): void {
-    this.ctxMenuVisible = false
   }
 
   // Z7 尾段过滤（见 ContextMenuPopup.filterCtxEntries）：
@@ -2541,7 +2587,7 @@ export struct TabWeb {
       this.ctxSize2, $r('app.string.more_options'), $r('app.string.customize_menu'),
       (): void => {
         this.applyCtxFilter(true)
-        this.ctxMenuVisible = true
+        ContextMenuState.getInstance().show(this.ctxEntries, this.ctxAnchorX, this.ctxAnchorY, this.ctxOwner())
       }, (): void => {
         this.onOpenPage('longPressCustom')
       })

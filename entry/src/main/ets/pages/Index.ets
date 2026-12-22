@@ -1,5 +1,5 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TabItem, RuleSubEntry, BookmarkFolderRec } from '../common/Types'
+import { TabItem, BookmarkFolderRec } from '../common/Types'
 import { maybeAutoWebDavSync } from '../common/BookmarkSync'
 import { repaintTransparentFaviconCache } from '../common/FavIcons'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -20,6 +20,7 @@ import { BlobDownloader, blobToastText, BLOB_TOAST_EVENT_ID } from '../common/Bl
 import { RedirectControl } from '../common/RedirectControl'
 import { TabWeb } from '../components/TabWeb'
 import { HomeFavHost } from '../components/HomeFavHost'
+import { ContextMenuPopup, ContextMenuState } from '../components/ContextMenuPopup'
 import { parseHomeCss } from '../common/HomeCss'
 import { AddressBar } from '../components/AddressBar'
 import { Toolbar, toolbarBackgroundColor } from '../components/Toolbar'
@@ -29,9 +30,9 @@ import { TabPanel } from '../components/TabPanel'
 import { AppBarHeader } from '../components/AppBar'
 import { MenuSheet } from '../components/MenuSheet'
 import { showViaToast } from '../components/ViaToast'
-import { ViaIcon } from '../components/ViaIcon'
+import { UiaIcon } from '../components/UiaIcon'
 import { OpenHarmonyQrScanner } from '../components/OpenHarmonyQrScanner'
-import { TranslateMenuDialog, openTranslateMenu } from '../components/TranslateMenu'
+import { TranslateMenuDialog } from '../components/TranslateMenu'
 import { buildAutoPageTranslateJs } from '../common/TranslateInject'
 import { FindBar } from '../components/FindBar'
 import { BookmarkPickerDialog } from '../components/BookmarkPickerDialog'
@@ -57,7 +58,7 @@ import { fileIo } from '@kit.CoreFileKit'
 import { BusinessError, emitter, pasteboard } from '@kit.BasicServicesKit'
 import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit'
 import { util } from '@kit.ArkTS'
-import { hostOf, buildSearchUrl, isUrlLike, normalizeUrl, extractUrlsFromText } from '../common/SearchEngines'
+import { hostOf, buildSearchUrl, isUrlLike, extractUrlsFromText } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
@@ -65,8 +66,7 @@ import { RemoteConfig } from '../common/RemoteConfig'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
 import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough, toolbarMotionBackgroundColor } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
-import { computeDialogWidthVp } from '../components/ViaDialogCard'
-import { ViaListDialog } from '../components/ViaListDialog'
+import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { AutoHideGesture, AutoHideHost } from '../common/AutoHideGesture'
 import { NAV_SLIDE_DURATION_MS, NAV_SLIDE_EXIT_RATIO } from '../view/PageTransitions'
@@ -376,6 +376,8 @@ struct Index {
   // 切标签后系统栏跟随新标签的工具栏背景
   @Monitor('tabStore.currentIndex')
   onCurrentTabChange(): void {
+    // 切标签时关闭上一个标签的触点菜单（菜单宿主在根层，不随标签容器隐藏）
+    ContextMenuState.getInstance().hide()
     this.syncSystemBarContentColor()
     // 进度条按新标签的当前加载状态重新起步
     this.loadBar.reset()
@@ -1867,7 +1869,7 @@ struct Index {
   // 菜单宽度 = min(容器短边, 上限)；贴边距布局 1 取 48、其余 80；gravity=LEFT|TOP。
   // 大屏（screenLayout LARGE/XLARGE 且对角线 >= 7 英寸）且非布局 0 时：
   //   宽 = min(短边 - 96dp, 384dp)。
-  // 鸿蒙侧等价判据：窗口短边 vp >= 600（ViaDialogCard 同口径的大屏分界）。
+  // 鸿蒙侧等价判据：窗口短边 vp >= 600（UiaDialogCard 同口径的大屏分界）。
   private largeScreenByShortSide(): boolean {
     const shortVp: number = this.windowShortSideVp()
     return shortVp >= 600
@@ -2283,17 +2285,6 @@ struct Index {
         console.error('fab refresh failed')
       }
     }
-  }
-
-  // FAB 拖动方向判定（位移超 30dp 的方向位：1=左 2=右 4=上 8=下）
-  private fabDragDir(offsetX: number, offsetY: number): number {
-    if (Math.abs(offsetX) > 30) {
-      return offsetX <= 0 ? 1 : 2
-    }
-    if (Math.abs(offsetY) > 30) {
-      return offsetY <= 0 ? 4 : 8
-    }
-    return 0
   }
 
   // ============ FAB 触摸三段语义 ============
@@ -3022,19 +3013,6 @@ struct Index {
     }
   }
 
-  @Builder
-  SettingsSwipeDim() {
-    if (this.settingsSwipeReveal.active && this.settingsSwipeReveal.progress > 0) {
-      Column()
-        .width(`${this.settingsSwipeReveal.progress * this.homeWidthVp}`)
-        .height('100%')
-        .backgroundColor(Color.Black)
-        .opacity(SWIPE_BACK_DIM * (1 - this.settingsSwipeReveal.progress))
-        .position({ x: 0, y: 0 })
-        .hitTestBehavior(HitTestMode.None)
-    }
-  }
-
   build() {
     // 根布局：全屏容器，网页铺满，
     // 顶栏/底栏悬浮其上，用 translationY 收放 —— 网页不位移，隐藏时自然扩到全屏。
@@ -3110,6 +3088,7 @@ struct Index {
                   // 空白页主页（homepageMode=2）无主页文档。
                   if (tab.isHomePage() && !tab.pendingWindow && this.settings.homepageMode !== 2) {
                     HomeFavHost({
+                      ownerKey: `tab_${tab.id}`,
                       // 长按收藏菜单「定制菜单」跳转设置页
                       onOpenPage: (page: string): void => {
                         this.openPage(page)
@@ -3234,7 +3213,16 @@ struct Index {
           }
         }
       })
-      .overlay(this.SettingsSwipeDim())
+      // 根设置页边缘返回手势的压暗层：仅手势激活时挂载，避免空覆盖层拦截主内容触摸
+      if (this.settingsSwipeReveal.active && this.settingsSwipeReveal.progress > 0) {
+        Column()
+          .width(`${this.settingsSwipeReveal.progress * this.homeWidthVp}`)
+          .height('100%')
+          .backgroundColor(Color.Black)
+          .opacity(SWIPE_BACK_DIM * (1 - this.settingsSwipeReveal.progress))
+          .position({ x: 0, y: 0 })
+          .hitTestBehavior(HitTestMode.None)
+      }
 
       // 全局唯一标题栏：由各 NavDestination 页面在 onReady/onWillAppear 时改写其内容
       AppBarHeader({ transparentBackground: this.settings.isShowSettingsBackground()
@@ -3564,7 +3552,7 @@ struct Index {
         Column() {
           Row() {
             if (this.snackbarIcon !== null) {
-              ViaIcon({ icon: this.snackbarIcon, iconSize: 22, iconColor: '#FFFFFF' })
+              UiaIcon({ icon: this.snackbarIcon, iconSize: 22, iconColor: '#FFFFFF' })
                 .margin({ right: 4 })
             }
             Text(this.snackbarText)
@@ -3630,6 +3618,9 @@ struct Index {
       // 自定义视图（全屏视频容器）：置于内容之上、整窗夜间滤镜之下
       VideoPlayerOverlay()
 
+      // 触点锚定菜单：根层最上方，独立于 Web 视口与工具栏层叠
+      ContextMenuPopup()
+
     }
     .width('100%')
     .height('100%')
@@ -3662,22 +3653,6 @@ struct Index {
     .keyboardShortcut('8', [ModifierKey.CTRL], (): void => this.pcTabDigit(8))
     .keyboardShortcut('9', [ModifierKey.CTRL], (): void => this.pcTabDigit(9))
     .keyboardShortcut('0', [ModifierKey.CTRL], (): void => this.pcTabDigit(0))
-  }
-
-  private windowFilterAlphaHex(): string {
-    // alpha = max(背景亮度>=192 ? 128 : 64, 不透明度%*255)
-    const dim = Math.round(this.settings.homeBgOpacity / 100 * 255)
-    const bgColor = this.settings.homeBgColor
-    let floorAlpha = 128
-    if (this.tabStore.current().isHomeShown() && bgColor !== '' && bgColor.length >= 7) {
-      const r = parseInt(bgColor.substring(1, 3), 16)
-      const g = parseInt(bgColor.substring(3, 5), 16)
-      const b = parseInt(bgColor.substring(5, 7), 16)
-      floorAlpha = (r * 0.299 + g * 0.587 + b * 0.114) >= 192 ? 128 : 64
-    }
-    const alpha = Math.max(floorAlpha, dim)
-    const h = alpha.toString(16)
-    return h.length === 1 ? `0${h}` : h
   }
 
   // 阅读模式开关：注入到当前标签的 Web 组件内。
@@ -3740,19 +3715,6 @@ struct Index {
     return this.mainNavStack.getAllPathName().some((name: string): boolean => name.startsWith('settings'))
   }
 
-  private isSettingsRouteName(name: string): boolean {
-    return name.startsWith('settings') || name.startsWith('ai') ||
-      name === 'siteSettings' || name === 'rules' || name === 'userScripts' ||
-      name === 'webScripts' || name === 'menuCustom' || name === 'toolbarCustom' ||
-      name === 'longPressCustom' || name === 'uaPage' || name === 'uaEditPage' ||
-      name === 'fontPage' || name === 'syncPage' || name === 'licensePage' ||
-      name === 'readerCss' || name === 'homeCss' || name === 'keyboardShortcuts' ||
-      name === 'siteAll' || name === 'fontSettings' || name === 'permissionPage' ||
-      name === 'cookiesSetting' || name === 'popupSetting' || name === 'adBlockException' ||
-      name === 'siteDetail' || name === 'desktopMode' || name === 'uaException' ||
-      name === 'imageSetting' || name === 'jsSetting' || name === 'sslWhitelist'
-  }
-
   private homeCssBackgroundUrl(): string {
     return parseHomeCss(this.settings.customCss).urlValue(['body', 'html', '#content'])
   }
@@ -3771,10 +3733,6 @@ struct Index {
       return this.settings.nightBlend(this.settings.homeBgColor)
     }
     return $r('app.color.home_bg')
-  }
-
-  private isBlurSupported(): boolean {
-    return true
   }
 
   private homeBackgroundImageUrl(): string {

@@ -14,8 +14,8 @@ import {
   normalizeUrl,
   engineKeyFromId
 } from '../common/SearchEngines'
-import { ViaIcon } from './ViaIcon'
-import { computeDialogWidthVp } from './ViaDialogCard'
+import { UiaIcon } from './UiaIcon'
+import { computeDialogWidthVp } from './UiaDialogCard'
 import { SearchEngineDialog } from './SearchEngineDialog'
 import { parseUiaDeepLink } from '../common/DeepLink'
 import { SuggestRequest, suggestSourceKeyOf } from '../common/SearchSuggest'
@@ -741,7 +741,7 @@ export struct SearchOverlay {
   @Builder
   IconSlot(icon: Resource, desc: Resource, action: () => void, rotateDeg: number = 0) {
     Stack() {
-      ViaIcon({ icon: icon, iconSize: URL_ICON_SIZE, iconColor: this.inputIconFg(),
+      UiaIcon({ icon: icon, iconSize: URL_ICON_SIZE, iconColor: this.inputIconFg(),
         rotateDeg: rotateDeg })
     }
     .width(URL_BAR_HEIGHT)
@@ -829,7 +829,7 @@ export struct SearchOverlay {
     Row() {
       // 左图标：按类型 —— 收藏1/书签2/标签页4/历史8,32/其它
       Stack() {
-        ViaIcon({ icon: this.suggestIcon(row.type), iconSize: URL_ICON_SIZE,
+        UiaIcon({ icon: this.suggestIcon(row.type), iconSize: URL_ICON_SIZE,
           iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
       }
       .width(URL_BAR_HEIGHT)
@@ -855,7 +855,7 @@ export struct SearchOverlay {
       .layoutWeight(1)
       // 右箭头：填入文本，贴底布局时旋转 -90°
       Stack() {
-        ViaIcon({ icon: $r('app.media.uia_ic_sug_fill'), iconSize: URL_ICON_SIZE,
+        UiaIcon({ icon: $r('app.media.uia_ic_sug_fill'), iconSize: URL_ICON_SIZE,
           iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
           .rotate({ angle: this.barAtTop ? 0 : -90 })
       }

@@ -142,22 +142,6 @@ export struct SettingsMenuPage {
     }
   }
 
-  // 第一条提示行之后、第二条提示行之前 = 当前菜单区（u3/v3 语义）
-  private activeRange(): number[] {
-    let start = -1
-    let end = -1
-    for (let i = 0; i < this.items.length; i++) {
-      if (this.items[i].kind === KIND_SEPARATOR_TOP) {
-        start = i
-      } else if (this.items[i].kind === KIND_SEPARATOR_BOTTOM) {
-        end = i
-        break
-      }
-    }
-    const range: number[] = [start, end]
-    return range
-  }
-
   // active 移除后插入 pool 首位；pool 移除后追加 active，随后重建列表。
   // 设置(id10)不可移出菜单区（g3 里 b()==10 直接 return）。
   private onCellClick(item: FlatMenuItem): void {

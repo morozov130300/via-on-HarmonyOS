@@ -1,6 +1,5 @@
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { AppSettings } from '../common/Settings'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'

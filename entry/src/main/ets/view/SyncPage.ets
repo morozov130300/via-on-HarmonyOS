@@ -1,5 +1,4 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT, TOAST_MEDIUM } from '../common/ToastDuration'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'

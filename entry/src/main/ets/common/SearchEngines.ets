@@ -170,12 +170,6 @@ export function getSearchToolbarEngines(isChina: boolean, isRu: boolean, desktop
   return engines
 }
 
-// 默认搜索引擎固定为必应
-export function defaultEngineKey(isZh: boolean): string {
-  return 'bing'
-}
-
-
 // 按建议源 id 返回接口（1=Google、2=百度、3=必应、4=360）
 export class SuggestSource {
   engineKey: string

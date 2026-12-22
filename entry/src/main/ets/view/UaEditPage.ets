@@ -1,5 +1,4 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { AppSettings } from '../common/Settings'
 import { CustomUaEntry, cleanUaInput } from '../common/UaTable'

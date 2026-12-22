@@ -1,5 +1,4 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { HistoryRec } from '../common/Types'
 import { BrowserDb } from '../common/Database'

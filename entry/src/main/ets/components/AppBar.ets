@@ -1,4 +1,4 @@
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 import { AppIcon } from './AppIcon'
 import { UiInsets } from '../common/Immersive'
 
@@ -21,8 +21,8 @@ export interface AppBarSlots {
   dark?: boolean
 }
 
-// sys.symbol.* 是 SymbolGlyph 专用资源，Image（ViaIcon 内部）加载不出来 → 槽位空图不可见；
-// app.media.* 是 PNG 位图，必须走 ViaIcon 的 SRC_IN 着色。按资源名分流渲染。
+// sys.symbol.* 是 SymbolGlyph 专用资源，Image（UiaIcon 内部）加载不出来 → 槽位空图不可见；
+// app.media.* 是 PNG 位图，必须走 UiaIcon 的 SRC_IN 着色。按资源名分流渲染。
 function isSymbolResource(icon: Resource): boolean {
   const rec = icon as object as Record<string, Object>
   const bundle = rec['bundleName']
@@ -156,7 +156,7 @@ export struct AppBarHeader {
     if (isSymbolResource(icon)) {
       AppIcon({ icon: icon, iconSize: size, iconColor: fallbackColor })
     } else {
-      ViaIcon({ icon: icon, iconSize: size, iconColor: fallbackColor })
+      UiaIcon({ icon: icon, iconSize: size, iconColor: fallbackColor })
     }
   }
 
@@ -185,7 +185,7 @@ export struct AppBarHeader {
       Column() {
         Row() {
           Stack({ alignContent: Alignment.Center }) {
-            ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: this.fgColor() })
+            UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: this.fgColor() })
           }            .width(48)
             .height(52)
             .padding({ left: 13, right: 13 })

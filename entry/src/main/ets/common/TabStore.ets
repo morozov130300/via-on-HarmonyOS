@@ -641,11 +641,12 @@ export class TabStore {
 
   gotoHome(): void {
     const settings = AppSettings.getInstance()
+    const tab = this.current()
+    tab.pendingWindow = false
     if (settings.homepageMode === 1 && settings.homeUrl !== '') {
       this.navigate(settings.homeUrl)
       return
     }
-    const tab = this.current()
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
@@ -686,6 +687,7 @@ export class TabStore {
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
+    tab.pendingWindow = false
     // 加载新址时 url 需即刻落定（数据/快照随之切换），视图在目标页开始加载前仍按主页呈现
     //（WebView 内此间显示的仍是主页文档），由 leavingHome 标记。
     tab.leavingHome = tab.isHomePage()
@@ -778,8 +780,10 @@ export class TabStore {
       current !== undefined && current.incognito))
     this.nextTabId = this.nextTabId + 1
     tab.pendingWindow = true
-    this.tabs.push(tab)
-    this.currentIndex = this.tabs.length - 1
+    // 新窗口标签插在当前标签之后并立即选中
+    const insertAt = Math.min(this.currentIndex + 1, this.tabs.length)
+    this.tabs.splice(insertAt, 0, tab)
+    this.currentIndex = insertAt
     return tab
   }
 

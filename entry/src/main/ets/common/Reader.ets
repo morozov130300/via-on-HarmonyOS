@@ -26,9 +26,7 @@ const READER_EXTRACT_TEXT_SCRIPT: string = '(function(){if(!document||!document.
 
 // 阅读模式状态
 export const READER_STATE_NONE: number = 0
-export const READER_STATE_READABLE: number = 1
 export const READER_STATE_IN_READER: number = 3
-export const READER_STATE_AUTO_ENABLED: number = 5
 
 // 主题色：0(默认白)/黄/绿/蓝灰/深灰，ARGB int
 export const READER_THEME_COLORS: number[] = [0, -462365, -4133433, -11908531, -15592942]

@@ -2,12 +2,12 @@ import { TabItem } from '../common/Types'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
 import { AppSettings } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
-import { ViaIcon } from './ViaIcon'
-import { hostOf, SearchEngineDef, getBuiltinEngines, isUrlLike, extractUrlsFromText } from '../common/SearchEngines'
+import { UiaIcon } from './UiaIcon'
+import { hostOf, SearchEngineDef, getBuiltinEngines, extractUrlsFromText } from '../common/SearchEngines'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { computeDialogWidthVp } from './ViaDialogCard'
+import { computeDialogWidthVp } from './UiaDialogCard'
 import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { SearchEngineDialog } from './SearchEngineDialog'
 import { ViaListDialog } from './ViaListDialog'
@@ -74,7 +74,6 @@ export struct AddressBar {
   private settings: AppSettings = AppSettings.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   @Local showTitleMenu: boolean = false
-  private readerHintVisible: boolean = false
   // 左图标长按：单选弹窗（一次一个）
   private engineDialogId: number = -1
   @Local pulseScale: number = 1
@@ -441,7 +440,7 @@ export struct AddressBar {
   build() {
     Row() {
       Stack() {
-        ViaIcon({ icon: this.leftIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
+        UiaIcon({ icon: this.leftIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
           .scale({ x: this.pulseScale, y: this.pulseScale })
           .accessibilityText(this.readerHint
             ? $r('app.string.open_reader_mode') : $r('app.string.site_info'))
@@ -506,7 +505,7 @@ export struct AddressBar {
       // 嗅探数据采集（tab.sniffedMedia）不受开关影响，菜单入口始终可用
       if (this.settings.autoSniffButton && this.tab.sniffedMedia.length > 0) {
         Stack() {
-          ViaIcon({ icon: $r('app.media.uia_ic_resource'), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
+          UiaIcon({ icon: $r('app.media.uia_ic_resource'), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
         }
         .width(ICON_SLOT)
         .height('100%')
@@ -522,7 +521,7 @@ export struct AddressBar {
       }
 
       Stack() {
-        ViaIcon({ icon: this.actionIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
+        UiaIcon({ icon: this.actionIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
       }
       .width(ICON_SLOT)
       .height('100%')

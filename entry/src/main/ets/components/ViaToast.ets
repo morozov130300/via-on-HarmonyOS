@@ -1,7 +1,7 @@
 import { ComponentContent, UIContext } from '@kit.ArkUI'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { AppSettings } from '../common/Settings'
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 
 // 底部气泡 toast：深色圆角气泡（#CC1E1E1E、圆角 30vp）、可选图标固定在最左（22vp、白色）、
 // 白字 14fp（随字体大小缩放）、底部居中距底 120vp，默认 1600ms 自动消失；
@@ -22,7 +22,7 @@ struct ViaToastBubble {
     Column() {
       Row() {
         if (this.runtime.icon !== null) {
-          ViaIcon({ icon: this.runtime.icon, iconSize: 22, iconColor: '#FFFFFF' })
+          UiaIcon({ icon: this.runtime.icon, iconSize: 22, iconColor: '#FFFFFF' })
             .margin({ right: 4 })
         }
         Text(this.runtime.message)

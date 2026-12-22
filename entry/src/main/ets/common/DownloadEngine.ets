@@ -32,10 +32,6 @@ export function engineStateIsPaused(state: number): boolean {
   return state === ENGINE_STATE_PAUSED
 }
 
-export function engineStateIsActive(state: number): boolean {
-  return state > 0 && state < 100 && state !== ENGINE_STATE_PAUSED
-}
-
 // 状态→旧 downloads.status 列映射（页面兼容显示）
 function statusOfState(state: number): DownloadStatus {
   if (engineStateIsCompleted(state)) {

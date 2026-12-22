@@ -1,7 +1,7 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { i18n } from '@kit.LocalizationKit'
 import { AppSettings } from '../common/Settings'
-import { SEARCH_ENGINES, SearchEngineDef, getBuiltinEngines } from '../common/SearchEngines'
+import { SearchEngineDef, getBuiltinEngines } from '../common/SearchEngines'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { SettingCheckRow } from '../components/SettingRows'
 import { buildNavSlide } from './PageTransitions'

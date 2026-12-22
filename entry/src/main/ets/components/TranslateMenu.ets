@@ -1,7 +1,6 @@
 import { showViaToastOptions } from './ViaToast'
 import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
-import { TranslateState } from './TranslatePanel'
 import { dialogTransition, dimTransition } from '../common/Transitions'
 import { buildBaiduPageTranslateUrl, buildGooglePageTranslateUrl } from '../common/TranslateInject'
 import { translateEngineTriggerJs } from '../common/BuiltinScripts'
@@ -67,12 +66,6 @@ export struct TranslateMenuDialog {
     }
     this.tabStore.newTabAt(buildGooglePageTranslateUrl(this.tabStore.current().url), false)
     this.state.close()
-  }
-
-  // 文本翻译面板（划词翻译）
-  private textPanel(): void {
-    this.state.close()
-    TranslateState.getInstance().open('')
   }
 
   build() {

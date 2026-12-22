@@ -373,11 +373,6 @@ function decodeBase64(text: string): string {
   return out
 }
 
-// http:// 或 https:// 前缀
-function isHttpUrl(text: string): boolean {
-  return text.startsWith('http://') || text.startsWith('https://')
-}
-
 // 抓取器：读缓存文件解析；空缓存或距 last_fetched 超 60000ms → POST（含 token/UA，
 // body {"userId":...}）；200 → 解析 + 写缓存 + 记录时间；非 200 → 用缓存列表；
 // 网络异常向上抛（错误分支不应用配置，保持默认值）

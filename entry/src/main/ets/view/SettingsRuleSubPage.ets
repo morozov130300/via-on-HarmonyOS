@@ -1,5 +1,4 @@
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { RuleSubEntry, RULE_SUB_PRESETS } from '../common/Types'
 import { dialogTransition } from '../common/Transitions'
@@ -250,10 +249,6 @@ export struct SettingsRuleSubPage {
       }
     }
     return AUTO_UPDATE_LABELS[index]
-  }
-
-  private lastUpdateLabel(ts: number): string {
-    return relativeUpdateTime(ts)
   }
 
   private pickAutoUpdate(): void {

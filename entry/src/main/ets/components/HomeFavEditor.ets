@@ -9,7 +9,7 @@ import { HOME_FAV_ICON_STYLES, HOME_FAV_SHADOWS, homeFavColor } from '../common/
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 import { resolveScanTarget } from '../common/ScanLauncher'
 import { deleteFaviconCache, probeFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 
 // ma.e1「管理收藏」底部弹层：v0（管理页）+ o（编辑页）双页（layout s.xml / z.xml 复刻）
 @ComponentV2
@@ -235,7 +235,7 @@ export struct HomeFavEditor {
     Column() {
       Row() {
         // by：返回 48dp（dimen g）pad13（dimen e），src b0、tint attr a_
-        ViaIcon({
+        UiaIcon({
           icon: $r('app.media.uia_ic_back'),
           iconSize: 22,
           iconColor: $r('app.color.menu_icon'),
@@ -285,7 +285,7 @@ export struct HomeFavEditor {
               // w3.p 占位：bg #20C0C0C0、1dp 虚线 #40000000、
               // 内嵌 aw（+）18dp tint attr ac、inset12
               Stack() {
-                ViaIcon({
+                UiaIcon({
                   icon: $r('app.media.uia_ic_add'),
                   iconSize: 18,
                   iconColor: $r('app.color.home_fav_placeholder_tint'),
@@ -304,7 +304,7 @@ export struct HomeFavEditor {
             }
             // c0：× 徽标 28dp pad5、margin top/end −8，tint #55ffffff alpha0.8（有图才显）
             if (this.pickedIcon !== null && this.pickedIcon !== '') {
-              ViaIcon({
+              UiaIcon({
                 icon: $r('app.media.uia_ic_fav_clear'),
                 iconSize: 28,
                 iconColor: '#FFFFFFFF',
@@ -697,8 +697,8 @@ struct FavManageCell {
           .borderRadius(this.favRadiusV)
           .backgroundColor(this.transparentBg ? Color.Transparent : this.favColorStr)
         }
-        // bz × 徽标：ViaIcon 纯白 + opacity 0.267 = tint #55ffffff × alpha 0.8
-        ViaIcon({
+        // bz × 徽标：UiaIcon 纯白 + opacity 0.267 = tint #55ffffff × alpha 0.8
+        UiaIcon({
           icon: $r('app.media.uia_ic_fav_clear'),
           iconSize: 28,
           iconColor: '#FFFFFFFF',

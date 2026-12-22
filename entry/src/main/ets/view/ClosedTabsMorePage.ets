@@ -1,5 +1,4 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { AppSettings } from '../common/Settings'
 import { UiaIcon } from '../components/UiaIcon'
 import { AppIcon } from '../components/AppIcon'

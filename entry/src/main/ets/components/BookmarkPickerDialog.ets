@@ -3,7 +3,7 @@ import { display, window } from '@kit.ArkUI'
 import { BookmarkRec, BookmarkFolderRec } from '../common/Types'
 import { BrowserDb } from '../common/Database'
 import { dialogTransition } from '../common/Transitions'
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 import { UiaDialogButton } from './UiaDialogButton'
 
 // 对话框窗口尺寸：
@@ -215,9 +215,9 @@ export struct BookmarkPickerDialog {
               Row({ space: 12 }) {
                 // 文件夹用文件夹图标，书签用站点 favicon
                 if (entry.isFolder) {
-                  ViaIcon({ icon: $r('app.media.uia_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg') })
+                  UiaIcon({ icon: $r('app.media.uia_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg') })
                 } else {
-                  ViaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg') })
+                  UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg') })
                 }
                 Column({ space: 2 }) {
                   Text(entry.title.trim() === '' ? '无标题' : entry.title)

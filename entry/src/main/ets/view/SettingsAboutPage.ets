@@ -1,7 +1,6 @@
 import { showViaToastOptions } from '../components/ViaToast'
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { bundleManager, common, Want } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'

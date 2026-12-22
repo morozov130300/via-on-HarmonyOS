@@ -10,12 +10,6 @@ export const HOME_BG_COLORS: string[] = [
   '#F8A246', '#FEC849', '#B4BE74', '#6AC4C4', '#616FBA', '#9B66AA', '#CB9E67',
   '#9B9FAB', '#694D35', '#983933', '#D98E88', '#DFA14F', '#5B5A3B', '#BBA188', '#5C5066'
 ]
-// 主题色板（背景图片模式下，与背景色板同源同序）
-export const HOME_THEME_COLORS: string[] = [
-  '#2B78C9', '#353E4D', '#8A6553', '#C07B40', '#E2B482', '#4C4C4C', '#C54748',
-  '#F8A246', '#FEC849', '#B4BE74', '#6AC4C4', '#616FBA', '#9B66AA', '#CB9E67',
-  '#9B9FAB', '#694D35', '#983933', '#D98E88', '#DFA14F', '#5B5A3B', '#BBA188', '#5C5066'
-]
 
 // Logo 类型：0 默认图标 1 图片 2 文字 3 HTML 代码 4 无（视频 3s 单选弹窗）
 export const HOME_LOGO_TYPES: string[] = ['默认', '图片', '文字', 'HTML 代码', '无']
@@ -34,7 +28,6 @@ export const HOME_LOGO_FONT_MAX: number = 63
 
 // 搜索框样式：0 矩形 1 线条（视频 54-58s）
 export const HOME_PILL_STYLES: string[] = ['矩形', '线条']
-export const HOME_PILL_HEIGHT: number = 46
 // 描边粗细滑杆范围（px）
 export const HOME_STROKE_MAX: number = 7
 // 百分比滑杆范围
@@ -69,9 +62,3 @@ export async function homeFavColor(url: string): Promise<string> {
 export const HOME_ADV_EFFECTS: string[] = ['透明', '模糊']
 export const HOME_ADV_AREAS: string[] = ['展示', '隐藏']
 
-// 清除网站图标缓存确认弹窗文案（视频 116s）
-export const HOME_CLEAR_ICON_TITLE: string = '清除网站图标缓存'
-export const HOME_CLEAR_ICON_DESC: string = '请注意，这会清除所有主页收藏的图标。图标会在你下次访问该网站时下载。'
-// 重置确认弹窗文案（视频 125s）
-export const HOME_RESET_TITLE: string = '重置为默认设置'
-export const HOME_RESET_DESC: string = '你确定继续吗？'

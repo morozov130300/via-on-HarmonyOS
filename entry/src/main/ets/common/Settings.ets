@@ -41,9 +41,6 @@ export const UA_MODE_PC: number = 1
 export const UA_MODE_MOBILE: number = 2
 export const UA_MODE_CUSTOM: number = 3
 
-export const PC_UA: string = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-export const MOBILE_UA: string = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
-
 const SNAPSHOT_TS_KEY: string = 'uia_snapshot_ts'
 const SYNC_KEYS: string[] = [
   'engineKey', 'customEngineTemplate', 'customEngines', 'searchsuggestion', 'adBlockOn', 'textZoom', 'nightMode2', 'nightFilter', 'nightCss',
@@ -1910,29 +1907,10 @@ export class AppSettings {
       await this.store.put('menuOrder', JSON.stringify(order))
       await this.store.put('menuHidden', JSON.stringify(hidden))
       await this.store.flush()
-      await this.flushMenuLayoutSnapshot()
+      await this.writeSnapshot()
     })
     this.menuLayoutWrite = write
     return write
-  }
-
-  private async flushMenuLayoutSnapshot(): Promise<void> {
-    if (this.store === null || this.applyingSnapshot) {
-      return
-    }
-    try {
-      const kv = await this.buildSyncKv()
-      const ts = Date.now()
-      kv[SNAPSHOT_TS_KEY] = ts
-      await this.store.put(SNAPSHOT_TS_KEY, ts)
-      await this.store.flush()
-      const snapshot: Record<string, Object> = {}
-      snapshot['ts'] = ts
-      snapshot['kv'] = kv
-      await BrowserDb.getInstance().saveSettingsSnapshot(JSON.stringify(snapshot))
-    } catch (error) {
-      console.error('flush menu layout snapshot failed')
-    }
   }
 
   setLongPressHidden(list: string[]): void {

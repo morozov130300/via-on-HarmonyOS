@@ -1,5 +1,4 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT } from '../common/ToastDuration'
 // 定制页：
 // 上方实时预览（HomePage），底部「分类标签行」与「参数条目行」；
 // 点数值型条目在条目上方展开主题色导轨滑杆实时调节预览；
@@ -11,7 +10,6 @@ import { BrowserDb } from '../common/Database'
 import { clearFaviconCache } from '../common/FavIcons'
 import { luminanceOf } from '../common/ChromeColors'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { AppIcon } from '../components/AppIcon'
 import { UiaIcon } from '../components/UiaIcon'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
@@ -1370,17 +1368,4 @@ export struct SettingsCustomPage {
 @Builder
 export function SettingsCustomPageBuilder() {
   SettingsCustomPage()
-}
-
-//以下是预览器使用的，冗余代码，闲时可以删除
-@Entry
-@ComponentV2
-struct SettingsCustomPreview {
-  build() {
-    Navigation() {
-      SettingsCustomPage()
-    }
-    .hideTitleBar(true)
-    .mode(NavigationMode.Stack)
-  }
 }

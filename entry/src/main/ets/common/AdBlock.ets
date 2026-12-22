@@ -81,38 +81,6 @@ function hasFivePlainChars(url: string): boolean {
   return false
 }
 
-// 从 URL 中找第一个不在集合里的 5 字符子串（规则索引键）
-function firstFreeSubstring(url: string, taken: Set<string>): string | null {
-  if (url.length < 5) {
-    return null
-  }
-  const schemeIndex = url.indexOf('://')
-  let start = schemeIndex < 0 ? 0 : schemeIndex + 3
-  const dollarIndex = url.indexOf('$', start)
-  const end = dollarIndex < 0 ? url.length : dollarIndex
-  const limit = end - 5
-  while (start <= limit) {
-    let broken = false
-    for (let i = 0; i < 5; i++) {
-      const c = url.charAt(start + i)
-      if (c === '@' || c === '|' || c === '*' || c === '^') {
-        start += i + 1
-        broken = true
-        break
-      }
-    }
-    if (broken) {
-      continue
-    }
-    const sub = url.substring(start, start + 5)
-    if (!taken.has(sub)) {
-      return sub
-    }
-    start++
-  }
-  return null
-}
-
 // URL 主体全部 5 字符子串（域名域规则索引键）
 function allSubstrings(url: string): string[] | null {
   if (url.length < 5) {

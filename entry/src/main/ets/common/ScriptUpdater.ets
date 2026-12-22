@@ -12,7 +12,7 @@ import { http } from '@kit.NetworkKit'
 import { preferences } from '@kit.ArkData'
 import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { UserScriptRec, parseUserScriptMeta } from './Types'
+import { parseUserScriptMeta } from './Types'
 import { AppSettings } from './Settings'
 import { META_STORE_NAME, metaStoreLoadScript, metaStoreSaveScript } from './ScriptResources'
 

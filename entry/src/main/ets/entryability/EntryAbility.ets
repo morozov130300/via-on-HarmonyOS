@@ -1,7 +1,6 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want, bundleManager, systemConfiguration } from '@kit.AbilityKit';
 import Logger from '../common/Logger'
 import { tag } from '@kit.ConnectivityKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
 import { commonEventManager } from '@kit.BasicServicesKit';
@@ -27,7 +26,6 @@ import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { clearAllCache } from '../common/DiskCleaner';
 import { pruneScriptCaches } from '../common/GmRuntime';
 
-const DOMAIN = 0x0000;
 const EXTERNAL_LINK_EVENT_ID = 10002;
 const OPEN_DOWNLOADS_EVENT_ID = 10003;
 // 双击返回显式退出的退出清除事件：仅在显式退出路径触发，

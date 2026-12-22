@@ -1,5 +1,4 @@
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
-import { TOAST_SHORT, TOAST_MEDIUM } from '../common/ToastDuration'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { AnimatorResult } from '@kit.ArkUI'
 import { fileIo, fileShare, picker } from '@kit.CoreFileKit'

@@ -26,7 +26,7 @@ export function isRtlLanguage(): boolean {
   }
 }
 
-// 主页收藏长按：TabWeb → 主页收藏菜单宿主（HomeFavHost）。data: {id, x, y}（vp，相对标签视口）
+// 主页收藏长按：TabWeb → 主页收藏菜单宿主（HomeFavHost）。data: {id, x, y}（vp，窗口坐标）
 export const HOME_FAV_MENU_EVENT_ID: number = 30003
 // 回主页时主页文档尚未生成：通知当前主页标签补载
 export const HOME_DOC_REQUEST_EVENT_ID: number = 30004
@@ -332,11 +332,11 @@ export function buildHomeHtml(s: AppSettings, items: HomeDocFavs, bookmarksTitle
         `${color === '' ? '' : ` style="background:${color};"`}>${firstCodePoint(title)}</p>` +
         `<div class="overlay"${hasOverlay ? ` style="background: url('${iconUrl}') no-repeat;background-size: cover;background-position:center center;"` : ''}></div>` +
         `<p class="url" aria-hidden="true">${title}</p>` +
-        `<a href="${item.id}"${isScriptUrl(item.url) ? ` data-script="${attrEscape(item.url)}" onclick="location.href=this.dataset.script;return false"` : ''} title="${attrEscape(title)}"></a></div>`
+        `<a href="${item.id}" draggable="false"${isScriptUrl(item.url) ? ` data-script="${attrEscape(item.url)}" onclick="location.href=this.dataset.script;return false"` : ''} title="${attrEscape(title)}"></a></div>`
     }
     html += '</div></div>'
   }
-  html += HOME_SEARCH_SCRIPT + HOME_SUGGESTION_SCRIPT
+  html += HOME_DISABLE_DRAG_SCRIPT + HOME_SEARCH_SCRIPT + HOME_SUGGESTION_SCRIPT
   html += '</div></body></html>'
   return html
 }
@@ -345,6 +345,13 @@ function firstCodePoint(title: string): string {
   const cp: number = title.codePointAt(0) ?? 0
   return cp > 0xFFFF ? title.substring(0, 2) : title.substring(0, 1)
 }
+
+// 主页内禁止默认拖拽，避免长按收藏触发链接拖放而吞掉上下文菜单
+const HOME_DISABLE_DRAG_SCRIPT: string = '<script type="text/javascript">' +
+  '(function(){if(window.__uiaDisableDrag){return}window.__uiaDisableDrag=true;' +
+  'document.addEventListener("dragstart",function(e){var t=e.target;while(t&&t!==document){' +
+  'if(t.getAttribute&&t.getAttribute("draggable")==="true"){return}t=t.parentNode}' +
+  'e.preventDefault()},true)})();</script>'
 
 const HOME_SEARCH_SCRIPT: string = '<script type="text/javascript">' +
   'function showButton(){document.getElementById("search_submit").style.display="block"}\n' +

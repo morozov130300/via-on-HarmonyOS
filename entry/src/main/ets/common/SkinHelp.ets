@@ -1,16 +1,5 @@
-// 皮肤图标帮助页数据：与原版「皮肤图标」页一致，
-// 分「界面图标」「菜单图标」两组，列出可被皮肤覆盖的图标文件名。
+// 皮肤图标帮助页数据：分「界面图标」「菜单图标」两组，列出可被皮肤覆盖的图标文件名。
 // 每项点击复制图标名（ic_xxx），after 可放置到皮肤目录。
-export class SkinHelpSection {
-  label: ResourceStr
-  icons: string[]
-
-  constructor(label: ResourceStr, icons: string[]) {
-    this.label = label
-    this.icons = icons
-  }
-}
-
 // 界面图标：四段在原版中连续排列，段间留出间隔
 export const SKIN_HELP_UI_GROUPS: string[][] = [
   [

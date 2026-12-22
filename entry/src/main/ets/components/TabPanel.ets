@@ -1,15 +1,14 @@
 import { showViaToastOptions } from './ViaToast'
-import { curves, display, window } from '@kit.ArkUI'
+import { curves, display } from '@kit.ArkUI'
 import { TabItem } from '../common/Types'
 import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
 import { ClosedTabsStore, ClosedSingleResult, ClosedBatchResult, OPEN_CLOSED_TABS_EVENT_ID } from '../common/ClosedTabsStore'
 import { AppIcon } from './AppIcon'
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 import { BusinessError, pasteboard, emitter } from '@kit.BasicServicesKit'
-import { UiInsets } from '../common/Immersive'
-import { ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE, dimTransition, dialogTransition } from '../common/Transitions'
-import { computeDialogWidthVp } from './ViaDialogCard'
+import { ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
+import { computeDialogWidthVp } from './UiaDialogCard'
 
 // 面板高度动画：ValueAnimator.ofInt(旧高, 旧高, 新高) —— 三值关键帧（0 / 0.5 / 1），
 //   插值器 PathInterpolator(0.2,0.2,0.8,0.8)、时长 350ms。
@@ -33,18 +32,12 @@ export struct TabPanel {
   @Event onClose: () => void = () => {}
   private tabStore: TabStore = TabStore.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
-  private insets: UiInsets = UiInsets.getInstance()
   @Local undoDialogId: number = -1
   @Local undoMessage: string = ''
   // 撤销数据（单关文案「已关闭 %1$s」，批闭复数「已关闭 %d 个标签页」）
   @Local pendingSingle: ClosedSingleResult | null = null
   @Local pendingBatch: ClosedBatchResult | null = null
   @Local swipeOffsets: Record<number, number> = {}
-  private rowTouchStartX: number = 0
-  private rowTouchStartY: number = 0
-  private rowTouchStartTime: number = 0
-  private rowSwiping: boolean = false
-  private rowLongPressTimer: number = -1
   private rowTapSuppressed: boolean = false
   @Local longPressIndex: number = -1
   @Local panelMaxHeight: number = 0
@@ -215,7 +208,7 @@ export struct TabPanel {
                 Column() {
                   if (tab.isHomePage()) {
                     // 主页标签走默认网页图标（无公开地球图标位）
-                    ViaIcon({ icon: $r('app.media.uia_ic_globe'),
+                    UiaIcon({ icon: $r('app.media.uia_ic_globe'),
                       iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else if (tab.icon !== null) {
                     // 优先显示捕获的站点图标
@@ -225,7 +218,7 @@ export struct TabPanel {
                       .objectFit(ImageFit.Contain)
                   } else if (this.faviconFailed[tab.id] === true) {
                     // 默认网页图标
-                    ViaIcon({ icon: $r('app.media.uia_ic_webpage'),
+                    UiaIcon({ icon: $r('app.media.uia_ic_webpage'),
                       iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else {
                     Image(this.faviconUrl(tab.url))
@@ -403,7 +396,7 @@ export struct TabPanel {
         // 底部「新建标签」行：
         //   全宽 × 48dp、padding 全 13dp、22dp 图标 FIT_CENTER、底色按下态。
         Row() {
-          ViaIcon({ icon: $r('app.media.uia_ic_add'),
+          UiaIcon({ icon: $r('app.media.uia_ic_add'),
             iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
         }
         .width('100%')

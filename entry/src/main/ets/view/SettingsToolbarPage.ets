@@ -84,22 +84,6 @@ const ACTION_GROUPS: ActionGroup[] = [
 // 动作编号 → 资源名，导出供「操作设定」页（预览 Snackbar）复用
 export const TOOLBAR_ACTION_NAMES: Record<number, string> = ACTION_NAME_KEYS
 
-// 资源名 → 当前语言文案；取不到时回退为键名，绝不回退中文硬编码。
-export function toolbarActionText(context: UIContext | undefined, action: number): string {
-  const key = ACTION_NAME_KEYS[action]
-  if (key === undefined) {
-    return ''
-  }
-  if (context === undefined) {
-    return key
-  }
-  try {
-    return context.getHostContext()!.resourceManager.getStringByNameSync(key)
-  } catch (error) {
-    return key
-  }
-}
-
 // 应用布局数组（传统/顶部工具栏/底部工具栏/双工具栏）
 const LAYOUT_OPTIONS: OptionItem[] = [
   new OptionItem('layout_traditional', LAYOUT_TRADITIONAL),

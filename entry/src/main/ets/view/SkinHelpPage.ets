@@ -1,6 +1,6 @@
 import { pasteboard } from '@kit.BasicServicesKit'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { ViaIcon } from '../components/ViaIcon'
+import { UiaIcon } from '../components/UiaIcon'
 import { showViaToastOptions } from '../components/ViaToast'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
@@ -37,7 +37,7 @@ export struct SkinHelpPage {
   @Builder
   IconCell(name: string) {
     Column() {
-      ViaIcon({ icon: skinHelpIcon(name), iconSize: 22, iconColor: $r('app.color.fg'), iconName: name })
+      UiaIcon({ icon: skinHelpIcon(name), iconSize: 22, iconColor: $r('app.color.fg'), iconName: name })
       Text(name)
         .fontSize(10)
         .fontColor($r('app.color.fg_secondary'))

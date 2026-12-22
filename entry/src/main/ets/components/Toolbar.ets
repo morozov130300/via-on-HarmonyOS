@@ -2,10 +2,10 @@ import { TabItem } from '../common/Types'
 import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
 import { AddressBar } from './AddressBar'
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 import { common } from '@kit.AbilityKit'
 import { emitter } from '@kit.BasicServicesKit'
-import { normalizeThemeColor, toolbarBackgroundColor, resolveColorHex, homeWallpaperThrough } from '../common/ChromeColors'
+import { toolbarBackgroundColor, homeWallpaperThrough } from '../common/ChromeColors'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 
 // 标签栈回弹事件的触发点：进隐身与标签事件（且标签数>1）两处。
@@ -420,7 +420,7 @@ export struct Toolbar {
         // 退出隐身路径无回弹，不要往退出路径加动画。
         // 图标与数字色三分支：夜间 #9F9F9F / 亮背景 #232323 / 其余白
         Stack() {
-          ViaIcon({
+          UiaIcon({
             icon: $r('app.media.uia_ic_tabs'),
             iconSize: ICON_SIZE,
             iconColor: this.toolbarAccent,
@@ -510,7 +510,7 @@ export struct Toolbar {
   ToolButton(id: string, icon: Resource, enabled: boolean, action: () => void, rotate: number = 0) {
     Column() {
       // 工具栏图标着色随背景明暗（三分支）
-      ViaIcon({
+      UiaIcon({
         icon: icon,
         iconSize: ICON_SIZE,
         iconColor: this.toolbarAccent,

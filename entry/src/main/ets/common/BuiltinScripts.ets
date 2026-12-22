@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
 import { i18n } from '@kit.LocalizationKit'
-import { UserScriptRec, parseUserScriptMeta } from './Types'
+import { parseUserScriptMeta } from './Types'
 import { AppSettings } from './Settings'
 
 // 内置「Translate Web Pages」整页翻译引擎。

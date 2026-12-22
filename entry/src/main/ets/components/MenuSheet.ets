@@ -24,10 +24,10 @@ import { scriptPatternMatches } from '../common/ScriptMatch'
 import { isMenuId, MENU_DEFAULT_ORDER, menuIcon, menuLabel, menuSkinIconName,
   menuStateIcon, menuStateLabel, menuStateSkinIconName } from '../common/MenuItems'
 import { CustomUaEntry } from '../common/UaTable'
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 import { ZoomSlider } from './ZoomSlider'
 import { triggerTranslateEngine } from './TranslateMenu'
-import { computeDialogWidthVp } from './ViaDialogCard'
+import { computeDialogWidthVp } from './UiaDialogCard'
 import { UiInsets, applyStatusBarVisible } from '../common/Immersive'
 import { UiaDialogButton } from './UiaDialogButton'
 import { ViaStandardDialog, ViaStandardDialogAction, ViaStandardDialogItem } from './ViaStandardDialog'
@@ -157,7 +157,6 @@ export struct MenuSheet {
   @Local ahfFaviconPath: string = ''
   @Local ahfTitleShakeX: number = 0
   @Local ahfUrlShakeX: number = 0
-  private ahfLastSaveAt: number = 0
   // 添加到桌面弹窗：图标预览可换图、标题/网址可编辑
   @Local showAddShortcutDialog: boolean = false
   @Local scIconPath: string = ''
@@ -1750,7 +1749,7 @@ export struct MenuSheet {
       Row() {
         // by 返回（54x48、padding 13、drawable/p 按压 18dp 圆角灰底）：收面板/搜索并回表单页
         Row() {
-          ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg') })
         }
         .width(54)
         .height(48)
@@ -1793,7 +1792,7 @@ export struct MenuSheet {
         }
         // cg 搜索图标（48x48、padding 13、drawable/r 按压椭圆灰底）：切换搜索输入显隐
         Row() {
-          ViaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg') })
         }
         .width(48)
         .height(48)
@@ -1812,7 +1811,7 @@ export struct MenuSheet {
         })
         // c_ 新建图标（48x48、drawable/r 按压椭圆灰底）：面板打开时旋转 45°
         Row() {
-          ViaIcon({
+          UiaIcon({
             icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
             rotateDeg: this.abShowNewFolder ? 45 : 0
           })
@@ -1844,7 +1843,7 @@ export struct MenuSheet {
       if (this.abShowNewFolder) {
         Row() {
           Row() {
-            ViaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg') })
+            UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg') })
           }
           .width(54)
           .height(48)
@@ -1921,7 +1920,7 @@ export struct MenuSheet {
     Row() {
       Row() {
         if (row.hasChildren && this.abFolderSearch.trim() === '') {
-          ViaIcon({
+          UiaIcon({
             icon: row.expanded ? $r('app.media.uia_ic_folder_expand') : $r('app.media.uia_ic_folder_collapse'),
             iconSize: 16, iconColor: $r('app.color.fg')
           })
@@ -1933,7 +1932,7 @@ export struct MenuSheet {
         } else {
           Row().width(48).height(48)
         }
-        ViaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 20, iconColor: $r('app.color.fg') })
+        UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 20, iconColor: $r('app.color.fg') })
         Text(row.id === 0 ? $r('app.string.root_folder') : row.title)
           .fontSize('14fp')
           .fontColor($r('app.color.fg'))
@@ -2238,7 +2237,7 @@ export struct MenuSheet {
   @Builder
   CellContent(icon: Resource, iconColor: ResourceColor, iconName: string, label: Resource,
     labelOverride: ResourceStr | null, labelColor: ResourceColor | null, textZoom: number) {
-    ViaIcon({ icon: icon, iconSize: 24, iconColor: iconColor, iconName: iconName })
+    UiaIcon({ icon: icon, iconSize: 24, iconColor: iconColor, iconName: iconName })
     Text(labelOverride === null ? label : labelOverride)
       .fontSize(`${11 * textZoom / 100}fp`)
       .fontColor(labelColor === null ? $r('app.color.menu_text') : labelColor)
@@ -2304,7 +2303,7 @@ export struct MenuSheet {
       Blank()
         .layoutWeight(3)
       Column() {
-        ViaIcon({ icon: $r('app.media.uia_ic_exit'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
+        UiaIcon({ icon: $r('app.media.uia_ic_exit'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
       }
       .layoutWeight(1)
       .height(48)
@@ -2317,7 +2316,7 @@ export struct MenuSheet {
       })
 
       Column() {
-        ViaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
+        UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
       }
       .layoutWeight(1)
       .height(48)

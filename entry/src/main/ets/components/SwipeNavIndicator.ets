@@ -1,4 +1,4 @@
-import { ViaIcon } from './ViaIcon'
+import { UiaIcon } from './UiaIcon'
 
 /**
  * 横滑前进/后退指示层
@@ -21,7 +21,7 @@ export struct SwipeNavIndicator {
   build() {
     if (this.visible) {
       Row() {
-        ViaIcon({
+        UiaIcon({
           icon: $r('app.media.uia_ic_back'),
           iconSize: 24,
           iconColor: '#FFFFFF',

@@ -1,5 +1,5 @@
 import { AppBar } from '../components/AppBar'
-import { ViaIcon } from '../components/ViaIcon'
+import { UiaIcon } from '../components/UiaIcon'
 import { UiInsets } from '../common/Immersive'
 import { buildNavSlide } from './PageTransitions'
 import { RecordBackController } from './RecordTypes'
@@ -158,7 +158,7 @@ export struct RecordContainerPage {
           // 返回键与三个标签共用同一行，标签紧接返回键排列。
           Row() {
             Stack({ alignContent: Alignment.Center }) {
-              ViaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
+              UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
             }
               .width(48)
               .height(54)

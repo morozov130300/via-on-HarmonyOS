@@ -1,7 +1,6 @@
 import { showViaToastOptions } from '../components/ViaToast'
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
-import { TOAST_SHORT } from '../common/ToastDuration'
 import { util } from '@kit.ArkTS'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { CopilotStore, AiBackend, presetBackend, getKeyLink } from '../common/CopilotStore'

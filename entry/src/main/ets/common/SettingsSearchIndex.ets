@@ -4,7 +4,7 @@ import { i18n } from '@kit.LocalizationKit'
 //          route: 点击结果跳转的路由名, params: 路由参数, targetId: 目标页内行定位 id }
 // targetId 与各设置子页中行的 searchId 一一对应；params 支持
 // {"target": "..."}（行定位）、{"section": "..."}（定制页分区）、{"syncMode": 0|1}（同步页）
-import { isChineseChar, buildTokenSets, PinyinTokens } from './Pinyin'
+import { buildTokenSets, PinyinTokens } from './Pinyin'
 
 export class SettingsIndexEntry {
   label: ResourceStr
@@ -622,15 +622,6 @@ export function resolveText(context: Context, text: ResourceStr): string {
     return text
   }
   return context.resourceManager.getStringSync(text as Resource)
-}
-
-function textHasChinese(text: string): boolean {
-  for (let i = 0; i < text.length; i++) {
-    if (isChineseChar(text.charAt(i))) {
-      return true
-    }
-  }
-  return false
 }
 
 // 运行时搜索条目：标题（支持首字母匹配）+ 描述 + 关键词（均支持全拼）

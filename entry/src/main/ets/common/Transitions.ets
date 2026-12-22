@@ -120,11 +120,6 @@ export function fadeInTransition(): TransitionEffect {
   return TransitionEffect.OPACITY.animation({ duration: 240, curve: Curve.Linear })
 }
 
-// 淡出（alpha 1→0，240ms 线性）：供需要显式淡出的调用方使用
-export function fadeOutTransition(): TransitionEffect {
-  return TransitionEffect.OPACITY.animation({ duration: 240, curve: Curve.Linear })
-}
-
 // AOSP DecelerateInterpolator：1 - (1-t)^2
 function decelerateValue(t: number): number {
   const v = 1.0 - t

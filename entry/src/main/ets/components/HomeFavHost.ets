@@ -13,8 +13,8 @@ import { isUrlLike, normalizeUrl } from '../common/SearchEngines'
 import { deleteFaviconCache, HOME_FAVICON_UPDATED_EVENT_ID, saveImageFaviconCache } from '../common/FavIcons'
 import { HomeDocSource, HOME_FAV_MENU_EVENT_ID } from '../common/HomePageDoc'
 import { HomeFavEditor } from './HomeFavEditor'
-import { ContextMenuPopup, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
-import { computeDialogWidthVp } from './ViaDialogCard'
+import { ContextMenuState, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
+import { computeDialogWidthVp } from './UiaDialogCard'
 import { showViaToastOptions } from './ViaToast'
 
 // 主页收藏菜单宿主：主页内容已由主页文档（WebView 内的生成页）呈现，
@@ -26,12 +26,14 @@ export struct HomeFavHost {
   private settings: AppSettings = AppSettings.getInstance()
   // 长按菜单「定制菜单」等条目跳转设置页
   @Param onOpenPage: (page: string) => void = (_page: string): void => {}
+  // 发起菜单的标签标识：标签卸载或切换时关闭它自己的菜单
+  @Param ownerKey: string = ''
   @Local showEditor: boolean = false
   // e1.b3 高度状态
   @Local editorSheetHeightVp: number = 0
   // 长按收藏触点菜单
-  @Local ctxMenuVisible: boolean = false
   @Local ctxEntries: CtxMenuEntry[] = []
+  // 窗口坐标锚点（vp）
   @Local ctxAnchorX: number = 0
   @Local ctxAnchorY: number = 0
   private ctxCandidates: CtxMenuEntry[] = []
@@ -49,17 +51,24 @@ export struct HomeFavHost {
   @Local vpW: number = 0
   @Local vpH: number = 0
 
+  // 按宿主标识绑定事件：取消只移除本实例的监听，避免多标签时误删其他主页宿主
+  private onFavMenuEvent: (event: emitter.EventData) => void = (event: emitter.EventData): void => {
+    const data: Record<string, Object> = event.data ?? {}
+    const owner = data['owner'] === undefined ? '' : `${data['owner']}`
+    if (owner !== '' && owner !== this.ownerKey) {
+      return
+    }
+    const id = Number(`${data['id']}`)
+    const x = Number(`${data['x']}`)
+    const y = Number(`${data['y']}`)
+    const fav = HomeDocSource.getInstance().favById(id)
+    if (fav !== null) {
+      this.openFavContextMenu(fav, x, y)
+    }
+  }
+
   aboutToAppear(): void {
-    emitter.on({ eventId: HOME_FAV_MENU_EVENT_ID }, (event) => {
-      const data: Record<string, Object> = event.data ?? {}
-      const id = Number(`${data['id']}`)
-      const x = Number(`${data['x']}`)
-      const y = Number(`${data['y']}`)
-      const fav = HomeDocSource.getInstance().favById(id)
-      if (fav !== null) {
-        this.openFavContextMenu(fav, x, y)
-      }
-    })
+    emitter.on({ eventId: HOME_FAV_MENU_EVENT_ID }, this.onFavMenuEvent)
     try {
       const d = display.getDefaultDisplaySync()
       this.screenH = d.height / d.densityPixels
@@ -69,7 +78,8 @@ export struct HomeFavHost {
   }
 
   aboutToDisappear(): void {
-    emitter.off(HOME_FAV_MENU_EVENT_ID)
+    emitter.off(HOME_FAV_MENU_EVENT_ID, this.onFavMenuEvent)
+    ContextMenuState.getInstance().hideIfOwner(this.ownerKey)
   }
 
   // 主页首行收藏数：与主页样式表的列数规则一致
@@ -92,6 +102,7 @@ export struct HomeFavHost {
   // 长按收藏（首页收藏）分支：
   // 后台打开/新标签打开（网络地址）、排序(32)、编辑(14)、删除(15)、
   // 复制链接(3)、分享(31)，hiddenctxmenus 过滤 + 尾项同 Z7（size2=3）
+  // 锚点为窗口坐标（vp），由主页标签的触摸/右键指针位置换算后传入
   private openFavContextMenu(item: HomeFavRec, xVp: number, yVp: number): void {
     const anchor: number[] = [xVp, yVp]
     const networkLink = item.url.startsWith('http://') || item.url.startsWith('https://')
@@ -128,7 +139,7 @@ export struct HomeFavHost {
     this.ctxAnchorY = anchor[1]
     this.applyFavFilter(false)
     if (this.ctxEntries.length > 0) {
-      this.ctxMenuVisible = true
+      ContextMenuState.getInstance().show(this.ctxEntries, this.ctxAnchorX, this.ctxAnchorY, this.ownerKey)
     }
   }
 
@@ -138,14 +149,10 @@ export struct HomeFavHost {
       $r('app.string.more_options'), $r('app.string.customize_menu'),
       (): void => {
         this.applyFavFilter(true)
-        this.ctxMenuVisible = true
+        ContextMenuState.getInstance().show(this.ctxEntries, this.ctxAnchorX, this.ctxAnchorY, this.ownerKey)
       }, (): void => {
         this.onOpenPage('longPressCustom')
       })
-  }
-
-  private closeCtxMenu(): void {
-    this.ctxMenuVisible = false
   }
 
   private copyText(text: string): void {
@@ -478,18 +485,6 @@ export struct HomeFavHost {
 
   build() {
     Stack() {
-      // 长按收藏触点菜单（q5.k.i0 形态，Z7 iC==1 条目）
-      ContextMenuPopup({
-        visible: this.ctxMenuVisible,
-        entries: this.ctxEntries,
-        anchorX: this.ctxAnchorX,
-        anchorY: this.ctxAnchorY,
-        viewportW: this.vpW,
-        viewportH: this.vpH,
-        onClose: (): void => {
-          this.closeCtxMenu()
-        }
-      })
     }
     .width('100%')
     .height('100%')
