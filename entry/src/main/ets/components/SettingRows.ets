@@ -130,6 +130,8 @@ export struct SettingCheckControl {
 export struct SettingCheckRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param rowDesc: ResourceStr = ''
+  // 行首图标（可选）：24vp，与文字间距 12vp，经 UiaIcon 按 fg 色着色
+  @Param rowIcon: Resource | null = null
   @Param @Require isChecked: boolean = false
   @Param labelMaxLines: number = 1
   @Param searchId: string = ''
@@ -148,6 +150,10 @@ export struct SettingCheckRow {
     // 复选框容器高 20dp，但图形
     // （x8.h.d → drawable/s|r）是 16dp 圆形：未选中描边 2dp #30808080、选中实心 accent。
     Row() {
+      if (this.rowIcon !== null) {
+        UiaIcon({ icon: this.rowIcon, iconSize: 24, iconColor: $r('app.color.fg') })
+          .margin({ right: 12 })
+      }
       Column() {
         Text(this.rowLabel)
           .fontSize(15)

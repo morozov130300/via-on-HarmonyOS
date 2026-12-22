@@ -2409,7 +2409,11 @@ export struct TabWeb {
     const anchor = this.contextMenuAnchor(event.param.x(), event.param.y())
     // 主页文档：收藏链接走主页收藏菜单，其余不弹
     if (this.homeDocAlive) {
-      return this.openHomeFavMenu(event.param.getLinkUrl(), anchor[0], anchor[1])
+      const handled = this.openHomeFavMenu(event.param.getLinkUrl(), anchor[0], anchor[1])
+      if (handled) {
+        event.result.closeContextMenu()
+      }
+      return handled
     }
     const link = event.param.getLinkUrl()
     const src = event.param.getSourceUrl()
@@ -2417,6 +2421,8 @@ export struct TabWeb {
       return false
     }
     this.openWebContextMenu(event, link, src, anchor)
+    // 应用已展示自有菜单：关闭 ArkWeb 原生菜单并释放其上下文，否则下一次长按不再回调
+    event.result.closeContextMenu()
     return true
   }
 

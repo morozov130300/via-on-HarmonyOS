@@ -6,6 +6,7 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingCheckRow } from '../components/SettingRows'
+import { ctxMenuIconOfSettings } from '../components/ContextMenuPopup'
 
   // 长按菜单 16 项（顺序与文案逐项对齐，
 // id 沿用 TabWeb 已消费的 open_new_tab/open_background/copy_link/share，
@@ -145,6 +146,7 @@ export struct SettingsLongPressPage {
           ForEach(LONG_PRESS_ENTRIES, (entry: LongPressEntry) => {
             SettingCheckRow({
               rowLabel: entry.label,
+              rowIcon: ctxMenuIconOfSettings(entry.id),
               searchId: LP_SEARCH_IDS[entry.id] ?? '',
               isChecked: !this.isHidden(entry.id),
               onCheckRow: (isOn: boolean): void => {

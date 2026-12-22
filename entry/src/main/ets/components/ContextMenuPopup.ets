@@ -3,6 +3,8 @@
 // 7=以图搜图 8=看图模式 14=编辑 15=删除 22=页面信息 23=标记广告 29=复制链接文本
 // 31=分享 32=排序 33=分享图片 34=扫描二维码 35=自由复制 36=更多选项 37=定制菜单
 // 38=下载图片 39=复制图片 40=二维码）；hiddenctxmenus 过滤与「更多选项」展开均按此 id 匹配。
+import { UiaIcon } from './UiaIcon'
+
 export class CtxMenuEntry {
   id: number
   label: ResourceStr
@@ -12,6 +14,60 @@ export class CtxMenuEntry {
     this.id = id
     this.label = label
     this.action = action
+  }
+}
+
+// 条目 id → 行首图标（96 视图单位的线形蒙版，20vp 显示，随菜单文字色着色）。
+// 图标与菜单条目一一对应：0/1 后台与新标签、2/38/6/39/33/7/8 图片类、
+// 22/23/29/35/34/3/31/40 页面与链接类、14/15/32 收藏编辑类、36/37 尾项。
+export function ctxMenuIcon(id: number): Resource {
+  switch (id) {
+    case 0:
+      return $r('app.media.uia_ctx_open_background')
+    case 1:
+      return $r('app.media.uia_ctx_open_newtab')
+    case 2:
+      return $r('app.media.uia_ctx_view_image')
+    case 3:
+      return $r('app.media.uia_ctx_copy_link')
+    case 6:
+      return $r('app.media.uia_ctx_save_image')
+    case 7:
+      return $r('app.media.uia_ctx_search_image')
+    case 8:
+      return $r('app.media.uia_ctx_picture_mode')
+    case 14:
+      return $r('app.media.uia_ctx_edit')
+    case 15:
+      return $r('app.media.uia_ctx_delete')
+    case 22:
+      return $r('app.media.uia_ctx_page_info')
+    case 23:
+      return $r('app.media.uia_ctx_mark_ad')
+    case 29:
+      return $r('app.media.uia_ctx_copy_link_text')
+    case 31:
+      return $r('app.media.uia_ctx_share')
+    case 32:
+      return $r('app.media.uia_ctx_sort')
+    case 33:
+      return $r('app.media.uia_ctx_share_image')
+    case 34:
+      return $r('app.media.uia_ctx_scan_qr')
+    case 35:
+      return $r('app.media.uia_ctx_free_select')
+    case 36:
+      return $r('app.media.uia_ctx_more')
+    case 37:
+      return $r('app.media.uia_ctx_customize')
+    case 38:
+      return $r('app.media.uia_ctx_download_image')
+    case 39:
+      return $r('app.media.uia_ctx_copy_image')
+    case 40:
+      return $r('app.media.uia_skin_ic_qrcode')
+    default:
+      return $r('app.media.uia_ctx_more')
   }
 }
 
@@ -34,6 +90,46 @@ export const CTX_SETTINGS_ID_OF: Record<number, string> = {
   35: 'free_select',
   38: 'download_image',
   39: 'copy_image'
+}
+
+// 定制长按菜单设置项 id → 图标（与菜单条目共用同一份图标映射）。
+export function ctxMenuIconOfSettings(sid: string): Resource {
+  switch (sid) {
+    case 'open_background':
+      return ctxMenuIcon(0)
+    case 'open_new_tab':
+      return ctxMenuIcon(1)
+    case 'view_image':
+      return ctxMenuIcon(2)
+    case 'copy_link':
+      return ctxMenuIcon(3)
+    case 'save_image':
+      return ctxMenuIcon(6)
+    case 'search_by_image':
+      return ctxMenuIcon(7)
+    case 'picture_mode':
+      return ctxMenuIcon(8)
+    case 'page_info':
+      return ctxMenuIcon(22)
+    case 'mark_ad':
+      return ctxMenuIcon(23)
+    case 'copy_link_text':
+      return ctxMenuIcon(29)
+    case 'share':
+      return ctxMenuIcon(31)
+    case 'share_image':
+      return ctxMenuIcon(33)
+    case 'scan_qr':
+      return ctxMenuIcon(34)
+    case 'free_select':
+      return ctxMenuIcon(35)
+    case 'download_image':
+      return ctxMenuIcon(38)
+    case 'copy_image':
+      return ctxMenuIcon(39)
+    default:
+      return ctxMenuIcon(36)
+  }
 }
 
 // 尾段（hiddenctxmenus 设置键）：
@@ -118,7 +214,8 @@ export class ContextMenuState {
 //   · 菜单在根层绘制，位于顶栏/底栏之上，不受 Web 视口边界裁剪；
 //   · 卡片宽 min(240vp, min(根区宽,根区高)/7*4)，高 ≤ 根区高 3/5（超出内部滚动）；
 //   · 18vp 圆角、上下 12vp 内边距、1vp 描边、menu_text/ctx_menu_bg 配色；
-//   · 条目 14fp、行高 18vp、左右 16vp、上下 12vp；
+//   · 条目行：左 16vp、右 16vp、上 12vp、下 12vp；行首 20vp 图标（与文字间距 12vp，
+//     随文字色着色、垂直居中），文字 14fp、行高 22vp、单行省略；
 //   · 定位（锚点为窗口坐标，触点为锚点）：
 //       横向：锚点过根区半宽 → 卡片右缘贴触点左侧，否则左缘贴触点右侧；
 //             卡片整体钳在 [12vp, 根区宽 - 卡片宽 - 12vp]；
@@ -195,15 +292,21 @@ export struct ContextMenuPopup {
           Scroll() {
             Column() {
               ForEach(this.menu.entries, (entry: CtxMenuEntry) => {
-                Text(entry.label)
-                  .fontSize(14)
-                  .fontColor($r('app.color.menu_text'))
-                  .lineHeight(18)
+                Row() {
+                  UiaIcon({ icon: ctxMenuIcon(entry.id), iconSize: 20, iconColor: $r('app.color.menu_text') })
+                    .margin({ right: 12 })
+                  Text(entry.label)
+                    .fontSize(14)
+                    .fontColor($r('app.color.menu_text'))
+                    .lineHeight(22)
+                    .layoutWeight(1)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .textAlign(TextAlign.Start)
+                }
                   .width('100%')
                   .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .textAlign(TextAlign.Start)
+                  .alignItems(VerticalAlign.Center)
                   .onClick(() => {
                     this.menu.hide()
                     entry.action()

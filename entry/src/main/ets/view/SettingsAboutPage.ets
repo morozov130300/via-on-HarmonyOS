@@ -2,7 +2,7 @@ import { showViaToastOptions } from '../components/ViaToast'
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { pasteboard } from '@kit.BasicServicesKit'
-import { bundleManager, common, Want } from '@kit.AbilityKit'
+import { bundleManager, common, OpenLinkOptions, Want } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { TabStore } from '../common/TabStore'
 import { UpdateChecker } from '../common/UpdateChecker'
@@ -15,6 +15,9 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 const PRIVACY_POLICY_URL: string = 'https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2088394613189516032'
 const PUBLIC_REPOSITORY_URL: string = 'https://github.com/morozov130300/via-on-HarmonyOS'
 const CONTACT_EMAIL: string = 'jihuanyu417@126.com'
+const QQ_GROUP_NUMBER: string = '1137069520'
+const QQ_GROUP_JOIN_URL: string =
+  `mqqapi://card/show_pslcard?src_type=internal&version=1&card_type=group&uin=${QQ_GROUP_NUMBER}`
 
 @ComponentV2
 export struct SettingsAboutPage {
@@ -145,7 +148,7 @@ export struct SettingsAboutPage {
           this.AboutRow('检查更新', () => {
             this.checkUpdate()
           }, 'ssi_d_12')
-          this.AboutValueRow('QQ 群组', '1137069520', 'ssi_d_6')
+          this.AboutQqGroupRow()
           this.AboutRow('通过邮件联系我', () => {
             this.copyEmail()
           }, 'ssi_d_13')
@@ -273,6 +276,60 @@ export struct SettingsAboutPage {
     .width('100%')
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .alignItems(HorizontalAlign.Start)
+  }
+
+  // QQ 群号右侧提供加入按钮，点击直接拉起 QQ 群聊
+  @Builder
+  AboutQqGroupRow() {
+    Column() {
+      Text('QQ 群组')
+        .fontSize(15)
+        .fontColor($r('app.color.fg'))
+        .maxLines(1)
+      Row({ space: 10 }) {
+        Text(QQ_GROUP_NUMBER)
+          .fontSize(13)
+          .fontColor($r('app.color.fg_secondary'))
+          .maxLines(1)
+        Button({ type: ButtonType.Capsule, stateEffect: true }) {
+          Text($r('app.string.join_qq_group'))
+            .fontSize(13)
+            .fontColor(Color.White)
+            .fontWeight(FontWeight.Medium)
+            .maxLines(1)
+        }
+        .height(32)
+        .padding({ left: 12, right: 12, top: 0, bottom: 0 })
+        .backgroundColor($r('app.color.accent'))
+        .onClick(() => {
+          this.joinQqGroup()
+        })
+      }
+      .margin({ top: 2 })
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  // 通过 QQ 应用链接直接打开群卡片；openLink 无匹配时退回隐式 Want
+  private joinQqGroup(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const options: OpenLinkOptions = { appLinkingOnly: false }
+    try {
+      context.openLink(QQ_GROUP_JOIN_URL, options).catch(() => {
+        context.startAbility({ uri: QQ_GROUP_JOIN_URL } as Want).catch(() => {
+          this.showQqLaunchFail()
+        })
+      })
+    } catch (error) {
+      this.showQqLaunchFail()
+    }
+  }
+
+  private showQqLaunchFail(): void {
+    showViaToastOptions(this.getUIContext(), { message: '无法拉起 QQ，请确认已安装 QQ' })
   }
 
   private copyRepositoryUrl(): void {
