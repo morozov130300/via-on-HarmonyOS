@@ -99,7 +99,9 @@ export struct UiaIcon {
       Image(`file://${this.skinPath()}`)
         .width(this.iconSize)
         .height(this.iconSize)
-        .objectFit(ImageFit.Contain)
+        // 取中心正方形并缩到 96×96 解码，再铺满图标槽（大图不整张解码）
+        .sourceSize({ width: 96, height: 96 })
+        .objectFit(ImageFit.Cover)
         .fillColor(this.iconColor)
         .colorFilter(this.tintMatrix)
         .rotate({ angle: this.rotateDeg })

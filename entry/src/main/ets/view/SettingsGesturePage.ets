@@ -284,6 +284,7 @@ export struct SettingsGesturePage {
     Column() {
       UiaIcon({
         icon: icon,
+        iconName: 'ic_' + target,
         iconSize: 22,
         iconColor: $r('app.color.accent'),
         rotateDeg: rotate
@@ -305,7 +306,8 @@ export struct SettingsGesturePage {
   @Builder
   PreviewTabsSlot() {
     Stack() {
-      UiaIcon({ icon: $r('app.media.uia_ic_tabs'), iconSize: 22, iconColor: $r('app.color.accent') })
+      UiaIcon({ icon: $r('app.media.uia_ic_tabs'), iconSize: 22, iconColor: $r('app.color.accent'),
+        iconName: 'ic_tabs' })
       Text('1')
         .fontSize(11)
         .fontWeight(FontWeight.Bold)

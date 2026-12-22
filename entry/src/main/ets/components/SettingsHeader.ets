@@ -25,7 +25,8 @@ export struct SettingsHeader {
     Column() {
       Row() {
         Stack({ alignContent: Alignment.Center }) {
-          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
+          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon'),
+            iconName: 'ic_back2' })
         }
           .width(48)
           .height(52)

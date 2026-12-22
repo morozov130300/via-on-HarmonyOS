@@ -2407,13 +2407,12 @@ export struct TabWeb {
       return false
     }
     const anchor = this.contextMenuAnchor(event.param.x(), event.param.y())
-    // 主页文档：收藏链接走主页收藏菜单，其余不弹
+    // 主页文档：收藏链接走主页收藏菜单；logo（via://bookmarks）、
+    // 空白区域等非收藏元素一律不弹菜单
     if (this.homeDocAlive) {
-      const handled = this.openHomeFavMenu(event.param.getLinkUrl(), anchor[0], anchor[1])
-      if (handled) {
-        event.result.closeContextMenu()
-      }
-      return handled
+      this.openHomeFavMenu(event.param.getLinkUrl(), anchor[0], anchor[1])
+      event.result.closeContextMenu()
+      return true
     }
     const link = event.param.getLinkUrl()
     const src = event.param.getSourceUrl()

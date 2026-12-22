@@ -5,6 +5,7 @@ import { repaintTransparentFaviconCache } from '../common/FavIcons'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { AppSettings, SavedTab, applyOrientationSetting } from '../common/Settings'
+import { SkinStore } from '../common/SkinStore'
 import { ensureBuiltinTranslateScript } from '../common/BuiltinScripts'
 import { LogFileService } from '../common/LogFileService'
 import Logger from '../common/Logger'
@@ -995,6 +996,8 @@ struct Index {
       return
     }
     await this.settings.init(context)
+    // 皮肤目录在启动时快照生效，选择新皮肤后需重启应用
+    SkinStore.getInstance().loadSkin(this.settings.skin)
     // 确保内置整页翻译脚本存在（id -101）
     ensureBuiltinTranslateScript(context as common.UIAbilityContext, this.settings)
     // 日志文件服务：开关状态读自 AppSettings，注入 Logger 的写盘 sink 与详细日志判定

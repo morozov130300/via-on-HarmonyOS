@@ -187,6 +187,20 @@ export struct AddressBar {
     return this.siteIcon()
   }
 
+  // 左图标对应的皮肤文件名：阅读提示 / 隐身安全 / 安全 / 普通站点
+  private leftIconName(): string {
+    if (this.readerHint) {
+      return 'ic_reader'
+    }
+    if (this.tab.incognito && this.tab.url.startsWith('https://')) {
+      return 'ic_incognito_mode'
+    }
+    if (this.tab.url.startsWith('https://')) {
+      return 'ic_lock'
+    }
+    return 'ic_search'
+  }
+
   // 加载中→停止，主页→扫码，其余→刷新
   private actionIcon(): Resource {
     if (this.tab.loading) {
@@ -196,6 +210,17 @@ export struct AddressBar {
       return $r('app.media.uia_ic_addr_scan')
     }
     return $r('app.media.uia_ic_refresh')
+  }
+
+  // 右图标对应的皮肤文件名：加载中 / 主页扫码 / 刷新
+  private actionIconName(): string {
+    if (this.tab.loading) {
+      return 'ic_close'
+    }
+    if (this.tab.isHomePage()) {
+      return 'ic_scan'
+    }
+    return 'ic_reload'
   }
 
   private onAction(): void {
@@ -440,7 +465,8 @@ export struct AddressBar {
   build() {
     Row() {
       Stack() {
-        UiaIcon({ icon: this.leftIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
+        UiaIcon({ icon: this.leftIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon,
+          iconName: this.leftIconName() })
           .scale({ x: this.pulseScale, y: this.pulseScale })
           .accessibilityText(this.readerHint
             ? $r('app.string.open_reader_mode') : $r('app.string.site_info'))
@@ -505,7 +531,8 @@ export struct AddressBar {
       // 嗅探数据采集（tab.sniffedMedia）不受开关影响，菜单入口始终可用
       if (this.settings.autoSniffButton && this.tab.sniffedMedia.length > 0) {
         Stack() {
-          UiaIcon({ icon: $r('app.media.uia_ic_resource'), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
+          UiaIcon({ icon: $r('app.media.uia_ic_resource'), iconSize: ICON_SIZE, iconColor: this.chromeIcon,
+            iconName: 'ic_resource' })
         }
         .width(ICON_SLOT)
         .height('100%')
@@ -521,7 +548,8 @@ export struct AddressBar {
       }
 
       Stack() {
-        UiaIcon({ icon: this.actionIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon })
+        UiaIcon({ icon: this.actionIcon(), iconSize: ICON_SIZE, iconColor: this.chromeIcon,
+          iconName: this.actionIconName() })
       }
       .width(ICON_SLOT)
       .height('100%')

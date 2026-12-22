@@ -20,6 +20,9 @@ export class SkinEntry {
 // lb.a.a()：图标查询 = 当前皮肤目录下 <name>.png（仅 ic_ 前缀），96x96 位图
 export class SkinStore {
   private static instance: SkinStore | null = null
+  // 当前生效的皮肤目录名：应用启动时按设置快照一次，选择新皮肤后需重启才生效
+  private activeSkin: string | null = null
+  private iconPathCache: Map<string, string | null> = new Map<string, string | null>()
 
   private constructor() {
   }
@@ -29,6 +32,21 @@ export class SkinStore {
       SkinStore.instance = new SkinStore()
     }
     return SkinStore.instance
+  }
+
+  // 冷启动加载当前皮肤（空串 = 默认皮肤）
+  loadSkin(name: string): void {
+    if (this.activeSkin !== name) {
+      this.activeSkin = name
+      this.iconPathCache.clear()
+    }
+  }
+
+  private currentSkin(): string {
+    if (this.activeSkin === null) {
+      this.activeSkin = AppSettings.getInstance().skin
+    }
+    return this.activeSkin
   }
 
   // skins 根目录（外部私有目录不可用时回退 filesDir）
@@ -53,6 +71,10 @@ export class SkinStore {
       }
       const names = fileIo.listFileSync(dir)
       for (const name of names) {
+        // 隐藏内部临时目录（导入中的解压目录与备份目录）
+        if (name.startsWith('.')) {
+          continue
+        }
         const path = `${dir}/${name}`
         try {
           const stat = fileIo.statSync(path)
@@ -103,18 +125,25 @@ export class SkinStore {
   // 当前皮肤下 <iconName>.png 存在则返回绝对路径，否则 null
   // （仅 ic_ 前缀名走皮肤，96x96 解码）
   skinIconPath(context: common.Context, iconName: string): string | null {
-    const skin = AppSettings.getInstance().skin
+    const skin = this.currentSkin()
     if (skin === '' || iconName === '' || !iconName.startsWith('ic_')) {
       return null
+    }
+    const cached = this.iconPathCache.get(iconName)
+    if (cached !== undefined) {
+      return cached
     }
     const path = `${this.skinPath(context, skin)}/${iconName}.png`
     try {
       if (fileIo.accessSync(path)) {
+        this.iconPathCache.set(iconName, path)
         return path
       }
     } catch (error) {
+      this.iconPathCache.set(iconName, null)
       return null
     }
+    this.iconPathCache.set(iconName, null)
     return null
   }
 

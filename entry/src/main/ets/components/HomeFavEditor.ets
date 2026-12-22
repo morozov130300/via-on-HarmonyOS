@@ -237,6 +237,7 @@ export struct HomeFavEditor {
         // by：返回 48dp（dimen g）pad13（dimen e），src b0、tint attr a_
         UiaIcon({
           icon: $r('app.media.uia_ic_back'),
+          iconName: 'ic_back2',
           iconSize: 22,
           iconColor: $r('app.color.menu_icon'),
           imageDraggable: false
@@ -287,6 +288,7 @@ export struct HomeFavEditor {
               Stack() {
                 UiaIcon({
                   icon: $r('app.media.uia_ic_add'),
+                  iconName: 'ic_add',
                   iconSize: 18,
                   iconColor: $r('app.color.home_fav_placeholder_tint'),
                   imageDraggable: false
@@ -306,6 +308,7 @@ export struct HomeFavEditor {
             if (this.pickedIcon !== null && this.pickedIcon !== '') {
               UiaIcon({
                 icon: $r('app.media.uia_ic_fav_clear'),
+                iconName: 'ic_close',
                 iconSize: 28,
                 iconColor: '#FFFFFFFF',
                 imageDraggable: false
@@ -700,6 +703,7 @@ struct FavManageCell {
         // bz × 徽标：UiaIcon 纯白 + opacity 0.267 = tint #55ffffff × alpha 0.8
         UiaIcon({
           icon: $r('app.media.uia_ic_fav_clear'),
+          iconName: 'ic_close',
           iconSize: 28,
           iconColor: '#FFFFFFFF',
           imageDraggable: false

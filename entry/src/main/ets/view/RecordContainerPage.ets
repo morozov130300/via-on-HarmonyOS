@@ -158,7 +158,8 @@ export struct RecordContainerPage {
           // 返回键与三个标签共用同一行，标签紧接返回键排列。
           Row() {
             Stack({ alignContent: Alignment.Center }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon') })
+              UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.appbar_icon'),
+                iconName: 'ic_back2' })
             }
               .width(48)
               .height(54)

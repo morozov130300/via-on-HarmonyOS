@@ -23,6 +23,7 @@ export struct SwipeNavIndicator {
       Row() {
         UiaIcon({
           icon: $r('app.media.uia_ic_back'),
+          iconName: this.forward ? 'ic_forward' : 'ic_back',
           iconSize: 24,
           iconColor: '#FFFFFF',
           rotateDeg: this.forward ? 180 : 0

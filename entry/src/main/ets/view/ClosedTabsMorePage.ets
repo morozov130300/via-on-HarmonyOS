@@ -133,7 +133,8 @@ export struct ClosedTabsMorePage {
   HeaderBar() {
     Row() {
       Stack({ alignContent: Alignment.Center }) {
-        UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg') })
+        UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg'),
+          iconName: 'ic_back2' })
       }
         .width(44)
         .height(43)

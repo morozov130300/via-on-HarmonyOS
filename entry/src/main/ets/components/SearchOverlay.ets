@@ -663,7 +663,7 @@ export struct SearchOverlay {
       // 1) 引擎选择：点弹引擎单选
       this.IconSlot($r('app.media.uia_ic_url_engine'), $r('app.string.search_engine'), () => {
         this.openEngineDialog()
-      })
+      }, 0, 'ic_search')
       // 2) 引擎名 chip：仅命中引擎快捷词时显示；
       // 16sp + 1dp 描边 + 4dp 圆角，空输入恒隐藏
       if (this.qualifiedEngineId !== 0) {
@@ -717,17 +717,17 @@ export struct SearchOverlay {
           setTimeout(() => {
             this.clearButtonArmed = false
           }, 300)
-        })
+        }, 0, 'ic_close')
       }
       // 5) 展开文本：全屏编辑器
       this.IconSlot($r('app.media.uia_ic_url_expand'), $r('app.string.url_input_expand_text'), () => {
         this.expandDraft = this.inputText
         this.showExpandEditor = true
-      })
+      }, 0, 'ic_expand_text')
       // 6) 前往：返回图标旋转 180°（箭头朝右），与工具栏前进按钮同一画法
       this.IconSlot($r('app.media.uia_ic_back'), $r('app.string.search'), (): void => {
         this.commit(this.inputText)
-      }, 180)
+      }, 180, 'ic_go')
     }
     .width('100%')
     .height(URL_BAR_HEIGHT)
@@ -739,10 +739,11 @@ export struct SearchOverlay {
   // ImageView 48×48dp、padding 13dp（实图 22dp）、圆形按压背景；
   // 自定义背景色时染 fgOnCustomBg
   @Builder
-  IconSlot(icon: Resource, desc: Resource, action: () => void, rotateDeg: number = 0) {
+  IconSlot(icon: Resource, desc: Resource, action: () => void, rotateDeg: number = 0,
+    iconName: string = '') {
     Stack() {
       UiaIcon({ icon: icon, iconSize: URL_ICON_SIZE, iconColor: this.inputIconFg(),
-        rotateDeg: rotateDeg })
+        rotateDeg: rotateDeg, iconName: iconName })
     }
     .width(URL_BAR_HEIGHT)
     .height(URL_BAR_HEIGHT)
@@ -830,6 +831,7 @@ export struct SearchOverlay {
       // 左图标：按类型 —— 收藏1/书签2/标签页4/历史8,32/其它
       Stack() {
         UiaIcon({ icon: this.suggestIcon(row.type), iconSize: URL_ICON_SIZE,
+          iconName: this.suggestIconName(row.type),
           iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
       }
       .width(URL_BAR_HEIGHT)
@@ -856,6 +858,7 @@ export struct SearchOverlay {
       // 右箭头：填入文本，贴底布局时旋转 -90°
       Stack() {
         UiaIcon({ icon: $r('app.media.uia_ic_sug_fill'), iconSize: URL_ICON_SIZE,
+          iconName: 'ic_fill_url',
           iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
           .rotate({ angle: this.barAtTop ? 0 : -90 })
       }
@@ -912,6 +915,23 @@ export struct SearchOverlay {
       return $r('app.media.uia_ic_sug_c_')
     }
     return $r('app.media.uia_ic_sug_de')
+  }
+
+  // 建议行左图标的皮肤文件名：收藏 / 书签 / 标签页 / 历史 / 网页
+  private suggestIconName(type: number): string {
+    if (type === 1) {
+      return 'ic_favorite'
+    }
+    if (type === 2) {
+      return 'ic_bookmark'
+    }
+    if (type === 4) {
+      return 'ic_tab'
+    }
+    if (type === 8 || type === 32) {
+      return 'ic_history'
+    }
+    return 'ic_webpage'
   }
 
   // 把建议文本填入输入框并把光标移到末尾
@@ -1118,12 +1138,12 @@ export struct SearchOverlay {
         // 收起（w0.d3：drawable A/ic_collapse_text）
         this.IconSlot($r('app.media.uia_ic_url_collapse'), $r('app.string.url_input_collapse_text'), () => {
           this.applyExpandDraft(false)
-        })
+        }, 0, 'ic_collapse_text')
         Blank()
         // 前往（w0.c3：drawable j0 = a3，b2 旋转 180°，箭头朝右；同工具栏前进画法）
         this.IconSlot($r('app.media.uia_ic_back'), $r('app.string.search'), (): void => {
           this.applyExpandDraft(true)
-        }, 180)
+        }, 180, 'ic_go')
       }
       .width('100%')
       .height(URL_BAR_HEIGHT)

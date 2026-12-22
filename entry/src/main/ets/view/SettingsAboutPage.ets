@@ -281,36 +281,36 @@ export struct SettingsAboutPage {
   // QQ 群号右侧提供加入按钮，点击直接拉起 QQ 群聊
   @Builder
   AboutQqGroupRow() {
-    Column() {
+    Row() {
+      Column() {
       Text('QQ 群组')
         .fontSize(15)
         .fontColor($r('app.color.fg'))
         .maxLines(1)
-      Row({ space: 10 }) {
         Text(QQ_GROUP_NUMBER)
           .fontSize(13)
           .fontColor($r('app.color.fg_secondary'))
           .maxLines(1)
-        Button({ type: ButtonType.Capsule, stateEffect: true }) {
-          Text($r('app.string.join_qq_group'))
-            .fontSize(13)
-            .fontColor(Color.White)
-            .fontWeight(FontWeight.Medium)
-            .maxLines(1)
-        }
-        .height(32)
-        .padding({ left: 12, right: 12, top: 0, bottom: 0 })
-        .backgroundColor($r('app.color.accent'))
-        .onClick(() => {
-          this.joinQqGroup()
-        })
       }
-      .margin({ top: 2 })
-      .alignItems(VerticalAlign.Center)
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
+        Text($r('app.string.join_qq_group'))
+          .fontSize(13)
+          .fontColor(Color.White)
+          .fontWeight(FontWeight.Medium)
+          .maxLines(1)
+      }
+      .height(32)
+      .padding({ left: 12, right: 12, top: 0, bottom: 0 })
+      .backgroundColor($r('app.color.accent'))
+      .onClick(() => {
+        this.joinQqGroup()
+      })
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 13, bottom: 13 })
-    .alignItems(HorizontalAlign.Start)
+    .alignItems(VerticalAlign.Center)
   }
 
   // 通过 QQ 应用链接直接打开群卡片；openLink 无匹配时退回隐式 Want

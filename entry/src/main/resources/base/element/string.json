@@ -2922,11 +2922,11 @@
     },
     {
       "name": "skin_help_ui",
-      "value": "界面图标"
+      "value": "界面图标 (88x88)"
     },
     {
       "name": "skin_help_menu",
-      "value": "菜单图标"
+      "value": "菜单图标 (104x104)"
     }
   ]
 }

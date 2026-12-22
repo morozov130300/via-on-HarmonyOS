@@ -209,6 +209,7 @@ export struct TabPanel {
                   if (tab.isHomePage()) {
                     // 主页标签走默认网页图标（无公开地球图标位）
                     UiaIcon({ icon: $r('app.media.uia_ic_globe'),
+                      iconName: 'ic_webpage',
                       iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else if (tab.icon !== null) {
                     // 优先显示捕获的站点图标
@@ -219,6 +220,7 @@ export struct TabPanel {
                   } else if (this.faviconFailed[tab.id] === true) {
                     // 默认网页图标
                     UiaIcon({ icon: $r('app.media.uia_ic_webpage'),
+                      iconName: 'ic_webpage',
                       iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else {
                     Image(this.faviconUrl(tab.url))
@@ -397,6 +399,7 @@ export struct TabPanel {
         //   全宽 × 48dp、padding 全 13dp、22dp 图标 FIT_CENTER、底色按下态。
         Row() {
           UiaIcon({ icon: $r('app.media.uia_ic_add'),
+            iconName: 'ic_add',
             iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
         }
         .width('100%')

@@ -13,6 +13,7 @@ import { isUrlLike, normalizeUrl } from '../common/SearchEngines'
 import { deleteFaviconCache, HOME_FAVICON_UPDATED_EVENT_ID, saveImageFaviconCache } from '../common/FavIcons'
 import { HomeDocSource, HOME_FAV_MENU_EVENT_ID } from '../common/HomePageDoc'
 import { HomeFavEditor } from './HomeFavEditor'
+import { showViaConfirm } from './ViaConfirmDialog'
 import { ContextMenuState, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
 import { computeDialogWidthVp } from './UiaDialogCard'
 import { showViaToastOptions } from './ViaToast'
@@ -106,6 +107,9 @@ export struct HomeFavHost {
   private openFavContextMenu(item: HomeFavRec, xVp: number, yVp: number): void {
     const anchor: number[] = [xVp, yVp]
     const networkLink = item.url.startsWith('http://') || item.url.startsWith('https://')
+    // 非可分享地址（脚本/内部/本地文件链接）不提供复制链接与分享
+    const shareable = item.url !== '' && !item.url.startsWith('folder://') &&
+      !item.url.startsWith('v://') && !item.url.startsWith('file://')
     const candidates: CtxMenuEntry[] = []
     if (networkLink) {
       candidates.push(new CtxMenuEntry(0, $r('app.string.open_in_background'), (): void => {
@@ -122,18 +126,29 @@ export struct HomeFavHost {
       this.openEditDialog(item)
     }))
     candidates.push(new CtxMenuEntry(15, $r('app.string.delete'), (): void => {
-      this.db.deleteHomeFav(item.id).then(() => {
-        this.notifyFavsChanged()
-      }).catch(() => {
-        console.error('delete home fav failed')
+      showViaConfirm(this.getUIContext(), {
+        message: $r('app.string.delete_confirm_tpl',
+          item.title !== '' ? item.title : item.url),
+        confirm: {
+          value: $r('app.string.delete'),
+          action: (): void => {
+            this.db.deleteHomeFav(item.id).then(() => {
+              this.notifyFavsChanged()
+            }).catch(() => {
+              console.error('delete home fav failed')
+            })
+          }
+        }
       })
     }))
-    candidates.push(new CtxMenuEntry(3, $r('app.string.copy_link'), (): void => {
-      this.copyText(item.url)
-    }))
-    candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
-      this.shareLink(item.url)
-    }))
+    if (shareable) {
+      candidates.push(new CtxMenuEntry(3, $r('app.string.copy_link'), (): void => {
+        this.copyText(item.url)
+      }))
+      candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
+        this.shareLink(item.url)
+      }))
+    }
     this.ctxCandidates = candidates
     this.ctxAnchorX = anchor[0]
     this.ctxAnchorY = anchor[1]

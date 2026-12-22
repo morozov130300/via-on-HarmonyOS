@@ -1118,7 +1118,8 @@ export struct DesktopModePage {
             })
             // a6.e 添加例外网站
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
                 .fontColor($r('app.color.fg'))
@@ -1606,7 +1607,8 @@ export struct UaExceptionPage {
             })
             // a6.e 添加例外网站（message bi）
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
                 .fontColor($r('app.color.fg'))
@@ -2213,7 +2215,8 @@ export struct ImageSettingPage {
             })
             // a6.e 添加例外网站
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
                 .fontColor($r('app.color.fg'))
@@ -2751,7 +2754,8 @@ export struct JavaScriptSettingPage {
             })
             // a6.e 添加例外网站
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
                 .fontColor($r('app.color.fg'))

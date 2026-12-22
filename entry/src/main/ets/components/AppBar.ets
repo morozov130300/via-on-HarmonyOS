@@ -8,8 +8,11 @@ export interface AppBarSlots {
   title: ResourceStr
   rightText?: ResourceStr
   rightIcon?: Resource | null
+  // 右侧动作图标的皮肤文件名（如 ic_add）；空串走默认资源
+  rightIconName?: string
   rightText2?: ResourceStr
   rightIcon2?: Resource | null
+  rightIcon2Name?: string
   // 各页面为右上动作键设置 contentDescription（如加号键=「添加脚本」）
   rightIconDesc?: Resource
   rightIcon2Desc?: Resource
@@ -40,8 +43,10 @@ export class AppBar {
   @Trace title: ResourceStr = ''
   @Trace rightText: ResourceStr = ''
   @Trace rightIcon: Resource | null = null
+  @Trace rightIconName: string = ''
   @Trace rightText2: ResourceStr = ''
   @Trace rightIcon2: Resource | null = null
+  @Trace rightIcon2Name: string = ''
   @Trace rightIconDesc: Resource | null = null
   @Trace rightIcon2Desc: Resource | null = null
   @Trace dark: boolean = false
@@ -76,8 +81,10 @@ export class AppBar {
     this.title = slots.title
     this.rightText = slots.rightText ?? ''
     this.rightIcon = slots.rightIcon ?? null
+    this.rightIconName = slots.rightIconName ?? ''
     this.rightText2 = slots.rightText2 ?? ''
     this.rightIcon2 = slots.rightIcon2 ?? null
+    this.rightIcon2Name = slots.rightIcon2Name ?? ''
     this.rightIconDesc = slots.rightIconDesc ?? null
     this.rightIcon2Desc = slots.rightIcon2Desc ?? null
     this.backAction = slots.onBack ?? null
@@ -152,11 +159,11 @@ export struct AppBarHeader {
   @Local dividerHeight: number = 1
 
   @Builder
-  BarIcon(icon: Resource, size: number, fallbackColor: ResourceColor) {
+  BarIcon(icon: Resource, size: number, fallbackColor: ResourceColor, iconName: string = '') {
     if (isSymbolResource(icon)) {
       AppIcon({ icon: icon, iconSize: size, iconColor: fallbackColor })
     } else {
-      UiaIcon({ icon: icon, iconSize: size, iconColor: fallbackColor })
+      UiaIcon({ icon: icon, iconSize: size, iconColor: fallbackColor, iconName: iconName })
     }
   }
 
@@ -185,7 +192,8 @@ export struct AppBarHeader {
       Column() {
         Row() {
           Stack({ alignContent: Alignment.Center }) {
-            UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: this.fgColor() })
+            UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: this.fgColor(),
+              iconName: 'ic_back2' })
           }            .width(48)
             .height(52)
             .padding({ left: 13, right: 13 })
@@ -209,7 +217,7 @@ export struct AppBarHeader {
             .layoutWeight(1)
           if (this.bar.rightIcon2 !== null) {
             Stack({ alignContent: Alignment.Center }) {
-              this.BarIcon(this.bar.rightIcon2, 22, this.fgColor())
+              this.BarIcon(this.bar.rightIcon2, 22, this.fgColor(), this.bar.rightIcon2Name)
             }
               .width(48)
               .height(52)
@@ -235,7 +243,7 @@ export struct AppBarHeader {
           }
           if (this.bar.rightIcon !== null) {
             Stack({ alignContent: Alignment.Center }) {
-              this.BarIcon(this.bar.rightIcon, 22, this.fgColor())
+              this.BarIcon(this.bar.rightIcon, 22, this.fgColor(), this.bar.rightIconName)
             }
               .width(48)
               .height(52)

@@ -27,7 +27,8 @@ export struct SettingsAiPromptsPage {
     AppBar.show({
       title: $r('app.string.ai_prompts'),
       // 右上角加号「新建」→ 弹类型选择（系统提示词/消息模板）
-      rightIcon: $r('app.media.uia_ic_add'),
+        rightIcon: $r('app.media.uia_ic_add'),
+        rightIconName: 'ic_add',
       onRight: () => {
         this.pickNewType()
       },

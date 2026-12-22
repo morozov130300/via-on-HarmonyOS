@@ -107,7 +107,8 @@ export struct FontPage {
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.orig_jn'),
-      rightIcon: $r('app.media.uia_ic_add'),
+        rightIcon: $r('app.media.uia_ic_add'),
+        rightIconName: 'ic_add',
       onBack: () => {
         this.navPathStack.pop()
       },

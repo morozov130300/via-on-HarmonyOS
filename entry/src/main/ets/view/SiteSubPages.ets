@@ -611,7 +611,8 @@ export struct FontSizePage {
 
             // a6.e 添加例外网站（a6.f：18dp 图标 + drawablePadding 18 + 14sp 文字，pad 16/20）
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
                 .fontColor($r('app.color.fg'))
@@ -1055,7 +1056,8 @@ export struct PermissionPage {
             if (this.permShape(this.pageKind) !== PERM_SHAPE_SINGLE) {
               // a6.e 添加例外网站（lb.b + Rd 加号图标）
               Row({ space: 18 }) {
-                UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg') })
+                UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                  iconName: 'ic_add' })
                 Text($r('app.string.orig_bc'))
                   .fontSize(14)
                   .fontColor($r('app.color.fg'))
@@ -2382,7 +2384,8 @@ export struct AdBlockExceptionPage {
             })
             // a6.e 添加例外网站
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
                 .fontColor($r('app.color.fg'))

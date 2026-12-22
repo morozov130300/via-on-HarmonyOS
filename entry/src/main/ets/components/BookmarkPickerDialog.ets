@@ -215,9 +215,11 @@ export struct BookmarkPickerDialog {
               Row({ space: 12 }) {
                 // 文件夹用文件夹图标，书签用站点 favicon
                 if (entry.isFolder) {
-                  UiaIcon({ icon: $r('app.media.uia_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg') })
+                  UiaIcon({ icon: $r('app.media.uia_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
+                    iconName: 'ic_bookmark' })
                 } else {
-                  UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg') })
+                  UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg'),
+                    iconName: 'ic_webpage' })
                 }
                 Column({ space: 2 }) {
                   Text(entry.title.trim() === '' ? '无标题' : entry.title)

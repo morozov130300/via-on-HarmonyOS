@@ -955,7 +955,8 @@ export struct AiPanel {
       Row() {
         if (this.multiSelect) {
           Row() {
-            UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 24, iconColor: $r('app.color.fg') })
+            UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 24, iconColor: $r('app.color.fg'),
+              iconName: 'ic_close' })
               .onClick(() => {
                 this.exitMultiSelect()
               })
@@ -993,7 +994,8 @@ export struct AiPanel {
               })
           } else {
             // 新建主题（描述「新主题」）
-            UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 24, iconColor: $r('app.color.fg') })
+            UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 24, iconColor: $r('app.color.fg'),
+              iconName: 'ic_add' })
               .accessibilityText($r('app.string.ai_new_topic'))
               .onClick(() => {
                 this.t0('')
@@ -1083,7 +1085,8 @@ export struct AiPanel {
       // 工具栏（a2.C1 linearLayout）
       Row() {
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 24, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 24, iconColor: $r('app.color.fg'),
+            iconName: 'ic_back2' })
             .onClick(() => {
               this.page = 0
             })
@@ -1204,14 +1207,16 @@ export struct AiPanel {
         Scroll() {
           Row() {
             Row({ space: 4 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 16, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 16, iconColor: $r('app.color.fg'),
+                iconName: 'ic_webpage' })
               Text(this.attachment.title === '' ? this.attachment.url : this.attachment.title)
                 .fontSize('12fp')
                 .fontColor($r('app.color.fg'))
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .constraintSize({ minWidth: 0, maxWidth: 120 })
-              UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 16, iconColor: $r('app.color.fg') })
+              UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 16, iconColor: $r('app.color.fg'),
+                iconName: 'ic_close' })
                 .onClick(() => {
                   this.attachment = null
                   this.v0()
@@ -1258,7 +1263,8 @@ export struct AiPanel {
           if (this.busy) {
             // 停止（描述「停止」）
             Row() {
-              UiaIcon({ icon: $r('app.media.uia_ic_stop'), iconSize: 20, iconColor: Color.White })
+              UiaIcon({ icon: $r('app.media.uia_ic_stop'), iconSize: 20, iconColor: Color.White,
+                iconName: 'ic_stop' })
             }
             .width(32)
             .height(32)
@@ -1273,7 +1279,8 @@ export struct AiPanel {
           } else {
             // 发送（描述「发送」）
             Row() {
-              UiaIcon({ icon: $r('app.media.uia_ai_send'), iconSize: 20, iconColor: Color.White })
+              UiaIcon({ icon: $r('app.media.uia_ai_send'), iconSize: 20, iconColor: Color.White,
+                iconName: 'ic_send' })
             }
             .width(32)
             .height(32)
@@ -1359,7 +1366,8 @@ export struct AiPanel {
     Column() {
       Row() {
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 24, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 24, iconColor: $r('app.color.fg'),
+            iconName: 'ic_back2' })
             .onClick(() => {
               this.closePreview()
             })

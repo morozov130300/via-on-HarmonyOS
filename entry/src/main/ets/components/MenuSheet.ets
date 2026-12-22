@@ -1749,7 +1749,8 @@ export struct MenuSheet {
       Row() {
         // by 返回（54x48、padding 13、drawable/p 按压 18dp 圆角灰底）：收面板/搜索并回表单页
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg'),
+            iconName: 'ic_back2' })
         }
         .width(54)
         .height(48)
@@ -1792,7 +1793,8 @@ export struct MenuSheet {
         }
         // cg 搜索图标（48x48、padding 13、drawable/r 按压椭圆灰底）：切换搜索输入显隐
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg'),
+            iconName: 'ic_menu_find' })
         }
         .width(48)
         .height(48)
@@ -1813,6 +1815,7 @@ export struct MenuSheet {
         Row() {
           UiaIcon({
             icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
+            iconName: 'ic_add',
             rotateDeg: this.abShowNewFolder ? 45 : 0
           })
         }
@@ -1843,7 +1846,8 @@ export struct MenuSheet {
       if (this.abShowNewFolder) {
         Row() {
           Row() {
-            UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg') })
+            UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg'),
+              iconName: 'ic_folder' })
           }
           .width(54)
           .height(48)
@@ -1922,6 +1926,7 @@ export struct MenuSheet {
         if (row.hasChildren && this.abFolderSearch.trim() === '') {
           UiaIcon({
             icon: row.expanded ? $r('app.media.uia_ic_folder_expand') : $r('app.media.uia_ic_folder_collapse'),
+            iconName: row.expanded ? 'ic_folder_open' : 'ic_folder',
             iconSize: 16, iconColor: $r('app.color.fg')
           })
             .width(48)
@@ -1932,7 +1937,8 @@ export struct MenuSheet {
         } else {
           Row().width(48).height(48)
         }
-        UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 20, iconColor: $r('app.color.fg') })
+        UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 20, iconColor: $r('app.color.fg'),
+          iconName: 'ic_folder' })
         Text(row.id === 0 ? $r('app.string.root_folder') : row.title)
           .fontSize('14fp')
           .fontColor($r('app.color.fg'))
@@ -2303,7 +2309,8 @@ export struct MenuSheet {
       Blank()
         .layoutWeight(3)
       Column() {
-        UiaIcon({ icon: $r('app.media.uia_ic_exit'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
+        UiaIcon({ icon: $r('app.media.uia_ic_exit'), iconSize: 22, iconColor: $r('app.color.menu_icon'),
+          iconName: 'ic_exit' })
       }
       .layoutWeight(1)
       .height(48)
@@ -2316,7 +2323,8 @@ export struct MenuSheet {
       })
 
       Column() {
-        UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 22, iconColor: $r('app.color.menu_icon') })
+        UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 22, iconColor: $r('app.color.menu_icon'),
+          iconName: 'ic_close' })
       }
       .layoutWeight(1)
       .height(48)

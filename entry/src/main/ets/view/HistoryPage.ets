@@ -184,7 +184,8 @@ export struct HistoryPage {
       }
       Column() {
         if (this.faviconFailed[item.id] === true) {
-          UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg'),
+            iconName: 'ic_webpage' })
         } else {
           Image(this.faviconUrl(item.url))
             .width(22)
@@ -820,4 +821,3 @@ export struct HistoryPage {
     })
   }
 }
-

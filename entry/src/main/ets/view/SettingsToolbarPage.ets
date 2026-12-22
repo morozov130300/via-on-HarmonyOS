@@ -351,6 +351,7 @@ export struct SettingsToolbarPage {
           // 静止态 = fab 本体图标；预览里固定用菜单图标（与 Index FAB 静止态一致）
           UiaIcon({
             icon: $r('app.media.uia_ic_menu'),
+            iconName: 'ic_menu',
             iconSize: 22,
             iconColor: $r('app.color.dialog_bg')
           })
@@ -416,6 +417,7 @@ export struct SettingsToolbarPage {
     Column() {
       UiaIcon({
         icon: icon,
+        iconName: 'ic_' + target,
         iconSize: 22,
         iconColor: $r('app.color.accent'),
         rotateDeg: rotate
@@ -437,7 +439,8 @@ export struct SettingsToolbarPage {
   @Builder
   PreviewTabsSlot() {
     Stack() {
-      UiaIcon({ icon: $r('app.media.uia_ic_tabs'), iconSize: 22, iconColor: $r('app.color.accent') })
+      UiaIcon({ icon: $r('app.media.uia_ic_tabs'), iconSize: 22, iconColor: $r('app.color.accent'),
+        iconName: 'ic_tabs' })
       Text('1')
         .fontSize(11)
         .fontWeight(FontWeight.Bold)

@@ -42,11 +42,13 @@ export struct SkinPage {
     AppBar.show({
       title: $r('app.string.orig_uf'),
       rightIcon2: $r('app.media.uia_ic_help'),
+      rightIcon2Name: 'ic_help',
       rightIcon2Desc: $r('app.string.orig_k9'),
       onRight2: () => {
         this.navPathStack.pushPathByName('skinHelp', '', true)
       },
       rightIcon: $r('app.media.uia_ic_add'),
+      rightIconName: 'ic_add',
       onBack: () => {
         this.navPathStack.pop()
       },
