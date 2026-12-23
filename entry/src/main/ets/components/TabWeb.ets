@@ -20,7 +20,8 @@ import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
 import { BrowserDb } from '../common/Database'
-import { HOME_FAVICON_UPDATED_EVENT_ID, downloadFaviconCache, saveFaviconCache } from '../common/FavIcons'
+import { ensureHomeFaviconFallback, HOME_FAVICON_UPDATED_EVENT_ID, downloadFaviconCache,
+  saveFaviconCache } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
 import { RedirectControl } from '../common/RedirectControl'
@@ -335,6 +336,28 @@ export struct TabWeb {
       return resolved
     }
     return ''
+  }
+
+  // 站点未声明触屏图标时，页面落定后把内核 favicon 回调已落盘的站点图标压平
+  // 写入主页图标缓存；延迟执行给触屏图标下载让路，已有文件不覆盖
+  private fallbackHomeIcon(pageUrl: string): void {
+    if (pageUrl === '' || !(pageUrl.startsWith('http://') || pageUrl.startsWith('https://'))) {
+      return
+    }
+    const ctx = this.getUIContext().getHostContext()
+    if (ctx === undefined) {
+      return
+    }
+    setTimeout((): void => {
+      ensureHomeFaviconFallback(pageUrl, ctx.filesDir).then(async (saved: string): Promise<void> => {
+        if (saved === '') {
+          return
+        }
+        await BrowserDb.getInstance().setHomeFavIconByUrl(pageUrl, saved)
+        emitter.emit({ eventId: HOME_FAVICON_UPDATED_EVENT_ID })
+      }).catch(() => {
+      })
+    }, 3000)
   }
 
   // 主页文档开始加载：标签保持主页态
@@ -1058,6 +1081,7 @@ export struct TabWeb {
           this.expandFullText()
           this.settings.persistAdBlockTotal()
           this.syncThemeColor()
+          this.fallbackHomeIcon(event.url)
         })
         .onProgressChange((event: OnProgressChangeEvent) => {
           if (this.homeDocAlive) {

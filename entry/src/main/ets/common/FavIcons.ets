@@ -316,3 +316,41 @@ export async function probeFaviconCache(url: string, filesDir: string): Promise<
   console.info(`favicon cache miss: ${url} ${path}`)
   return ''
 }
+
+// 首页图标兜底：站点未声明触屏图标时，将内核 favicon 回调按原样落盘的站点图标
+// （filesDir/favicons，供快捷方式等场景的副本）解码后按主页图标规则压平写入
+// 主页图标缓存；主页缓存已有文件（触屏图标/自定义）时不覆盖。
+// 返回新写入的图标地址，未写入返回空串
+export async function ensureHomeFaviconFallback(url: string, filesDir: string): Promise<string> {
+  if (url === '') {
+    return ''
+  }
+  const base = await favIconBaseName(url)
+  const path = faviconFilePath(filesDir, base)
+  if (faviconFileExists(path)) {
+    return ''
+  }
+  const sourcePath = pageFaviconFilePath(filesDir, base)
+  if (!faviconFileExists(sourcePath)) {
+    return ''
+  }
+  let pixelMap: image.PixelMap | null = null
+  try {
+    const source = image.createImageSource(sourcePath)
+    pixelMap = await source.createPixelMap()
+    source.release()
+    ensureFaviconDir(filesDir)
+    const saved = await writeFaviconPng(pixelMap, path, url)
+    if (saved) {
+      console.info(`favicon fallback saved: ${url} ${path}`)
+    }
+    return saved ? `file://${path}` : ''
+  } catch (error) {
+    console.error(`favicon fallback failed: ${url} ${JSON.stringify(error)}`)
+    return ''
+  } finally {
+    if (pixelMap !== null) {
+      pixelMap.release()
+    }
+  }
+}
