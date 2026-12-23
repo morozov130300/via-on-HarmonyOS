@@ -539,12 +539,7 @@ export class HomeDocSource {
             item.icon = found
           }
         }
-        let iconUrl = await favIconRelativePath(item.url)
-        // 非缓存目录的自选图标（相册 URI 等）直接引用，其余统一用相对图标缓存路径
-        if (item.icon !== '' && !isSiteIconCachePath(item.icon, context.filesDir)) {
-          iconUrl = item.icon
-        }
-        iconUrls[item.id] = iconUrl
+        iconUrls[item.id] = await favIconRelativePath(item.url)
       }
       for (const item of items) {
         if (favColorDisabled(s) || colors[item.url] !== undefined) {
@@ -603,11 +598,6 @@ export class HomeDocSource {
   // 最近一次生成的样式与结构，供预览判断能否只换样式不重载
   lastCss: string = ''
   lastHtml: string = ''
-}
-
-function isSiteIconCachePath(icon: string, filesDir: string): boolean {
-  const dir = `${filesDir}/icon/`
-  return icon.startsWith(`file://${dir}`) || icon.startsWith(dir)
 }
 
 // 主页文档网址判定（主页标签以该文档呈现主页）

@@ -531,7 +531,34 @@ export function normalizeUrl(input: string): string {
       return text
     }
   }
-  return punycodeUrl('http://' + text)
+  return punycodeUrl(pickScheme(text) + text)
+}
+
+// 无协议头网址的 scheme 补全：IP 地址、无点主机名，或后缀为内网专用名
+//（lan / local / internal / *.home.arpa）补 http://，其余补 https://
+function pickScheme(host: string): string {
+  const bare = host.endsWith('.') ? host.substring(0, host.length - 1) : host
+  const colonIndex = bare.indexOf(':')
+  const noPort = colonIndex >= 0 ? bare.substring(0, colonIndex) : bare
+  if (isIpLiteral(noPort)) {
+    return 'http://'
+  }
+  const dotIndex = noPort.lastIndexOf('.')
+  if (dotIndex < 0) {
+    return 'http://'
+  }
+  const tld = noPort.substring(dotIndex + 1).toLowerCase()
+  if (tld === 'lan' || tld === 'local' || tld === 'internal') {
+    return 'http://'
+  }
+  if (tld === 'arpa') {
+    const prevDot = noPort.lastIndexOf('.', dotIndex - 1)
+    const label = prevDot >= 0 ? noPort.substring(prevDot + 1, dotIndex) : noPort.substring(0, dotIndex)
+    if (label.toLowerCase() === 'home') {
+      return 'http://'
+    }
+  }
+  return 'https://'
 }
 
 export function hostOf(url: string): string {

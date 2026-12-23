@@ -3008,7 +3008,7 @@ export struct MenuSheet {
     }
   }
 
-  // 保存：校验空值抖动 + 补协议头 +
+  // 保存：校验空值抖动 + 目标地址规范化（非网址转搜索，无协议头按后缀补 http/https）+
   // 勾选则加主页收藏 + 更新/插入 + toast「已添加书签」+ 关弹窗（菜单保持打开）
   private abSubmitBookmark(): void {
     const title = this.addBookmarkTitle.trim()
@@ -3021,7 +3021,7 @@ export struct MenuSheet {
       this.abShakeUrl()
       return
     }
-    const normalizedUrl = url.indexOf('://') >= 0 ? url : `https://${url}`
+    const normalizedUrl = resolveScanTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
     const db = BrowserDb.getInstance()
     const persist: Promise<void> = this.abEditing
       ? db.updateBookmarkWithFolder(this.abBookmarkId, title, normalizedUrl, this.abFolderId)
@@ -3487,8 +3487,9 @@ export struct MenuSheet {
     }
     const db = BrowserDb.getInstance()
     db.listHomeFavs().then((items) => {
-      // 主页收藏为独立表（与书签分开）
-      db.addHomeFav(title, url, '', items.length).then(() => {
+      // 主页收藏为独立表（与书签分开）；目标地址与其他入库口同源规范化
+      const target = resolveScanTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
+      db.addHomeFav(title, target, '', items.length).then(() => {
         notifyHomeFavsChanged()
         this.showAddHomeFavDialog = false
         this.onClose()
