@@ -219,7 +219,8 @@ export async function saveImageFaviconCache(sourceUri: string, url: string, file
   }
 }
 
-// 下载网页声明的触屏图标地址并写入图标缓存
+// 下载网页声明的触屏图标地址并写入图标缓存。
+// 已有图标文件直接跳过，返回空串（调用方据返回值区分「本次新写入」与「缓存命中」）
 export async function downloadFaviconCache(iconUrl: string, pageUrl: string, filesDir: string,
   replaceExisting: boolean = true): Promise<string> {
   if (iconUrl === '' || pageUrl === '') {
@@ -228,7 +229,7 @@ export async function downloadFaviconCache(iconUrl: string, pageUrl: string, fil
   const base = await favIconBaseName(pageUrl)
   const path = faviconFilePath(filesDir, base)
   if (!replaceExisting && faviconFileExists(path)) {
-    return `file://${path}`
+    return ''
   }
   const session = http.createHttp()
   let pixelMap: image.PixelMap | null = null

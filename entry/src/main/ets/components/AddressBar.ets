@@ -81,48 +81,54 @@ export struct AddressBar {
   @Local readerHint: boolean = false
   private readerHintTimer: number = -1
   private pulseEventId: number = 30001
+  // emitter.off 必须带回调引用，否则会摘掉同事件 ID 的全部监听（Toolbar 等共用 30001）
+  private onPulse: () => void = (): void => {
+    this.playReaderPulse()
+  }
 
   aboutToAppear(): void {
-    // 左图标脉冲：
-    //   1.0 → 1.15 → 1.0；PathInterpolator(0.2,0.2,0.8,0.8)；时长 1200ms；作用属性 = 左图标 scaleX/scaleY；
-    //   动画取消时把 scale 复位为 1.0。
-    // 单条 1200ms 三关键帧动画（关键帧 0 / 0.5 / 1），鸿蒙用 keyframeAnimateTo 一条时间轴承载
-    // 两段 600ms，替代原分段 animateTo + setTimeout 拼接（后者相位与曲线都会断）。
-    emitter.on({ eventId: this.pulseEventId }, () => {
-      const frames: KeyframeState[] = [
-        {
-          duration: 600,
-          curve: BEZIER_0202_CURVE,
-          event: (): void => {
-            this.pulseScale = 1.15
-          }
-        },
-        {
-          duration: 600,
-          curve: BEZIER_0202_CURVE,
-          event: (): void => {
-            this.pulseScale = 1
-          }
-        }
-      ]
-      this.getUIContext().keyframeAnimateTo({ delay: 0, iterations: 1 }, frames)
-      if (this.readerHintTimer >= 0) {
-        clearTimeout(this.readerHintTimer)
-      }
-      this.readerHint = true
-      this.readerHintTimer = setTimeout(() => {
-        this.readerHint = false
-        this.readerHintTimer = -1
-      }, 3000)
-    })
+    emitter.on({ eventId: this.pulseEventId }, this.onPulse)
   }
 
   aboutToDisappear(): void {
-    emitter.off(this.pulseEventId)
+    emitter.off(this.pulseEventId, this.onPulse)
     if (this.readerHintTimer >= 0) {
       clearTimeout(this.readerHintTimer)
       this.readerHintTimer = -1
     }
+  }
+
+  // 左图标脉冲：
+  //   1.0 → 1.15 → 1.0；PathInterpolator(0.2,0.2,0.8,0.8)；时长 1200ms；作用属性 = 左图标 scaleX/scaleY；
+  //   动画取消时把 scale 复位为 1.0。
+  // 单条 1200ms 三关键帧动画（关键帧 0 / 0.5 / 1），鸿蒙用 keyframeAnimateTo 一条时间轴承载
+  // 两段 600ms，替代原分段 animateTo + setTimeout 拼接（后者相位与曲线都会断）。
+  private playReaderPulse(): void {
+    const frames: KeyframeState[] = [
+      {
+        duration: 600,
+        curve: BEZIER_0202_CURVE,
+        event: (): void => {
+          this.pulseScale = 1.15
+        }
+      },
+      {
+        duration: 600,
+        curve: BEZIER_0202_CURVE,
+        event: (): void => {
+          this.pulseScale = 1
+        }
+      }
+    ]
+    this.getUIContext().keyframeAnimateTo({ delay: 0, iterations: 1 }, frames)
+    if (this.readerHintTimer >= 0) {
+      clearTimeout(this.readerHintTimer)
+    }
+    this.readerHint = true
+    this.readerHintTimer = setTimeout(() => {
+      this.readerHint = false
+      this.readerHintTimer = -1
+    }, 3000)
   }
 
   // 标题字号基数 16sp 跟随「字体大小」设置

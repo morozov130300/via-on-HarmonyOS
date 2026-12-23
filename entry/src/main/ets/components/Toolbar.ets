@@ -200,13 +200,16 @@ export struct Toolbar {
   }
 
   aboutToAppear(): void {
-    emitter.on({ eventId: TAB_BOUNCE_EVENT_ID }, () => {
-      this.playTabBounce()
-    })
+    emitter.on({ eventId: TAB_BOUNCE_EVENT_ID }, this.onTabBounce)
   }
 
   aboutToDisappear(): void {
-    emitter.off(TAB_BOUNCE_EVENT_ID)
+    emitter.off(TAB_BOUNCE_EVENT_ID, this.onTabBounce)
+  }
+
+  // emitter.off 必须带回调引用，否则会摘掉同事件 ID 的全部监听
+  private onTabBounce = (): void => {
+    this.playTabBounce()
   }
 
   // 预览态：cur>=0 时标签数显示 "%d/%d" 且标签图标 alpha 0.15；cur<0 恢复

@@ -20,6 +20,11 @@ export struct HomeDocWeb {
   // 预览当前呈现的文档结构与样式
   private shownHtml: string = ''
   private shownCss: string = ''
+  // emitter.off 必须带回调引用，否则会摘掉同事件 ID 的全部监听
+  private onFaviconUpdated: () => void = (): void => {
+    HomeDocSource.getInstance().invalidate()
+    this.load()
+  }
   @Computed
   get docSig(): string {
     return homeDocSettingsSignature(this.settings)
@@ -31,15 +36,12 @@ export struct HomeDocWeb {
   }
 
   aboutToAppear(): void {
-    emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, () => {
-      HomeDocSource.getInstance().invalidate()
-      this.load()
-    })
+    emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, this.onFaviconUpdated)
     this.load()
   }
 
   aboutToDisappear(): void {
-    emitter.off(HOME_FAVICON_UPDATED_EVENT_ID)
+    emitter.off(HOME_FAVICON_UPDATED_EVENT_ID, this.onFaviconUpdated)
   }
 
   private load(): void {

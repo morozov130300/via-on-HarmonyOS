@@ -219,6 +219,15 @@ export struct TabWeb {
   get homeDocSettingsSig(): string {
     return homeDocSettingsSignature(this.settings)
   }
+  // emitter.off 必须带回调引用，否则会摘掉同事件 ID 的全部监听（其他标签页、主页预览等）
+  private onFaviconUpdated: () => void = (): void => {
+    this.onHomeFavsChanged()
+  }
+  private onDocRequest: () => void = (): void => {
+    if (this.tabStore.current() === this.tab) {
+      this.ensureHomeDoc(true)
+    }
+  }
 
   @Monitor('homeDocSettingsSig')
   onHomeDocSettingsChanged(): void {
@@ -236,8 +245,8 @@ export struct TabWeb {
   }
 
   aboutToDisappear(): void {
-    emitter.off(HOME_FAVICON_UPDATED_EVENT_ID)
-    emitter.off(HOME_DOC_REQUEST_EVENT_ID)
+    emitter.off(HOME_FAVICON_UPDATED_EVENT_ID, this.onFaviconUpdated)
+    emitter.off(HOME_DOC_REQUEST_EVENT_ID, this.onDocRequest)
     ContextMenuState.getInstance().hideIfOwner(this.ctxOwner())
     this.homeSuggestRequest.cancel()
     if (this.homeDocReloadTimer !== -1) {
@@ -582,14 +591,8 @@ export struct TabWeb {
     }
     this.refreshPrivacyScripts(this.tab.url)
     // 主页收藏/图标变化 → 重新生成主页文档
-    emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, () => {
-      this.onHomeFavsChanged()
-    })
-    emitter.on({ eventId: HOME_DOC_REQUEST_EVENT_ID }, () => {
-      if (this.tabStore.current() === this.tab) {
-        this.ensureHomeDoc(true)
-      }
-    })
+    emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, this.onFaviconUpdated)
+    emitter.on({ eventId: HOME_DOC_REQUEST_EVENT_ID }, this.onDocRequest)
     NetMonitor.getInstance().start()
     try {
       webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
@@ -1332,7 +1335,7 @@ export struct TabWeb {
           if (ctx === undefined) {
             return
           }
-          // 已有图标文件不覆盖
+          // 已有图标文件不覆盖；仅本次新写入时回写收藏记录并广播刷新（缓存命中返回空串）
           downloadFaviconCache(iconUrl, pageUrl, ctx.filesDir, false).then(async (iconPath: string): Promise<void> => {
             if (iconPath !== '') {
               await BrowserDb.getInstance().setHomeFavIconByUrl(pageUrl, iconPath)
