@@ -1,4 +1,4 @@
-﻿import { fileIo } from '@kit.CoreFileKit'
+import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { http } from '@kit.NetworkKit'
 import { drawing } from '@kit.ArkGraphics2D'
@@ -67,8 +67,8 @@ function faviconFileExists(path: string): boolean {
   }
 }
 
-// 主页图标归一：等比缩放、只缩不放（每边上限 144），保持原宽高比；
-// 画在纯白不透明底上，四周留白，透明处全部变白
+// 主页图标归一：以短边为边长取原图中心方形区域，只缩不放（上限 144），
+// 输出为边长 min(144, 短边) 的方形；画在纯白不透明底上，透明处全部变白
 function normalizeFavicon(src: image.PixelMap): image.PixelMap | null {
   const info = src.getImageInfoSync()
   const width = info.size.width
@@ -76,21 +76,23 @@ function normalizeFavicon(src: image.PixelMap): image.PixelMap | null {
   if (width <= 0 || height <= 0) {
     return null
   }
-  const scale = Math.min(FAVICON_MAX_SIZE / width, FAVICON_MAX_SIZE / height, 1)
-  const dstWidth = Math.max(1, Math.round(width * scale))
-  const dstHeight = Math.max(1, Math.round(height * scale))
+  const side = Math.min(width, height)
+  const srcLeft = Math.floor((width - side) / 2)
+  const srcTop = Math.floor((height - side) / 2)
+  const scale = Math.min(FAVICON_MAX_SIZE / side, 1)
+  const dstSide = Math.max(1, Math.round(side * scale))
   // 新建缓冲区全字节填 255：每个像素都是不透明纯白（#FFFFFFFF），不依赖绘制层填色
-  const buffer = new ArrayBuffer(dstWidth * dstHeight * 4)
+  const buffer = new ArrayBuffer(dstSide * dstSide * 4)
   new Uint8Array(buffer).fill(255)
   const dst = image.createPixelMapSync(buffer, {
-    size: { width: dstWidth, height: dstHeight },
+    size: { width: dstSide, height: dstSide },
     pixelFormat: image.PixelMapFormat.RGBA_8888
   })
   try {
     const canvas = new drawing.Canvas(dst)
     canvas.drawImageRectWithSrc(src,
-      { left: 0, top: 0, right: width, bottom: height },
-      { left: 0, top: 0, right: dstWidth, bottom: dstHeight },
+      { left: srcLeft, top: srcTop, right: srcLeft + side, bottom: srcTop + side },
+      { left: 0, top: 0, right: dstSide, bottom: dstSide },
       new drawing.SamplingOptions(drawing.FilterMode.FILTER_MODE_LINEAR))
     return dst
   } catch (error) {
@@ -297,65 +299,6 @@ export function clearFaviconCache(filesDir: string): void {
   } catch (error) {
     console.error(`favicon cache clear failed: ${JSON.stringify(error)}`)
   }
-}
-
-// 主页图标缓存补白：含透明像素的图标文件（透明处会透出首字）按主页图标规则重画为白底后原位覆盖；
-// 全不透明的文件不动。在应用启动后调用一次。
-export async function repaintTransparentFaviconCache(filesDir: string): Promise<void> {
-  const dir = faviconDir(filesDir)
-  if (!fileIo.accessSync(dir)) {
-    return
-  }
-  let names: string[] = []
-  try {
-    names = fileIo.listFileSync(dir)
-  } catch (error) {
-    return
-  }
-  for (let i = 0; i < names.length; i++) {
-    const name = names[i]
-    if (!name.endsWith('.png')) {
-      continue
-    }
-    const path = `${dir}/${name}`
-    if (!faviconFileExists(path)) {
-      continue
-    }
-    let pixelMap: image.PixelMap | null = null
-    try {
-      const source = image.createImageSource(path)
-      pixelMap = await source.createPixelMap()
-      source.release()
-      if (!hasTransparentPixel(pixelMap)) {
-        continue
-      }
-      await writeFaviconPng(pixelMap, path, name)
-    } catch (error) {
-      console.error(`repaint favicon failed: ${name} ${JSON.stringify(error)}`)
-    } finally {
-      if (pixelMap !== null) {
-        pixelMap.release()
-      }
-    }
-  }
-}
-
-// 像素图是否存在 alpha < 255 的像素
-function hasTransparentPixel(pixelMap: image.PixelMap): boolean {
-  const size = pixelMap.getImageInfoSync().size
-  const buffer = new ArrayBuffer(size.width * size.height * 4)
-  try {
-    pixelMap.readPixelsToBuffer(buffer)
-  } catch (error) {
-    return false
-  }
-  const bytes = new Uint8Array(buffer)
-  for (let i = 3; i < bytes.length; i += 4) {
-    if (bytes[i] < 255) {
-      return true
-    }
-  }
-  return false
 }
 
 // 主页生成期按网址探测图标缓存：文件存在即用，否则空串
