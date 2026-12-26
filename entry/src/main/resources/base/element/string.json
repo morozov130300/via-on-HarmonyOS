@@ -741,18 +741,6 @@
       "value": "忽略 SSL 证书警告"
     },
     {
-      "name": "disable_safe_browsing",
-      "value": "禁用安全浏览"
-    },
-    {
-      "name": "data_saver",
-      "value": "流量节省"
-    },
-    {
-      "name": "data_saver_desc",
-      "value": "请求网站节省流量"
-    },
-    {
       "name": "allow_web_debug",
       "value": "允许调试网页"
     },
@@ -1861,16 +1849,12 @@
       "value": "了解更多"
     },
     {
-      "name": "orig_yo",
-      "value": "安全浏览允许 WebView 通过验证链接来防止恶意软件和网络钓鱼攻击"
-    },
-    {
       "name": "orig_yx",
       "value": "请小心，忽略 SSL 证书警告可能会使网站的连接不安全"
     },
     {
       "name": "orig_a1o",
-      "value": "现在你可以将手机连上电脑，然后在 Chrome 电脑版上通过 \"chrome://inspect\" 来调试网页。别忘了先开启设置中开发者选项里的 USB 调试。"
+      "value": "请在鸿蒙设备上开启 USB 调试，连接电脑后使用 DevTools 调试网页。调试完成后请关闭此开关。"
     },
     {
       "name": "orig_n_",
@@ -2904,6 +2888,90 @@
       "name": "webdav_no_configuration",
       "value": "无配置"
     },
+    {
+      "name": "webdav_failure_auth",
+      "value": "WebDAV 验证失败，请检查用户名和密码。"
+    },
+    {
+      "name": "webdav_failure_forbidden",
+      "value": "WebDAV 拒绝访问，请检查目录权限。"
+    },
+    {
+      "name": "webdav_failure_not_found",
+      "value": "找不到 WebDAV 资源，请检查服务器地址和路径。"
+    },
+    {
+      "name": "webdav_failure_method",
+      "value": "服务器不允许此 WebDAV 操作，请检查服务器地址。"
+    },
+    {
+      "name": "webdav_failure_proxy",
+      "value": "代理服务器需要身份验证。"
+    },
+    {
+      "name": "webdav_failure_too_large",
+      "value": "文件超过 WebDAV 上传大小限制。"
+    },
+    {
+      "name": "webdav_failure_locked",
+      "value": "WebDAV 资源已锁定，请稍后重试。"
+    },
+    {
+      "name": "webdav_failure_rate",
+      "value": "WebDAV 请求过于频繁，请稍后重试。"
+    },
+    {
+      "name": "webdav_failure_unavailable",
+      "value": "WebDAV 服务暂时不可用，请稍后重试。"
+    },
+    {
+      "name": "webdav_failure_no_space",
+      "value": "WebDAV 服务器存储空间不足。"
+    },
+    {
+      "name": "webdav_failure_certificate",
+      "value": "无法验证 WebDAV 服务器证书，请检查服务器地址和证书。"
+    },
+    {
+      "name": "webdav_failure_tls",
+      "value": "与 WebDAV 服务器的安全连接失败，请检查网络和服务器的 TLS 设置。"
+    },
+    {
+      "name": "webdav_failure_host",
+      "value": "无法解析 WebDAV 服务器地址，请检查服务器地址和网络连接。"
+    },
+    {
+      "name": "webdav_failure_connection",
+      "value": "无法连接 WebDAV 服务器，请检查服务器地址和端口。"
+    },
+    {
+      "name": "webdav_failure_timeout",
+      "value": "WebDAV 请求超时，请稍后重试。"
+    },
+    {
+      "name": "webdav_failure_eof",
+      "value": "WebDAV 连接意外中断，请稍后重试。"
+    },
+    {
+      "name": "webdav_failure_socket",
+      "value": "WebDAV 网络连接异常，请检查网络后重试。"
+    },
+    {
+      "name": "webdav_failure_request",
+      "value": "WebDAV 请求失败。"
+    },
+    {
+      "name": "webdav_failure_lock_age",
+      "value": "服务器未提供有效的锁文件修改时间。请先确认所有设备都已停止同步书签，再删除云端的 bookmarks.html.lock 文件。"
+    },
+    {
+      "name": "webdav_failure_lock_busy",
+      "value": "云端书签已锁定，请在 15 分钟后重试。"
+    },
+    {
+      "name": "webdav_failure_partial",
+      "value": "部分同步失败"
+    }, 
     {
       "name": "webdav_err_merge_prefix",
       "value": "无法合并：%1$s"

@@ -8,7 +8,7 @@ import {
 import { pasteboard } from '@kit.BasicServicesKit'
 import { i18n } from '@kit.LocalizationKit'
 import { common } from '@kit.AbilityKit'
-import { chromeTextColor, resolveColorHex, toolbarBackgroundColor } from '../common/ChromeColors'
+import { chromeForeground } from '../common/ChromeColors'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 
 // 地址栏下方搜索工具栏，高 40dp 的横向列表；chips 与尾部「+」钮同列表滚动。
@@ -35,8 +35,6 @@ export struct SearchToolbar {
   // footer 按压态（ripple：按压 #30808080，松手 300ms 淡出）
   @Local footerPressed: boolean = false
 
-  // footer 图标 tint 随工具栏背景亮度取色——
-  // 夜间 a2 #beffffff、亮背景 a1 #de000000、暗背景白色（与顶栏 chromeTextColor 同口径）。
   @Computed
   get footerIconTint(): string {
     const epoch: number = this.settings.colorEpoch
@@ -44,8 +42,7 @@ export struct SearchToolbar {
       return '#FFFFFF'
     }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const bgHex = resolveColorHex(toolbarBackgroundColor(this.tab, this.settings), ctx)
-    return chromeTextColor(bgHex, this.settings.isNightActive()) as string
+    return chromeForeground(this.tab, this.settings, ctx, false)
   }
 
   // fillColor 只对 SVG 生效，本图标是位图（调色板黑+α 通道承载形状），用 colorFilter

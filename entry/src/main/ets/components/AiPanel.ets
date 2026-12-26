@@ -974,7 +974,7 @@ export struct AiPanel {
           .layoutWeight(1)
         if (!this.multiSelect) {
           Row() {
-            UiaIcon({ icon: $r('app.media.uia_ai_settings'), iconSize: 24, iconColor: $r('app.color.fg') })
+            UiaIcon({ icon: $r('app.media.uia_ai_settings'), iconName: 'ic_settings', iconSize: 24, iconColor: $r('app.color.fg') })
               .onClick(() => {
                 this.onOpenSettings()
               })
@@ -987,7 +987,7 @@ export struct AiPanel {
         Row() {
           if (this.multiSelect) {
             // 多选态：删除（描述「删除」）
-            UiaIcon({ icon: $r('app.media.uia_ai_delete'), iconSize: 24, iconColor: $r('app.color.fg') })
+            UiaIcon({ icon: $r('app.media.uia_ai_delete'), iconName: 'ic_delete', iconSize: 24, iconColor: $r('app.color.fg') })
               .accessibilityText($r('app.string.delete'))
               .onClick(() => {
                 this.confirmDeleteSelected()
@@ -1018,7 +1018,7 @@ export struct AiPanel {
           ForEach(this.threadRows, (row: ThreadDisplay) => {
             ListItem() {
               Row() {
-                UiaIcon({ icon: $r('app.media.uia_ai_thread'), iconSize: 20, iconColor: $r('app.color.fg') })
+                UiaIcon({ icon: $r('app.media.uia_ai_thread'), iconName: 'ic_thread', iconSize: 20, iconColor: $r('app.color.fg') })
                   .margin({ left: 3, right: 13 })
                 Column() {
                   Row() {
@@ -1085,8 +1085,8 @@ export struct AiPanel {
       // 工具栏（a2.C1 linearLayout）
       Row() {
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 24, iconColor: $r('app.color.fg'),
-            iconName: 'ic_back2' })
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_threads'), iconSize: 24, iconColor: $r('app.color.fg'),
+            iconName: 'ic_threads' })
             .onClick(() => {
               this.page = 0
             })
@@ -1103,7 +1103,7 @@ export struct AiPanel {
           .layoutWeight(1)
           .margin({ left: 3, right: 16 })
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ai_overflow'), iconSize: 24, iconColor: $r('app.color.fg') })
+          UiaIcon({ icon: $r('app.media.uia_ai_overflow'), iconName: 'ic_overflow', iconSize: 24, iconColor: $r('app.color.fg') })
             .bindMenu(this.overflowMenu)
         }
         .width(40)

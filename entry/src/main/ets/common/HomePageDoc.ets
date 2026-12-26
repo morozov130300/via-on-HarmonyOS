@@ -7,7 +7,7 @@ import { HOME_FAV_SHADOWS, HOME_LOGO_STYLES, HOME_LOGO_TYPES, HOME_PILL_STYLES,
   homeFavColor } from './HomeStyle'
 import { BrowserDb } from './Database'
 import { favIconRelativePath, HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache } from './FavIcons'
-import { parseHomeCss } from './HomeCss'
+import { homeUsesDarkInk } from './ChromeColors'
 import { i18n } from '@kit.LocalizationKit'
 import { emitter } from '@kit.BasicServicesKit'
 
@@ -75,10 +75,6 @@ export function homeDocSettingsSignature(s: AppSettings): string {
 }
 
 // 用户 CSS 是否给 body/html/#content 指定了背景图（有则主页按「背景图」取色）
-function homeCssBgUrl(css: string): string {
-  return parseHomeCss(css).urlValue(['body', 'html', '#content'])
-}
-
 function favSize(s: AppSettings): number {
   if (s.homeFavWidth !== 0) {
     return s.homeFavWidth
@@ -106,8 +102,6 @@ function favColorDisabled(s: AppSettings): boolean {
 
 export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   const rules: string[] = []
-  const hasBgImage = s.homeBgImage !== '' || homeCssBgUrl(s.customCss) !== ''
-  const hasBgColor = s.homeBgColor !== ''
   const usingLine = HOME_PILL_STYLES[s.homePillStyle] === '线条'
   const borderProp = usingLine ? 'border-bottom' : 'border'
   // 线条样式：背景不透明度与圆角按 0 生效（设置值保留，切回矩形后恢复）
@@ -117,15 +111,16 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   const radius = usingLine ? 0 : (s.homePillCorner / 100) * (strokeW + 23)
   const searchShown = s.homeAdvArea === 0
   const blur = s.homeAdvEffect === 1
+  const lightTheme = homeUsesDarkInk(s)
   let str6 = '#1b1b1b'
-  let str7 = hasBgImage ? '#1b1b1b' : '#fafafa'
-  const str8 = hasBgImage ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'
-  let string2 = `rgba(${hasBgImage ? '0, 0, 0' : '255, 255, 255'}, ${num(strokeAlpha)})`
+  let str7 = lightTheme ? '#1b1b1b' : '#fafafa'
+  const str8 = lightTheme ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'
+  let string2 = `rgba(${lightTheme ? '0, 0, 0' : '255, 255, 255'}, ${num(strokeAlpha)})`
   const str9 = `rgba(233, 233, 233, ${num(strokeAlpha)})`
   let str10 = `rgba(255, 255, 255, ${num(pillAlpha)})`
-  const string3 = `rgba(${hasBgImage ? '0, 0, 0' : '255, 255, 255'}, ${num(pillAlpha)})`
+  const string3 = `rgba(${lightTheme ? '0, 0, 0' : '255, 255, 255'}, ${num(pillAlpha)})`
   let str11 = pillAlpha < 0.5 ? str7 : '#1b1b1b'
-  const z4 = !hasBgImage && pillAlpha >= 0.5
+  const z4 = !lightTheme && pillAlpha >= 0.5
   const str12 = z4 ? '#1b1b1b' : '#dedede'
   const str13 = z4 ? 'inherit' : '#bcbcbc'
   const z3 = isNight
@@ -138,11 +133,6 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
     str2 = str12
     string = str10
   } else {
-    const minAlpha = Math.max(pillAlpha, 0.85)
-    string = `rgba(255, 255, 255, ${num(minAlpha)})`
-    str = (hasBgImage && hasBgColor) ? `rgba(255, 255, 255, ${num(minAlpha)})`
-      : `rgba(0, 0, 0, ${num(minAlpha)})`
-    str2 = (hasBgImage && hasBgColor) ? '#1b1b1b' : '#dedede'
     string = `rgba(255, 255, 255, ${num(pillAlpha)})`
     str = `rgba(0, 0, 0, ${num(pillAlpha)})`
     str2 = '#dedede'
@@ -252,9 +242,9 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   rules.push(`.logo { color: ${str7}; }`)
   rules.push(`.opSug_wpr td { color: ${str11}; }`)
   rules.push(`.title { color: ${favColorDisabled(s) ? str7 : '#ffffff'}; }`)
-  rules.push(`.url { color: ${str14}; }`)
+  rules.push(`.url { color: ${str7}; }`)
   rules.push(`.search_bar { ${borderProp}: ${strokeW}px solid ${string2}; background: ${str10}; }`)
-  rules.push(`.search_bar { color: ${str19}; }`)
+  rules.push(`.search_bar { color: ${str11}; }`)
   rules.push(`.search.icon { color: ${z3 ? 'inherit' : str13}; }`)
   if (!z3) {
     rules.push('img.smaller, .overlay, .title { -webkit-filter: brightness(75%); filter: brightness(75%); }')
@@ -263,11 +253,6 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   rules.push(`.search_bar_active { color: ${str2}; background: ${str23}; }`)
   rules.push(`.opSug_wpr td { color: ${str2}; }`)
   rules.push('}')
-  const searchTextColor = isNight ? '#dedede' : '#1b1b1b'
-  const searchStrokeColor = isNight ? `rgba(233, 233, 233, ${num(strokeAlpha)})`
-    : `rgba(27, 27, 27, ${num(strokeAlpha)})`
-  rules.push(`.search_bar { ${borderProp}: ${strokeW}px solid ${searchStrokeColor}; color: ${searchTextColor}; }`)
-  rules.push(`#search_input, #search_submit, .search.icon, .url { color: ${searchTextColor}; }`)
   // 搜索位置=主页：隐藏覆盖搜索框的触发按钮，页内输入框接管输入与建议
   if (s.homeSearchPosition === 1) {
     rules.push('#search_bar_trigger { display: none; }')

@@ -110,7 +110,11 @@ export struct BookmarkPage {
       }
       return false
     })
-    this.reload()
+    if (this.folderParamId > 0 && this.folderParamId !== this.currentFolderId) {
+      this.onFolderParamChange()
+    } else {
+      this.reload()
+    }
     this.loadUiPrefs()
   }
 
@@ -225,7 +229,7 @@ export struct BookmarkPage {
       if (this.selecting) {
         this.SelectCircle(`f${folder.id}`)
       }
-      UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', iconSize: 22, iconColor: $r('app.color.fg') })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', syncSkin: true, iconSize: 22, iconColor: $r('app.color.fg') })
       Column({ space: 2 }) {
         Text(folder.title)
           .fontSize(15)
@@ -291,8 +295,8 @@ export struct BookmarkPage {
       }
       Column() {
         if (this.faviconFailed[`b${item.id}`] === true) {
-          UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg'),
-            iconName: 'ic_webpage' })
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
+            iconName: 'ic_bookmark', syncSkin: true })
         } else {
           Image(this.faviconUrl(item.url))
             .width(22)
@@ -1724,7 +1728,7 @@ struct FolderPickerOverlay {
           ForEach(this.folders, (folder: BookmarkFolderRec) => {
             ListItem() {
               Row({ space: 8 }) {
-                UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', iconSize: 18, iconColor: $r('app.color.fg') })
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', syncSkin: true, iconSize: 18, iconColor: $r('app.color.fg') })
                 Text(folder.title)
                   .fontSize(14)
                   .fontColor($r('app.color.fg'))

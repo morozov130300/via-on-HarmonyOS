@@ -500,7 +500,7 @@ export struct SyncPage {
     this.fieldDialogId = -1
   }
 
-  // ===== WebDAV 同步（对齐 7.6.1 同步交互） =====
+  // WebDAV 同步交互。
 
   private resString(res: Resource): string {
     const context = this.getUIContext().getHostContext() as common.Context | undefined
@@ -751,7 +751,7 @@ export struct SyncPage {
           showViaToastOptions(this.getUIContext(), { message: $r('app.string.webdav_conflict_changed')})
           return
         }
-        this.showErrorDialog(report.issues)
+        this.showErrorDialog(report.issues, report.succeeded > 0)
         return
       }
       if (retry !== null) {
@@ -767,6 +767,9 @@ export struct SyncPage {
   }
 
   private issueText(issue: WebDavSyncIssue): string {
+    if (issue.directMessage) {
+      return issue.message
+    }
     if (issue.code === 101) {
       return this.resString($r('app.string.webdav_err_merge_prefix')).replace('%1$s', issue.message)
     }
@@ -781,8 +784,10 @@ export struct SyncPage {
 
   @Local errorDialogId: number = -1
   @Local errorText: string = ''
+  @Local partialFailure: boolean = false
 
-  private showErrorDialog(issues: WebDavSyncIssue[]): void {
+  private showErrorDialog(issues: WebDavSyncIssue[], partial: boolean): void {
+    this.partialFailure = partial
     const lines: string[] = []
     for (let i = 0; i < issues.length; i++) {
       lines.push(this.issueText(issues[i]))
@@ -816,7 +821,7 @@ export struct SyncPage {
   @Builder
   ErrorDialog() {
     Column({ space: 16 }) {
-      Text($r('app.string.webdav_sync_failed'))
+      Text(this.partialFailure ? $r('app.string.webdav_failure_partial') : $r('app.string.webdav_sync_failed'))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .width('100%')

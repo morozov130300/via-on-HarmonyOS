@@ -6,6 +6,7 @@ import taskpool from '@ohos.taskpool'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
 import { decodeImageFile } from '../common/QrImageDecoder'
 import { decodeQrYuv } from '../common/QrZxingCodec'
+import { UiaIcon } from './UiaIcon'
 
 // OpenHarmony 设备专用扫码器（无 ScanKit 时兜底）：
 // Camera Kit 预览流经 ImageReceiver 直取 Y 平面 → 紧凑灰度缓冲 → 内置纯 ArkTS 解码核。
@@ -473,10 +474,11 @@ export struct OpenHarmonyQrScanner {
         })
       Column() {
         Row() {
-          Button('×')
-            .fontSize(34)
-            .fontWeight(FontWeight.Lighter)
-            .fontColor(Color.White)
+          Button() {
+            UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconName: 'ic_close', iconSize: 34, iconColor: Color.White })
+          }
+            .accessibilityText('关闭')
+            .padding(0)
             .backgroundColor('#33201810')
             .width(56)
             .height(56)
@@ -539,9 +541,11 @@ export struct OpenHarmonyQrScanner {
         .justifyContent(FlexAlign.Center)
 
         Column({ space: 10 }) {
-          Button(this.torchEnabled ? '☼' : '♧')
-            .fontSize(28)
-            .fontColor(Color.White)
+          Button() {
+            UiaIcon({ icon: $r('app.media.uia_skin_ic_torch'), iconName: 'ic_torch', iconSize: 28, iconColor: Color.White })
+          }
+            .accessibilityText(this.torchEnabled ? '关闭手电筒' : '打开手电筒')
+            .padding(0)
             .backgroundColor('#33201810')
             .width(54)
             .height(54)
@@ -554,9 +558,11 @@ export struct OpenHarmonyQrScanner {
         .margin({ bottom: 112 })
 
         Column({ space: 8 }) {
-          Button('▧')
-            .fontSize(32)
-            .fontColor(Color.White)
+          Button() {
+            UiaIcon({ icon: $r('app.media.uia_skin_ic_image'), iconName: 'ic_image', iconSize: 32, iconColor: Color.White })
+          }
+            .accessibilityText('图库')
+            .padding(0)
             .backgroundColor('#33201810')
             .width(76)
             .height(76)

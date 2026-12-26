@@ -71,6 +71,7 @@ export struct BookmarkPickerDialog {
   }
   @Event onDismiss: () => void = (): void => {
   }
+  @Event onManage: (folder: number, title: string) => void = (_folder: number, _title: string): void => {}
 
   private db: BrowserDb = BrowserDb.getInstance()
   @Local currentFolderId: number = 0
@@ -190,15 +191,21 @@ export struct BookmarkPickerDialog {
 
   build() {
     Column() {
-      // 标题（16sp 加粗单行）
-      Text(this.dialogTitle())
-        .fontSize('16fp')
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 12, bottom: 8 })
+      Row() {
+        Text(this.dialogTitle())
+          .fontSize('16fp')
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.fg'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_open_external'), iconName: 'ic_open_external', iconSize: 22 })
+          .padding(11)
+          .accessibilityText('打开书签管理')
+          .onClick(() => this.onManage(this.currentFolderId, this.dialogTitle()))
+      }
+      .width('100%')
+      .padding({ left: 16, right: 5 })
 
       if (this.entries.length === 0) {
         // 空态文案 "¯\\_(ツ)_/¯"
@@ -213,13 +220,13 @@ export struct BookmarkPickerDialog {
           ForEach(this.entries, (entry: PickerEntry) => {
             ListItem() {
               Row({ space: 12 }) {
-                // 文件夹用文件夹图标，书签用站点 favicon
+                // 文件夹与书签分别读取各自的皮肤图标。
                 if (entry.isFolder) {
-                  UiaIcon({ icon: $r('app.media.uia_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
-                    iconName: 'ic_bookmark' })
+                  UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg'),
+                    iconName: 'ic_folder', syncSkin: true })
                 } else {
-                  UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg'),
-                    iconName: 'ic_webpage' })
+                  UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
+                    iconName: 'ic_bookmark', syncSkin: true })
                 }
                 Column({ space: 2 }) {
                   Text(entry.title.trim() === '' ? '无标题' : entry.title)

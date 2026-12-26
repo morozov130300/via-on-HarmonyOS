@@ -1,7 +1,8 @@
 import { fileIo } from '@kit.CoreFileKit'
 import { common, Want } from '@kit.AbilityKit'
 import { zlib } from '@kit.BasicServicesKit'
-import { AppSettings } from './Settings'
+import { image } from '@kit.ImageKit'
+import { util } from '@kit.ArkTS'
 
 // 皮肤条目：name = 皮肤目录名（默认项为空字符串），mtime = 目录最后修改时间
 export class SkinEntry {
@@ -17,11 +18,16 @@ export class SkinEntry {
 // 皮肤仓库（skins 目录，皮肤 = 含 ic_*.png 的目录，按修改时间倒序）
 // 列出 skins 下所有目录，按 lastModified 降序
 // 导入大小上限为 12MB，图标从皮肤目录直接按 ic_*.png 读取。
+@ObservedV2
 export class SkinStore {
   private static instance: SkinStore | null = null
   // 当前生效的皮肤目录名：应用启动时按设置快照一次，选择新皮肤后需重启才生效
-  private activeSkin: string | null = null
-  private iconPathCache: Map<string, string | null> = new Map<string, string | null>()
+  private activeSkin: string = ''
+  @Trace revision: number = 0
+  private icons: util.LRUCache<string, image.PixelMap> = new util.LRUCache<string, image.PixelMap>(32)
+  private missing: Set<string> = new Set<string>()
+  private pending: Map<string, Promise<image.PixelMap | undefined>> = new Map()
+  private queue: Promise<void> = Promise.resolve()
 
   private constructor() {
   }
@@ -37,15 +43,15 @@ export class SkinStore {
   loadSkin(name: string): void {
     if (this.activeSkin !== name) {
       this.activeSkin = name
-      this.iconPathCache.clear()
+      this.invalidate()
     }
   }
 
-  private currentSkin(): string {
-    if (this.activeSkin === null) {
-      this.activeSkin = AppSettings.getInstance().skin
-    }
-    return this.activeSkin
+  private invalidate(): void {
+    this.icons.clear()
+    this.missing.clear()
+    this.pending.clear()
+    this.revision++
   }
 
   // skins 根目录（外部私有目录不可用时回退 filesDir）
@@ -121,29 +127,91 @@ export class SkinStore {
     return `${this.dir(context)}/${name}`
   }
 
-  // 当前皮肤下 <iconName>.png 存在则返回绝对路径，否则 null
-  // （仅 ic_ 前缀名走皮肤，96x96 解码）
-  skinIconPath(context: common.Context, iconName: string): string | null {
-    const skin = this.currentSkin()
-    if (skin === '' || iconName === '' || !iconName.startsWith('ic_')) {
-      return null
+  private options(source: image.ImageSource): image.DecodingOptions {
+    const size = source.getImageInfoSync().size
+    const side = Math.min(size.width, size.height)
+    const target = Math.min(side, 96)
+    return {
+      desiredRegion: {
+        x: Math.floor((size.width - side) / 2),
+        y: Math.floor((size.height - side) / 2),
+        size: { width: side, height: side }
+      },
+      desiredSize: { width: target, height: target },
+      cropAndScaleStrategy: image.CropAndScaleStrategy.CROP_FIRST
     }
-    const cached = this.iconPathCache.get(iconName)
+  }
+
+  private decode(path: string, sync: boolean): image.PixelMap | Promise<image.PixelMap> | undefined {
+    let source: image.ImageSource | undefined = undefined
+    try {
+      source = image.createImageSource(path)
+      const options = this.options(source)
+      if (sync) {
+        const bitmap = source.createPixelMapSync(options)
+        source.release()
+        return bitmap
+      }
+      const decoder = source
+      return decoder.createPixelMap(options).finally((): void => {
+        decoder.release()
+      })
+    } catch {
+      source?.release()
+      return undefined
+    }
+  }
+
+  // 列表首帧可以同步取图，其他请求串行解码并共享同名任务。
+  icon(context: common.Context, name: string, sync: boolean): image.PixelMap | Promise<image.PixelMap | undefined> | undefined {
+    if (this.activeSkin === '' || !name.startsWith('ic_') || this.missing.has(name)) {
+      return undefined
+    }
+    const cached = this.icons.get(name)
     if (cached !== undefined) {
       return cached
     }
-    const path = `${this.skinPath(context, skin)}/${iconName}.png`
-    try {
-      if (fileIo.accessSync(path)) {
-        this.iconPathCache.set(iconName, path)
-        return path
+    const path = `${this.skinPath(context, this.activeSkin)}/${name}.png`
+    if (sync) {
+      const bitmap = this.decode(path, true) as image.PixelMap | undefined
+      if (bitmap !== undefined) {
+        this.icons.put(name, bitmap)
+      } else {
+        this.missing.add(name)
       }
-    } catch (error) {
-      this.iconPathCache.set(iconName, null)
-      return null
+      return bitmap
     }
-    this.iconPathCache.set(iconName, null)
-    return null
+    const existing = this.pending.get(name)
+    if (existing !== undefined) {
+      return existing
+    }
+    const revision = this.revision
+    const task = this.queue.then(async (): Promise<image.PixelMap | undefined> => {
+      if (revision !== this.revision) {
+        return undefined
+      }
+      let bitmap: image.PixelMap | undefined = undefined
+      try {
+        bitmap = this.icons.get(name) ?? await this.decode(path, false)
+      } catch {
+        // 损坏或不支持的位图按缺失处理。
+      }
+      if (revision !== this.revision) {
+        return undefined
+      }
+      this.pending.delete(name)
+      bitmap = this.icons.get(name) ?? bitmap
+      if (bitmap === undefined) {
+        this.missing.add(name)
+      } else {
+        this.missing.delete(name)
+        this.icons.put(name, bitmap)
+      }
+      return bitmap
+    })
+    this.pending.set(name, task)
+    this.queue = task.then((): void => {})
+    return task
   }
 
   // 导入皮肤（zip ≤ 12MB，解压到 skins/<去扩展名文件名>）
@@ -225,8 +293,8 @@ export class SkinStore {
             hasBackup = true
           }
           fileIo.renameSync(importDir, destDir)
-          if (name === this.currentSkin()) {
-            this.iconPathCache.clear()
+          if (name === this.activeSkin) {
+            this.invalidate()
           }
           if (hasBackup) {
             this.removeTree(backupDir)
@@ -261,23 +329,17 @@ export class SkinStore {
       return false
     }
     const removed = this.removeTree(this.skinPath(context, name))
-    if (removed && name === this.currentSkin()) {
-      this.iconPathCache.clear()
+    if (removed && name === this.activeSkin) {
+      this.invalidate()
     }
     return removed
   }
 
-  // 冷重启应用（makeRestartActivityTask + System.exit）
-  // 鸿蒙等效：先 startAbility 拉起新实例，再 terminateSelf 结束旧实例
   restartApp(context: common.UIAbilityContext): void {
     const want: Want = {
       bundleName: context.abilityInfo.bundleName,
       abilityName: context.abilityInfo.name
     }
-    context.startAbility(want).then(() => {
-      context.terminateSelf().catch(() => {
-      })
-    }).catch(() => {
-    })
+    context.getApplicationContext().restartApp(want)
   }
 }

@@ -128,6 +128,7 @@ export struct SettingCheckControl {
 // 整行点击切换，右侧使用圆形复选框。
 @ComponentV2
 export struct SettingCheckRow {
+  @Param rowIconName: string = ''
   @Param @Require rowLabel: ResourceStr = ''
   @Param rowDesc: ResourceStr = ''
   // 行首图标（可选）：24vp，与文字间距 12vp，经 UiaIcon 按 fg 色着色
@@ -151,7 +152,7 @@ export struct SettingCheckRow {
     // （x8.h.d → drawable/s|r）是 16dp 圆形：未选中描边 2dp #30808080、选中实心 accent。
     Row() {
       if (this.rowIcon !== null) {
-        UiaIcon({ icon: this.rowIcon, iconSize: 24, iconColor: $r('app.color.fg') })
+        UiaIcon({ icon: this.rowIcon, iconName: this.rowIconName, iconSize: 24, iconColor: $r('app.color.fg') })
           .margin({ right: 12 })
       }
       Column() {

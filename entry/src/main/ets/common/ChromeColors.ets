@@ -4,10 +4,7 @@ import { AppSettings } from './Settings'
 import { parseHomeCss } from './HomeCss'
 
 // 工具栏/地址栏按背景亮度二分支，图标与文字各一套色。
-//   亮度 = r*0.299 + g*0.587 + b*0.114，>= 192 → 亮背景
-//   夜间           → 图标 #9f9f9f、文字 #beffffff
-//   亮背景         → 图标 #232323、文字 #de000000
-//   其余（暗背景）→ 图标白、文字白
+// 图片主题名称描述前景色。手动选择只改变前景，夜间蒙层仍按取样色计算。
 //
 // 入参一律用已解析的 #RRGGBB 字符串，不传 Resource：
 // Resource 在不同 colorMode 下解析结果不同，运行时取色会与页面实际底色错位（曾导致深底黑图标）。
@@ -36,18 +33,30 @@ export function luminanceOf(hex: string): number {
   return red * 0.299 + green * 0.587 + blue * 0.114
 }
 
-export function chromeIconColor(background: string, night: boolean): ResourceColor {
-  if (night) {
-    return '#9f9f9f'
+export function homeUsesDarkInk(settings: AppSettings): boolean {
+  if (settings.homeBgImage !== '' && settings.homeThemeColor !== '') {
+    return settings.homeThemeColor === 'dark'
   }
-  return luminanceOf(background) >= 192 ? '#232323' : '#FFFFFF'
+  return luminanceOf(settings.homeBgColor) >= 192
 }
 
-export function chromeTextColor(background: string, night: boolean): ResourceColor {
-  if (night) {
-    return '#beffffff'
+export function wallpaperAlpha(settings: AppSettings): string {
+  const floor = settings.isNightActive() ? (luminanceOf(settings.homeBgColor) >= 192 ? 128 : 64) : 0
+  return Math.max(floor, Math.floor(settings.homeBgOpacity * 255 / 100)).toString(16).padStart(2, '0')
+}
+
+export function chromeForeground(tab: TabItem, settings: AppSettings, context: common.UIAbilityContext,
+  icon: boolean): string {
+  if (settings.isNightActive()) {
+    if (tab.isHomeShown() && !tab.pendingWindow) {
+      return icon ? '#bcbcbc' : '#dedede'
+    }
+    return icon ? '#9f9f9f' : '#beffffff'
   }
-  return luminanceOf(background) >= 192 ? '#de000000' : '#FFFFFF'
+  if (!systemBarDarkContent(tab, settings, context)) {
+    return '#FFFFFF'
+  }
+  return icon ? '#232323' : '#de000000'
 }
 
 // 把 ResourceColor（#RRGGBB 字符串 / 数字 / Resource 引用）按当前应用 colorMode 解析成 #RRGGBB。
@@ -161,6 +170,9 @@ export function systemBarDarkContent(tab: TabItem | undefined, settings: AppSett
   context: common.UIAbilityContext): boolean {
   if (settings.isNightActive()) {
     return false
+  }
+  if (tab !== undefined && tab.isHomeShown() && !tab.pendingWindow && settings.homeBgImage !== '') {
+    return homeUsesDarkInk(settings)
   }
   const bg: ResourceColor = tab === undefined
     ? $r('app.color.home_bg')

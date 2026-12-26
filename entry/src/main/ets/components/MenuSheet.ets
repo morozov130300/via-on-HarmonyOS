@@ -1793,8 +1793,8 @@ export struct MenuSheet {
         }
         // cg 搜索图标（48x48、padding 13、drawable/r 按压椭圆灰底）：切换搜索输入显隐
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_find'), iconSize: 22, iconColor: $r('app.color.fg'),
-            iconName: 'ic_menu_find' })
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_search'), iconSize: 22, iconColor: $r('app.color.fg'),
+            iconName: 'ic_search' })
         }
         .width(48)
         .height(48)
@@ -1846,8 +1846,8 @@ export struct MenuSheet {
       if (this.abShowNewFolder) {
         Row() {
           Row() {
-            UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg'),
-              iconName: 'ic_folder' })
+            UiaIcon({ icon: $r('app.media.uia_skin_ic_folder_add'), iconSize: 22, iconColor: $r('app.color.fg'),
+              iconName: 'ic_folder_add' })
           }
           .width(54)
           .height(48)

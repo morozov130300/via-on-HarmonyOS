@@ -175,7 +175,7 @@ export struct ClosedTabsPage {
       Column() {
         if (this.faviconFailed[item.id] === true) {
           UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg'),
-            iconName: 'ic_webpage' })
+            iconName: 'ic_webpage', syncSkin: true })
         } else {
           Image(this.faviconUrl(item.url))
             .width(22)

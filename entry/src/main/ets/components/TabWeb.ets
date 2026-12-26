@@ -24,6 +24,7 @@ import { ensureHomeFaviconFallback, HOME_FAVICON_UPDATED_EVENT_ID, downloadFavic
   saveFaviconCache } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
+import { availableImageSearchEngines } from '../common/ImageSearch'
 import { RedirectControl } from '../common/RedirectControl'
 import { Reader, READER_THEME_COLORS } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
@@ -50,7 +51,7 @@ import { SwipeNavIndicator } from './SwipeNavIndicator'
 import { PdfViewerView } from '../view/PdfViewerPage'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 // SSL 证书警告忽略白名单（ignoredsslwarning 位掩码）
-import { SslWhitelistStore, SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
+import { SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
 // 严格 http:// 或 https:// 判定（blocker/jump 守卫，与 DeepLink 共用）
 import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
 // 按档位分发拉起外部应用（openLink/makeCall/startAbility）
@@ -59,6 +60,43 @@ import { dispatchAppLaunch } from './AppLaunch'
 import { HomeDocSource, isHomeDocUrl, homeDocSettingsSignature, parseHomeFavId, HOME_FAV_MENU_EVENT_ID,
   HOME_DOC_REQUEST_EVENT_ID } from '../common/HomePageDoc'
 import { SuggestRequest, suggestSourceKeyOf, pushSuggestionsJs } from '../common/SearchSuggest'
+
+// 桌面模式下保留首次测得的宽度，视口宽度至少为 1280。
+const DESKTOP_ZOOM_JS: string = `
+;(function () {
+  function apply() {
+    if (!document.head) return;
+    let target = document.querySelector('meta[name=viewport][data-width]');
+    if (!target) {
+      target = document.createElement('meta');
+      target.name = 'viewport';
+      target.setAttribute('data-width', String(window.innerWidth));
+    }
+    document.querySelectorAll('meta[name=viewport]').forEach(item => {
+      if (item !== target) item.remove();
+    });
+    target.content = 'width=' + Math.max(1280, Number(target.getAttribute('data-width')) || 0) + ', user-scalable=1';
+    if (!target.parentNode) document.head.appendChild(target);
+  }
+  apply();
+  if (document.readyState !== 'complete') window.addEventListener('load', apply, { once: true });
+})();`
+
+// 文档开始时可能还没有解析到 viewport，等 DOM 就绪后再检查一次。
+const FORCE_ZOOM_JS: string = `
+;(function allowZoom() {
+  const meta = document.querySelector('meta[name=viewport]');
+  if (!meta) {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', allowZoom, { once: true });
+    }
+    return;
+  }
+  const content = meta.content.split(',').map(item => item.trim()).filter(item =>
+    item.startsWith('width') || item.startsWith('initial-scale') || item.startsWith('minimum-scale')
+  ).join(',');
+  if (meta.content !== content) meta.setAttribute('content', content);
+})();`
 
 // 媒体类资源扩展名白名单（75 项）
 const MEDIA_EXTENSIONS: string[] = ['aa', 'aac', 'aax', 'act', 'aiff', 'amr', 'amv', 'ape', 'asf', 'au',
@@ -113,34 +151,6 @@ const EDIT_MENU_ID_UIA_SEARCH: string = 'uia_search'
 const EDIT_MENU_ID_UIA_FIND: string = 'uia_find'
 const EDIT_MENU_ID_UIA_TRANSLATE: string = 'uia_translate'
 
-// 以图搜图引擎表：12 引擎名称与 URL 模板
-class ImageSearchEngine {
-  name: string
-  template: string
-
-  constructor(name: string, template: string) {
-    this.name = name
-    this.template = template
-  }
-}
-
-const IMAGE_SEARCH_ENGINES: ImageSearchEngine[] = [
-  new ImageSearchEngine('谷歌', 'https://www.google.com/searchbyimage?safe=off&sbisrc=tg&image_url='),
-  new ImageSearchEngine('谷歌 Lens', 'https://lens.google.com/uploadbyurl?url='),
-  new ImageSearchEngine('必应',
-    'https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:'),
-  new ImageSearchEngine('TinEye', 'https://tineye.com/search/?url='),
-  new ImageSearchEngine('Yandex', 'https://yandex.com/images/touch/search?family=yes&rpt=imageview&url='),
-  new ImageSearchEngine('百度',
-    'https://graph.baidu.com/details?isfromtusoupc=1&tn=pc&carousel=0&promotion_name=pc_image_shituindex&extUiData%5bisLogoShow%5d=1&image='),
-  new ImageSearchEngine('360 搜索', 'https://st.so.com/r?img_url='),
-  new ImageSearchEngine('SauceNAO', 'https://saucenao.com/search.php?db=999&url='),
-  new ImageSearchEngine('IQDB', 'https://iqdb.org/?url='),
-  new ImageSearchEngine('3D IQDB', 'https://3d.iqdb.org/?url='),
-  new ImageSearchEngine('WhatAnime', 'https://trace.moe/?url='),
-  new ImageSearchEngine('Ascii2D', 'https://ascii2d.net/search/url/')
-]
-
 // 「看图模式」脚本：收集页面 >99px 图片以 Viewer.js 画廊打开
 // （window.open 经 onWindowNew 落为新标签）；无图片时 alert「无图片」
 const PICTURE_MODE_JS: string =
@@ -168,7 +178,7 @@ class ViaBridge {
 @ComponentV2
 export struct TabWeb {
   @Param @Require tab: TabItem
-  private settings: AppSettings = AppSettings.getInstance()
+  @Local settings: AppSettings = AppSettings.getInstance()
   private adBlocker: AdBlocker = AdBlocker.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
@@ -617,11 +627,6 @@ export struct TabWeb {
     emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, this.onFaviconUpdated)
     emitter.on({ eventId: HOME_DOC_REQUEST_EVENT_ID }, this.onDocRequest)
     NetMonitor.getInstance().start()
-    try {
-      webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
-    } catch (error) {
-      console.error('setWebDebuggingAccess failed')
-    }
   }
 
   // 图片加载判定：(wifiOnly&&onWifi) || (!wifiOnly&&允许图片)
@@ -724,11 +729,7 @@ export struct TabWeb {
     }
     try {
       this.applyUa(this.tab.initialUrl)
-      if (this.settings.dataSaver) {
-        this.tab.controller.loadUrl(this.tab.initialUrl, [{ headerKey: 'Save-Data', headerValue: 'on' }])
-      } else {
-        this.tab.controller.loadUrl(this.tab.initialUrl)
-      }
+      this.tab.controller.loadUrl(this.tab.initialUrl)
       // Web 组件的初始 src 是 about:blank，首次 loadUrl 会让它进入历史栈，
       // 使新标签第一个页面就「可后退」到空白页。
       // 首个页面落定后清一次历史，保证首屏不可后退（后退到底走关标签分支）。
@@ -779,11 +780,7 @@ export struct TabWeb {
     this.tab.pendingLoad = ''
     try {
       this.applyUa(url)
-      if (this.settings.dataSaver) {
-        this.tab.controller.loadUrl(url, [{ headerKey: 'Save-Data', headerValue: 'on' }])
-      } else {
-        this.tab.controller.loadUrl(url)
-      }
+      this.tab.controller.loadUrl(url)
       // 排队的是主页文档：初始空白文档仍在历史栈里，主页文档落定后清一次
       if (isHomeDocUrl(url)) {
         this.homeDocLoaded = true
@@ -830,7 +827,7 @@ export struct TabWeb {
         .textZoomRatio(this.textZoomForTab(this.tab.isHomeShown() ? '' : this.tab.url))
         // 强制网页深色由全局夜间设置控制；主页文档不强制深色，
         // 但其深浅色（prefers-color-scheme）跟随应用夜间，样式表按此写基础配色与互补分支。
-        .darkMode(this.tab.isHomeShown() ? (this.settings.isNightActive() ? WebDarkMode.On : WebDarkMode.Off)
+        .darkMode(this.tab.isHomeShown() ? (this.settings.getApplicationDark() ? WebDarkMode.On : WebDarkMode.Off)
           : (this.settings.isNightActive() && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off))
         .forceDarkAccess(!this.tab.isHomeShown() && this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
@@ -1015,7 +1012,9 @@ export struct TabWeb {
             this.tab.pendingWindow = false
           }
           this.tab.isError = false
-          this.tab.sniffedMedia = []
+          if (!event.url.startsWith('http')) {
+            this.tab.sniffedMedia = []
+          }
           // 网络日志清空随本轮主文档请求进行（见 onInterceptRequest 主文档分支）。
           // 此处**不得**再清：ArkWeb 的 onPageBegin 回调时机晚于首屏子资源拦截，
           // 在此清空会把本轮已采集的子资源日志整批抹掉（真机表现为日志只剩零星几条）。
@@ -1062,7 +1061,7 @@ export struct TabWeb {
           this.tabStore.snapshot(this.settings)
           this.tab.loading = false
           this.tab.progress = 100
-          // 页面落定即收尾进度条（对应原版页面完成回调）
+          // 页面加载完成时收尾进度条。
           this.onLoadProgress(100)
           if (this.clearHistoryOnce) {
             this.clearHistoryOnce = false
@@ -1205,35 +1204,16 @@ export struct TabWeb {
             }
           })
         })
-        // SSL 白名单放行逻辑：
-        //   int mask = 忽略SSL警告位掩码;          // 持久化的 ignoredsslwarning
-        //   int bits = I(sslError);                // 本次错误的位集合（见下 I()）
-        //   if (mask != 0 && (mask & bits) == bits) { proceed(); return true; }
-        // 即：**6 个位全部命中才放行**，否则走弹窗询问。
-        // 位映射（Android SslError.hasError 入参 → bit）：
-        //   hasError(3) SSL_UNTRUSTED     → bit0 (1)
-        //   hasError(4) SSL_DATE_INVALID  → bit1 (2)
-        //   hasError(1) SSL_EXPIRED       → bit2 (4)
-        //   hasError(2) SSL_IDMISMATCH    → bit3 (8)
-        //   hasError(0) SSL_NOTYETVALID   → bit4 (16)
-        //   hasError(5) SSL_INVALID       → bit5 (32)
-        // ArkWeb 的 SslError 枚举只有 4 个（web.d.ts:1285-1310）：
-        //   Invalid=0 / HostMismatch=1 / DateInvalid=2 / Untrusted=3
-        // 按语义一一对应到位（见 sslBitsOf）。
+        // 仅接受用户明确选中的类型，无法识别的错误保持拒绝。
         .onSslErrorEventReceive((event: OnSslErrorEventReceiveEvent) => {
           const bits: number = this.sslBitsOf(event.error)
-          const mask: number = SslWhitelistStore.getInstance().mask
+          const mask: number = this.settings.sslWarningMask
           // (mask & bits) == bits 才放行；bits 为 0（无法识别）时不放行
           if (bits !== 0 && (mask & bits) === bits) {
             event.handler.handleConfirm()
             return
           }
-          // 超集：本工程既有全局「忽略 SSL 证书警告」布尔开关（设置页写入），保留以避免破坏既有用户设置。
-          if (this.settings.ignoreSslWarning) {
-            event.handler.handleConfirm()
-          } else {
-            event.handler.handleCancel()
-          }
+          event.handler.handleCancel()
         })
         // 站点 geoMode / 全局 geoAskFirst 分流：禁止→立即拒绝；允许→直接放行+系统定位权限；
         // 其余→弹「允许网站访问地理位置」询问框，勾选「不再询问」写入网站设定
@@ -1402,6 +1382,8 @@ export struct TabWeb {
           if (request.isMainFrame()) {
             // 主文档请求即新一轮页面，此处切代次。不能放到 onPageBegin——ArkWeb 的该回调
             // 晚于首屏子资源拦截，会把本轮刚采集的记录整批清掉。
+            this.interceptRecordedAt.clear()
+            this.tab.sniffedMedia = []
             this.tab.networkLogs = []
             this.tab.networkLogSequence = 0
             // 主文档：先匹配计数，会话放行后再放行页面
@@ -2008,15 +1990,6 @@ export struct TabWeb {
     return bits
   }
 
-  // 把 SslError 的错误类型映射成位集合。
-  // Android 侧 hasError(n) 的 n 与位对应关系见调用处注释；ArkWeb 枚举只有 4 值，
-  // 按语义映射：
-  //   Untrusted(3)    → bit0 SSL_BIT_UNTRUSTED
-  //   DateInvalid(2)  → bit1 SSL_BIT_DATE_INVALID
-  //   HostMismatch(1) → bit3 SSL_BIT_ID_MISMATCH
-  //   Invalid(0)      → bit5 SSL_BIT_INVALID
-  // SSL_EXPIRED(bit2)/SSL_NOTYETVALID(bit4) 无对应枚举值，
-  // 因此这两项在白名单页勾选后不会生效（属平台枚举粒度限制，已记入差异说明）。
   // 取手势触点的屏幕绝对坐标：ArkUI 把 globalX/globalY 放在 GestureEvent.fingerList[i]
   // （component/gesture.d.ts:592 FingerInfo），GestureEvent 本身只有 offsetX/offsetY（相对起点）
   // 与 localX/localY（相对组件），语义等同 FingerInfo.globalX/globalY。
@@ -2268,12 +2241,7 @@ export struct TabWeb {
 
   private applyAdvancedSettings(): void {
     try {
-      webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
-    } catch (error) {
-      console.error('setWebDebuggingAccess failed')
-    }
-    try {
-      this.tab.controller.enableSafeBrowsing(!this.settings.disableSafeBrowsing)
+      this.tab.controller.enableSafeBrowsing(true)
     } catch (error) {
       console.error('enableSafeBrowsing failed')
     }
@@ -2541,8 +2509,8 @@ export struct TabWeb {
           this.shareLink(src)
         }))
       }
-      if (isStrictHttp(src)) {
-        // 以图搜图(7)：12 引擎选择
+      if (isStrictHttp(src) && availableImageSearchEngines(this.settings.longPressHidden).length > 0) {
+        // 网络图片允许从已启用的引擎中选择搜索。
         candidates.push(new CtxMenuEntry(7, $r('app.string.orig_sw'), (): void => {
           this.showImageSearchMenu(src)
         }))
@@ -2626,7 +2594,7 @@ export struct TabWeb {
   }
 
 
-  // 以图搜图 12 引擎选择，拼 URL 新标签打开
+  // 使用已启用的图片搜索引擎，在新标签中打开结果。
   private showImageSearchMenu(src: string): void {
     let encoded = src
     try {
@@ -2635,8 +2603,12 @@ export struct TabWeb {
       encoded = src
     }
     const sheets: SheetInfo[] = []
-    for (let i = 0; i < IMAGE_SEARCH_ENGINES.length; i++) {
-      const engine = IMAGE_SEARCH_ENGINES[i]
+    const engines = availableImageSearchEngines(this.settings.longPressHidden)
+    if (engines.length === 0) {
+      return
+    }
+    for (let i = 0; i < engines.length; i++) {
+      const engine = engines[i]
       const template = engine.template
       sheets.push({
         title: engine.name,
@@ -3250,17 +3222,21 @@ export struct TabWeb {
       js += 'try{window.RTCPeerConnection=undefined;window.webkitRTCPeerConnection=undefined;'
         + 'if(navigator.mediaDevices){navigator.mediaDevices.getUserMedia=function(){return Promise.reject(new Error("disabled"))}}}catch(e){}'
     }
-    // forceZoom 时注入
-    if (this.settings.forceZoom) {
-      js += '(function(){var b=document.querySelector("meta[name=viewport]");if(b){for(var d=b.getAttribute("content").split(","),e=[],c=0;c<d.length;c++){var a=d[c].trim();(a.startsWith("width")||a.startsWith("initial-scale")||a.startsWith("minimum-scale"))&&e.push(a)}b.setAttribute("content",e.join(",").trim())}})();'
-    }
     return js
+  }
+
+  @Monitor('settings.forceZoom')
+  onForceZoomChange(): void {
+    this.refreshPrivacyScripts(this.tab.url)
   }
 
   private refreshPrivacyScripts(url: string): void {
     // 桥 JS 始终在文档开始注入，隐私脚本按需拼接；
     // 自定义字体同样在文档开始注入，首帧即按所选字体渲染
     let script = this.buildPrivacyScript(url) + USER_SCRIPT_BRIDGE_JS
+    if (this.settings.forceZoom) {
+      script += FORCE_ZOOM_JS
+    }
     if (this.settings.uiFont !== '') {
       script += CUSTOM_FONT_JS.replace('__PATH__', `/${encodeURIComponent(this.settings.uiFont)}`)
     }
@@ -3273,7 +3249,13 @@ export struct TabWeb {
     if (url.startsWith('http') === false) {
       return
     }
-    const js = this.buildPrivacyScript(url)
+    let js = this.buildPrivacyScript(url)
+    if (this.settings.forceZoom) {
+      const host = hostOf(url)
+      const desktop = host !== '' && host !== 'music.163.com' && host !== 'taobao.com' &&
+        this.settings.siteDesktopEnabled(host)
+      js += desktop ? DESKTOP_ZOOM_JS : FORCE_ZOOM_JS
+    }
     if (js !== '') {
       this.tab.controller.runJavaScript(js).catch(() => {
       })

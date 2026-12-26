@@ -713,18 +713,6 @@
       "value": "Ignore SSL certificate warnings"
     },
     {
-      "name": "disable_safe_browsing",
-      "value": "Disable safe browsing"
-    },
-    {
-      "name": "data_saver",
-      "value": "Save data"
-    },
-    {
-      "name": "data_saver_desc",
-      "value": "Enable data-savings mode on compatible websites"
-    },
-    {
       "name": "allow_web_debug",
       "value": "Enable webpage debugging"
     },
@@ -1829,16 +1817,12 @@
       "value": "Learn more"
     },
     {
-      "name": "orig_yo",
-      "value": "Safe browsing allows WebView to protect against malware and phishing attacks by verifying the links"
-    },
-    {
       "name": "orig_yx",
       "value": "Be careful, ignoring ssl certificate warnings may make connection to website insecure"
     },
     {
       "name": "orig_a1o",
-      "value": "Now you can connect your phone to computer, then debug the webpage with Chrome (PC) using \"chrome://inspect\". Remember to first enable USB Debugging in the menu: More Tools > Developer Tools."
+      "value": "Enable USB debugging on your HarmonyOS device and connect it to a computer to debug web pages with DevTools. Turn this setting off when finished."
     },
     {
       "name": "orig_n_",
@@ -2860,6 +2844,90 @@
       "name": "webdav_no_configuration",
       "value": "No configuration"
     },
+    {
+      "name": "webdav_failure_auth",
+      "value": "WebDAV authentication failed. Check your username and password."
+    },
+    {
+      "name": "webdav_failure_forbidden",
+      "value": "WebDAV access denied. Check the folder permissions."
+    },
+    {
+      "name": "webdav_failure_not_found",
+      "value": "WebDAV resource not found. Check the server address and path."
+    },
+    {
+      "name": "webdav_failure_method",
+      "value": "The server does not allow this WebDAV operation. Check the server address."
+    },
+    {
+      "name": "webdav_failure_proxy",
+      "value": "The proxy server requires authentication."
+    },
+    {
+      "name": "webdav_failure_too_large",
+      "value": "The file exceeds the WebDAV upload limit."
+    },
+    {
+      "name": "webdav_failure_locked",
+      "value": "The WebDAV resource is locked. Try again later."
+    },
+    {
+      "name": "webdav_failure_rate",
+      "value": "Too many WebDAV requests. Try again later."
+    },
+    {
+      "name": "webdav_failure_unavailable",
+      "value": "The WebDAV service is temporarily unavailable. Try again later."
+    },
+    {
+      "name": "webdav_failure_no_space",
+      "value": "Insufficient storage on the WebDAV server."
+    },
+    {
+      "name": "webdav_failure_certificate",
+      "value": "Could not verify the WebDAV server certificate. Check the server address and certificate."
+    },
+    {
+      "name": "webdav_failure_tls",
+      "value": "Secure connection to the WebDAV server failed. Check your network and server TLS settings."
+    },
+    {
+      "name": "webdav_failure_host",
+      "value": "Could not resolve the WebDAV server address. Check the address and your network connection."
+    },
+    {
+      "name": "webdav_failure_connection",
+      "value": "Could not connect to the WebDAV server. Check the server address and port."
+    },
+    {
+      "name": "webdav_failure_timeout",
+      "value": "WebDAV request timed out. Try again later."
+    },
+    {
+      "name": "webdav_failure_eof",
+      "value": "The WebDAV connection ended unexpectedly. Try again later."
+    },
+    {
+      "name": "webdav_failure_socket",
+      "value": "WebDAV connection failed. Check your network and try again."
+    },
+    {
+      "name": "webdav_failure_request",
+      "value": "WebDAV request failed."
+    },
+    {
+      "name": "webdav_failure_lock_age",
+      "value": "The server did not provide a valid modification time for bookmarks.html.lock. Only delete this file after confirming that no device is syncing bookmarks."
+    },
+    {
+      "name": "webdav_failure_lock_busy",
+      "value": "Cloud bookmarks are locked. Try again in 15 minutes."
+    },
+    {
+      "name": "webdav_failure_partial",
+      "value": "Sync partially failed"
+    }, 
     {
       "name": "webdav_err_merge_prefix",
       "value": "Cannot merge: %1$s"

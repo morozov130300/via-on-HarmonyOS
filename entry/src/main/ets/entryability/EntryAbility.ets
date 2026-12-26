@@ -20,7 +20,6 @@ import { DownloadEngine } from '../common/DownloadEngine';
 import { DownloadNotifier, DL_ACTION_PAUSE, DL_ACTION_RESUME } from '../common/DownloadNotifier';
 import { TabStore } from '../common/TabStore';
 import { ClosedTabsStore } from '../common/ClosedTabsStore';
-import { SslWhitelistStore } from '../common/SslWhitelist';
 import { webview } from '@kit.ArkWeb';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { clearAllCache } from '../common/DiskCleaner';
@@ -162,10 +161,6 @@ export default class EntryAbility extends UIAbility {
     });
     // 启动时机：读 proxy config → enabled 则启动应用级代理
     ProxyManager.getInstance().applyOnStartup(this.context);
-    // 启动即预载 ignoredsslwarning：冷启动即生效，
-    // 不依赖用户进设置页（TabWeb 消费掩码）
-    SslWhitelistStore.getInstance().init(this.context).catch(() => {
-    });
     // NFC 前台分发注册所需 ElementName；
     // 在 onForeground/onBackground 注册/注销
     if (canIUse('SystemCapability.Communication.NFC.Tag')) {

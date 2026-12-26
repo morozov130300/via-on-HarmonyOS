@@ -1,22 +1,26 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
+import { IMAGE_SEARCH_ENGINES } from '../common/ImageSearch'
+import { SearchEngineDef } from '../common/SearchEngines'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { SettingCheckRow } from '../components/SettingRows'
-import { ctxMenuIconOfSettings } from '../components/ContextMenuPopup'
+import { ctxMenuIcon, ctxMenuIdOfSettings, ctxMenuSkinName } from '../components/ContextMenuPopup'
 
   // 长按菜单 16 项（顺序与文案逐项对齐，
 // id 沿用 TabWeb 已消费的 open_new_tab/open_background/copy_link/share，
 // 其余为图片/链接长按动作）
 class LongPressEntry {
   id: string
+  menuId: number
   label: string
 
   constructor(id: string, label: string) {
     this.id = id
+    this.menuId = ctxMenuIdOfSettings(id)
     this.label = label
   }
 }
@@ -146,7 +150,8 @@ export struct SettingsLongPressPage {
           ForEach(LONG_PRESS_ENTRIES, (entry: LongPressEntry) => {
             SettingCheckRow({
               rowLabel: entry.label,
-              rowIcon: ctxMenuIconOfSettings(entry.id),
+              rowIcon: ctxMenuIcon(entry.menuId),
+              rowIconName: ctxMenuSkinName(entry.menuId),
               searchId: LP_SEARCH_IDS[entry.id] ?? '',
               isChecked: !this.isHidden(entry.id),
               onCheckRow: (isOn: boolean): void => {
@@ -154,6 +159,20 @@ export struct SettingsLongPressPage {
               }
             })
           }, (entry: LongPressEntry) => entry.id)
+          Text($r('app.string.orig_sw'))
+            .fontSize(13)
+            .fontColor($r('app.color.fg_secondary'))
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 20, bottom: 8 })
+          ForEach(IMAGE_SEARCH_ENGINES, (engine: SearchEngineDef) => {
+            SettingCheckRow({
+              rowLabel: engine.name,
+              isChecked: !this.isHidden(engine.key),
+              onCheckRow: (isOn: boolean): void => {
+                this.setHidden(engine.key, !isOn)
+              }
+            })
+          }, (engine: SearchEngineDef) => engine.key)
         }
         .width('100%')
         }

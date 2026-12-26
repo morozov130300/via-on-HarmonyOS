@@ -141,7 +141,6 @@ function g_jb_k5_t3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.site_settings'), $r('app.string.text_size')]
   return [
     new SettingsIndexEntry($r('app.string.text_size'), 'fontSettings', crumbs, ['字号', 'font size'], 'ssi_k5_1'),
-    new SettingsIndexEntry($r('app.string.orig_jr'), 'fontSettings', crumbs, [] as string[], 'ssi_k5_3'),
     new SettingsIndexEntry($r('app.string.orig_bc'), 'fontSettings', crumbs, [] as string[], 'ssi_k5_2'),
   ]
 }
@@ -506,13 +505,10 @@ function g_hb_y4_g3(): SettingsIndexEntry[] {
 function g_hb_z_i3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.advanced')]
   return [
-    new SettingsIndexEntry($r('app.string.data_saver'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_4'),
+    new SettingsIndexEntry($r('app.string.orig_jr'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_9'),
     new SettingsIndexEntry($r('app.string.auto_sniff_button'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_1'),
     new SettingsIndexEntry($r('app.string.allow_web_debug'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_3'),
-    new SettingsIndexEntry('禁用预测返回手势', 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_8'),
-    new SettingsIndexEntry('禁用 Custom Tabs', 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_7'),
-    new SettingsIndexEntry($r('app.string.disable_safe_browsing'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_5'),
-    new SettingsIndexEntry($r('app.string.ignore_ssl_warning'), 'sslWhitelist', crumbs, [] as string[], 'ssi_z_6'),
+    new SettingsIndexEntry($r('app.string.ignore_ssl_warning'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_6'),
   ]
 }
 

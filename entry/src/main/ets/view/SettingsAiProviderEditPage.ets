@@ -28,6 +28,7 @@ export struct SettingsAiProviderEditPage {
   @Local nameDraft: string = ''
   @Local addrDraft: string = ''
   @Local keyDraft: string = ''
+  @Local keyVisible: boolean = false
   @Local modelDraft: string = ''
   @Local models: string[] = []
   @Local isBusy: boolean = false
@@ -363,6 +364,13 @@ export struct SettingsAiProviderEditPage {
             TextInput({ text: this.keyDraft, placeholder: $r('app.string.ai_api_key_label') })
               .id('ai_provider_key')
               .type(InputType.Password)
+              .showPasswordIcon(false)
+              .showPassword(this.keyVisible)
+              .onSecurityStateChange((visible: boolean) => {
+                this.keyVisible = visible
+              })
+              .padding({ left: 16, right: 48 })
+              .overlay(this.KeyVisibilityButton(), { align: Alignment.End })
               .fontSize(15)
               .fontColor($r('app.color.fg'))
               .placeholderColor($r('app.color.fg_secondary'))
@@ -511,8 +519,24 @@ export struct SettingsAiProviderEditPage {
       this.bindAppBar()
     })
     .onWillDisappear(() => {
+      this.keyVisible = false
       AppBar.maybeHide(this)
     })
+  }
+
+  @Builder
+  KeyVisibilityButton() {
+    UiaIcon({
+      icon: this.keyVisible ? $r('app.media.uia_skin_ic_eye_on') : $r('app.media.uia_skin_ic_eye_off'),
+      iconName: this.keyVisible ? 'ic_eye_on' : 'ic_eye_off',
+      iconSize: 22,
+      iconColor: $r('app.color.fg_secondary')
+    })
+      .padding(11)
+      .accessibilityText(this.keyVisible ? '隐藏密钥' : '显示密钥')
+      .onClick(() => {
+        this.keyVisible = !this.keyVisible
+      })
   }
 }
 

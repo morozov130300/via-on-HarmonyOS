@@ -8,7 +8,8 @@ import { HomeDocWeb } from '../components/HomeDocWeb'
 import { AppSettings } from '../common/Settings'
 import { BrowserDb } from '../common/Database'
 import { clearFaviconCache } from '../common/FavIcons'
-import { luminanceOf } from '../common/ChromeColors'
+import { homeUsesDarkInk, wallpaperAlpha } from '../common/ChromeColors'
+import { homeImageColor } from '../common/HomeImageColor'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -55,18 +56,16 @@ const PANEL_ANIM_MS: number = 200
 const PANEL_CURVE: ICurve = curves.cubicBezierCurve(0.2, 0.2, 0.8, 0.8)
 // 参数面板容器固定高 136vp（滑杆位 40 + 条目行 96）
 const PANEL_BOX_HEIGHT: number = 136
-// 面板与分类栏底色：80% 不透明深色
-const PANEL_BG: string = '#CC121212'
+// 分区面板与分类栏共用半透明底色，由下方预览和页面底色参与混合。
+const PANEL_BG: ResourceColor = $r('app.color.custom_panel_bg')
 // 面板与分类栏收起时顶部圆角半径
 const PANEL_RADIUS: number = 24
-// 页面与预览的默认底色
-const PANEL_BG_FALLBACK: string = '#121212'
+const PREVIEW_SURROUND: string = '#222222'
 // 分区条目每页个数
 const PAGE_SIZE: number = 5
 // 条目行高度（底部留 12vp）
 const STRIP_HEIGHT: number = 96
-// 面板/分类栏文字与图标常规色（深色底上）
-const PANEL_TEXT: ResourceColor = '#FFFFFF'
+const PANEL_TEXT: ResourceColor = $r('app.color.custom_panel_text')
 
 // 选项文案资源（HomeStyle 的同名 string 数组供 HomePage 做语义判断用），
 // 这里单独持有 Resource 版供定制页显示，避免破坏主页逻辑。
@@ -166,23 +165,6 @@ export struct SettingsCustomPage {
     return path.startsWith('file://') ? path : `file://${path}`
   }
 
-  // 壁纸遮罩不透明度：夜间有下限（自设背景色亮度 >=192 为 128，否则 64；未设置按白色计），
-  // 取下限与「不透明度% × 255」的较大者；非夜间下限为 0
-  private homeBgOverlayAlpha(): string {
-    const night = this.settings.isNightActive()
-    const color = this.settings.homeBgColor === '' ? '#ffffff' : this.settings.homeBgColor
-    const floor = !night ? 0 : (luminanceOf(color) >= 192 ? 128 : 64)
-    const alpha = Math.max(floor, Math.round(this.settings.homeBgOpacity * 2.55))
-    return alpha.toString(16).padStart(2, '0')
-  }
-
-  // 预览底色：自设主页背景色（夜间按夜间混合），未设置取默认主页色
-  private previewBackColor(): ResourceColor {
-    if (this.settings.homeBgColor !== '') {
-      return this.settings.nightBlend(this.settings.homeBgColor)
-    }
-    return $r('app.color.home_bg')
-  }
 
   private bindAppBar(): void {
     AppBar.show({
@@ -211,7 +193,7 @@ export struct SettingsCustomPage {
               Column()
                 .width('100%')
                 .height('100%')
-                .backgroundColor(this.previewBackColor())
+                .backgroundColor(this.settings.homeBgColor || $r('app.color.custom_preview_bg'))
                 .hitTestBehavior(HitTestMode.None)
               if (this.settings.homeBgImage !== '') {
                 Image(this.homeImageUrl())
@@ -219,12 +201,12 @@ export struct SettingsCustomPage {
                   .height('100%')
                   .objectFit(ImageFit.Cover)
                   .hitTestBehavior(HitTestMode.None)
-                Column()
-                  .width('100%')
-                  .height('100%')
-                  .backgroundColor(`#${this.homeBgOverlayAlpha()}000000`)
-                  .hitTestBehavior(HitTestMode.None)
               }
+              Column()
+                .width('100%')
+                .height('100%')
+                .backgroundColor(`#${wallpaperAlpha(this.settings)}000000`)
+                .hitTestBehavior(HitTestMode.None)
               HomeDocWeb()
                 .width('100%')
                 .height('100%')
@@ -236,7 +218,7 @@ export struct SettingsCustomPage {
             .clip(true)
 
             // 分区面板：固定高 136vp（上 40vp 滑杆位 + 下 96vp 条目位），内容顶对齐；
-            // 底色 #CC121212、顶部 24vp 圆角。始终挂载，收起 = 整体下移到自身高度处
+            // 顶部 24vp 圆角。始终挂载，收起时整体下移到自身高度处
             // （被预览区裁切），展开 = 滑回 0；均为 200ms、cubic(0.2,0.2,0.8,0.8)。
             Column() {
               this.SliderRail()
@@ -278,8 +260,7 @@ export struct SettingsCustomPage {
       .width('100%')
       .height('100%')
     }
-    .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
-      ? Color.Transparent : PANEL_BG_FALLBACK)
+    .backgroundColor(PREVIEW_SURROUND)
     .hideTitleBar(true)
     .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
       .onActionStart((event: GestureEvent): void => {
@@ -581,7 +562,7 @@ export struct SettingsCustomPage {
         }
         return this.settings.homeBgColor === '' ? $r('app.string.orig_fd') : $r('app.string.orig_cn')
       case 'theme_color':
-        return this.settings.homeThemeColor === 'dark' ? $r('app.string.orig_yd') : $r('app.string.orig_ye')
+        return homeUsesDarkInk(this.settings) ? $r('app.string.orig_yd') : $r('app.string.orig_ye')
       case 'bg_opacity':
         return `${this.settings.homeBgOpacity}%`
       case 'fav_width':
@@ -796,7 +777,7 @@ export struct SettingsCustomPage {
         this.bgPalette = true
         break
       case 'theme_color':
-        this.settings.setHomeThemeColor(this.settings.homeThemeColor === 'light' ? 'dark' : 'light')
+        this.settings.setHomeThemeColor(homeUsesDarkInk(this.settings) ? 'light' : 'dark')
         break
       case 'bg_image':
         this.pickImage(false)
@@ -888,14 +869,12 @@ export struct SettingsCustomPage {
         Row() {
           ForEach(page, (param: CustomParam) => {
             Column({ space: 2 }) {
-              // 选中态：图标着色 accent，未选中用常规文字色。
-              // 图标是带自身 RGB 的 PNG，Image.fillColor 只对 SVG 生效，PNG 会原样渲染成灰色，
-              // 必须用 colorFilter（UiaIcon 的等价 SRC_IN 着色）才是深色。
+              // 选中图标使用强调色，常规图标与文字分别取色。
               // rotateDeg：宽高条目图标本体旋转 90° 复用
               UiaIcon({
                 icon: param.icon,
                 iconSize: 24,
-                iconColor: this.activeSlider === param.id ? $r('app.color.accent') : PANEL_TEXT,
+                iconColor: this.activeSlider === param.id ? $r('app.color.accent') : $r('app.color.custom_panel_icon'),
                 rotateDeg: param.rotateDeg
               })
                 .margin({ top: 12 })
@@ -1023,6 +1002,8 @@ export struct SettingsCustomPage {
       // 只有选图片成功后才切回参数条目（见 pickImage）。
       this.settings.setHomeBgImage('')
       this.settings.setHomeBgColor(colorHex)
+      this.settings.setHomeThemeColor('')
+      this.settings.setHomeBgOpacity(0)
       this.bgPalette = true
     })
   }
@@ -1307,7 +1288,7 @@ export struct SettingsCustomPage {
       const options = new photoAccessHelper.PhotoSelectOptions()
       options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE
       options.maxSelectNumber = 1
-      photoPicker.select(options).then((result: photoAccessHelper.PhotoSelectResult) => {
+      photoPicker.select(options).then(async (result: photoAccessHelper.PhotoSelectResult) => {
         if (result.photoUris.length === 0) {
           return
         }
@@ -1342,9 +1323,16 @@ export struct SettingsCustomPage {
           this.settings.setHomeLogoCorner(100)
           this.settings.setHomeLogoType(1)
         } else {
-          // 取图片左上角像素做界面主色取样，
-          // 清空自设背景色、写图片路径，随后把列表换回参数条目。
-          this.settings.setHomeBgColor('')
+          let color: string
+          try {
+            color = await homeImageColor(dest)
+          } catch (error) {
+            fileIo.unlinkSync(dest)
+            console.error('decode home image failed')
+            return
+          }
+          this.settings.setHomeBgColor(color)
+          this.settings.setHomeThemeColor('')
           this.settings.setHomeBgImage(dest)
           this.bgPalette = false
         }

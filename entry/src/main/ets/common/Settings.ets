@@ -1,4 +1,6 @@
 import { preferences } from '@kit.ArkData'
+import { homeImageColor } from './HomeImageColor'
+import { SSL_SUPPORTED_MASK } from './SslWhitelist'
 import { window } from '@kit.ArkUI'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { resourceManager, i18n } from '@kit.LocalizationKit'
@@ -46,8 +48,7 @@ const SYNC_KEYS: string[] = [
   'engineKey', 'customEngineTemplate', 'customEngines', 'searchsuggestion', 'adBlockOn', 'textZoom', 'nightMode2', 'nightFilter', 'nightCss',
   'uaMode', 'customUa', 'noImage', 'homepageMode', 'homeUrl',
   'ruleSubUrl', 'scriptEnabled', 'doNotTrack', 'disableWebRtc', 'doNotSell', 'privacyProxy',
-  'dataSaver', 'autoSniffButton', 'allowDebugWeb',
-  'disableSafeBrowsing', 'ignoreSslWarning',
+  'autoSniffButton', 'allowDebugWeb',
   'homeBgColor', 'homeLogoText', 'homeLogoType', 'homeLogoSize', 'homeLogoStyle',
   'homeLogoWidth', 'homeLogoHeight', 'homeLogoCorner', 'homeBgImage',
   'homeLogoImage', 'homeLogoHtml',
@@ -134,6 +135,7 @@ export class AppSettings {
   private nightListeners: Array<() => void> = []
   private snapshotTimer: number = -1
   private applyingSnapshot: boolean = false
+  mutationRevision: number = 0
 
   @Trace engineKey: string = 'baidu'
   @Trace customEngineTemplate: string = ''
@@ -189,9 +191,9 @@ export class AppSettings {
   @Trace disableWebRtc: boolean = false
   @Trace doNotSell: boolean = false
   @Trace privacyProxy: boolean = false
-  @Trace dataSaver: boolean = false
   @Trace autoSniffButton: boolean = false
   @Trace allowDebugWeb: boolean = false
+  @Trace sslWarningMask: number = 0
   // 实验页「开启日志」：WARN/ERROR 级日志追加写入沙箱日志文件（详细开关开启时 DEBUG/INFO 也写）
   @Trace logFileEnabled: boolean = false
   // 实验页「详细日志」：仅基础开关开启时生效，DEBUG/INFO 也写盘
@@ -202,8 +204,6 @@ export class AppSettings {
   @Trace foldPcModeCurrentPage: boolean = false
   // 实验页「合上后关闭」：合上折叠屏自动关闭电脑模式
   @Trace foldAutoClosePcMode: boolean = false
-  @Trace disableSafeBrowsing: boolean = false
-  @Trace ignoreSslWarning: boolean = false
   @Trace homeBgColor: string = ''
   @Trace homeLogoText: string = 'UIA'
   @Trace homeLogoType: number = 0
@@ -496,16 +496,14 @@ export class AppSettings {
       this.disableWebRtc = await this.readBoolean('disableWebRtc', false)
       this.doNotSell = await this.readBoolean('doNotSell', false)
       this.privacyProxy = await this.readBoolean('privacyProxy', false)
-      this.dataSaver = await this.readBoolean('dataSaver', false)
       this.autoSniffButton = await this.readBoolean('autoSniffButton', false)
       this.allowDebugWeb = await this.readBoolean('allowDebugWeb', false)
+      this.sslWarningMask = (await this.readNumber('ignoredsslwarning', 0)) & SSL_SUPPORTED_MASK
       this.logFileEnabled = await this.readBoolean('logFileEnabled', false)
       this.logFileVerbose = await this.readBoolean('logFileVerbose', false)
       this.foldAutoPcMode = await this.readBoolean('foldAutoPcMode', false)
       this.foldPcModeCurrentPage = await this.readBoolean('foldPcModeCurrentPage', false)
       this.foldAutoClosePcMode = await this.readBoolean('foldAutoClosePcMode', false)
-      this.disableSafeBrowsing = await this.readBoolean('disableSafeBrowsing', false)
-      this.ignoreSslWarning = await this.readBoolean('ignoreSslWarning', false)
       this.homeBgColor = await this.readString('homeBgColor', '')
       this.homeLogoText = await this.readString('homeLogoText', 'UIA')
       this.homeLogoType = await this.readNumber('homeLogoType', 0)
@@ -520,6 +518,13 @@ export class AppSettings {
       this.homeLogoHeight = await this.readNumber('homeLogoHeight', 72)
       this.homeLogoCorner = await this.readNumber('homeLogoCorner', 50)
       this.homeBgImage = await this.readString('homeBgImage', '')
+      if (this.homeBgImage !== '' && this.homeBgColor === '') {
+        try {
+          this.setHomeBgColor(await homeImageColor(this.homeBgImage))
+        } catch (error) {
+          console.error('Could not sample saved wallpaper')
+        }
+      }
       this.homeLogoImage = await this.readString('homeLogoImage', '')
       this.homeLogoHtml = await this.readString('homeLogoHtml', '')
       this.homeFavCorner = await this.readNumber('homeFavCorner', 100)
@@ -931,7 +936,44 @@ export class AppSettings {
     await this.loadFields()
   }
 
+  hasSettingsSyncReceipt(key: string, operationId: string): boolean {
+    return this.store !== null && this.store.getSync(`webdavReceipt_${key}`, '') === operationId
+  }
+
+  async applySyncedKv(kv: Record<string, Object>, expectedRevision: number,
+    receiptKey: string = '', operationId: string = ''): Promise<void> {
+    if (this.store === null) {
+      throw new Error('settings unavailable')
+    }
+    if (this.mutationRevision !== expectedRevision) {
+      throw new Error('Local settings changed during synchronization')
+    }
+    for (const key of SYNC_KEYS) {
+      if (kv[key] !== undefined) {
+        this.store.putSync(key, kv[key] as preferences.ValueType)
+      }
+    }
+    if (kv['ruleSubscriptions'] !== undefined) {
+      this.store.putSync('ruleSubscriptions', kv['ruleSubscriptions'] as preferences.ValueType)
+    }
+    if (receiptKey !== '') {
+      this.store.putSync(`webdavReceipt_${receiptKey}`, operationId)
+    }
+    this.store.flushSync()
+    this.mutationRevision++
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const revision = this.mutationRevision
+      await this.loadFields()
+      if (this.mutationRevision === revision) {
+        this.scheduleSnapshot()
+        return
+      }
+    }
+    throw new Error('Local settings changed during synchronization')
+  }
+
   private scheduleSnapshot(): void {
+    this.mutationRevision++
     if (this.snapshotTimer >= 0) {
       clearTimeout(this.snapshotTimer)
     }
@@ -1670,11 +1712,6 @@ export class AppSettings {
     this.flushKey('privacyProxy', on)
   }
 
-  setDataSaver(on: boolean): void {
-    this.dataSaver = on
-    this.flushKey('dataSaver', on)
-  }
-
   setAutoSniffButton(on: boolean): void {
     this.autoSniffButton = on
     this.flushKey('autoSniffButton', on)
@@ -1683,6 +1720,20 @@ export class AppSettings {
   setAllowDebugWeb(on: boolean): void {
     this.allowDebugWeb = on
     this.flushKey('allowDebugWeb', on)
+  }
+
+  toggleSslWarning(bit: number): void {
+    if (this.store === null || (bit & SSL_SUPPORTED_MASK) !== bit || bit <= 0 || (bit & (bit - 1)) !== 0) {
+      return
+    }
+    const next = this.sslWarningMask ^ bit
+    try {
+      this.store.putSync('ignoredsslwarning', next)
+      this.store.flushSync()
+      this.sslWarningMask = next
+    } catch {
+      console.error('Failed to persist certificate warning preferences')
+    }
   }
 
   setLogFileEnabled(on: boolean): void {
@@ -1708,11 +1759,6 @@ export class AppSettings {
   setFoldAutoClosePcMode(on: boolean): void {
     this.foldAutoClosePcMode = on
     this.flushKey('foldAutoClosePcMode', on)
-  }
-
-  setDisableSafeBrowsing(on: boolean): void {
-    this.disableSafeBrowsing = on
-    this.flushKey('disableSafeBrowsing', on)
   }
 
   setHomeBgColor(color: string): void {
@@ -2129,8 +2175,12 @@ export class AppSettings {
 
   // 键名 skin
   setSkin(name: string): void {
+    if (this.store !== null) {
+      this.store.putSync('skin', name)
+      this.store.flushSync()
+    }
     this.skin = name
-    this.flushKey('skin', name)
+    this.scheduleSnapshot()
   }
 
   resetHomeStyle(): void {
@@ -2867,6 +2917,7 @@ export class AppSettings {
       entry['version'] = item.version
       entry['requires'] = item.requires
       entry['noframes'] = item.noframes
+      entry['scriptId'] = item.scriptId
       payload.push(entry)
     }
     this.flushKey('userScripts', JSON.stringify(payload))

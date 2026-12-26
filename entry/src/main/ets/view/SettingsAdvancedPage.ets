@@ -1,9 +1,6 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
-import { SslWhitelistStore } from '../common/SslWhitelist'
-import { common } from '@kit.AbilityKit'
-import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { dialogTransition } from '../common/Transitions'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
@@ -14,8 +11,7 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
 @ComponentV2
 export struct SettingsAdvancedPage {
-  private settings: AppSettings = AppSettings.getInstance()
-  private sslStore: SslWhitelistStore = SslWhitelistStore.getInstance()
+  @Local settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // 左右推入转场：本页横向偏移由转场 delegate 驱动
@@ -25,10 +21,6 @@ export struct SettingsAdvancedPage {
   @Local sslConfirmShake: number = 0
   private sslDialogId: number = -1
 
-  aboutToAppear(): void {
-    const context = this.getUIContext().getHostContext() as common.Context
-    this.sslStore.init(context)
-  }
 
   private bindAppBar(): void {
     AppBar.show({
@@ -101,11 +93,10 @@ export struct SettingsAdvancedPage {
         Scroll(this.scroller) {
           Column() {
             SettingCheckRow({
-              rowLabel: $r('app.string.data_saver'), searchId: 'ssi_z_4',
-              rowDesc: $r('app.string.data_saver_desc'),
-              isChecked: this.settings.dataSaver,
+              rowLabel: $r('app.string.orig_jr'), searchId: 'ssi_z_9',
+              isChecked: this.settings.forceZoom,
               onCheckRow: (isOn: boolean) => {
-                this.settings.setDataSaver(isOn)
+                this.settings.setForceZoom(isOn)
               }
             })
             SettingCheckRow({
@@ -122,17 +113,7 @@ export struct SettingsAdvancedPage {
                 this.toggleDebugWeb(isOn)
               }
             })
-            SettingCheckRow({
-              rowLabel: $r('app.string.disable_safe_browsing'), searchId: 'ssi_z_5',
-              rowDesc: $r('app.string.orig_yo'),
-              isChecked: this.settings.disableSafeBrowsing,
-              onCheckRow: (isOn: boolean) => {
-                this.settings.setDisableSafeBrowsing(isOn)
-              }
-            })
-            // 行摘要固定「请小心，忽略 SSL 证书警告可能会使网站的连接不安全」；
-            // 点击 → 白名单空时弹窗（标题 + 正文 + 复选框默认不勾 + ok/cancel），
-            // 确定后进入 SSL 白名单页；本端白名单机制以全局开关落地（TabWeb 消费）
+            // 无已选证书错误类型时，先展示风险确认。
             SettingNavRow({
               rowLabel: $r('app.string.ignore_ssl_warning'), searchId: 'ssi_z_6',
               rowValue: $r('app.string.orig_yx'),
@@ -224,21 +205,12 @@ export struct SettingsAdvancedPage {
     }
   }
 
-  //   掩码非 0 → 直接进白名单页；
-  //   否则 → 弹「忽略 SSL 证书警告」说明对话框（复选框默认不勾，确认进白名单页）。
-  // 掩码读工程已持久化的 ignoredsslwarning（SslWhitelistStore.mask，与 Settings.ets 同库 uia_settings）
   private onSslRowTap(): void {
-    const context = this.getUIContext().getHostContext() as common.Context
-    this.sslStore.init(context).then(() => {
-      if (this.sslStore.mask !== 0) {
-        this.openSslWhitelist()
-      } else {
-        this.showSslWarningDialog()
-      }
-    }).catch((error: BusinessError) => {
-      console.error(`read ssl whitelist mask failed: ${error.message}`)
+    if (this.settings.sslWarningMask !== 0) {
+      this.openSslWhitelist()
+    } else {
       this.showSslWarningDialog()
-    })
+    }
   }
 
   private openSslWhitelist(): void {

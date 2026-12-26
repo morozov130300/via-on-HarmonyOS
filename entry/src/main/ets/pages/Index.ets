@@ -64,7 +64,7 @@ import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_RED
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { RemoteConfig } from '../common/RemoteConfig'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
-import { systemBarDarkContent, resolveColorHex, homeWallpaperThrough, toolbarMotionBackgroundColor } from '../common/ChromeColors'
+import { wallpaperAlpha, systemBarDarkContent, resolveColorHex, homeWallpaperThrough, toolbarMotionBackgroundColor } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
@@ -309,6 +309,15 @@ struct Index {
   private volumeDownFunc: (event: InputKeyEvent) => void = () => {
   }
 
+  @Monitor('settings.allowDebugWeb')
+  onWebDebugChange(): void {
+    try {
+      webview.WebviewController.setWebDebuggingAccess(this.settings.allowDebugWeb)
+    } catch {
+      console.error('setWebDebuggingAccess failed')
+    }
+  }
+
   @Monitor('settings.volumePageFlip')
   onVolumePageFlipChange(): void {
     this.syncVolumeKeyConsumers()
@@ -396,7 +405,7 @@ struct Index {
   }
 
   // theme-color 开关/主页背景变化都会改变工具栏实际底色，系统栏跟随
-  @Monitor('settings.toolbarColorAdapt', 'settings.homeBgColor')
+  @Monitor('settings.toolbarColorAdapt', 'settings.homeBgColor', 'settings.homeBgImage', 'settings.homeThemeColor')
   onToolbarBgSettingChange(): void {
     this.syncSystemBarContentColor()
   }
@@ -1005,6 +1014,7 @@ struct Index {
       return
     }
     await this.settings.init(context)
+    this.onWebDebugChange()
     // 皮肤目录在启动时快照生效，选择新皮肤后需重启应用
     SkinStore.getInstance().loadSkin(this.settings.skin)
     // 确保内置整页翻译脚本存在（id -101）
@@ -1313,6 +1323,9 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (ContextMenuState.getInstance().dismissTabMenu()) {
+      return true
+    }
     // 全屏视频时先退出全屏播放
     if (this.videoOverlay.active) {
       this.videoOverlay.requestExit()
@@ -1460,6 +1473,9 @@ struct Index {
 
   // 关闭顶层弹层（顺序与 onBackPress 一致）
   private pcCloseTopOverlay(): void {
+    if (ContextMenuState.getInstance().dismissTabMenu()) {
+      return
+    }
     // 翻译面板：栈顶，最先关闭
     if (TranslateState.getInstance().visible) {
       TranslateState.getInstance().close()
@@ -3051,7 +3067,7 @@ struct Index {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor(`#${this.homeBgOverlayAlpha()}000000`)
+          .backgroundColor(`#${wallpaperAlpha(this.settings)}000000`)
           .hitTestBehavior(HitTestMode.None)
       }
       if (this.settings.isShowSettingsBackground()
@@ -3379,6 +3395,10 @@ struct Index {
       if (this.showBookmarkPicker) {
         Stack({ alignContent: Alignment.Center }) {
           BookmarkPickerDialog({
+            onManage: (folder: number, title: string): void => {
+              this.showBookmarkPicker = false
+              this.openBookmarksAtFolder(folder, title)
+            },
             onPickUrl: (url: string): void => {
               this.showBookmarkPicker = false
               this.navigateFromBookmarkPicker(url)
@@ -3740,11 +3760,6 @@ struct Index {
   }
 
   // 背景图遮罩 alpha：不透明度 0-100 → 00-FF（与 HomePage 同式）
-  private homeBgOverlayAlpha(): string {
-    const alpha = Math.round(this.settings.homeBgOpacity * 2.55)
-    return alpha.toString(16).padStart(2, '0')
-  }
-
   // 书签页带文件夹参数（?folder= 数字 id / folder://X 名称）：
   // param JSON 由 BookmarkPage onReady 读取
   private openBookmarksAtFolder(folderId: number, folderName: string): void {

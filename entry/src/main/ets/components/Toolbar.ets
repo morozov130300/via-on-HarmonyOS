@@ -5,7 +5,7 @@ import { AddressBar } from './AddressBar'
 import { UiaIcon } from './UiaIcon'
 import { common } from '@kit.AbilityKit'
 import { emitter } from '@kit.BasicServicesKit'
-import { toolbarBackgroundColor, homeWallpaperThrough } from '../common/ChromeColors'
+import { chromeForeground } from '../common/ChromeColors'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 
 // 标签栈回弹事件的触发点：进隐身与标签事件（且标签数>1）两处。
@@ -56,69 +56,14 @@ export struct Toolbar {
   // 标签栈 translationY 回弹（0 → -0.3*height → 0，280ms，0.2/0.2/0.8/0.8）
   @Local tabBounceY: number = 0
 
-  private toolbarBg(): ResourceColor {
-    // 主页有背景图时工具栏背景全透明，壁纸透出
-    if (homeWallpaperThrough(this.tab, this.settings)) {
-      return Color.Transparent
-    }
-    return toolbarBackgroundColor(this.tab, this.settings)
-  }
-
-  // 工具栏图标/标签数着色三分支：
-  //   夜间(zD) → color u = #9F9F9F
-  //   非夜间且工具栏背景偏亮（y.C 亮度>=192）→ color t = #232323
-  //   其余（非夜间暗背景）→ 白色
-  // @Computed 保证图标 Text 同一次取值——普通方法在 build 中各元素独立求值，
-  // colorMode 这类非状态量变化时 Text 不会重算（曾出现图标白/数字仍 #232323 的分裂）。
   @Computed
   get toolbarAccent(): ResourceColor {
     const epoch: number = this.settings.colorEpoch
     if (epoch < 0) {
       return '#FFFFFF'
     }
-    if (this.settings.isNightActive()) {
-      return '#9F9F9F'
-    }
-    const bg = this.toolbarBg()
-    let hex = ''
-    if (typeof bg === 'string') {
-      hex = bg
-    } else if (typeof bg === 'object' && (bg as Resource).id !== undefined) {
-      // Resource 色（home_bg）：按应用当前 colorMode 实际解析值判亮度。
-      // 夜间分支只拦 isNightActive()（nightMode2 1/3）；「夜间关 + 系统深色」时
-      // 应用 colorMode 仍跟随系统为深色，home_bg 解析为 #1C1B1D——
-      // 若像旧实现硬编码 #FFFFFF 判亮，会算出 #232323 深图标叠深底 → 按钮全部隐形。
-      hex = this.resolveResourceHex(bg as Resource)
-    }
-    hex = hex.replace('#', '')
-    if (hex.length === 8) {
-      hex = hex.substring(2)
-    }
-    if (hex.length === 6) {
-      const r = parseInt(hex.substring(0, 2), 16)
-      const g = parseInt(hex.substring(2, 4), 16)
-      const b = parseInt(hex.substring(4, 6), 16)
-      if (r * 0.299 + g * 0.587 + b * 0.114 >= 192) {
-        return '#232323'
-      }
-    }
-    return '#FFFFFF'
-  }
-
-  // 解析 Resource 颜色在**当前应用 colorMode** 下的实际 #RRGGBB（ChromeColors 同口径）
-  private resolveResourceHex(res: Resource): string {
-    try {
-      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-      // FAQ faqs-arkui-354：传完整 Resource 不按深浅色限定词解析，传 res.id 才会
-      const argb = ctx.resourceManager.getColorSync(res.id)
-      const r = (argb >> 16) & 0xFF
-      const g = (argb >> 8) & 0xFF
-      const b = argb & 0xFF
-      const to2 = (v: number): string => v.toString(16).padStart(2, '0')
-      return `#${to2(r)}${to2(g)}${to2(b)}`
-    } catch (error) {
-      return '#FFFFFF'
-    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
+    return chromeForeground(this.tab, this.settings, ctx, true)
   }
 
   // 按宽度决定返回/前进是否显示及地址槽权重
@@ -252,11 +197,11 @@ export struct Toolbar {
   // 9=关闭标签 10=上一标签 11=下一标签 12=网页后退 13=网页前进 14=页内查找 15=翻译
   // 16=关闭所有 17=上翻页 18=下翻页 19=保存网页 20=源码 23=标签面板 24=朗读
   // 25=阅读模式 26=设置 27=复制标签页 28=下载 29=AI 30=书签对话框
-  private longPressAction(key: number): void {
+  private longPressAction(key: number, tab: TabItem = this.tab): void {
     switch (key) {
       case 1:
         try {
-          this.tab.controller.refresh()
+          tab.controller.refresh()
         } catch (error) {
           console.error('long press refresh failed')
         }
@@ -265,7 +210,7 @@ export struct Toolbar {
       case 3:
         try {
           const pos = key === 2 ? '0' : 'document.body.scrollHeight'
-          this.tab.controller.runJavaScript(`window.scrollTo(0, ${pos})`)
+          tab.controller.runJavaScript(`window.scrollTo(0, ${pos})`)
         } catch (error) {
           console.error('long press scroll failed')
         }
@@ -293,9 +238,13 @@ export struct Toolbar {
       case 8:
         this.onOpenHistory()
         break
-      case 9:
-        this.tabStore.closeTab(this.tabStore.currentIndex)
+      case 9: {
+        const targetIndex: number = this.tabStore.tabs.findIndex((item: TabItem): boolean => item.id === tab.id)
+        if (targetIndex >= 0) {
+          this.tabStore.closeTab(targetIndex)
+        }
         break
+      }
       case 10:
         this.tabStore.stepTab(-1)
         break
@@ -321,7 +270,7 @@ export struct Toolbar {
       case 18:
         try {
           const dir = key === 17 ? '-' : ''
-          this.tab.controller.runJavaScript(`window.scrollBy(0, ${dir}window.innerHeight)`)
+          tab.controller.runJavaScript(`window.scrollBy(0, ${dir}window.innerHeight)`)
         } catch (error) {
           console.error('long press page scroll failed')
         }
@@ -344,9 +293,13 @@ export struct Toolbar {
       case 26:
         this.onCommand('settings')
         break
-      case 27:
-        this.tabStore.duplicateTab(this.tabStore.currentIndex)
+      case 27: {
+        const targetIndex: number = this.tabStore.tabs.findIndex((item: TabItem): boolean => item.id === tab.id)
+        if (targetIndex >= 0) {
+          this.tabStore.duplicateTab(targetIndex)
+        }
         break
+      }
       case 28:
         this.onCommand('downloads')
         break
@@ -420,7 +373,6 @@ export struct Toolbar {
         // 预览态（%d/%d）只由横滑预览分支调用，不涉隐身；
         // 回弹动画的调用点只有进隐身与标签事件（且数>1）——
         // 退出隐身路径无回弹，不要往退出路径加动画。
-        // 图标与数字色三分支：夜间 #9F9F9F / 亮背景 #232323 / 其余白
         Stack() {
           UiaIcon({
             icon: $r('app.media.uia_ic_tabs'),
@@ -452,9 +404,9 @@ export struct Toolbar {
             this.onTabs()
           }
         })
-        .gesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
-          this.longPressAction(this.keyOf('tabs'))
-        }))
+                .gesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
+                  this.longPressAction(this.keyOf('tabs'))
+                }))
       }
       if (!this.hidden('menu')) {
         this.ToolButton('menu', $r('app.media.uia_ic_menu'), true, () => {

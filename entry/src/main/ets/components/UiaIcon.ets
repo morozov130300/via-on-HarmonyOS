@@ -1,4 +1,5 @@
 import { SkinStore } from '../common/SkinStore'
+import { image } from '@kit.ImageKit'
 import { AppSettings } from '../common/Settings'
 
 @ComponentV2
@@ -37,16 +38,36 @@ export struct UiaIcon {
       0, 0, 0, 1, 0];
   }
 
-  // 当前皮肤下存在 <iconName>.png 则返回其路径（皮肤需重启生效，无需响应式）
-  private skinPath(): string | null {
-    if (this.iconName === '') {
-      return null
-    }
+  @Param syncSkin: boolean = false
+  @Local private skins: SkinStore = SkinStore.getInstance()
+  @Local private bitmap: image.PixelMap | undefined = undefined
+  private request: number = 0
+
+  aboutToAppear(): void {
+    this.resolveIcon()
+  }
+
+  aboutToDisappear(): void {
+    this.request++
+  }
+
+  @Monitor('iconName', 'syncSkin', 'skins.revision')
+  private resolveIcon(): void {
+    const request = ++this.request
+    const revision = this.skins.revision
     const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return null
+    const result = context === undefined || this.iconName === '' ? undefined :
+      this.skins.icon(context, this.iconName, this.syncSkin)
+    if (result instanceof Promise) {
+      this.bitmap = undefined
+      result.then((bitmap: image.PixelMap | undefined): void => {
+        if (this.request === request && revision === this.skins.revision) {
+          this.bitmap = bitmap
+        }
+      })
+    } else {
+      this.bitmap = result
     }
-    return SkinStore.getInstance().skinIconPath(context, this.iconName)
   }
 
   // epoch 仅作响应式依赖锚点：夜间切换 colorEpoch 自增 → @Computed 重算 →
@@ -94,28 +115,14 @@ export struct UiaIcon {
   }
 
   build() {
-    if (this.skinPath() !== null) {
-      // 皮肤位图：按原样渲染，同菜单 ImageView 主题着色
-      Image(`file://${this.skinPath()}`)
-        .alt(this.icon)
-        .width(this.iconSize)
-        .height(this.iconSize)
-        // 取中心正方形并缩到 96×96 解码，再铺满图标槽（大图不整张解码）
-        .sourceSize({ width: 96, height: 96 })
-        .objectFit(ImageFit.Cover)
-        .fillColor(this.iconColor)
-        .colorFilter(this.tintMatrix)
-        .rotate({ angle: this.rotateDeg })
-        .draggable(this.imageDraggable)
-    } else {
-      Image(this.icon)
-        .width(this.iconSize)
-        .height(this.iconSize)
-        .objectFit(ImageFit.Contain)
-        .fillColor(this.iconColor)
-        .colorFilter(this.tintMatrix)
-        .rotate({ angle: this.rotateDeg })
-        .draggable(this.imageDraggable)
-    }
+    Image(this.bitmap ?? this.icon)
+      .width(this.iconSize)
+      .height(this.iconSize)
+      .syncLoad(this.bitmap !== undefined)
+      .objectFit(ImageFit.Contain)
+      .fillColor(this.iconColor)
+      .colorFilter(this.tintMatrix)
+      .rotate({ angle: this.rotateDeg })
+      .draggable(this.imageDraggable)
   }
 }

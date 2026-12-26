@@ -1,5 +1,6 @@
 import { relationalStore } from '@kit.ArkData'
 import { BookmarkRec, BookmarkFolderRec, HistoryRec, DownloadRec, DownloadStatus, HomeFavRec } from './Types'
+import { SyncFavorite, syncValue } from './WebDavRecords'
 
 const SQL_CREATE_BOOKMARKS: string = 'CREATE TABLE IF NOT EXISTS bookmarks ' +
   '(id INTEGER PRIMARY KEY, title TEXT, url TEXT, folder TEXT, created INTEGER)'
@@ -92,6 +93,7 @@ export class BrowserDb {
     await this.rdb.executeSql(SQL_CREATE_DOWNLOADS)
     await this.rdb.executeSql(SQL_CREATE_SETTINGS)
     await this.rdb.executeSql(SQL_CREATE_HOME_FAVS)
+    await this.rdb.executeSql('CREATE TABLE IF NOT EXISTS favorite_sync_receipts (state_key TEXT PRIMARY KEY, operation_id TEXT NOT NULL)')
     await this.migrateLegacyTables()
     try {
       const distributedConfig: relationalStore.DistributedConfig = {
@@ -1283,6 +1285,70 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       'position': position
     }
     return await this.rdb.insert('home_favs', bucket)
+  }
+
+  hasFavoriteSyncReceipt(stateKey: string, operationId: string): boolean {
+    if (this.rdb === null) {
+      throw new Error('database unavailable')
+    }
+    const predicates = new relationalStore.RdbPredicates('favorite_sync_receipts')
+    predicates.equalTo('state_key', stateKey).equalTo('operation_id', operationId)
+    const rows = this.rdb.querySync(predicates)
+    try {
+      return rows.goToFirstRow()
+    } finally {
+      rows.close()
+    }
+  }
+
+  // 比较快照、替换收藏和记录恢复凭据在同一事务内完成，保留现有图标及条目 ID。
+  applySyncedHomeFavs(expected: HomeFavRec[], target: SyncFavorite[], stateKey: string, operationId: string): boolean {
+    if (this.rdb === null) {
+      throw new Error('database unavailable')
+    }
+    this.rdb.beginTransaction()
+    try {
+      if (this.hasFavoriteSyncReceipt(stateKey, operationId)) {
+        this.rdb.commit()
+        return true
+      }
+      const current: HomeFavRec[] = []
+      const rows = this.rdb.querySync(new relationalStore.RdbPredicates('home_favs'))
+      try {
+        while (rows.goToNextRow()) {
+          const item = new HomeFavRec()
+          item.id = rows.getDouble(rows.getColumnIndex('id'))
+          item.title = rows.getString(rows.getColumnIndex('title'))
+          item.url = rows.getString(rows.getColumnIndex('url'))
+          item.icon = rows.getString(rows.getColumnIndex('icon'))
+          item.position = rows.getDouble(rows.getColumnIndex('position'))
+          current.push(item)
+        }
+      } finally {
+        rows.close()
+      }
+      const byId = (left: HomeFavRec, right: HomeFavRec): number => left.id - right.id
+      if (syncValue(current.slice().sort(byId)) !== syncValue(expected.slice().sort(byId))) {
+        this.rdb.rollBack()
+        return false
+      }
+      this.rdb.deleteSync(new relationalStore.RdbPredicates('home_favs'))
+      for (const item of target) {
+        const previous = current.find((entry: HomeFavRec): boolean => entry.url === item.url)
+        const values: relationalStore.ValuesBucket = {
+          id: previous?.id ?? this.genId(), title: item.title, url: item.url,
+          icon: previous?.icon ?? '', position: item.order
+        }
+        this.rdb.insertSync('home_favs', values)
+      }
+      const receipt: relationalStore.ValuesBucket = { state_key: stateKey, operation_id: operationId }
+      this.rdb.insertSync('favorite_sync_receipts', receipt, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE)
+      this.rdb.commit()
+      return true
+    } catch (error) {
+      this.rdb.rollBack()
+      throw error as Error
+    }
   }
 
   async updateHomeFav(id: number, title: string, url: string, icon: string): Promise<void> {

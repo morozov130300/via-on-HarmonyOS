@@ -511,7 +511,9 @@ export class TabStore {
     if (index <= 0 || index >= this.tabs.length) {
       return null
     }
-    const info = this.batchInfoOf(this.tabs.slice(0, index))
+    const removed = this.tabs.slice(0, index)
+    const info = this.batchInfoOf(removed)
+    removed.forEach((tab: TabItem) => tab.close())
     this.tabs = this.tabs.slice(index)
     this.currentIndex = this.currentIndex >= index ? this.currentIndex - index : 0
     this.snapshot(AppSettings.getInstance())
@@ -523,7 +525,9 @@ export class TabStore {
     if (index < 0 || index >= this.tabs.length - 1) {
       return null
     }
-    const info = this.batchInfoOf(this.tabs.slice(index + 1))
+    const removed = this.tabs.slice(index + 1)
+    const info = this.batchInfoOf(removed)
+    removed.forEach((tab: TabItem) => tab.close())
     this.tabs = this.tabs.slice(0, index + 1)
     if (this.currentIndex > index) {
       this.currentIndex = index
@@ -586,6 +590,7 @@ export class TabStore {
     copy.title = src.title
     this.tabs.splice(index + 1, 0, copy)
     this.currentIndex = index + 1
+    this.snapshot(AppSettings.getInstance())
   }
 
   switchTo(index: number): void {
@@ -700,13 +705,8 @@ export class TabStore {
       return
     }
     try {
-      const settings = AppSettings.getInstance()
       tab.prepareNavigation?.(url)
-      if (settings.dataSaver) {
-        tab.controller.loadUrl(url, [{ headerKey: 'Save-Data', headerValue: 'on' }])
-      } else {
-        tab.controller.loadUrl(url)
-      }
+      tab.controller.loadUrl(url)
     } catch (error) {
       const err = error as BusinessError
       console.error(`navigate loadUrl failed: ${err.code} ${err.message}`)

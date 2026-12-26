@@ -1,13 +1,23 @@
-import { showViaToastOptions } from './ViaToast'
 import { curves, display } from '@kit.ArkUI'
 import { TabItem } from '../common/Types'
 import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
 import { ClosedTabsStore, ClosedSingleResult, ClosedBatchResult, OPEN_CLOSED_TABS_EVENT_ID } from '../common/ClosedTabsStore'
 import { UiaIcon } from './UiaIcon'
-import { BusinessError, pasteboard, emitter } from '@kit.BasicServicesKit'
-import { ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
+import { BusinessError, emitter, pasteboard } from '@kit.BasicServicesKit'
+import { ContextMenuState, CtxMenuEntry } from './ContextMenuPopup'
+import { showViaToastOptions } from './ViaToast'
+import { ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
 import { computeDialogWidthVp } from './UiaDialogCard'
+
+enum TabAction {
+  Others = 1,
+  Below,
+  Above,
+  All,
+  CopyLink,
+  Duplicate
+}
 
 // 面板高度动画：ValueAnimator.ofInt(旧高, 旧高, 新高) —— 三值关键帧（0 / 0.5 / 1），
 //   插值器 PathInterpolator(0.2,0.2,0.8,0.8)、时长 350ms。
@@ -38,7 +48,6 @@ export struct TabPanel {
   @Local pendingBatch: ClosedBatchResult | null = null
   @Local swipeOffsets: Record<number, number> = {}
   private rowTapSuppressed: boolean = false
-  @Local longPressIndex: number = -1
   @Local panelMaxHeight: number = 0
   @Local rootHeightVp: number = 0
   // 面板实测宽（vp）：滑动删除阈值与面板宽度定位用（onAreaChange 回写）
@@ -90,6 +99,10 @@ export struct TabPanel {
   private static readonly ADD_ROW_HEIGHT: number = 48
   // 面板圆角 = 18dp。
   private static readonly PANEL_RADIUS: number = 18
+
+  aboutToDisappear(): void {
+    ContextMenuState.getInstance().hideIfOwner(ContextMenuState.TAB_PANEL)
+  }
 
   aboutToAppear(): void {
     // 关闭标签入恢复库依赖 ClosedTabsStore（EntryAbility 已注入 AppContextHolder）
@@ -208,7 +221,7 @@ export struct TabPanel {
                   if (tab.isHomePage()) {
                     // 主页标签走默认网页图标（无公开地球图标位）
                     UiaIcon({ icon: $r('app.media.uia_ic_globe'),
-                      iconName: 'ic_webpage',
+                      iconName: 'ic_webpage', syncSkin: true,
                       iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else if (tab.icon !== null) {
                     // 优先显示捕获的站点图标
@@ -219,7 +232,7 @@ export struct TabPanel {
                   } else if (this.faviconFailed[tab.id] === true) {
                     // 默认网页图标
                     UiaIcon({ icon: $r('app.media.uia_ic_webpage'),
-                      iconName: 'ic_webpage',
+                      iconName: 'ic_webpage', syncSkin: true,
                       iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                   } else {
                     Image(this.faviconUrl(tab.url))
@@ -313,6 +326,12 @@ export struct TabPanel {
                 }
               })
               .translate({ x: this.swipeOffsets[tab.id] ?? 0 })
+              .id(`tab-panel-row-${tab.id}`)
+              .onTouch((event: TouchEvent) => {
+                if (event.type === TouchType.Down) {
+                  this.rowTapSuppressed = false
+                }
+              })
               .onClick(() => {
                 if (this.rowTapSuppressed) {
                   this.rowTapSuppressed = false
@@ -321,11 +340,7 @@ export struct TabPanel {
                 this.tabStore.switchTo(index)
                 this.onClose()
               })
-              .gesture(GestureGroup(GestureMode.Exclusive,
-                LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
-                  this.longPressIndex = index
-                }),
-                PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
+              .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
                   .onActionUpdate((event: GestureEvent) => {
                     const nextOffsets: Record<number, number> = {}
                     const keys: string[] = Object.keys(this.swipeOffsets)
@@ -367,24 +382,13 @@ export struct TabPanel {
                     resetOffsets[tab.id] = 0
                     this.swipeOffsets = resetOffsets
                   })
-              ), GestureMask.Normal)
-              // 长按弹行操作菜单（锚定该行弹出）
-              // 弹窗动画：240ms，alpha 线性 + translateY10%/scale bounce。
-              .bindPopup(this.longPressIndex === index, {
-                builder: (): void => {
-                  this.TabMenu(index)
-                },
-                placement: Placement.Top,
-                popupColor: Color.Transparent,
-                enableArrow: false,
-                autoCancel: true,
-                transition: dialogTransition(),
-                onStateChange: (e: PopupStateChangeParam) => {
-                  if (!e.isVisible) {
-                    this.longPressIndex = -1
-                  }
+              )
+              .parallelGesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
+                this.rowTapSuppressed = true
+                if (this.dragFromIndex < 0 && !this.swipeOffsets[tab.id]) {
+                  this.showTabActions(tab)
                 }
-              })
+              }))
             }, (tab: TabItem) => tab.id.toString())
           }
           .width('100%')
@@ -487,117 +491,76 @@ export struct TabPanel {
     return '无标题'
   }
 
-  // TabPanel 无 NavPathStack：经 emitter 由 Index openPage——需主控接线监听
+  private showTabActions(tab: TabItem): void {
+    const tabs = this.tabStore.tabs
+    const index = tabs.findIndex((item: TabItem) => item.id === tab.id)
+    if (index < 0) {
+      return
+    }
+    const entries: CtxMenuEntry[] = []
+    const add = (action: TabAction, label: Resource, icon: Resource, destructive: boolean = false): void => {
+      entries.push(new CtxMenuEntry(action, label, () => this.runTabAction(tab.id, action), icon, destructive))
+    }
+    if (tabs.length > 1) {
+      add(TabAction.All, $r('app.string.close_all_tabs'), $r('app.media.uia_tab_menu_all'), true)
+      add(TabAction.Others, $r('app.string.close_other_tabs'), $r('app.media.uia_tab_menu_others'), true)
+    }
+    if (index > 0 && index < tabs.length - 1) {
+      add(TabAction.Above, $r('app.string.close_tabs_above'), $r('app.media.uia_tab_menu_above'), true)
+      add(TabAction.Below, $r('app.string.close_tabs_below'), $r('app.media.uia_tab_menu_below'), true)
+    }
+    if (/^https?:\/\//i.test(tab.url)) {
+      add(TabAction.Duplicate, $r('app.string.duplicate_tab'), $r('app.media.uia_tab_menu_duplicate'))
+    }
+    if (!tab.isHomePage() && !/^file:\/\//i.test(tab.url)) {
+      add(TabAction.CopyLink, $r('app.string.copy_link'), $r('app.media.uia_tab_menu_link'))
+    }
+    if (entries.length === 0) {
+      return
+    }
+    const ui = this.getUIContext()
+    const rect = ui.getComponentUtils().getRectangleById(`tab-panel-row-${tab.id}`)
+    ContextMenuState.getInstance().show(entries, ui.px2vp(rect.windowOffset.x + rect.size.width),
+      ui.px2vp(rect.windowOffset.y + rect.size.height / 2), ContextMenuState.TAB_PANEL)
+  }
+
+  private runTabAction(id: number, action: TabAction): void {
+    const store = this.tabStore
+    const index = store.tabs.findIndex((item: TabItem) => item.id === id)
+    if (index < 0) {
+      return
+    }
+    if (action === TabAction.CopyLink) {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, store.tabs[index].url)
+      pasteboard.getSystemPasteboard().setData(data).then(() => {
+        showViaToastOptions(this.getUIContext(), { message: $r('app.string.link_copied') })
+      }).catch(() => {
+        console.error('copy tab link failed')
+      })
+      return
+    }
+    if (action === TabAction.Duplicate) {
+      this.onClose()
+      store.duplicateTab(index)
+      return
+    }
+    const current = store.currentIndex
+    const dismiss = action === TabAction.All || (action === TabAction.Others && current !== index) ||
+      (action === TabAction.Above && current < index) || (action === TabAction.Below && current > index)
+    const result = action === TabAction.All ? store.closeAll() :
+      action === TabAction.Others ? store.closeOthers(index) :
+      action === TabAction.Above ? store.closeAbove(index) : store.closeBelow(index)
+    this.showUndoBatch(result)
+    if (dismiss) {
+      this.onClose()
+    } else {
+      this.refreshPanelHeight()
+    }
+  }
+
   private openClosedTabs(): void {
     emitter.emit({ eventId: OPEN_CLOSED_TABS_EVENT_ID, priority: emitter.EventPriority.HIGH })
     this.onClose()
-  }
-
-  // 长按菜单项与顺序（弹出卡片：宽 min(240dp, 屏宽*4/7)，
-  // item：pad 16/12、14sp 文字左对齐）
-  @Builder
-  TabMenu(index: number) {
-    Column() {
-      if (this.tabStore.tabs.length > 1) {
-        this.MenuItem($r('app.string.close_all_tabs'), (): void => {
-          // 批量关闭入恢复库 + 撤销 snackbar
-          const result = this.tabStore.closeAll()
-          this.showUndoBatch(result)
-          this.onClose()
-        })
-        this.MenuItem($r('app.string.close_other_tabs'), (): void => {
-          const result = this.tabStore.closeOthers(index)
-          this.showUndoBatch(result)
-          this.refreshPanelHeight()
-        })
-      }
-      // 该行既非首也非尾才同时给「关闭上方/下方」
-      if (index > 0 && index < this.tabStore.tabs.length - 1) {
-        this.MenuItem($r('app.string.close_tabs_above'), (): void => {
-          const result = this.tabStore.closeAbove(index)
-          this.showUndoBatch(result)
-          this.refreshPanelHeight()
-        })
-        this.MenuItem($r('app.string.close_tabs_below'), (): void => {
-          const result = this.tabStore.closeBelow(index)
-          this.showUndoBatch(result)
-          this.refreshPanelHeight()
-        })
-      }
-      this.MenuItem($r('app.string.delete_tab'), (): void => {
-        const info = this.tabStore.closeTab(index)
-        if (info !== null) {
-          this.showUndoSingle(info)
-        }
-        this.refreshPanelHeight()
-        this.longPressIndex = -1
-      })
-      if (this.isHttpTab(index)) {
-        this.MenuItem($r('app.string.duplicate_tab'), (): void => {
-          this.tabStore.duplicateTab(index)
-          // 条数变化后重算面板高度
-          this.refreshPanelHeight()
-        })
-      }
-      if (this.isCopyableTab(index)) {
-        this.MenuItem($r('app.string.copy_link'), (): void => {
-          this.copyLink(this.tabStore.tabs[index].url)
-        })
-      }
-    }
-    // 宽 = min(240dp, 屏宽/7*4)
-    .width(Math.min(240, this.screenWidthVp() / 7 * 4))
-    .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-  }
-
-  private screenWidthVp(): number {
-    try {
-      const d = display.getDefaultDisplaySync()
-      return d.width / d.densityPixels
-    } catch (error) {
-      return 360
-    }
-  }
-
-  @Builder
-  MenuItem(label: ResourceStr, action: () => void) {
-    Text(label)
-      .fontSize(14)
-      .fontColor($r('app.color.fg'))
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-      .maxLines(1)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
-      .textAlign(TextAlign.Start)
-      .onClick(() => {
-        action()
-        this.longPressIndex = -1
-      })
-  }
-
-  // 复制标签页条件 URL 为 http(s)
-  private isHttpTab(index: number): boolean {
-    const url = this.tabStore.tabs[index].url
-    return url.startsWith('http://') || url.startsWith('https://')
-  }
-
-  // 复制链接条件非 file://
-  private isCopyableTab(index: number): boolean {
-    const url = this.tabStore.tabs[index].url
-    return !url.startsWith('file://') && url !== ''
-  }
-
-  private copyLink(url: string): void {
-    try {
-      pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, url))
-      // 弹「已复制链接」toast
-      showViaToastOptions(this.getUIContext(), { message: $r('app.string.copied_link') })
-    } catch (error) {
-      console.error('copy link failed')
-    }
   }
 
   private faviconUrl(url: string): string {

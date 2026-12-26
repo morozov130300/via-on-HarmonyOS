@@ -459,7 +459,7 @@ export struct SiteAllPage {
 }
 
 // 字体大小页（网站设定 → 所有网站行进入）
-// 列表：全局滑条行 + 强制缩放 + 添加例外网站 +
+// 列表：全局滑条行 + 添加例外网站 +
 // 有例外时「例外」表头 + 站点行（域名序）
 @ComponentV2
 export struct FontSizePage {
@@ -599,15 +599,6 @@ export struct FontSizePage {
             .width('100%')
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
             .id('ssi_k5_1')
-
-            // a6.n 强制缩放（a6.o：pad 16/20，右侧圆形复选框）
-            SettingCheckRow({
-              rowLabel: $r('app.string.orig_jr'), searchId: 'ssi_k5_3',
-              isChecked: this.settings.forceZoom,
-              onCheckRow: (isOn: boolean) => {
-                this.settings.setForceZoom(isOn)
-              }
-            })
 
             // a6.e 添加例外网站（a6.f：18dp 图标 + drawablePadding 18 + 14sp 文字，pad 16/20）
             Row({ space: 18 }) {

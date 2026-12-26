@@ -2,9 +2,60 @@ import { http } from '@kit.NetworkKit'
 import { util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { AppSettings } from './Settings'
-import { BackupSettings } from './BackupSettings'
-import { BrowserDb } from './Database'
 import { AppContextHolder } from './Reader'
+import { BusinessError } from '@kit.BasicServicesKit'
+
+export function webDavText(key: string): string {
+  const context = AppContextHolder.getContext()
+  return context === null ? key : context.resourceManager.getStringByNameSync(key)
+}
+
+export class WebDavError extends Error {
+  readonly fatal: boolean
+  readonly status: number
+
+  constructor(method: string, status: number = 0, networkCode: number = 0) {
+    let key = 'webdav_failure_request'
+    let fatal = false
+    switch (status) {
+      case 401: key = 'webdav_failure_auth'; fatal = true; break
+      case 403: key = 'webdav_failure_forbidden'; break
+      case 404: key = 'webdav_failure_not_found'; break
+      case 405: key = 'webdav_failure_method'; break
+      case 407: key = 'webdav_failure_proxy'; fatal = true; break
+      case 413: key = 'webdav_failure_too_large'; break
+      case 423: key = 'webdav_failure_locked'; break
+      case 429: key = 'webdav_failure_rate'; fatal = true; break
+      case 503: key = 'webdav_failure_unavailable'; fatal = true; break
+      case 507: key = 'webdav_failure_no_space'; break
+    }
+    if (status === 0) {
+      switch (networkCode) {
+        case 2300005:
+        case 2300006: key = 'webdav_failure_host'; fatal = true; break
+        case 2300007: key = 'webdav_failure_connection'; fatal = true; break
+        case 2300028: key = 'webdav_failure_timeout'; break
+        case 2300052:
+        case 2300018: key = 'webdav_failure_eof'; break
+        case 2300055:
+        case 2300056: key = 'webdav_failure_socket'; break
+        case 2300058:
+        case 2300060:
+        case 2300077: key = 'webdav_failure_certificate'; fatal = true; break
+        case 2300035:
+        case 2300059: key = 'webdav_failure_tls'; fatal = true; break
+        case 2300063: key = 'webdav_failure_too_large'; break
+        case 2300070: key = 'webdav_failure_no_space'; break
+        case 2300078: key = 'webdav_failure_not_found'; break
+        case 2300094: key = 'webdav_failure_auth'; fatal = true; break
+      }
+    }
+    const detail = status !== 0 ? `HTTP ${status}` : networkCode !== 0 ? `${networkCode}` : ''
+    super(`${webDavText(key)}${method === '' && detail === '' ? '' : ` (${method}${method !== '' && detail !== '' ? ', ' : ''}${detail})`}`)
+    this.fatal = fatal
+    this.status = status
+  }
+}
 
 interface WebDavRemoteStat {
   path: string
@@ -23,9 +74,10 @@ export interface RemoteFile {
 function readResponseHeader(response: http.HttpResponse, name: string): string {
   const header = response.header as Record<string, string>
   const lower = name.toLowerCase()
-  const value = header[lower]
-  if (value !== undefined && typeof value === 'string') {
-    return value
+  for (const key of Object.keys(header)) {
+    if (key.toLowerCase() === lower && typeof header[key] === 'string') {
+      return header[key]
+    }
   }
   return ''
 }
@@ -115,7 +167,11 @@ export class WebDavClient {
       if (customMethod !== undefined) {
         options.customMethod = customMethod
       }
-      return await client.request(path, options)
+      try {
+        return await client.request(path, options)
+      } catch (error) {
+        throw new WebDavError(customMethod ?? method.toString(), 0, (error as BusinessError).code)
+      }
     } finally {
       client.destroy()
     }
@@ -208,7 +264,7 @@ export class WebDavClient {
     }
     const challenge = this.readDigestChallenge(response.header)
     if (typeof challenge !== 'string' || !challenge.toLowerCase().startsWith('digest')) {
-      throw new Error('webdav digest challenge missing')
+      throw new WebDavError(customMethod ?? method.toString(), 401)
     }
     const actualMethod = customMethod === undefined ? method.toString() : customMethod
     const headers: Record<string, string> = { 'Authorization': await this.digestAuthorization(path, actualMethod, challenge) }
@@ -220,7 +276,7 @@ export class WebDavClient {
     }
     const retried = await this.request(path, method, data, customMethod, headers)
     if (retried.responseCode === 401) {
-      throw new Error('webdav digest authentication rejected')
+      throw new WebDavError(customMethod ?? method.toString(), 401)
     }
     return retried
   }
@@ -244,11 +300,11 @@ export class WebDavClient {
       return
     }
     if (rootStat.responseCode !== 404) {
-      throw new Error(`webdav directory check failed: ${rootStat.responseCode}`)
+      throw new WebDavError('PROPFIND', rootStat.responseCode)
     }
     const created = await this.authenticatedRequest(root, http.RequestMethod.GET, undefined, 'MKCOL')
     if (created.responseCode < 200 || created.responseCode >= 300) {
-      throw new Error(`webdav directory creation failed: ${created.responseCode}`)
+      throw new WebDavError('MKCOL', created.responseCode)
     }
   }
 
@@ -259,7 +315,7 @@ export class WebDavClient {
       if (response.responseCode === 404) {
         return []
       }
-      throw new Error(`webdav list failed: ${response.responseCode}`)
+      throw new WebDavError('PROPFIND', response.responseCode)
     }
     const xml = typeof response.result === 'string' ? response.result : ''
     const results: WebDavRemoteStat[] = []
@@ -291,40 +347,13 @@ export class WebDavClient {
     return 0
   }
 
-  private async upload(path: string, body: string, mime: string, force: boolean,
-    lastPushedAt: number): Promise<void> {
-    const remoteTime = await this.remoteModified(path)
-    if (!force && remoteTime > lastPushedAt) {
-      throw new Error(`webdav remote newer: ${path}`)
-    }
-    const response = await this.authenticatedRequest(path, http.RequestMethod.PUT, body, 'PUT', {
-      'Content-Type': `${mime}; charset=utf-8`
-    })
-    if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(`webdav upload failed: ${response.responseCode}`)
-    }
-    const settings = AppSettings.getInstance()
-    const syncState = settings.readWebDavSyncState()
-    settings.writeWebDavSyncState(
-      path.endsWith('/bookmarks.html') ? Date.now() : syncState['bookmarks'],
-      path.endsWith('/favorites.txt') ? Date.now() : syncState['favorites'],
-      path.endsWith('/settings.txt') ? Date.now() : syncState['settings'])
-  }
-
-  private async download(path: string): Promise<string> {
-    const response = await this.authenticatedRequest(path, http.RequestMethod.GET, undefined, 'GET')
-    if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(`webdav download failed: ${response.responseCode}`)
-    }
-    return typeof response.result === 'string' ? response.result : ''
-  }
 
   // 同步引擎用的远端路径（公开）
   remoteFilePath(name: string): string {
     return this.remoteUrl(name)
   }
 
-  // 条件更新头（对齐 mv3.a：不存在 If-None-Match:*、有 ETag If-Match、否则 If-Unmodified-Since）
+  // 不存在时条件创建；存在时优先使用 ETag，否则使用修改时间。
   static conditionalHeaders(file: RemoteFile): Record<string, string> {
     if (!file.exists) {
       return { 'If-None-Match': '*' }
@@ -345,7 +374,7 @@ export class WebDavClient {
       return { exists: false, body: '', etag: '', lastModified: '', mtime: 0 }
     }
     if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(`webdav get failed: ${response.responseCode}`)
+      throw new WebDavError('GET', response.responseCode)
     }
     const etag = readResponseHeader(response, 'etag')
     const lastModified = readResponseHeader(response, 'last-modified')
@@ -366,6 +395,9 @@ export class WebDavClient {
     try {
       return await this.remoteModified(path)
     } catch (error) {
+      if (error instanceof WebDavError && error.fatal) {
+        throw error
+      }
       return 0
     }
   }
@@ -382,200 +414,16 @@ export class WebDavClient {
     }
     const response = await this.authenticatedRequest(path, http.RequestMethod.PUT, body, 'PUT', headers)
     if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(`webdav put failed: ${response.responseCode}`)
+      throw new WebDavError('PUT', response.responseCode)
     }
   }
 
   // DELETE 远端文件
-  async deleteRemoteFile(path: string): Promise<void> {
-    const response = await this.authenticatedRequest(path, http.RequestMethod.DELETE, undefined, 'DELETE')
+  async deleteRemoteFile(path: string, extraHeaders?: Record<string, string>): Promise<void> {
+    const response = await this.authenticatedRequest(path, http.RequestMethod.DELETE, undefined, 'DELETE', extraHeaders)
     if (response.responseCode < 200 || response.responseCode >= 300 && response.responseCode !== 404) {
-      throw new Error(`webdav delete failed: ${response.responseCode}`)
+      throw new WebDavError('DELETE', response.responseCode)
     }
   }
 
-  async backup(): Promise<void> {
-    const context = AppContextHolder.getContext()
-    if (context === null) {
-      throw new Error('application context unavailable')
-    }
-    const db = BrowserDb.getInstance()
-    await this.ensureDirectory()
-    const settingsPath = this.remoteUrl('settings.txt')
-    const favoritesPath = this.remoteUrl('favorites.txt')
-    const favorites = await db.listHomeFavs()
-    let favoriteText = ''
-    for (let i = 0; i < favorites.length; i++) {
-      const item = favorites[i]
-      const record: Record<string, Object> = { 'title': item.title, 'url': item.url, 'order': item.position }
-      favoriteText += `${JSON.stringify(record)}\n`
-    }
-    const attachmentTexts: Record<string, string> = {}
-    const settingsText = await BackupSettings.buildSettingsTxt(AppSettings.getInstance(), context,
-      (name: string, content: string): void => {
-        attachmentTexts[name] = content
-      })
-    const syncState = AppSettings.getInstance().readWebDavSyncState()
-    await this.upload(favoritesPath, favoriteText, 'text/html', true, syncState['favorites'])
-    await this.upload(settingsPath, settingsText, 'text/plain', true, syncState['settings'])
-    const attachmentNames = Object.keys(attachmentTexts)
-    for (let i = 0; i < attachmentNames.length; i++) {
-      const name = attachmentNames[i]
-      await this.upload(this.remoteUrl(name), attachmentTexts[name], 'text/plain', true, 0)
-    }
-  }
-
-  async restore(): Promise<void> {
-    const context = AppContextHolder.getContext()
-    if (context === null) {
-      throw new Error('application context unavailable')
-    }
-    const db = BrowserDb.getInstance()
-    await this.ensureDirectory()
-    const settingsPath = this.remoteUrl('settings.txt')
-    const favoritesPath = this.remoteUrl('favorites.txt')
-    const favoriteText = await this.downloadIfExists(favoritesPath)
-    const favoriteLines = favoriteText === null ? [] : favoriteText.split('\n')
-    for (let i = 0; i < favoriteLines.length; i++) {
-      const line = favoriteLines[i].trim()
-      if (line === '') {
-        continue
-      }
-      try {
-        const record = JSON.parse(line) as Record<string, Object>
-        const title = record['title']
-        const url = record['url']
-        const order = record['order']
-        if (typeof title === 'string' && typeof url === 'string' && typeof order === 'number') {
-          await db.replaceHomeFavByUrl(title, url, order)
-        }
-      } catch (error) {
-        continue
-      }
-    }
-    const settingsText = await this.downloadIfExists(settingsPath)
-    const attachments: Record<string, string> = {}
-    const names = await this.listRemote(this.remoteUrl(''))
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i].path
-      if (name.startsWith('script-') || name.startsWith('filters-')) {
-        attachments[name] = await this.download(this.remoteUrl(name))
-      }
-    }
-    if (settingsText !== null) {
-      await BackupSettings.applySettingsTxt(settingsText, (name: string): string | null => {
-      const content = attachments[name]
-      return content === undefined ? null : content
-      }, AppSettings.getInstance(), context)
-    }
-  }
-
-  // ===== 收藏/设置按 7.6.1 同步语义（远端较新先拉取，再推本地） =====
-
-  // favorites.txt 远端修改时间（毫秒）
-  async remoteFileMtime(path: string): Promise<number> {
-    return await this.remoteModified(path)
-  }
-
-  async pullFavorites(replace: boolean): Promise<void> {
-    const db = BrowserDb.getInstance()
-    const path = this.remoteUrl('favorites.txt')
-    const text = await this.downloadIfExists(path)
-    if (text === null) {
-      return
-    }
-    const lines = text.split('\n')
-    const records: Record<string, Object>[] = []
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
-      if (line === '') {
-        continue
-      }
-      try {
-        const record = JSON.parse(line) as Record<string, Object>
-        const title = record['title']
-        const url = record['url']
-        const order = record['order']
-        if (typeof title === 'string' && typeof url === 'string' && typeof order === 'number') {
-          records.push({ 'title': title, 'url': url, 'order': order })
-        }
-      } catch (error) {
-        continue
-      }
-    }
-    if (replace) {
-      await db.clearHomeFavs()
-    }
-    for (let i = 0; i < records.length; i++) {
-      const r = records[i]
-      await db.replaceHomeFavByUrl(`${r['title']}`, `${r['url']}`, Number(r['order']))
-    }
-  }
-
-  async pushFavorites(): Promise<void> {
-    const db = BrowserDb.getInstance()
-    const favorites = await db.listHomeFavs()
-    let text = ''
-    for (let i = 0; i < favorites.length; i++) {
-      const item = favorites[i]
-      const record: Record<string, Object> = { 'title': item.title, 'url': item.url, 'order': item.position }
-      text += `${JSON.stringify(record)}\n`
-    }
-    const syncState = AppSettings.getInstance().readWebDavSyncState()
-    await this.upload(this.remoteUrl('favorites.txt'), text, 'text/html', true, syncState['favorites'])
-  }
-
-  async pullSettings(): Promise<void> {
-    const context = AppContextHolder.getContext()
-    if (context === null) {
-      throw new Error('application context unavailable')
-    }
-    const path = this.remoteUrl('settings.txt')
-    const settingsText = await this.downloadIfExists(path)
-    if (settingsText === null) {
-      return
-    }
-    const attachments: Record<string, string> = {}
-    const names = await this.listRemote(this.remoteUrl(''))
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i].path
-      if (name.startsWith('script-') || name.startsWith('filters-')) {
-        attachments[name] = await this.download(this.remoteUrl(name))
-      }
-    }
-    await BackupSettings.applySettingsTxt(settingsText, (name: string): string | null => {
-      const content = attachments[name]
-      return content === undefined ? null : content
-    }, AppSettings.getInstance(), context)
-  }
-
-  async pushSettings(): Promise<void> {
-    const context = AppContextHolder.getContext()
-    if (context === null) {
-      throw new Error('application context unavailable')
-    }
-    const attachmentTexts: Record<string, string> = {}
-    const settingsText = await BackupSettings.buildSettingsTxt(AppSettings.getInstance(), context,
-      (name: string, content: string): void => {
-        attachmentTexts[name] = content
-      })
-    const syncState = AppSettings.getInstance().readWebDavSyncState()
-    await this.upload(this.remoteUrl('settings.txt'), settingsText, 'text/plain', true, syncState['settings'])
-    const attachmentNames = Object.keys(attachmentTexts)
-    for (let i = 0; i < attachmentNames.length; i++) {
-      const name = attachmentNames[i]
-      await this.upload(this.remoteUrl(name), attachmentTexts[name], 'text/plain', true, 0)
-    }
-  }
-
-  private async downloadIfExists(path: string): Promise<string | null> {
-    try {
-      return await this.download(path)
-    } catch (error) {
-      if (error instanceof Error && error.message.indexOf('404') >= 0) {
-        return null
-      }
-      throw new Error(error instanceof Error ? error.message : 'webdav download failed')
-    }
-  }
 }

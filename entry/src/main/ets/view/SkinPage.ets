@@ -111,7 +111,11 @@ export struct SkinPage {
         value: $r('app.string.orig_er'),
         action: () => {
           const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-          this.store.restartApp(context)
+          try {
+            this.store.restartApp(context)
+          } catch {
+            this.toast('请重新启动应用以应用皮肤')
+          }
         }
       }
     })

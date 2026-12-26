@@ -11,7 +11,7 @@ import { computeDialogWidthVp } from './UiaDialogCard'
 import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { SearchEngineDialog } from './SearchEngineDialog'
 import { ViaListDialog } from './ViaListDialog'
-import { chromeIconColor, chromeTextColor, resolveColorHex, toolbarBackgroundColor } from '../common/ChromeColors'
+import { chromeForeground } from '../common/ChromeColors'
 
 const BAR_HEIGHT: number = 48
 // 图标 PNG 为 88px(@4x) = 22vp
@@ -71,7 +71,7 @@ export struct AddressBar {
   // 返回 true = 已消费（已关面板），调用方不再继续。
   // 由 Index 注入（Index 侧持有菜单/搜索/标签面板状态）；未注入时恒 false（行为回落旧逻辑）。
   @Event onTryClosePanels: () => boolean = (): boolean => false
-  private settings: AppSettings = AppSettings.getInstance()
+  @Local settings: AppSettings = AppSettings.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   @Local showTitleMenu: boolean = false
   // 左图标长按：单选弹窗（一次一个）
@@ -287,8 +287,6 @@ export struct AddressBar {
   }
 
   // 顶栏地址栏图标/标题与底栏共用一次着色计算（亮度自适应）。
-  // 顶栏背景 = toolbarBackgroundColor（主页自设色/网页 theme-color/home_bg），
-  // 与底栏同源；夜间图标 #9f9f9f、文字 #beffffff，亮底深字，暗底白字。
   // @Computed 保证同一次 build 中多图标取值一致（对齐底栏 toolbarAccent 的做法）。
   @Computed
   get chromeIcon(): ResourceColor {
@@ -297,8 +295,7 @@ export struct AddressBar {
       return '#FFFFFF'
     }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const bgHex = resolveColorHex(toolbarBackgroundColor(this.tab, this.settings), ctx)
-    return chromeIconColor(bgHex, this.settings.isNightActive())
+    return chromeForeground(this.tab, this.settings, ctx, true)
   }
 
   @Computed
@@ -308,8 +305,7 @@ export struct AddressBar {
       return '#FFFFFF'
     }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const bgHex = resolveColorHex(toolbarBackgroundColor(this.tab, this.settings), ctx)
-    return chromeTextColor(bgHex, this.settings.isNightActive())
+    return chromeForeground(this.tab, this.settings, ctx, false)
   }
 
   // 左图标长按对话框条目（引擎名数组，含自定义引擎）

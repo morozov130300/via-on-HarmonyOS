@@ -1,10 +1,14 @@
 import { fileIo } from '@kit.CoreFileKit'
 import { AppSettings, CustomEngineRec } from './Settings'
-import { SiteSetting, UserScriptRec, RuleSubEntry } from './Types'
+import { SiteSetting, UserScriptRec, RuleSubEntry, parseUserScriptMeta } from './Types'
 import { CustomUaEntry } from './UaTable'
 import { engineIdFromKey, builtinKeyById } from './SearchEngines'
 import { BackupCrypto } from './BackupCrypto'
 import { MENU_DEFAULT_ORDER, menuKeysToIdCsv, menuIdCsvToKeys } from './MenuItems'
+import { encodeSyncScript, decodeSyncScript } from './SyncScriptCodec'
+import { CTX_SETTINGS_ID_OF } from '../components/ContextMenuPopup'
+import { scriptIdOf, loadScriptMeta } from './ScriptResources'
+import { fetchScriptText } from './ScriptUpdater'
 
 // 导出时搜索引擎/UA 状态（settings 行与 ZIP 导出共用同一数据源）
 export interface SettingsExportState {
@@ -133,7 +137,7 @@ export class BackupSettings {
   static buildSettingsRecord(s: AppSettings, state: SettingsExportState): Record<string, Object> {
     // webflag（默认 96495261）：
     // bit0 菜单快捷开关 / bit8 JavaScript / bit16 显示图像 / bit128 不跟踪 /
-    // bit256 流量节省 / bit2048 电脑模式 / bit4096 允许调试网页 / bit65536 不出售 /
+    // bit524288 强制缩放 / bit2048 电脑模式 / bit4096 允许调试网页 / bit65536 不出售 /
     // bit268435456 广告拦截总开关（置反）/ bit536870912 禁用 WebRTC
     let webflag = 96495261
     // bit0 是另一开关，不由本工程设置驱动；
@@ -143,15 +147,16 @@ export class BackupSettings {
     webflag = BackupSettings.bit(webflag, 16, !s.noImage)
     webflag = BackupSettings.bit(webflag, 32, false)
     webflag = BackupSettings.bit(webflag, 128, s.doNotTrack)
-    webflag = BackupSettings.bit(webflag, 256, s.dataSaver)
     webflag = BackupSettings.bit(webflag, 2048, s.desktopAllSites !== 0)
     webflag = BackupSettings.bit(webflag, 4096, s.allowDebugWeb)
+    webflag = BackupSettings.bit(webflag, 524288, s.forceZoom)
     webflag = BackupSettings.bit(webflag, 65536, s.doNotSell)
     webflag = BackupSettings.bit(webflag, 536870912, s.disableWebRtc)
 
     // appflag（默认 1250）：
     // bit5(32) 滑动前进后退 / bit3(8) 音量键翻页
     let appflag = 1250
+    appflag = BackupSettings.bit(appflag, 4, s.autoSniffButton)
     appflag = BackupSettings.bit(appflag, 32, s.swipeSwitchTab)
     appflag = BackupSettings.bit(appflag, 8, s.volumePageFlip)
 
@@ -236,6 +241,12 @@ export class BackupSettings {
     if (s.menuHidden.length > 0) {
       st['hiddenmenus'] = menuKeysToIdCsv(s.menuHidden)
     }
+    st['hiddenctxmenus'] = s.longPressHidden.map((key: string): string => {
+      if (/^-10[0-9]$|^-110$/.test(key)) {
+        return key
+      }
+      return Object.keys(CTX_SETTINGS_ID_OF).find((id: string): boolean => CTX_SETTINGS_ID_OF[Number(id)] === key) ?? ''
+    }).filter((id: string): boolean => id !== '').join(',')
     // int 白名单（仅导出有对应值的键）
     st['search2'] = state.search2
     st['textsize'] = s.textZoom
@@ -608,13 +619,13 @@ export class BackupSettings {
   // （script-*.txt 脚本代码、filters-*.txt 订阅规则、filters-custom.txt 自定义规则，
   // 与 settings.txt 平铺同目录）
   static async buildSettingsTxt(s: AppSettings, context: Context,
-    writeText: (name: string, content: string) => void): Promise<string> {
+    writeText: (name: string, content: string) => void, forSync: boolean = false): Promise<string> {
     let out = ''
 
     // ---- meta（m9/l.e）----
     const meta: Record<string, Object> = {}
     meta['dataVersion'] = 1
-    meta['appVersion'] = 20260920
+    meta['appVersion'] = 20261222
     out += BackupSettings.line('meta', meta)
 
     // ---- settings----
@@ -648,9 +659,11 @@ export class BackupSettings {
         continue
       }
       const fileName = `script-${BackupSettings.namePrefix(script.name)}${script.id}.txt`
-      writeText(fileName, script.code)
+      if (!forSync) {
+        writeText(fileName, script.code)
+      }
       const rec: Record<string, Object> = {}
-      rec['scriptId'] = String(script.id)
+      rec['scriptId'] = scriptIdOf(script)
       if (script.downloadUrl !== '') {
         rec['url'] = script.downloadUrl
       }
@@ -660,8 +673,16 @@ export class BackupSettings {
       if (script.enabled) {
         rec['enabled'] = true
       }
-      rec['path'] = fileName
-      rec['lastUpdated'] = Date.now()
+      if (forSync) {
+        rec['code'] = await encodeSyncScript(script.code)
+        const updatedAt = loadScriptMeta(script.id)?.lastUpdatedAt ?? 0
+        if (updatedAt > 0) {
+          rec['lastUpdated'] = updatedAt
+        }
+      } else {
+        rec['path'] = fileName
+        rec['lastUpdated'] = Date.now()
+      }
       out += BackupSettings.line('script', rec)
     }
 
@@ -685,8 +706,8 @@ export class BackupSettings {
         rec['enabled'] = true
       }
       if (ruleContent !== '') {
-        const path = `filters-${BackupSettings.namePrefix(sub.name)}` +
-          `${await BackupCrypto.md5Hex(sub.url)}.txt`
+        const path = forSync ? `filters-${await BackupCrypto.md5Hex(sub.url)}-${await BackupCrypto.md5Hex(ruleContent)}.txt` :
+          `filters-${BackupSettings.namePrefix(sub.name)}${await BackupCrypto.md5Hex(sub.url)}.txt`
         rec['path'] = path
         writeText(path, ruleContent)
         rec['size'] = BackupCrypto.utf8Encode(ruleContent).length
@@ -694,7 +715,7 @@ export class BackupSettings {
       }
       out += BackupSettings.line('filters', rec)
     }
-    if (s.customRulesText !== '') {
+    if (!forSync && s.customRulesText !== '') {
       writeText('filters-custom.txt', s.customRulesText)
     }
     return out
@@ -834,7 +855,8 @@ export class BackupSettings {
   // 导入 settings.txt；readFile 读取 ZIP 内附属文件（script-*.txt / filters-*.txt /
   // filters-custom.txt）
   static async applySettingsTxt(txt: string, readFile: (name: string) => string | null,
-    s: AppSettings, context: Context): Promise<void> {
+    s: AppSettings, context: Context, forSync: boolean = false, expectedRevision: number = -1,
+    receiptKey: string = '', operationId: string = ''): Promise<void> {
     const settingsLines: Record<string, Object>[] = []
     const settingsData: Record<string, Object>[] = []
     const siteConfLines: Record<string, Object>[] = []
@@ -1048,6 +1070,11 @@ export class BackupSettings {
       if (hiddenmenus !== '') {
         kv['menuHidden'] = JSON.stringify(menuIdCsvToKeys(hiddenmenus))
       }
+      if (typeof st['hiddenctxmenus'] === 'string') {
+        kv['longPressHidden'] = JSON.stringify((st['hiddenctxmenus'] as string).split(',')
+          .map((id: string): string => /^-10[0-9]$|^-110$/.test(id) ? id : CTX_SETTINGS_ID_OF[Number(id)] ?? '')
+          .filter((id: string): boolean => id !== ''))
+      }
       // updater_filter_subscriptions（long 白名单）：订阅时间为逐条 lastUpdate，无单一
       // 标量可回写，导入侧忽略（导出侧取最大值，足以让安卓端节流正确）。
       // updater_scripts（long 白名单）：对应 Settings.lastScriptUpdate，单值可直接回写，
@@ -1063,9 +1090,9 @@ export class BackupSettings {
         kv['jsEnabled'] = (webflag & 8) !== 0
         kv['noImage'] = (webflag & 16) === 0
         kv['doNotTrack'] = (webflag & 128) !== 0
-        kv['dataSaver'] = (webflag & 256) !== 0
         kv['desktopAllSites'] = (webflag & 2048) !== 0 ? 1 : 0
         kv['allowDebugWeb'] = (webflag & 4096) !== 0
+        kv['forceZoom'] = (webflag & 524288) !== 0
         kv['doNotSell'] = (webflag & 65536) !== 0
         kv['disableWebRtc'] = (webflag & 536870912) !== 0
       }
@@ -1077,6 +1104,7 @@ export class BackupSettings {
       // appflag：bit5 滑动前进后退 / bit3 音量键翻页
       if (typeof st['appflag'] === 'number') {
         const appflag = st['appflag'] as number
+        kv['autoSniffButton'] = (appflag & 4) !== 0
         kv['swipeSwitchTab'] = (appflag & 32) !== 0
         kv['volumePageFlip'] = (appflag & 8) !== 0
       }
@@ -1137,7 +1165,7 @@ export class BackupSettings {
     // ---- settingsData 恢复 ----
     // type2 自定义引擎：按 title 合并现有记录，id 沿用现有或自增；建 旧id→新id 映射
     let engines: CustomEngineRec[] = []
-    for (let i = 0; i < s.customEngines.length; i++) {
+    for (let i = 0; !forSync && i < s.customEngines.length; i++) {
       engines.push(s.customEngines[i])
     }
     let maxEngineId = 0
@@ -1150,7 +1178,7 @@ export class BackupSettings {
     let selectedEngineId = -1
     // type1 自定义 UA：按 title 合并现有列表；记录 id→条目（uachoice 指向）
     let uaList: CustomUaEntry[] = []
-    for (let i = 0; i < s.customUaList.length; i++) {
+    for (let i = 0; !forSync && i < s.customUaList.length; i++) {
       uaList.push(s.customUaList[i])
     }
     const uaById: Record<string, CustomUaEntry> = {}
@@ -1195,7 +1223,7 @@ export class BackupSettings {
         }
       }
     }
-    if (engines.length > 0) {
+    if (engines.length > 0 || forSync) {
       const payload: Record<string, Object>[] = []
       for (let i = 0; i < engines.length; i++) {
         const entry: Record<string, Object> = {}
@@ -1205,8 +1233,11 @@ export class BackupSettings {
         payload.push(entry)
       }
       kv['customEngines'] = JSON.stringify(payload)
+      if (forSync && engines.length === 0) {
+        kv['customEngineTemplate'] = ''
+      }
     }
-    if (uaList.length > 0) {
+    if (uaList.length > 0 || forSync) {
       const payload: Record<string, Object>[] = []
       for (let i = 0; i < uaList.length; i++) {
         const entry: Record<string, Object> = {}
@@ -1276,9 +1307,9 @@ export class BackupSettings {
     }
 
     // ---- siteConf 位分解 ----
-    if (siteConfLines.length > 0) {
+    if (siteConfLines.length > 0 || forSync) {
       const sites: SiteSetting[] = []
-      for (let i = 0; i < s.siteSettings.length; i++) {
+      for (let i = 0; !forSync && i < s.siteSettings.length; i++) {
         sites.push(s.siteSettings[i])
       }
       for (let i = 0; i < siteConfLines.length; i++) {
@@ -1374,10 +1405,12 @@ export class BackupSettings {
     }
 
     // ---- script----
-    if (scriptLines.length > 0) {
+    if (scriptLines.length > 0 || forSync) {
       const scripts: UserScriptRec[] = []
       for (let i = 0; i < s.userScripts.length; i++) {
-        scripts.push(s.userScripts[i])
+        if (!forSync || s.userScripts[i].id < 0) {
+          scripts.push(s.userScripts[i])
+        }
       }
       let nextId = s.scriptNextId
       for (let i = 0; i < scriptLines.length; i++) {
@@ -1391,7 +1424,18 @@ export class BackupSettings {
             code = fileContent
           }
         }
-        // inline "code" 为 d1.a GZIP+Base64 编码（非 ZIP 场景），ZIP 备份不出现，跳过
+        if (code === '' && typeof lineObj['code'] === 'string') {
+          code = await decodeSyncScript(lineObj['code'] as string)
+        }
+        if (code === '' && forSync) {
+          const source = BackupSettings.getString(lineObj, 'url', '')
+          const previous = s.userScripts.find((item: UserScriptRec): boolean =>
+            scriptIdOf(item) === lineObj['scriptId'] && item.downloadUrl === source)
+          code = previous?.code ?? (source !== '' ? await fetchScriptText(source) ?? '' : '')
+          if (code === '') {
+            throw new Error('Cannot restore synced script')
+          }
+        }
         if (code === '') {
           continue
         }
@@ -1399,7 +1443,8 @@ export class BackupSettings {
         const url = BackupSettings.getString(lineObj, 'url', '')
         let target = -1
         for (let j = 0; j < scripts.length; j++) {
-          if (scripts[j].name === name && (name !== '' || scripts[j].downloadUrl === url)) {
+          if (forSync ? scriptIdOf(scripts[j]) === lineObj['scriptId'] :
+            scripts[j].name === name && (name !== '' || scripts[j].downloadUrl === url)) {
             target = j
             break
           }
@@ -1411,13 +1456,17 @@ export class BackupSettings {
             scripts[target].downloadUrl = url
           }
         } else {
-          const rec = new UserScriptRec()
-          rec.id = nextId
-          nextId++
+          const rec = parseUserScriptMeta(code, url) ?? new UserScriptRec()
+          const existing = s.userScripts.find((item: UserScriptRec): boolean =>
+            scriptIdOf(item) === lineObj['scriptId'] || (item.name === name && item.downloadUrl === url))
+          rec.id = forSync && existing !== undefined ? existing.id : nextId++
           rec.name = name
           rec.code = code
           rec.enabled = enabled
           rec.downloadUrl = url
+          if (typeof lineObj['scriptId'] === 'string') {
+            rec.scriptId = lineObj['scriptId'] as string
+          }
           scripts.push(rec)
         }
       }
@@ -1438,16 +1487,24 @@ export class BackupSettings {
         entry['version'] = scripts[i].version
         entry['requires'] = scripts[i].requires
         entry['noframes'] = scripts[i].noframes
+        entry['scriptId'] = scripts[i].scriptId
         payload.push(entry)
       }
       kv['userScripts'] = JSON.stringify(payload)
       kv['scriptNextId'] = nextId
     }
 
+    // 解码结束后检查快照，避免网络与解码等待期间覆盖用户的新修改。
+    if (forSync && s.mutationRevision !== expectedRevision) {
+      throw new Error('Local settings changed during synchronization')
+    }
     // ---- filters：订阅按 url 合并 + 规则文件落盘 ----
     let subsChanged = false
     let firstUrl = ''
     let newKeySeq = 0
+    const subscriptions = s.ruleSubscriptions.map((sub: RuleSubEntry): RuleSubEntry =>
+      new RuleSubEntry(sub.key, sub.name, sub.url, forSync ? false : sub.enabled,
+        sub.ruleCount, sub.lastUpdate, sub.isPreset))
     for (let i = 0; i < filterLines.length; i++) {
       const lineObj = filterLines[i]
       const url = BackupSettings.getString(lineObj, 'url', '')
@@ -1469,14 +1526,14 @@ export class BackupSettings {
         }
       }
       let targetIdx = -1
-      for (let j = 0; j < s.ruleSubscriptions.length; j++) {
-        if (s.ruleSubscriptions[j].url === url) {
+      for (let j = 0; j < subscriptions.length; j++) {
+        if (subscriptions[j].url === url) {
           targetIdx = j
           break
         }
       }
       if (targetIdx >= 0) {
-        const sub = s.ruleSubscriptions[targetIdx]
+        const sub = subscriptions[targetIdx]
         if (sub.enabled !== enabled) {
           sub.enabled = enabled
           subsChanged = true
@@ -1487,18 +1544,24 @@ export class BackupSettings {
           subsChanged = true
         }
       } else {
-        if (path === '' || ruleContent === '') {
+        if (!forSync && (path === '' || ruleContent === '')) {
           continue
         }
         const key = `c${Date.now()}${newKeySeq}`
         newKeySeq++
         const entry = new RuleSubEntry(key, title !== '' ? title : url, url, enabled, 0, lastUpdated, false)
-        s.ruleSubscriptions.push(entry)
-        BackupSettings.writeRuleFile(context, key, ruleContent)
+        subscriptions.push(entry)
+        if (ruleContent !== '') {
+          BackupSettings.writeRuleFile(context, key, ruleContent)
+        }
         subsChanged = true
       }
     }
-    if (subsChanged) {
+    if (forSync) {
+      kv['ruleSubscriptions'] = JSON.stringify(subscriptions.filter((sub: RuleSubEntry): boolean =>
+        sub.isPreset || filterLines.some((record: Record<string, Object>): boolean => record['url'] === sub.url)))
+    } else if (subsChanged) {
+      s.ruleSubscriptions = subscriptions
       s.saveRuleSubs()
     }
     if (firstUrl !== '') {
@@ -1521,6 +1584,10 @@ export class BackupSettings {
       kv['customRulesText'] = merged.join('\n')
     }
 
-    await s.applyBackupKv(kv)
+    if (forSync) {
+      await s.applySyncedKv(kv, s.mutationRevision, receiptKey, operationId)
+    } else {
+      await s.applyBackupKv(kv)
+    }
   }
 }

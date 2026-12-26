@@ -9,17 +9,36 @@ export class CtxMenuEntry {
   id: number
   label: ResourceStr
   action: () => void
+  icon: Resource | undefined
+  destructive: boolean
 
-  constructor(id: number, label: ResourceStr, action: () => void) {
+  constructor(id: number, label: ResourceStr, action: () => void, icon?: Resource, destructive: boolean = false) {
     this.id = id
     this.label = label
     this.action = action
+    this.icon = icon
+    this.destructive = destructive
   }
 }
 
 // 条目 id → 行首图标（96 视图单位的线形蒙版，20vp 显示，随菜单文字色着色）。
 // 图标与菜单条目一一对应：0/1 后台与新标签、2/38/6/39/33/7/8 图片类、
 // 22/23/29/35/34/3/31/40 页面与链接类、14/15/32 收藏编辑类、36/37 尾项。
+export function ctxMenuSkinName(id: number): string {
+  switch (id) {
+    case 15:
+      return 'ic_delete'
+    case 31:
+      return 'ic_share'
+    case 36:
+      return 'ic_overflow'
+    case 40:
+      return 'ic_qrcode'
+    default:
+      return ''
+  }
+}
+
 export function ctxMenuIcon(id: number): Resource {
   switch (id) {
     case 0:
@@ -92,44 +111,14 @@ export const CTX_SETTINGS_ID_OF: Record<number, string> = {
   39: 'copy_image'
 }
 
-// 定制长按菜单设置项 id → 图标（与菜单条目共用同一份图标映射）。
-export function ctxMenuIconOfSettings(sid: string): Resource {
-  switch (sid) {
-    case 'open_background':
-      return ctxMenuIcon(0)
-    case 'open_new_tab':
-      return ctxMenuIcon(1)
-    case 'view_image':
-      return ctxMenuIcon(2)
-    case 'copy_link':
-      return ctxMenuIcon(3)
-    case 'save_image':
-      return ctxMenuIcon(6)
-    case 'search_by_image':
-      return ctxMenuIcon(7)
-    case 'picture_mode':
-      return ctxMenuIcon(8)
-    case 'page_info':
-      return ctxMenuIcon(22)
-    case 'mark_ad':
-      return ctxMenuIcon(23)
-    case 'copy_link_text':
-      return ctxMenuIcon(29)
-    case 'share':
-      return ctxMenuIcon(31)
-    case 'share_image':
-      return ctxMenuIcon(33)
-    case 'scan_qr':
-      return ctxMenuIcon(34)
-    case 'free_select':
-      return ctxMenuIcon(35)
-    case 'download_image':
-      return ctxMenuIcon(38)
-    case 'copy_image':
-      return ctxMenuIcon(39)
-    default:
-      return ctxMenuIcon(36)
+export function ctxMenuIdOfSettings(sid: string): number {
+  for (const key of Object.keys(CTX_SETTINGS_ID_OF)) {
+    const id = Number(key)
+    if (CTX_SETTINGS_ID_OF[id] === sid) {
+      return id
+    }
   }
+  return 36
 }
 
 // 尾段（hiddenctxmenus 设置键）：
@@ -173,6 +162,7 @@ export function filterCtxEntries(candidates: CtxMenuEntry[], hiddenIds: string[]
 // owner 为发起菜单的标签标识，标签卸载或切换时按 owner 关闭菜单。
 @ObservedV2
 export class ContextMenuState {
+  static readonly TAB_PANEL: string = 'tab-panel'
   private static instance: ContextMenuState | null = null
 
   static getInstance(): ContextMenuState {
@@ -201,6 +191,14 @@ export class ContextMenuState {
 
   hide(): void {
     this.visible = false
+  }
+
+  dismissTabMenu(): boolean {
+    if (!this.visible || this.owner !== ContextMenuState.TAB_PANEL) {
+      return false
+    }
+    this.hide()
+    return true
   }
 
   hideIfOwner(owner: string): void {
@@ -234,7 +232,20 @@ export struct ContextMenuPopup {
 
   private cardW(): number {
     const short = Math.min(this.areaW, this.areaH)
+    if (this.menu.owner === ContextMenuState.TAB_PANEL) {
+      return Math.min(288, short * 3 / 5)
+    }
     return Math.min(240, short > 0 ? short / 7 * 4 : 240)
+  }
+
+  private itemColor(entry: CtxMenuEntry, icon: boolean): ResourceColor {
+    if (entry.destructive) {
+      return $r('app.color.tab_menu_close')
+    }
+    if (this.menu.owner === ContextMenuState.TAB_PANEL) {
+      return icon ? $r('app.color.custom_panel_icon') : $r('app.color.custom_panel_text')
+    }
+    return $r('app.color.menu_text')
   }
 
   private cardMaxH(): number {
@@ -293,12 +304,12 @@ export struct ContextMenuPopup {
             Column() {
               ForEach(this.menu.entries, (entry: CtxMenuEntry) => {
                 Row() {
-                  UiaIcon({ icon: ctxMenuIcon(entry.id), iconSize: 20, iconName: entry.id === 40 ? 'ic_qrcode' : '',
-                    iconColor: $r('app.color.menu_text') })
+                  UiaIcon({ icon: entry.icon ?? ctxMenuIcon(entry.id), iconSize: 20,
+                    iconName: entry.icon ? '' : ctxMenuSkinName(entry.id), iconColor: this.itemColor(entry, true) })
                     .margin({ right: 12 })
                   Text(entry.label)
                     .fontSize(14)
-                    .fontColor($r('app.color.menu_text'))
+                    .fontColor(this.itemColor(entry, false))
                     .lineHeight(22)
                     .layoutWeight(1)
                     .maxLines(1)

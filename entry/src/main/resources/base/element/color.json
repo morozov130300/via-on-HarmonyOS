@@ -1,6 +1,26 @@
 {
   "color": [
     {
+      "name": "tab_menu_close",
+      "value": "#B53038"
+    },
+    {
+      "name": "custom_preview_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "custom_panel_bg",
+      "value": "#EBFFFFFF"
+    },
+    {
+      "name": "custom_panel_text",
+      "value": "#DE000000"
+    },
+    {
+      "name": "custom_panel_icon",
+      "value": "#232323"
+    },
+    {
       "name": "start_window_background",
       "value": "#FFFFFF"
     },

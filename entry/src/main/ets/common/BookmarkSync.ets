@@ -3,11 +3,12 @@ import { url as urlKit, util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { BrowserDb, SyncBookmarkEntry } from './Database'
 import { ParsedSyncDoc, RawSyncEntry, parseBookmarksHtmlSync, writeBookmarksHtmlSync } from './BookmarkHtml'
-import { WebDavClient } from './WebDav'
+import { WebDavClient, WebDavError, webDavText } from './WebDav'
 import { AppSettings } from './Settings'
 import { AppContextHolder } from './Reader'
+import { syncWebDavData } from './WebDavDataSync'
 
-// 同步模式（对齐 7.6.1 ff3 f3：1=SYNC 2=PUSH 3=MERGE 4=PULL）
+// 同步模式：自动合并、推送、合并、拉取。
 export enum SyncOpMode {
   SYNC = 1,
   PUSH = 2,
@@ -111,13 +112,15 @@ export class BmTree {
   }
 }
 
-// 同步错误（code 对齐 oe3：101 合并/201 推送/301 拉取/302 数据已变化；冲突为 101 且带冲突载荷）
+// 同步错误：101 合并、201 推送、301 拉取、302 数据已变化。
 export class SyncResultError extends Error {
   readonly code: number
   readonly isConflict: boolean
   readonly remoteTime: number
   readonly remoteSha: string
   readonly localTree: BmTree | null
+  fatal: boolean = false
+  directMessage: boolean = false
 
   constructor(code: number, message: string, isConflict: boolean = false,
     remoteTime: number = 0, remoteSha: string = '', localTree: BmTree | null = null) {
@@ -129,7 +132,7 @@ export class SyncResultError extends Error {
     this.localTree = localTree
   }
 
-  // oe3.b()：错误码前缀 + 消息
+  // 合并、推送和拉取错误补充操作说明。
   displayMessage(): string {
     if (this.code === 101) {
       return `Cannot merge: ${this.message}`
@@ -144,7 +147,7 @@ export class SyncResultError extends Error {
   }
 }
 
-// ===== 合并引擎（对齐 BookmarkTree.j/k/p） =====
+// 书签树合并引擎。
 
 function valueEquals(a: string | null, b: string | null): boolean {
   return a === b
@@ -189,7 +192,7 @@ export function normalizeUrlStr(str: string): string {
   }
 }
 
-// f(str)：无 ID 远端条目的负数合成 ID（对齐 BookmarkTree.f 的 32/64 位混合哈希）
+// 为无 ID 的远端条目生成负数合成 ID，使用 32/64 位混合哈希。
 function imul32(a: number, b: number): number {
   return Math.imul(a, b)
 }
@@ -650,7 +653,7 @@ async function sha256Hex(text: string): Promise<string> {
   return hex
 }
 
-// ===== 远端锁（对齐 lk：内容 <html><body>UUID</body></html>，15 分钟有效、2 分钟刷新） =====
+// 远端锁包含 UUID，15 分钟有效，每 2 分钟刷新。
 
 const LOCK_STALE_MS: number = 900000
 const LOCK_REFRESH_MS: number = 120000
@@ -672,7 +675,10 @@ class RemoteBookmarkLock {
     const existing = await client.getRemoteFile(path)
     if (existing.exists) {
       if (existing.mtime <= 0 || Date.now() - existing.mtime < LOCK_STALE_MS) {
-        throw new SyncResultError(101, 'Remote bookmarks are locked')
+        const error = new SyncResultError(101, webDavText(existing.mtime <= 0 ?
+          'webdav_failure_lock_age' : 'webdav_failure_lock_busy'))
+        error.directMessage = true
+        throw error
       }
     }
     const content = `<html><body>${util.generateRandomUUID(false)}</body></html>`
@@ -685,12 +691,15 @@ class RemoteBookmarkLock {
     return lock
   }
 
-  // 上传前强制刷新校验（lk.b）
+  // 上传前刷新并确认锁的所有权；刷新失败时禁止继续写入。
   async check(): Promise<void> {
     if (this.broken) {
       throw new SyncResultError(101, 'Remote bookmark lock changed')
     }
     await this.refresh()
+    if (this.broken) {
+      throw new SyncResultError(101, 'Remote bookmark lock changed')
+    }
   }
 
   async refresh(): Promise<void> {
@@ -718,7 +727,7 @@ class RemoteBookmarkLock {
     try {
       const current = await this.client.getRemoteFile(this.path)
       if (current.exists && current.body === this.content) {
-        await this.client.deleteRemoteFile(this.path)
+        await this.client.deleteRemoteFile(this.path, WebDavClient.conditionalHeaders(current))
       }
     } catch (error) {
       console.error('release remote bookmark lock failed')
@@ -762,7 +771,7 @@ async function applyTreeToLocal(tree: BmTree): Promise<void> {
   await BrowserDb.getInstance().applyBookmarkSyncTree(list)
 }
 
-// ===== WebDAV 书签同步事务（对齐 a.l/j 简化实现） =====
+// WebDAV 书签同步事务。
 
 export class WebDavBookmarkSync {
   private static instance: WebDavBookmarkSync | null = null
@@ -811,13 +820,12 @@ export class WebDavBookmarkSync {
         return error
       }
       const message = error instanceof Error ? error.message : 'bookmark sync failed'
-      if (mode === SyncOpMode.PULL) {
-        return new SyncResultError(301, message)
+      const result = new SyncResultError(mode === SyncOpMode.PULL ? 301 : mode === SyncOpMode.PUSH ? 201 : 101, message)
+      if (error instanceof WebDavError) {
+        result.fatal = error.fatal
+        result.directMessage = true
       }
-      if (mode === SyncOpMode.PUSH) {
-        return new SyncResultError(201, message)
-      }
-      return new SyncResultError(101, message)
+      return result
     }
   }
 
@@ -953,71 +961,82 @@ function treeToRawEntries(tree: BmTree): RawSyncEntry[] {
 export class WebDavSyncIssue {
   readonly code: number
   readonly message: string
+  readonly directMessage: boolean
 
-  constructor(code: number, message: string) {
+  constructor(code: number, message: string, directMessage: boolean = false) {
     this.code = code
     this.message = message
+    this.directMessage = directMessage
   }
 }
 
 export class WebDavSyncReport {
   conflict: SyncResultError | null = null
   issues: WebDavSyncIssue[] = []
+  succeeded: number = 0
 }
 
 // 数据位：16 书签 / 32 设置 / 64 主页收藏
+let webDavSyncRunning: boolean = false
+
 export async function runWebDavSync(mode: SyncOpMode, flags: number,
+  retry: SyncResultError | null): Promise<WebDavSyncReport> {
+  if (webDavSyncRunning) {
+    const busy = new WebDavSyncReport()
+    busy.issues.push(new WebDavSyncIssue(302, 'sync already running'))
+    return busy
+  }
+  webDavSyncRunning = true
+  try {
+    return await runWebDavSyncTransaction(mode, flags, retry)
+  } finally {
+    webDavSyncRunning = false
+  }
+}
+
+async function runWebDavSyncTransaction(mode: SyncOpMode, flags: number,
   retry: SyncResultError | null): Promise<WebDavSyncReport> {
   const report = new WebDavSyncReport()
   const settings = AppSettings.getInstance()
-  const client = WebDavClient.getInstance()
   if ((flags & 16) !== 0) {
     const err = await WebDavBookmarkSync.getInstance().sync(mode, retry)
     if (err !== null) {
       if (err.isConflict) {
         report.conflict = err
+      } else {
+        report.issues.push(new WebDavSyncIssue(err.code, err.message, err.directMessage))
+      }
+      if (err.fatal) {
         return report
       }
-      report.issues.push(new WebDavSyncIssue(err.code, err.message))
+    } else {
+      report.succeeded++
     }
   }
-  const syncState = settings.readWebDavSyncState()
+  // 处理冲突时只重试书签，不重复推送或覆盖其他数据。
+  if (retry !== null) {
+    return report
+  }
+  const operation = mode === SyncOpMode.PULL ? 'pull' : mode === SyncOpMode.PUSH ? 'push' : 'sync'
   if ((flags & 64) !== 0) {
     try {
-      if (mode === SyncOpMode.PULL) {
-        await client.pullFavorites(true)
-      } else if (mode === SyncOpMode.PUSH) {
-        await client.pushFavorites()
-      } else {
-        const mtime = await client.remoteFileMtime(client.remoteFilePath('favorites.txt'))
-        if (mtime > syncState['favorites']) {
-          await client.pullFavorites(true)
-        } else {
-          await client.pushFavorites()
-        }
-      }
+      await syncWebDavData('favorites', operation)
+      report.succeeded++
     } catch (error) {
       report.issues.push(new WebDavSyncIssue(mode === SyncOpMode.PULL ? 301 : 201,
-        error instanceof Error ? error.message : 'favorites sync failed'))
+        error instanceof Error ? error.message : 'favorites sync failed', error instanceof WebDavError))
+      if (error instanceof WebDavError && error.fatal) {
+        return report
+      }
     }
   }
   if ((flags & 32) !== 0) {
     try {
-      if (mode === SyncOpMode.PULL) {
-        await client.pullSettings()
-      } else if (mode === SyncOpMode.PUSH) {
-        await client.pushSettings()
-      } else {
-        const mtime = await client.remoteFileMtime(client.remoteFilePath('settings.txt'))
-        if (mtime > syncState['settings']) {
-          await client.pullSettings()
-        } else {
-          await client.pushSettings()
-        }
-      }
+      await syncWebDavData('settings', operation)
+      report.succeeded++
     } catch (error) {
       report.issues.push(new WebDavSyncIssue(mode === SyncOpMode.PULL ? 301 : 201,
-        error instanceof Error ? error.message : 'settings sync failed'))
+        error instanceof Error ? error.message : 'settings sync failed', error instanceof WebDavError))
     }
   }
   if (report.conflict === null && report.issues.length === 0) {
@@ -1026,7 +1045,7 @@ export async function runWebDavSync(mode: SyncOpMode, flags: number,
   return report
 }
 
-// 启动自动同步钩子：开关开启 + 配置完整 + 数据位非零 + 距上次同步超过 180s；
+// 启动自动同步：开关开启、配置完整、数据位非零，距上次同步至少 15 分钟。
 // 静默执行，冲突/错误不弹 UI
 export function maybeAutoWebDavSync(): void {
   const settings = AppSettings.getInstance()
@@ -1039,7 +1058,8 @@ export function maybeAutoWebDavSync(): void {
   if ((settings.webdavSyncFlags & (16 | 32 | 64)) === 0) {
     return
   }
-  if (Date.now() - settings.webdavLastSyncTime < 180000) {
+  const elapsed = Date.now() - settings.webdavLastSyncTime
+  if (settings.webdavLastSyncTime !== 0 && elapsed >= 0 && elapsed < 900000) {
     return
   }
   runWebDavSync(SyncOpMode.SYNC, settings.webdavSyncFlags, null).then(() => {
