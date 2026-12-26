@@ -1,76 +1,72 @@
-import { SwipeBackGesture } from './SwipeBackGesture'
+import { SwipeBackGesture, VIEW_DRAG_CURVE } from './SwipeBackGesture'
+import { image } from '@kit.ImageKit'
 
 @ObservedV2
 export class SettingsSwipeRevealState {
   @Trace active: boolean = false
-  @Trace committing: boolean = false
   @Trace progress: number = 0
-  private proxy: NavigationTransitionProxy | undefined = undefined
-  private finishRequested: boolean = false
-  private cancelRequested: boolean = false
+  @Trace preview: image.PixelMap | undefined = undefined
+  private frames: Map<number, image.PixelMap> = new Map()
+  private ui: UIContext | undefined = undefined
+  private depth: number = 0
+  private generation: number = 0
 
+  push(ui: UIContext, depth: number): void {
+    this.ui = ui
+    this.depth = depth
+    try {
+      this.frames.set(depth, ui.getComponentSnapshot().getSync('uiaSettingsWindow'))
+    } catch {
+      this.frames.delete(depth)
+    }
+    this.preview = this.frames.get(depth)
+  }
+
+  pop(depth: number): void {
+    this.reset()
+    while (this.depth > depth) {
+      this.frames.delete(this.depth--)
+    }
+    this.preview = this.frames.get(this.depth)
+    if (this.depth === 0) {
+      this.ui = undefined
+    }
+  }
+
+  drag(progress: number): void {
+    if (this.preview !== undefined && progress >= 0) {
+      this.generation++
+      this.active = true
+      this.progress = progress
+    }
+  }
+
+  rebound(duration: number): void {
+    if (!this.active) {
+      return
+    }
+    const generation = this.generation
+    this.ui?.animateTo({
+      duration: duration, curve: VIEW_DRAG_CURVE,
+      onFinish: (): void => {
+        if (generation === this.generation) {
+          this.reset()
+        }
+      }
+    }, () => {
+      this.progress = 0
+    })
+  }
   private static instance: SettingsSwipeRevealState = new SettingsSwipeRevealState()
 
   static getInstance(): SettingsSwipeRevealState {
     return SettingsSwipeRevealState.instance
   }
 
-  start(): void {
-    this.active = true
-    this.committing = false
-    this.progress = 0
-    this.finishRequested = false
-    this.cancelRequested = false
-    this.proxy = undefined
-  }
-
-  setProxy(proxy: NavigationTransitionProxy): void {
-    this.proxy = proxy
-    proxy.updateTransition?.(this.progress)
-    if (this.finishRequested) {
-      this.finishRequested = false
-      proxy.finishTransition()
-    } else if (this.cancelRequested) {
-      this.cancelRequested = false
-      proxy.cancelTransition?.()
-    }
-  }
-
-  update(progress: number): void {
-    this.progress = progress
-    this.proxy?.updateTransition?.(progress)
-  }
-
-  beginCommit(): void {
-    this.committing = true
-    if (this.proxy === undefined) {
-      this.finishRequested = true
-    } else {
-      this.proxy.finishTransition()
-    }
-  }
-
-  cancel(): void {
-    this.committing = false
-    if (this.proxy === undefined) {
-      this.cancelRequested = true
-    } else {
-      this.proxy.cancelTransition?.()
-    }
-  }
-
-  finishCancel(): void {
+  reset(): void {
+    this.generation++
     this.active = false
-    this.committing = false
     this.progress = 0
-    this.proxy = undefined
-  }
-
-  finishCommit(): void {
-    this.active = false
-    this.committing = false
-    this.progress = 0
-    this.proxy = undefined
   }
 }
 
@@ -102,12 +98,18 @@ export class SettingsEdgeBackTracker {
 
   // 返回当前进度：-1 = 尚未捕获（页面据此不动）
   onPanUpdate(event: GestureEvent): number {
-    return this.gesture.onMove(event.offsetX, event.offsetY)
+    const progress: number = this.gesture.onMove(event.offsetX, event.offsetY)
+    SettingsSwipeRevealState.getInstance().drag(progress)
+    return progress
   }
 
   // 抬手判定：true = 提交返回（页面直接 pop），false = 回弹
   onPanEnd(event: GestureEvent): boolean {
-    return this.gesture.onUp(event.velocityX, event.velocityY)
+    const commit: boolean = this.gesture.onUp(event.velocityX, event.velocityY)
+    if (!commit) {
+      SettingsSwipeRevealState.getInstance().rebound(this.gesture.settleDuration(false, event.velocityX))
+    }
+    return commit
   }
 
   // 结算时长，封顶 600ms
@@ -118,6 +120,7 @@ export class SettingsEdgeBackTracker {
   // d0.c.j(0)：取消 → 回弹
   onPanCancel(): number {
     const duration: number = this.gesture.settleDuration(false, 0)
+    SettingsSwipeRevealState.getInstance().rebound(duration)
     this.gesture.onCancel()
     return duration
   }

@@ -163,8 +163,9 @@ struct Index {
   @Local homeContentVisible: boolean = true
   @Local settingsSwipeReveal: SettingsSwipeRevealState = SettingsSwipeRevealState.getInstance()
   // 主页实测宽（vp）：视差位移按宽度换算（onAreaChange 回写）
-  private homeWidthVp: number = 0
+  @Local homeWidthVp: number = 0
   private homeSlideGen: number = 0
+  @Local settingsStackVisible: boolean = false
   @Local ready: boolean = false
   @Local showSearch: boolean = false
   @Local searchInitialText: string = ''
@@ -459,12 +460,20 @@ struct Index {
     this.mainNavStack.setInterception({
       willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
         operation: NavigationOperation, isAnimated: boolean): void => {
+        this.settingsStackVisible = to !== 'navBar' && this.mainNavStack.getAllPathName()
+          .some((name: string): boolean => name.startsWith('settings'))
+        if (operation === NavigationOperation.PUSH && this.settingsStackVisible) {
+          this.settingsSwipeReveal.push(this.getUIContext(), this.mainNavStack.size())
+        } else if (operation === NavigationOperation.POP && this.settingsSwipeReveal.active) {
+          this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
+            this.settingsSwipeReveal.progress = 1
+          })
+        }
         if (to === 'navBar' && operation === NavigationOperation.POP) {
           this.homeContentVisible = true
           this.homeSlideGen++
           if (this.settingsSwipeReveal.active) {
-            this.homeSlideX = Math.max(this.homeWidthVp * NAV_SLIDE_EXIT_RATIO, 40) *
-              (1 - this.settingsSwipeReveal.progress)
+            this.homeSlideX = 0
           } else {
             this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
             if (isAnimated) {
@@ -494,6 +503,12 @@ struct Index {
             this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
             this.homeContentVisible = false
           }
+        }
+      },
+      didShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
+        operation: NavigationOperation, isAnimated: boolean): void => {
+        if (operation === NavigationOperation.POP) {
+          this.settingsSwipeReveal.pop(this.mainNavStack.size())
         }
       }
     })
@@ -693,6 +708,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.settingsSwipeReveal.pop(0)
     this.loadBar.reset()
     this.cancelToolbarAnimator()
     if (this.landscapeListener !== null) {
@@ -3164,61 +3180,21 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        // 主页在页面转场期间按原版位移；离开后停渲染
-          .translate({ x: this.settingsSwipeReveal.active
-            ? Math.max(this.homeWidthVp * NAV_SLIDE_EXIT_RATIO, 40) * (1 - this.settingsSwipeReveal.progress)
-            : this.homeSlideX })
-          .visibility(this.homeContentVisible || this.settingsSwipeReveal.active
-            ? Visibility.Visible : Visibility.None)
-          .onAreaChange((_old: Area, newArea: Area) => {
-            this.homeWidthVp = Number(newArea.width)
-            if (!this.homeContentVisible) {
-              this.homeSlideX = -Number(newArea.width) * NAV_SLIDE_EXIT_RATIO
-            }
-          })
+          .translate({ x: this.homeSlideX })
+          .visibility(this.homeContentVisible ? Visibility.Visible : Visibility.None)
         }
       .width('100%')
       .height('100%')
       // 原版 edge-to-edge：网页视口从屏幕顶边开始，透明状态栏叠在网页上方。
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
       // 主页（背景图或背景色）在下方的全屏底层绘制，此层透明透出
-      .backgroundColor((this.settings.isShowSettingsBackground() && this.isSettingsStackActive())
+      .backgroundColor(this.settingsSwipeReveal.active
+        || (this.settings.isShowSettingsBackground() && this.isSettingsStackActive())
         || (!this.isSettingsStackActive() && (homeWallpaperThrough(this.tabStore.current(), this.settings)
           || this.homeBackColorActive()))
         ? Color.Transparent : $r('app.color.page_bg'))
       .hideTitleBar(true)
       .mode(NavigationMode.Stack)
-      .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
-        operation: NavigationOperation): NavigationAnimatedTransition | undefined => {
-        if (operation !== NavigationOperation.POP || to.index !== -1 || from.name !== 'settingsGeneral') {
-          return undefined
-        }
-        return {
-          isInteractive: true,
-          transition: (proxy: NavigationTransitionProxy): void => {
-            this.settingsSwipeReveal.setProxy(proxy)
-          },
-          onTransitionEnd: (success: boolean): void => {
-            if (success && this.settingsSwipeReveal.committing) {
-              this.settingsSwipeReveal.finishCommit()
-            } else {
-              this.homeContentVisible = false
-              this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
-              this.settingsSwipeReveal.finishCancel()
-            }
-          }
-        }
-      })
-      // 根设置页边缘返回手势的压暗层：仅手势激活时挂载，避免空覆盖层拦截主内容触摸
-      if (this.settingsSwipeReveal.active && this.settingsSwipeReveal.progress > 0) {
-        Column()
-          .width(`${this.settingsSwipeReveal.progress * this.homeWidthVp}`)
-          .height('100%')
-          .backgroundColor(Color.Black)
-          .opacity(SWIPE_BACK_DIM * (1 - this.settingsSwipeReveal.progress))
-          .position({ x: 0, y: 0 })
-          .hitTestBehavior(HitTestMode.None)
-      }
 
       // 全局唯一标题栏：由各 NavDestination 页面在 onReady/onWillAppear 时改写其内容
       AppBarHeader({ transparentBackground: this.settings.isShowSettingsBackground()
@@ -3617,7 +3593,31 @@ struct Index {
       // 触点锚定菜单：根层最上方，独立于 Web 视口与工具栏层叠
       ContextMenuPopup()
 
+      if (this.settingsSwipeReveal.active && this.settingsSwipeReveal.preview !== undefined) {
+        Stack({ alignContent: Alignment.TopStart }) {
+          Image(this.settingsSwipeReveal.preview)
+            .syncLoad(true)
+            .width(this.homeWidthVp)
+            .height('100%')
+            .objectFit(ImageFit.Fill)
+            .translate({ x: -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO * (1 - this.settingsSwipeReveal.progress) })
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(Color.Black)
+            .opacity(SWIPE_BACK_DIM * (1 - this.settingsSwipeReveal.progress))
+        }
+        .width(`${this.settingsSwipeReveal.progress * 100}%`)
+        .height('100%')
+        .clip(true)
+        .position({ x: 0, y: 0 })
+        .hitTestBehavior(HitTestMode.None)
+      }
     }
+    .id('uiaSettingsWindow')
+    .onAreaChange((_old: Area, area: Area) => {
+      this.homeWidthVp = Number(area.width)
+    })
     .width('100%')
     .height('100%')
     // 横屏沉浸式下三键贴侧时整窗右侧避让（键区宽，其余形态为 0）
@@ -3701,14 +3701,17 @@ struct Index {
   }
 
   private openPage(page: string): void {
+    const before: string = this.mainNavStack.getAllPathName().join(',')
+    Logger.info('SettingsRoute', `open page=${page} before=${before}`)
     if (page.startsWith('settings') && !this.isSettingsStackActive()) {
       this.settings.refreshSettingsBackgroundVisible()
     }
     this.mainNavStack.pushPathByName(page, '', true)
+    Logger.info('SettingsRoute', `push requested page=${page} after=${this.mainNavStack.getAllPathName().join(',')}`)
   }
 
   private isSettingsStackActive(): boolean {
-    return this.mainNavStack.getAllPathName().some((name: string): boolean => name.startsWith('settings'))
+    return this.settingsStackVisible
   }
 
   private homeCssBackgroundUrl(): string {

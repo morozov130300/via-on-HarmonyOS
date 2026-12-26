@@ -13,7 +13,7 @@
 // 不是本文件使用的余弦型加减速，因此任何位移/透明度动画都不得省略 curve。
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 
-// 页面进入/退出使用全宽，旧页按 Via 原版让位 30%
+// 页面进入/退出使用全宽，旧页让位 30%
 const SLIDE_FULL: string = '100%'
 const SLIDE_PARALLAX: string = '-30%'
 const SLIDE_NONE: string = '0'
@@ -63,7 +63,10 @@ export function buildNavSlide(
     return undefined
   }
   // 起始偏移先写入，随后由调用页面 UIContext 的 animateTo 以余弦型加减速曲线驱动到终值
-  setTranslate(fromX)
+  // 返回时退出页已在手指松开的位置，直接从当前位置继续移出。
+  if (operation !== NavigationOperation.POP || isEnter) {
+    setTranslate(fromX)
+  }
   uiContext.animateTo({
     duration: NAV_SLIDE_DURATION_MS,
     curve: ACCELERATE_DECELERATE_CURVE
