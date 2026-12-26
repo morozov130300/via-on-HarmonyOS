@@ -79,7 +79,7 @@ export struct SettingRadioRow {
 
   build() {
     // 16dp 圆形复选框 + drawablePadding 24 + 文字 14sp；
-    // CheckBox padding 上下 12dp（a3）→ 行高自适应约 40dp，非固定高
+    // 选项上下间距 4vp；行高随文字高度自适应
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
         .fill(this.isSelected ? $r('app.color.accent') : Color.Transparent)
@@ -93,7 +93,7 @@ export struct SettingRadioRow {
         .maxLines(1)
     }
     .width('100%')
-    .padding({ left: 28, right: 16, top: 12, bottom: 12 })
+    .padding({ left: 28, right: 16, top: 4, bottom: 4 })
     .id(this.searchId !== '' ? this.searchId : `settingRadioRow_${this.rowLabel}`)
     .onClick(() => {
       this.onTapRow()
