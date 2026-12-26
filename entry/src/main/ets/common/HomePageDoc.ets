@@ -263,9 +263,11 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   rules.push(`.search_bar_active { color: ${str2}; background: ${str23}; }`)
   rules.push(`.opSug_wpr td { color: ${str2}; }`)
   rules.push('}')
-  // The page background is light unless night mode is active; keep foregrounds
-  // dark in that state even when the system color scheme is dark.
-  rules.push(`.search_bar, #search_input, #search_submit, .url { color: ${isNight ? '#dedede' : '#1b1b1b'}; }`)
+  const searchTextColor = isNight ? '#dedede' : '#1b1b1b'
+  const searchStrokeColor = isNight ? `rgba(233, 233, 233, ${num(strokeAlpha)})`
+    : `rgba(27, 27, 27, ${num(strokeAlpha)})`
+  rules.push(`.search_bar { ${borderProp}: ${strokeW}px solid ${searchStrokeColor}; color: ${searchTextColor}; }`)
+  rules.push(`#search_input, #search_submit, .search.icon, .url { color: ${searchTextColor}; }`)
   // 搜索位置=主页：隐藏覆盖搜索框的触发按钮，页内输入框接管输入与建议
   if (s.homeSearchPosition === 1) {
     rules.push('#search_bar_trigger { display: none; }')
