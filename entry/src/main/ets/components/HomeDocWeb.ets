@@ -101,7 +101,7 @@ export struct HomeDocWeb {
         .fileAccess(true)
         .zoomAccess(false)
         // 深浅色跟随应用夜间（与主页文档一致）
-        .darkMode(this.settings.isNightActive() ? WebDarkMode.On : WebDarkMode.Off)
+        .darkMode(this.settings.getApplicationDark() ? WebDarkMode.On : WebDarkMode.Off)
         .forceDarkAccess(false)
         .width('100%')
         .height('100%')

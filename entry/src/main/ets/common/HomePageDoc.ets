@@ -252,9 +252,9 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   rules.push(`.logo { color: ${str7}; }`)
   rules.push(`.opSug_wpr td { color: ${str11}; }`)
   rules.push(`.title { color: ${favColorDisabled(s) ? str7 : '#ffffff'}; }`)
-  rules.push(`.url { color: ${str7}; }`)
+  rules.push(`.url { color: ${str14}; }`)
   rules.push(`.search_bar { ${borderProp}: ${strokeW}px solid ${string2}; background: ${str10}; }`)
-  rules.push(`.search_bar { color: ${str11}; }`)
+  rules.push(`.search_bar { color: ${str19}; }`)
   rules.push(`.search.icon { color: ${z3 ? 'inherit' : str13}; }`)
   if (!z3) {
     rules.push('img.smaller, .overlay, .title { -webkit-filter: brightness(75%); filter: brightness(75%); }')
@@ -263,6 +263,9 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   rules.push(`.search_bar_active { color: ${str2}; background: ${str23}; }`)
   rules.push(`.opSug_wpr td { color: ${str2}; }`)
   rules.push('}')
+  // The page background is light unless night mode is active; keep foregrounds
+  // dark in that state even when the system color scheme is dark.
+  rules.push(`.search_bar, #search_input, #search_submit, .url { color: ${isNight ? '#dedede' : '#1b1b1b'}; }`)
   // 搜索位置=主页：隐藏覆盖搜索框的触发按钮，页内输入框接管输入与建议
   if (s.homeSearchPosition === 1) {
     rules.push('#search_bar_trigger { display: none; }')
