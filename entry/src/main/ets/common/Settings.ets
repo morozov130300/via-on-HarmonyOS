@@ -735,7 +735,7 @@ export class AppSettings {
 
   getApplicationDark(): boolean {
     return this.nightMode2 === 1 || this.nightMode2 === 3 ||
-      ((this.nightMode2 === 2 || this.nightMode2 === 0) && this.systemDark)
+      (this.nightMode2 === 2 && this.systemDark)
   }
 
   private readSystemDark(): boolean {
