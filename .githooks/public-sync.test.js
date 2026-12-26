@@ -25,7 +25,11 @@ test('public license overlay and fail-closed behavior', () => {
     git(repo, 'config', 'user.name', 'Test')
     git(repo, 'config', 'user.email', 'test@example.invalid')
     fs.mkdirSync(path.join(repo, 'entry'))
-    const write = (name, value) => fs.writeFileSync(path.join(repo, name), value)
+    const write = (name, value) => {
+      const file = path.join(repo, name)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, value)
+    }
     write('README.md', '# Project\n')
     write('entry/oh-package.json5', '{"license":"", "name":"test"}\n')
     write('LICENSE', fixture)
@@ -36,6 +40,10 @@ test('public license overlay and fail-closed behavior', () => {
     }
     write('via_v7.5.0_cn.apk', 'original apk\n')
     write('via_v7.6.1_cn.apk', 'new original apk\n')
+    write('.config/gh/config.yml', 'local gh config\n')
+    write('.config/gh/hosts.yml', 'local gh host\n')
+    write('.local/state/gh/device-id', 'local device id\n')
+    write('.local/state/gh/refresh.lock', '')
     git(repo, 'add', '.')
     git(repo, 'commit', '-m', 'initial')
     git(repo, 'push', remote, 'main')
@@ -56,12 +64,16 @@ test('public license overlay and fail-closed behavior', () => {
     const publicCommitMessage = git(remote, 'log', '-1', '--format=%s%n%b', 'main')
     assert.doesNotMatch(publicCommitMessage, /反编译|原版|私有主仓库|private repository/i)
     assert.equal(publicCommitMessage, 'chore(sync): 更新公开仓库内容')
-    assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', ...decompiledDirs, 'via_v7.5.0_cn.apk', 'via_v7.6.1_cn.apk'), '')
+    assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', ...decompiledDirs, 'via_v7.5.0_cn.apk', 'via_v7.6.1_cn.apk', '.config/gh/config.yml', '.config/gh/hosts.yml', '.local/state/gh/device-id', '.local/state/gh/refresh.lock'), '')
     for (const dir of decompiledDirs) {
       assert.equal(fs.existsSync(path.join(repo, dir, 'sources', 'example.java')), true)
     }
     assert.equal(fs.existsSync(path.join(repo, 'via_v7.5.0_cn.apk')), true)
     assert.equal(fs.existsSync(path.join(repo, 'via_v7.6.1_cn.apk')), true)
+    assert.equal(fs.existsSync(path.join(repo, '.config/gh/config.yml')), true)
+    assert.equal(fs.existsSync(path.join(repo, '.config/gh/hosts.yml')), true)
+    assert.equal(fs.existsSync(path.join(repo, '.local/state/gh/device-id')), true)
+    assert.equal(fs.existsSync(path.join(repo, '.local/state/gh/refresh.lock')), true)
     const parent = git(remote, 'rev-parse', 'main')
     assert.equal(run().status, 0)
     assert.equal(git(remote, 'rev-parse', 'main'), parent)
