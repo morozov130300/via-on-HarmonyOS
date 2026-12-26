@@ -322,11 +322,11 @@ export struct SettingsToolbarPage {
 
       // 地址槽未填充时宽度 0，五个图标槽各 weight 1
       Row() {
-        this.PreviewSlot('back', $r('app.media.uia_ic_back'), 0)
-        this.PreviewSlot('forward', $r('app.media.uia_ic_back'), 180)
-        this.PreviewSlot('home', $r('app.media.uia_ic_home'), 0)
+        this.PreviewSlot('back', $r('app.media.uia_skin_ic_back'))
+        this.PreviewSlot('forward', $r('app.media.uia_skin_ic_forward'))
+        this.PreviewSlot('home', $r('app.media.uia_ic_home'))
         this.PreviewTabsSlot()
-        this.PreviewSlot('menu', $r('app.media.uia_ic_menu'), 0)
+        this.PreviewSlot('menu', $r('app.media.uia_ic_menu'))
       }
       .width('100%')
       .height(ROW_H)
@@ -413,14 +413,13 @@ export struct SettingsToolbarPage {
 
   // 图标 22dp（48 - 13*2 内容区），accent 着色；点击/长按设置该按钮长按动作
   @Builder
-  PreviewSlot(target: string, icon: Resource, rotate: number) {
+  PreviewSlot(target: string, icon: Resource) {
     Column() {
       UiaIcon({
         icon: icon,
         iconName: 'ic_' + target,
         iconSize: 22,
-        iconColor: $r('app.color.accent'),
-        rotateDeg: rotate
+        iconColor: $r('app.color.accent')
       })
     }
     .layoutWeight(1)

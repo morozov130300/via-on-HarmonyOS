@@ -5,7 +5,6 @@ import { UiaIcon } from './UiaIcon'
  * 的 ArkUI 复刻，供 TabWeb（网页）与 HomePage（主页）共用。
  *   72dp 宽 × 60dp 高、四边 20dp 内边距、drawable ai 背景（#E64E4E4E + 18dp 圆角
  *   + 1px #40808080 描边）、elevation 12dp。
- * 图标：后退 = 基础图标；前进 = 基础图标外包 <rotate 180°>。
  * 定位：marginStart -73dp 布局位由 position 基准 x 承载（y: 垂直居中由父容器给）。
  * 状态量由宿主（TabWeb/HomePage）持有并驱动，本组件纯展示。
  */
@@ -22,11 +21,10 @@ export struct SwipeNavIndicator {
     if (this.visible) {
       Row() {
         UiaIcon({
-          icon: $r('app.media.uia_ic_back'),
+          icon: this.forward ? $r('app.media.uia_skin_ic_forward') : $r('app.media.uia_skin_ic_back'),
           iconName: this.forward ? 'ic_forward' : 'ic_back',
           iconSize: 24,
-          iconColor: '#FFFFFF',
-          rotateDeg: this.forward ? 180 : 0
+          iconColor: '#FFFFFF'
         })
       }
       .width(72)

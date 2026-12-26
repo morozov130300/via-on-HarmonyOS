@@ -293,7 +293,8 @@ export struct ContextMenuPopup {
             Column() {
               ForEach(this.menu.entries, (entry: CtxMenuEntry) => {
                 Row() {
-                  UiaIcon({ icon: ctxMenuIcon(entry.id), iconSize: 20, iconColor: $r('app.color.menu_text') })
+                  UiaIcon({ icon: ctxMenuIcon(entry.id), iconSize: 20, iconName: entry.id === 40 ? 'ic_qrcode' : '',
+                    iconColor: $r('app.color.menu_text') })
                     .margin({ right: 12 })
                   Text(entry.label)
                     .fontSize(14)

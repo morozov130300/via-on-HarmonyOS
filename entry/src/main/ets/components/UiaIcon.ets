@@ -12,7 +12,7 @@ export struct UiaIcon {
   // Grid 拖拽场景（如定制菜单宫格）内置的 Image 拖拽会抢走宿主 GridItem 的拖拽事件，
   // 需要在宫格内禁用（ faqs-arkui-1188），因此暴露开关，默认保持原行为
   @Param imageDraggable: boolean = true
-  // 前进图标为 rotate 180° 的返回图标
+  // 仅用于控件状态变化，方向图标按各自的资源绘制。
   @Param rotateDeg: number = 0
   @Local private settings: AppSettings = AppSettings.getInstance()
 
@@ -97,6 +97,7 @@ export struct UiaIcon {
     if (this.skinPath() !== null) {
       // 皮肤位图：按原样渲染，同菜单 ImageView 主题着色
       Image(`file://${this.skinPath()}`)
+        .alt(this.icon)
         .width(this.iconSize)
         .height(this.iconSize)
         // 取中心正方形并缩到 96×96 解码，再铺满图标槽（大图不整张解码）

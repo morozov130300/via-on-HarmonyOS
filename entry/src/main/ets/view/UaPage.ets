@@ -31,7 +31,8 @@ export struct UaPage {
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.browser_ua'),
-      rightIcon: $r('sys.symbol.plus'),
+      rightIcon: $r('app.media.uia_skin_ic_add'),
+      rightIconName: 'ic_add',
       onBack: () => {
         this.navPathStack.pop()
       },

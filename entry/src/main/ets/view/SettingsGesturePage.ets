@@ -256,11 +256,11 @@ export struct SettingsGesturePage {
 
       // 五个图标槽各 weight 1（预览无地址槽）
       Row() {
-        this.PreviewSlot('back', $r('app.media.uia_ic_back'), 0)
-        this.PreviewSlot('forward', $r('app.media.uia_ic_back'), 180)
-        this.PreviewSlot('home', $r('app.media.uia_ic_home'), 0)
+        this.PreviewSlot('back', $r('app.media.uia_skin_ic_back'))
+        this.PreviewSlot('forward', $r('app.media.uia_skin_ic_forward'))
+        this.PreviewSlot('home', $r('app.media.uia_ic_home'))
         this.PreviewTabsSlot()
-        this.PreviewSlot('menu', $r('app.media.uia_ic_menu'), 0)
+        this.PreviewSlot('menu', $r('app.media.uia_ic_menu'))
       }
       .width('100%')
       .height(ROW_H)
@@ -280,14 +280,13 @@ export struct SettingsGesturePage {
 
   // 图标 22dp accent 着色；点击 = 选择器，长按 = Snackbar
   @Builder
-  PreviewSlot(target: SlotTarget, icon: Resource, rotate: number) {
+  PreviewSlot(target: SlotTarget, icon: Resource) {
     Column() {
       UiaIcon({
         icon: icon,
         iconName: 'ic_' + target,
         iconSize: 22,
-        iconColor: $r('app.color.accent'),
-        rotateDeg: rotate
+        iconColor: $r('app.color.accent')
       })
     }
     .layoutWeight(1)

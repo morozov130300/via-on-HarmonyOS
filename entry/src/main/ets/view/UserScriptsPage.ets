@@ -84,7 +84,8 @@ export struct UserScriptsPage {
     AppBar.show({
       title: $r('app.string.scripts'),
       rightText2: this.anyScriptWithUrl() ? $r('app.string.update_btn') : '',
-      rightIcon: $r('sys.symbol.plus'),
+      rightIcon: $r('app.media.uia_skin_ic_add'),
+      rightIconName: 'ic_add',
       // 添加键描述「添加脚本」
       rightIconDesc: $r('app.string.add_script'),
       onBack: () => {

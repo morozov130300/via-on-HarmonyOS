@@ -1,6 +1,6 @@
 // 皮肤图标帮助页数据：分「界面图标」「菜单图标」两组，列出可被皮肤覆盖的图标文件名。
 // 每项点击复制图标名（ic_xxx），after 可放置到皮肤目录。
-// 界面图标：四段在原版中连续排列，段间留出间隔
+// 界面图标分四段排列，段间留出间隔
 export const SKIN_HELP_UI_GROUPS: string[][] = [
   [
     'ic_search', 'ic_lock', 'ic_incognito_mode', 'ic_reload',
@@ -40,7 +40,7 @@ export const SKIN_HELP_MENU_ICONS: string[] = [
   'ic_menu_useragent', 'ic_menu_view_source'
 ]
 
-// 图标名 → 默认图标资源（原版 t93.a 的等价实现：同一图标名先查皮肤再回退默认）
+// 图标名对应的默认资源，供皮肤缺少该图标时使用。
 export function skinHelpIcon(name: string): Resource {
   switch (name) {
     case 'ic_search':

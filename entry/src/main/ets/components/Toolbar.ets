@@ -400,21 +400,20 @@ export struct Toolbar {
       }
       if (this.showNavButtons('back')) {
         // 不可后退时按钮仍可点，由后退逻辑决定后退或关闭当前标签。
-        this.ToolButton('back', $r('app.media.uia_ic_back'), true, () => {
+        this.ToolButton('back', $r('app.media.uia_skin_ic_back'), true, () => {
           this.onBack()
-        }, 0, 'ic_back')
+        }, 'ic_back')
       }
       if (this.showNavButtons('forward')) {
-        // 前进图标 = 返回图标旋转 180°。
         // 可前进则前进，否则重开最近关闭的标签，同样恒可点。
-        this.ToolButton('forward', $r('app.media.uia_ic_back'), true, () => {
+        this.ToolButton('forward', $r('app.media.uia_skin_ic_forward'), true, () => {
           this.onForward()
-        }, 180, 'ic_forward')
+        }, 'ic_forward')
       }
       if (!this.hidden('home')) {
         this.ToolButton('home', $r('app.media.uia_ic_home'), true, () => {
           this.onHome()
-        }, 0, 'ic_home')
+        }, 'ic_home')
       }
       if (!this.hidden('tabs')) {
         // 栈叠图标 + 加粗标签数叠加（>99 显示 :)）
@@ -460,7 +459,7 @@ export struct Toolbar {
       if (!this.hidden('menu')) {
         this.ToolButton('menu', $r('app.media.uia_ic_menu'), true, () => {
           this.onMenu()
-        }, 0, 'ic_menu')
+        }, 'ic_menu')
       }
     }
     .width('100%')
@@ -511,7 +510,7 @@ export struct Toolbar {
   }
 
   @Builder
-  ToolButton(id: string, icon: Resource, enabled: boolean, action: () => void, rotate: number = 0,
+  ToolButton(id: string, icon: Resource, enabled: boolean, action: () => void,
     iconName: string = '') {
     Column() {
       // 工具栏图标着色随背景明暗（三分支）
@@ -519,8 +518,7 @@ export struct Toolbar {
         icon: icon,
         iconName: iconName,
         iconSize: ICON_SIZE,
-        iconColor: this.toolbarAccent,
-        rotateDeg: rotate
+        iconColor: this.toolbarAccent
       })
     }
     .layoutWeight(1)

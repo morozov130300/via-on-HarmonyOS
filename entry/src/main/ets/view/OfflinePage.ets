@@ -2,7 +2,7 @@ import { showViaToastOptions } from '../components/ViaToast'
 import { RecordBackController } from './RecordTypes'
 import { UiInsets } from '../common/Immersive'
 import { UiaDialogButton } from '../components/UiaDialogButton'
-import { AppIcon } from '../components/AppIcon'
+import { UiaIcon } from '../components/UiaIcon'
 import { TabStore } from '../common/TabStore'
 import { ZipStoreWriter } from '../common/ZipWriter'
 import { common } from '@kit.AbilityKit'
@@ -743,7 +743,7 @@ export struct OfflinePage {
         // 搜索词非空或离线列表非空时显示搜索栏。
         if (this.searchText.length > 0 || this.items.length > 0) {
           Row({ space: 8 }) {
-            AppIcon({ icon: $r('sys.symbol.magnifyingglass'), iconSize: 16,
+            UiaIcon({ icon: $r('app.media.uia_skin_ic_search'), iconName: 'ic_search', iconSize: 16,
               iconColor: $r('app.color.fg_secondary') })
             TextInput({ placeholder: $r('app.string.search') })
               .fontSize(14)

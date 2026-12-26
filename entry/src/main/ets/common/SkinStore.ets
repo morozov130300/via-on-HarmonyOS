@@ -16,8 +16,7 @@ export class SkinEntry {
 
 // 皮肤仓库（skins 目录，皮肤 = 含 ic_*.png 的目录，按修改时间倒序）
 // 列出 skins 下所有目录，按 lastModified 降序
-// lb.k.h3：导入 = 解压 zip 到 skins/<去扩展名文件名>，源文件 ≤ 12582912 字节（12MB）
-// lb.a.a()：图标查询 = 当前皮肤目录下 <name>.png（仅 ic_ 前缀），96x96 位图
+// 导入大小上限为 12MB，图标从皮肤目录直接按 ic_*.png 读取。
 export class SkinStore {
   private static instance: SkinStore | null = null
   // 当前生效的皮肤目录名：应用启动时按设置快照一次，选择新皮肤后需重启才生效
@@ -226,6 +225,9 @@ export class SkinStore {
             hasBackup = true
           }
           fileIo.renameSync(importDir, destDir)
+          if (name === this.currentSkin()) {
+            this.iconPathCache.clear()
+          }
           if (hasBackup) {
             this.removeTree(backupDir)
           }
@@ -258,7 +260,11 @@ export class SkinStore {
     if (name === '') {
       return false
     }
-    return this.removeTree(this.skinPath(context, name))
+    const removed = this.removeTree(this.skinPath(context, name))
+    if (removed && name === this.currentSkin()) {
+      this.iconPathCache.clear()
+    }
+    return removed
   }
 
   // 冷重启应用（makeRestartActivityTask + System.exit）

@@ -225,7 +225,7 @@ export struct BookmarkPage {
       if (this.selecting) {
         this.SelectCircle(`f${folder.id}`)
       }
-      AppIcon({ icon: $r('sys.symbol.folder'), iconSize: 22, iconColor: $r('app.color.fg') })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', iconSize: 22, iconColor: $r('app.color.fg') })
       Column({ space: 2 }) {
         Text(folder.title)
           .fontSize(15)
@@ -1724,7 +1724,7 @@ struct FolderPickerOverlay {
           ForEach(this.folders, (folder: BookmarkFolderRec) => {
             ListItem() {
               Row({ space: 8 }) {
-                AppIcon({ icon: $r('sys.symbol.folder'), iconSize: 18, iconColor: $r('app.color.fg') })
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', iconSize: 18, iconColor: $r('app.color.fg') })
                 Text(folder.title)
                   .fontSize(14)
                   .fontColor($r('app.color.fg'))

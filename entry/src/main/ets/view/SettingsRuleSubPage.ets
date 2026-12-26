@@ -67,7 +67,8 @@ export struct SettingsRuleSubPage {
   private bindAppBar(): void {
     AppBar.show({
       title: $r('app.string.orig_jf'),
-      rightIcon2: $r('sys.symbol.plus'),
+      rightIcon2: $r('app.media.uia_skin_ic_add'),
+      rightIcon2Name: 'ic_add',
       rightText: $r('app.string.update_btn'),
       onBack: () => {
         this.navPathStack.pop()

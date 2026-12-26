@@ -1,5 +1,5 @@
 import { TabItem } from '../common/Types'
-import { AppIcon } from './AppIcon'
+import { UiaIcon } from './UiaIcon'
 import { AppSettings } from '../common/Settings'
 import { curves } from '@kit.ArkUI'
 
@@ -83,17 +83,17 @@ export struct FindBar {
           .maxLines(1)
       }
       // 向上=「上一个」、向下=「下一个」、关闭=取消
-      AppIcon({ icon: $r('sys.symbol.chevron_up'), iconSize: 20 })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_prev'), iconName: 'ic_prev', iconSize: 20 })
         .accessibilityText($r('app.string.orig_jj'))
         .onClick(() => {
           this.jump(false)
         })
-      AppIcon({ icon: $r('sys.symbol.chevron_down'), iconSize: 20 })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_next'), iconName: 'ic_next', iconSize: 20 })
         .accessibilityText($r('app.string.orig_ji'))
         .onClick(() => {
           this.jump(true)
         })
-      AppIcon({ icon: $r('sys.symbol.xmark'), iconSize: 20, iconColor: $r('app.color.fg_secondary') })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconName: 'ic_close', iconSize: 20, iconColor: $r('app.color.fg_secondary') })
         .accessibilityText($r('app.string.cancel'))
         .onClick(() => {
           this.resetCounter()

@@ -4,7 +4,6 @@ import { TabItem } from '../common/Types'
 import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
 import { ClosedTabsStore, ClosedSingleResult, ClosedBatchResult, OPEN_CLOSED_TABS_EVENT_ID } from '../common/ClosedTabsStore'
-import { AppIcon } from './AppIcon'
 import { UiaIcon } from './UiaIcon'
 import { BusinessError, pasteboard, emitter } from '@kit.BasicServicesKit'
 import { ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
@@ -282,7 +281,7 @@ export struct TabPanel {
                 // 关闭列宽 48dp、内边距 14dp —— **内边距**，
                 //   48-14*2 = 20dp 内容区，22dp 图形经 FIT_CENTER 缩到 20dp。
                 Column() {
-                  AppIcon({ icon: $r('sys.symbol.xmark'),
+                  UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconName: 'ic_close',
                     iconSize: TabPanel.ROW_CLOSE_ICON, iconColor: this.panelIconColor })
                 }
                 .width(TabPanel.ROW_SIDE_COL)

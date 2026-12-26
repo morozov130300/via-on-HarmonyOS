@@ -93,7 +93,8 @@ export struct WebScriptsPage {
     }
     AppBar.show({
       title: this.pageTitle(),
-      rightIcon2: $r('sys.symbol.plus'),
+      rightIcon2: $r('app.media.uia_skin_ic_add'),
+      rightIcon2Name: 'ic_add',
       onBack: () => {
         this.navPathStack.pop()
       },
