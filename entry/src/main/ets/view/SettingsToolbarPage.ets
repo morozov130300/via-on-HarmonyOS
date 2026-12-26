@@ -630,7 +630,7 @@ export struct SettingsToolbarPage {
         .layoutWeight(1)
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+    .padding({ left: 16, right: 16, top: 20, bottom: 20 })
     .stateStyles({
       pressed: {
         .backgroundColor('rgba(128,128,128,0.19)')

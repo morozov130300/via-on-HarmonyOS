@@ -222,7 +222,7 @@ export struct SettingsAiPromptsPage {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+    .padding({ left: 16, right: 16, top: 20, bottom: 20 })
     .onClick(() => {
       // 点击进入编辑页
       this.navPathStack.pushPathByName('aiPromptEdit', JSON.stringify({ id: item.id }), true)

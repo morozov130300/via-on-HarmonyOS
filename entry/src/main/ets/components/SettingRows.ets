@@ -146,7 +146,7 @@ export struct SettingCheckRow {
   }
 
   build() {
-    // padding 左右 16 / 上下 20dp；标题 14sp；desc 12sp 最多 3 行；
+    // padding 左右 16 / 上下 20vp；标题 14sp；desc 12sp 最多 3 行；
     // 复选框容器高 20dp，但图形
     // （x8.h.d → drawable/s|r）是 16dp 圆形：未选中描边 2dp #30808080、选中实心 accent。
     Row() {
@@ -180,7 +180,7 @@ export struct SettingCheckRow {
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+    .padding({ left: 16, right: 16, top: 20, bottom: 20 })
     .backgroundColor(this.pressed ? $r('app.color.dialog_btn_pressed') : Color.Transparent)
     .id(this.searchId !== '' ? this.searchId : `settingCheckRow_${this.rowLabel}`)
     .onTouch((event: TouchEvent) => {

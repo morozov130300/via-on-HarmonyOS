@@ -100,7 +100,7 @@ export struct SettingsRuleSubPage {
                 .margin({ top: 2 })
             }
             .width('100%')
-            .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+            .padding({ left: 16, right: 16, top: 20, bottom: 20 })
             .alignItems(HorizontalAlign.Start)
             .onClick(() => {
               this.pickAutoUpdate()
@@ -143,7 +143,7 @@ export struct SettingsRuleSubPage {
               }
               .width('100%')
               // 行内边距 16dp/20dp
-              .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+              .padding({ left: 16, right: 16, top: 13, bottom: 13 })
               .alignItems(VerticalAlign.Center)
               // 整行单击 → 启用状态取反 + 单项刷新
               .onClick(() => {

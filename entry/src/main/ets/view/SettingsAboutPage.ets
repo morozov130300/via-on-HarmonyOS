@@ -255,7 +255,7 @@ export struct SettingsAboutPage {
       .fontColor($r('app.color.fg'))
       .maxLines(1)
       .width('100%')
-      .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+      .padding({ left: 16, right: 16, top: 20, bottom: 20 })
       .onClick(() => {
         action()
       })
@@ -274,7 +274,7 @@ export struct SettingsAboutPage {
         .margin({ top: 2 })
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+    .padding({ left: 16, right: 16, top: 20, bottom: 20 })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -309,7 +309,7 @@ export struct SettingsAboutPage {
       })
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+    .padding({ left: 16, right: 16, top: 20, bottom: 20 })
     .alignItems(VerticalAlign.Center)
   }
 

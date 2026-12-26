@@ -75,7 +75,7 @@ export struct SettingsProxyPage {
                   .margin({ top: 2 })
               }
               .width('100%')
-              .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+              .padding({ left: 16, right: 16, top: 20, bottom: 20 })
               .alignItems(HorizontalAlign.Start)
             } else {
               SettingCheckRow({
@@ -106,7 +106,7 @@ export struct SettingsProxyPage {
               }
               .width('100%')
               .alignItems(VerticalAlign.Center)
-              .padding({ left: 16, right: 16, top: 20, bottom: 20 })
+              .padding({ left: 16, right: 16, top: 13, bottom: 13 })
               .opacity(this.manager.isReverseBypassSupported() ? 1 : 0.4)
               .onClick(() => {
                 if (this.manager.isReverseBypassSupported()) {
