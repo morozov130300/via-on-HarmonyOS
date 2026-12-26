@@ -6,15 +6,12 @@ import { AppSettings, applyOrientationSetting } from '../common/Settings'
 import { TabItem } from '../common/Types'
 import { applyStatusBarVisible } from '../common/Immersive'
 
-// findVideoElement 探测函数（排除 /game/i 元素，fullscreenElement → document → iframe）
-const FIND_VIDEO_FN: string =
-  'function findVideoElement(){var a=null,b=document.fullscreenElement||document.mozFullScreenElement||document.webkitFullscreenElement||document.msFullscreenElement;' +
-  'b&&(a="VIDEO"===b.tagName?b:firstVideoElement(b));a||(a=firstVideoElement(document));' +
-  'if(!a){b=document.getElementsByTagName("iframe");for(var c=0,d=b.length;c<d&&!(a=b[c].contentDocument||b[c].contentWindow.document,a=firstVideoElement(a));c++);}' +
-  'return a?/game/i.test(a.className+" "+a.id)?null:a:null}\n' +
-  'function firstVideoElement(a){if(!a)return null;a=a.getElementsByTagName("video");return 0>=a.length?null:a[0]};'
+// 全屏容器优先，排除不可见视频，同一播放状态下选择可见面积最大的目标。
+const FIND_VIDEO_FN: string = 'function visibleArea(e){if(!e)return 0;var t=e.ownerDocument,n=t.defaultView;if(!t.documentElement||!t.documentElement.contains(e))return 0;for(var i=t.fullscreenElement||t.webkitFullscreenElement,r=e.getBoundingClientRect(),a=Math.max(0,r.left),l=Math.max(0,r.top),o=Math.min(n.innerWidth,r.right),u=Math.min(n.innerHeight,r.bottom),m=e,f=e;f;f=f.parentElement){var s=n.getComputedStyle(f);if("none"===s.display||0===parseFloat(s.opacity))return 0;if(f===e&&("hidden"===s.visibility||"collapse"===s.visibility))return 0;var c=f===m;c&&(m="absolute"===s.position||"fixed"===s.position?f.offsetParent:f.parentElement);if(f!==e&&c){var v="visible"!==s.overflowX,d="visible"!==s.overflowY;if(v||d){var E=f.getBoundingClientRect();if(v){a=Math.max(a,E.left);o=Math.min(o,E.right)}if(d){l=Math.max(l,E.top);u=Math.min(u,E.bottom)}}}if(o<=a||u<=l)return 0;if(f===i)break}return n.frameElement&&!visibleArea(n.frameElement)?0:(o-a)*(u-l)}function bestVideo(e,t,n){for(var i="VIDEO"===e.tagName?[e]:e.getElementsByTagName("video"),r=null,a=0,l=0;l<i.length;l++){var o=i[l];if(!/game/i.test(o.className+" "+o.id)){var u=visibleArea(o);if(!(!u||n&&o.paused)){if(o===t)return o;if(!r||!o.paused&&r.paused||o.paused===r.paused&&u>a){r=o;a=u}}}}return r}function videoFullscreenType(e){for(var t=e;t;){var n=t.ownerDocument,i=n.fullscreenElement||n.webkitFullscreenElement;if(i&&i.contains(t))return i===e?1:2;try{t=n.defaultView.frameElement}catch(e){return 0}}return 0}function findVideoElement(){return function e(t){var n=t.fullscreenElement||t.webkitFullscreenElement||t.mozFullScreenElement||t.msFullscreenElement||t,i=bestVideo(n);if(i)return i;for(var r="IFRAME"===n.tagName?[n]:n.getElementsByTagName("iframe"),a=0;a<r.length;a++)try{var l=r[a].contentDocument;if(l&&visibleArea(r[a])&&(i=e(l)))return i}catch(e){}return null}(document)}'
 
-// nc.a：探测 "duration,playbackRate,videoWidth,videoHeight"
+function holdJs(rate: number): string {
+  return `(function(){${FIND_VIDEO_FN};var e=window.__VIA_HELD_VIDEO;if(e){window.__VIA_HELD_VIDEO=null;window.removeEventListener("pagehide",e.restore);e.restore()}if(!(${rate}<=0)){var _=findVideoElement();if(_){var t=_.playbackRate;e={restore:function(){try{_.playbackRate=t}catch(e){}}};window.__VIA_HELD_VIDEO=e;window.addEventListener("pagehide",e.restore);try{_.playbackRate=${rate}}catch(_){e.restore()}}}})();`
+}
 function probeJs(): string {
   return 'javascript:(function(){' + FIND_VIDEO_FN +
     'var a=findVideoElement();return a?"VIDEO"!=a.tagName?"0,1,16,9":a.duration+","+a.playbackRate+","+a.videoWidth+","+a.videoHeight:""})();'
@@ -630,7 +627,7 @@ export class VideoOverlayState {
     this.holding = true
     this.holdSavedRate = this.rate
     try {
-      this.controller?.runJavaScript(speedJs(2.0)).catch(() => {
+      this.controller?.runJavaScript(holdJs(2.0)).catch(() => {
       })
     } catch (error) {
       console.error('hold speed failed')
@@ -648,7 +645,7 @@ export class VideoOverlayState {
     this.holding = false
     this.centerVisible = false
     try {
-      this.controller?.runJavaScript(speedJs(this.holdSavedRate)).catch(() => {
+      this.controller?.runJavaScript(holdJs(0)).catch(() => {
       })
     } catch (error) {
       console.error('restore speed failed')

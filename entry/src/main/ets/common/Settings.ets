@@ -69,7 +69,7 @@ const SYNC_KEYS: string[] = [
   'skin',
   'fullScreen', 'gameMode', 'wifiOnlyImages', 'cleardata2', 'labflag', 'fabEnabled', 'videoGestureFlags',
   'bookmarksviewmode', 'bookmarksorder',
-  'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'urlbarcolor',
+  'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'fabmiddleaction', 'urlbarcolor',
   'jsEnabled',
   'searchToolbarEnabled', 'searchToolbarOrder', 'searchToolbarDisabled', 'searchshortcuts',
   'keyback', 'keyforward', 'keyhome', 'keytab', 'keymenu',
@@ -339,6 +339,7 @@ export class AppSettings {
   @Trace fabupaction: number = 23
   // fabdownaction：悬浮球下滑动作 id，默认 1；未实施仅存储
   @Trace fabdownaction: number = 1
+  @Trace fabmiddleaction: number = 4
   // urlbarcolor：地址栏自定义颜色（Android ARGB 负数 int），
   // 默认 -1（未设置，非负旧值迁移为 -1）；本工程地址栏自定义色未实施，仅备份互通存储
   @Trace urlbarcolor: number = -1
@@ -713,6 +714,7 @@ export class AppSettings {
       this.fabrightaction = await this.readNumber('fabrightaction', 13)
       this.fabupaction = await this.readNumber('fabupaction', 23)
       this.fabdownaction = await this.readNumber('fabdownaction', 1)
+      this.fabmiddleaction = await this.readNumber('fabmiddleaction', 4)
       this.urlbarcolor = await this.readNumber('urlbarcolor', -1)
       this.applyAppTheme()
     } catch (error) {
@@ -941,32 +943,47 @@ export class AppSettings {
   }
 
   async applySyncedKv(kv: Record<string, Object>, expectedRevision: number,
-    receiptKey: string = '', operationId: string = ''): Promise<void> {
+    receiptKey: string = '', operationId: string = ''): Promise<number> {
     if (this.store === null) {
       throw new Error('settings unavailable')
     }
     if (this.mutationRevision !== expectedRevision) {
       throw new Error('Local settings changed during synchronization')
     }
-    for (const key of SYNC_KEYS) {
-      if (kv[key] !== undefined) {
-        this.store.putSync(key, kv[key] as preferences.ValueType)
+    const previous = this.store.getAllSync() as Record<string, preferences.ValueType>
+    const changed: string[] = []
+    try {
+      for (const key of SYNC_KEYS.concat(['ruleSubscriptions'])) {
+        if (kv[key] !== undefined && previous[key] !== kv[key]) {
+          this.store.putSync(key, kv[key] as preferences.ValueType)
+          changed.push(key)
+        }
       }
+      if (receiptKey !== '') {
+        const key = `webdavReceipt_${receiptKey}`
+        this.store.putSync(key, operationId)
+        changed.push(key)
+      }
+      this.store.flushSync()
+    } catch (error) {
+      for (const key of changed) {
+        if (previous[key] === undefined) {
+          this.store.deleteSync(key)
+        } else {
+          this.store.putSync(key, previous[key])
+        }
+      }
+      this.store.flushSync()
+      throw error as Error
     }
-    if (kv['ruleSubscriptions'] !== undefined) {
-      this.store.putSync('ruleSubscriptions', kv['ruleSubscriptions'] as preferences.ValueType)
-    }
-    if (receiptKey !== '') {
-      this.store.putSync(`webdavReceipt_${receiptKey}`, operationId)
-    }
-    this.store.flushSync()
     this.mutationRevision++
+    const committed = this.mutationRevision
     for (let attempt = 0; attempt < 3; attempt++) {
       const revision = this.mutationRevision
       await this.loadFields()
       if (this.mutationRevision === revision) {
         this.scheduleSnapshot()
-        return
+        return revision === committed ? this.mutationRevision : -1
       }
     }
     throw new Error('Local settings changed during synchronization')
@@ -1027,6 +1044,8 @@ export class AppSettings {
     })
     if (SYNC_KEYS.indexOf(key) >= 0) {
       this.scheduleSnapshot()
+    } else if (key === 'ruleSubscriptions') {
+      this.mutationRevision++
     }
   }
 
@@ -1493,6 +1512,9 @@ export class AppSettings {
     } else if (dir === 2) {
       this.fabupaction = action
       this.flushKey('fabupaction', action)
+    } else if (dir === 4) {
+      this.fabmiddleaction = action
+      this.flushKey('fabmiddleaction', action)
     } else {
       this.fabdownaction = action
       this.flushKey('fabdownaction', action)

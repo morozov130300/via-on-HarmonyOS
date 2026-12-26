@@ -630,7 +630,7 @@
     },
     {
       "name": "fab_ball_desc",
-      "value": "Show the floating button on web pages. Drag it up, down, left or right to set the corresponding actions"
+      "value": "Tap an icon to change its action"
     },
     {
       "name": "free_select",

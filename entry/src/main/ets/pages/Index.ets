@@ -2277,42 +2277,140 @@ struct Index {
     })
   }
 
-  // FAB 点击（未拖动、<300ms）→ 显示工具栏
-  private onFabTap(): void {
-    this.showToolbarsForPage()
+  private onFabFling(dir: number): void {
+    const action = dir === 1 ? this.settings.fableftaction : dir === 2 ? this.settings.fabrightaction :
+      dir === 4 ? this.settings.fabupaction : dir === 8 ? this.settings.fabdownaction : this.settings.fabmiddleaction
+    this.runShortcut(action)
   }
 
-  // FAB 拖动松手按方向执行
-  // 五方向动作键（fab 键：fableftaction=12 后退 / fabrightaction=13 前进 /
-  // fabupaction=23 上翻页 / fabdownaction=1 刷新；1=左 2=右 4=上 8=下）
-  private onFabFling(dir: number): void {
-    let action = 0
-    if (dir === 1) {
-      action = this.settings.fableftaction
-    } else if (dir === 2) {
-      action = this.settings.fabrightaction
-    } else if (dir === 4) {
-      action = this.settings.fabupaction
-    } else if (dir === 8) {
-      action = this.settings.fabdownaction
-    }
-    if (action === 12) {
-      this.tabStore.goBack(this.tabStore.current())
-    } else if (action === 13) {
-      this.tabStore.goForward(this.tabStore.current())
-    } else if (action === 23) {
-      try {
-        this.tabStore.current().controller.runJavaScript('window.scrollBy(0, -window.innerHeight)')
-      } catch (error) {
-        console.error('fab page up failed')
+  // 长按动作全集：
+  // 0=无 1=刷新 2=回顶部 3=到底部 4=输入网址 5=新建标签 6=添加书签 7=书签 8=历史
+  // 9=关闭标签 10=上一标签 11=下一标签 12=网页后退 13=网页前进 14=页内查找 15=翻译
+  // 16=关闭所有 17=上翻页 18=下翻页 19=保存网页 20=源码 23=标签面板 24=朗读
+  // 25=阅读模式 26=设置 27=复制标签页 28=下载 29=AI 30=书签对话框
+  private runShortcut(key: number, tab: TabItem = this.tabStore.current()): void {
+    switch (key) {
+      case 1:
+        try {
+          tab.controller.refresh()
+        } catch (error) {
+          console.error('long press refresh failed')
+        }
+        break
+      case 2:
+      case 3:
+        try {
+          const pos = key === 2 ? '0' : 'document.body.scrollHeight'
+          tab.controller.runJavaScript(`window.scrollTo(0, ${pos})`)
+        } catch (error) {
+          console.error('long press scroll failed')
+        }
+        break
+      case 4:
+        this.searchInitialText = tab.isHomePage() ? '' : tab.url
+        this.showSearch = true
+        break
+      case 5:
+        this.tabStore.newTab(this.tabStore.sessionIncognito)
+        break
+      case 6:
+        this.handleToolbarCommand('addBookmark')
+        break
+      case 7:
+        // 动作 7 = 打开**书签管理页**（不是对话框）；动作 8 = 历史页。
+        // 动作文案：case7 =「打开书签」、case8 =「历史」。
+        this.openPage('bookmarks')
+        break
+      case 30:
+        // 动作 30 = 书签**快捷选择对话框**（文案「打开书签对话框」），
+        // 点书签后在当前标签打开。
+        // 不是跳书签管理页，也不是「添加书签」。
+        this.openBookmarkDialog()
+        break
+      case 8:
+        this.openPage('history')
+        break
+      case 9: {
+        const targetIndex: number = this.tabStore.tabs.findIndex((item: TabItem): boolean => item.id === tab.id)
+        if (targetIndex >= 0) {
+          this.tabStore.closeTab(targetIndex)
+        }
+        break
       }
-    } else if (action === 1) {
-      try {
-        this.tabStore.current().controller.refresh()
-      } catch (error) {
-        console.error('fab refresh failed')
+      case 10:
+        this.tabStore.stepTab(-1)
+        break
+      case 11:
+        this.tabStore.stepTab(1)
+        break
+      case 12:
+        this.tabStore.goBack(tab)
+        break
+      case 13:
+        this.tabStore.goForward(tab)
+        break
+      case 14:
+        this.handleToolbarCommand('find')
+        break
+      case 15:
+        this.handleToolbarCommand('translate')
+        break
+      case 16:
+        this.tabStore.closeAll()
+        break
+      case 17:
+      case 18:
+        try {
+          const dir = key === 17 ? '-' : ''
+          tab.controller.runJavaScript(`window.scrollBy(0, ${dir}window.innerHeight)`)
+        } catch (error) {
+          console.error('long press page scroll failed')
+        }
+        break
+      case 19:
+        this.handleToolbarCommand('savePage')
+        break
+      case 20:
+        this.handleToolbarCommand('viewSource')
+        break
+      case 23:
+        this.toggleShortcutTabs()
+        break
+      case 24:
+        this.handleToolbarCommand('tts')
+        break
+      case 25:
+        this.handleToolbarCommand('reader')
+        break
+      case 26:
+        this.handleToolbarCommand('settings')
+        break
+      case 27: {
+        const targetIndex: number = this.tabStore.tabs.findIndex((item: TabItem): boolean => item.id === tab.id)
+        if (targetIndex >= 0) {
+          this.tabStore.duplicateTab(targetIndex)
+        }
+        break
       }
+      case 28:
+        this.handleToolbarCommand('downloads')
+        break
+      case 29:
+        this.handleToolbarCommand('ai')
+        break
+      default:
+        break
     }
+  }
+
+  private toggleShortcutTabs(): void {
+    if (this.showTabPanel) {
+      this.showTabPanel = false
+      this.maybeShowFab()
+      return
+    }
+    this.publishMenuMetrics()
+    this.showTabPanel = true
   }
 
   // ============ FAB 触摸三段语义 ============
@@ -2440,8 +2538,7 @@ struct Index {
       this.fabOffsetX = 0
       this.fabOffsetY = 0
     } else if (elapsed < 300) {
-      // 短按（<300ms、未拖动、未长按）→ 显示工具栏
-      this.onFabTap()
+      this.onFabFling(0)
       this.fabOffsetX = 0
       this.fabOffsetY = 0
     } else {
@@ -2837,19 +2934,8 @@ struct Index {
         this.maybeShowFab()
         return true
       },
-      onOpenSearch: () => {
-        this.searchInitialText = this.tabStore.current().isHomePage() ? '' : this.tabStore.current().url
-        this.showSearch = true
-      },
-      onOpenBookmarks: () => {
-        this.openPage('bookmarks')
-      },
-      // 书签快捷选择对话框：工具栏动作 30 打开
-      onBookmarkDialog: () => {
-        this.openBookmarkDialog()
-      },
-      onOpenHistory: () => {
-        this.openPage('history')
+      longPressAction: (key: number) => {
+        this.runShortcut(key)
       },
       onSiteInfoLong: () => {
         this.openPage('siteSettings')
@@ -2872,16 +2958,7 @@ struct Index {
         }
       },
       onTabs: () => {
-        // 面板已开时再次点击为关闭
-        if (this.showTabPanel) {
-          this.showTabPanel = false
-          this.maybeShowFab()
-          return
-        }
-        // 打开标签面板前同样按可用宽高/gravity/max_height 计算窗口参数，
-        // 故与菜单一致先发布尺寸再挂载面板。
-        this.publishMenuMetrics()
-        this.showTabPanel = true
+        this.toggleShortcutTabs()
       },
       onMenu: () => {
         // 菜单打开前按可用宽高与贴边距计算窗口参数

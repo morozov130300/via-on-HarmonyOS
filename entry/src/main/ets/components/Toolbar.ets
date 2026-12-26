@@ -26,11 +26,7 @@ export struct Toolbar {
   @Param @Require tab: TabItem
   // 地址栏内嵌进工具栏首槽（应用布局 1/2），否则独立成行（布局 0/3）
   @Param embedAddress: boolean = false
-  @Event onOpenSearch: () => void = () => {}
-  @Event onOpenBookmarks: () => void = () => {}
-  // 打开书签快捷选择对话框（工具栏动作 30）
-  @Event onBookmarkDialog: () => void = () => {}
-  @Event onOpenHistory: () => void = () => {}
+  @Event longPressAction: (key: number) => void = (key: number) => {}
   @Event onSiteInfoLong: () => void = () => {}
   @Event onBack: () => void = () => {}
   @Event onForward: () => void = () => {}
@@ -192,124 +188,6 @@ export struct Toolbar {
     }
   }
 
-  // 长按动作全集：
-  // 0=无 1=刷新 2=回顶部 3=到底部 4=输入网址 5=新建标签 6=添加书签 7=书签 8=历史
-  // 9=关闭标签 10=上一标签 11=下一标签 12=网页后退 13=网页前进 14=页内查找 15=翻译
-  // 16=关闭所有 17=上翻页 18=下翻页 19=保存网页 20=源码 23=标签面板 24=朗读
-  // 25=阅读模式 26=设置 27=复制标签页 28=下载 29=AI 30=书签对话框
-  private longPressAction(key: number, tab: TabItem = this.tab): void {
-    switch (key) {
-      case 1:
-        try {
-          tab.controller.refresh()
-        } catch (error) {
-          console.error('long press refresh failed')
-        }
-        break
-      case 2:
-      case 3:
-        try {
-          const pos = key === 2 ? '0' : 'document.body.scrollHeight'
-          tab.controller.runJavaScript(`window.scrollTo(0, ${pos})`)
-        } catch (error) {
-          console.error('long press scroll failed')
-        }
-        break
-      case 4:
-        this.onOpenSearch()
-        break
-      case 5:
-        this.tabStore.newTab(this.tabStore.sessionIncognito)
-        break
-      case 6:
-        this.onCommand('addBookmark')
-        break
-      case 7:
-        // 动作 7 = 打开**书签管理页**（不是对话框）；动作 8 = 历史页。
-        // 动作文案：case7 =「打开书签」、case8 =「历史」。
-        this.onOpenBookmarks()
-        break
-      case 30:
-        // 动作 30 = 书签**快捷选择对话框**（文案「打开书签对话框」），
-        // 点书签后在当前标签打开。
-        // 不是跳书签管理页，也不是「添加书签」。
-        this.onBookmarkDialog()
-        break
-      case 8:
-        this.onOpenHistory()
-        break
-      case 9: {
-        const targetIndex: number = this.tabStore.tabs.findIndex((item: TabItem): boolean => item.id === tab.id)
-        if (targetIndex >= 0) {
-          this.tabStore.closeTab(targetIndex)
-        }
-        break
-      }
-      case 10:
-        this.tabStore.stepTab(-1)
-        break
-      case 11:
-        this.tabStore.stepTab(1)
-        break
-      case 12:
-        this.onBack()
-        break
-      case 13:
-        this.onForward()
-        break
-      case 14:
-        this.onCommand('find')
-        break
-      case 15:
-        this.onCommand('translate')
-        break
-      case 16:
-        this.tabStore.closeAll()
-        break
-      case 17:
-      case 18:
-        try {
-          const dir = key === 17 ? '-' : ''
-          tab.controller.runJavaScript(`window.scrollBy(0, ${dir}window.innerHeight)`)
-        } catch (error) {
-          console.error('long press page scroll failed')
-        }
-        break
-      case 19:
-        this.onCommand('savePage')
-        break
-      case 20:
-        this.onCommand('viewSource')
-        break
-      case 23:
-        this.onTabs()
-        break
-      case 24:
-        this.onCommand('tts')
-        break
-      case 25:
-        this.onCommand('reader')
-        break
-      case 26:
-        this.onCommand('settings')
-        break
-      case 27: {
-        const targetIndex: number = this.tabStore.tabs.findIndex((item: TabItem): boolean => item.id === tab.id)
-        if (targetIndex >= 0) {
-          this.tabStore.duplicateTab(targetIndex)
-        }
-        break
-      }
-      case 28:
-        this.onCommand('downloads')
-        break
-      case 29:
-        this.onCommand('ai')
-        break
-      default:
-        break
-    }
-  }
 
   private keyOf(button: string): number {
     if (button === 'back') {

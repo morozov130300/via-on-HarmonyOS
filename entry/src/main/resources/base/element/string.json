@@ -658,7 +658,7 @@
     },
     {
       "name": "fab_ball_desc",
-      "value": "在网页上显示悬浮球。向上、下、左、右拖动悬浮球可设置对应动作"
+      "value": "点击图标修改快捷操作"
     },
     {
       "name": "free_select",
@@ -2102,7 +2102,7 @@
     },
     {
       "name": "orig_rf",
-      "value": "关闭的标签页"
+      "value": "已关闭的标签页"
     },
     {
       "name": "orig_y",
@@ -2886,7 +2886,7 @@
     },
     {
       "name": "webdav_no_configuration",
-      "value": "无配置"
+      "value": "未配置"
     },
     {
       "name": "webdav_failure_auth",

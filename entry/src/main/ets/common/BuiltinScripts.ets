@@ -5,7 +5,7 @@ import { parseUserScriptMeta } from './Types'
 import { AppSettings } from './Settings'
 
 // 内置「Translate Web Pages」整页翻译引擎。
-// 引擎本体是 xnx3/translate.js v3.14.0 改版用户脚本（rawfile/translate_web.js，153267 字节），
+// 引擎本体是 xnx3/translate.js v3.14.0 改版用户脚本（rawfile/translate_web.js），
 // 以常驻内置脚本形式安装：
 //   · rec id = -101（负数 id 为内置脚本）
 //   · script_id = '434ac3d1c485c21999283f07f207746d'
@@ -68,14 +68,9 @@ function translateI18nDataUrl(): string | null {
   }
 }
 
-// 缺失即安装，安装一次后不再覆盖（保留脚本内 GM 值与用户语言版本）
+// 只更新内置记录，保留启用状态和 GM 存储标识。
 export function ensureBuiltinTranslateScript(context: common.Context, settings: AppSettings): void {
-  const scripts = settings.userScripts
-  for (let i = 0; i < scripts.length; i++) {
-    if (scripts[i].id === TRANSLATE_REC_ID) {
-      return
-    }
-  }
+  const installed = settings.userScripts.find((item) => item.id === TRANSLATE_REC_ID)
   let code = ''
   try {
     const raw = context.resourceManager.getRawFileContentSync('translate_web.js')
@@ -90,12 +85,15 @@ export function ensureBuiltinTranslateScript(context: common.Context, settings: 
     return
   }
   code = code.replace(I18N_RESOURCE_RE, '$1' + resourceUrl)
+  if (installed?.code === code) {
+    return
+  }
   const parsed = parseUserScriptMeta(code, '')
   if (parsed === null) {
     return
   }
   parsed.id = TRANSLATE_REC_ID
-  parsed.enabled = true
+  parsed.enabled = installed?.enabled ?? true
   parsed.scriptId = TRANSLATE_SCRIPT_MD5
   settings.saveScript(parsed)
 }
@@ -107,6 +105,6 @@ export function translateEngineTriggerJs(secret: string): string {
     'items=m&&m["' + TRANSLATE_SCRIPT_MD5 + '"];if(!items)return "false";' +
     'var sel=null;for(var n in items){if(!Object.prototype.hasOwnProperty.call(items,n)||' +
     'typeof items[n]!=="function")continue;if(n.indexOf("Translate to ")===0){sel=n;break;}' +
-    'if(n==="Open settings")sel=n;}if(sel===null)return "false";items[sel]();return "true";}' +
+    'if(n==="Restore original"){sel=n;break;}if(n==="Open settings")sel=n;}if(sel===null)return "false";items[sel]();return "true";}' +
     'catch(e){return "false"}})();'
 }

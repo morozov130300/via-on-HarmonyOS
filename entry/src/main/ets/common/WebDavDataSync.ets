@@ -7,7 +7,7 @@ import { BackupSettings } from './BackupSettings'
 import { AppContextHolder } from './Reader'
 import { HomeFavRec } from './Types'
 import { SyncFavorite, parseSyncFavorites, writeSyncFavorites, mergeSyncFavorites,
-  parseSyncSettings, writeSyncSettings, mergeSyncSettings, syncValue } from './WebDavRecords'
+  parseSyncSettings, normalizeSyncSettings, mergeSyncSettings, syncValue } from './WebDavRecords'
 import { decodeSyncScript } from './SyncScriptCodec'
 
 interface DataSnapshot {
@@ -29,9 +29,9 @@ function canonical(kind: string, text: string): string {
     `${key}:${syncValue(records.get(key)?.data)}`).join('\n')
 }
 
-function merge(kind: string, base: string, local: string, remote: string): string {
+function merge(kind: string, base: string, local: string, remote: string, remoteBase: string = base): string {
   return kind === 'favorites' ? mergeSyncFavorites(base, local, remote) :
-    remote === '' ? local : mergeSyncSettings(base, local, remote)
+    remote === '' ? local : mergeSyncSettings(base, local, remote, remoteBase)
 }
 
 async function snapshot(kind: string): Promise<DataSnapshot> {
@@ -43,7 +43,7 @@ async function snapshot(kind: string): Promise<DataSnapshot> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const result: DataSnapshot = { text: '', favorites: [], attachments: {}, revision: settings.mutationRevision }
     if (kind === 'favorites') {
-      result.favorites = await BrowserDb.getInstance().listHomeFavs()
+      result.favorites = await BrowserDb.getInstance().listHomeFavs(true)
       const records = new Map<string, SyncFavorite>()
       for (const item of result.favorites) {
         records.set(item.url, new SyncFavorite(item.url, item.title, item.position))
@@ -54,6 +54,7 @@ async function snapshot(kind: string): Promise<DataSnapshot> {
     result.text = await BackupSettings.buildSettingsTxt(settings, context,
       (name: string, content: string): void => { result.attachments[name] = content }, true)
     if (settings.mutationRevision === result.revision) {
+      result.text = normalizeSyncSettings(result.text)
       return result
     }
   }
@@ -126,6 +127,10 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
       return
     }
     const before = remote.exists ? remote.body : ''
+    if (kind === 'settings' && remote.exists && mode !== 'push' &&
+      !parseSyncSettings(before).has('settings\u0000')) {
+      throw new Error('Missing settings record')
+    }
     const remoteFingerprint = canonical(kind, before)
     let local = current.text
     let base = state.local
@@ -144,10 +149,13 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
         local = merge(kind, pending.original, local, pending.target)
       }
     }
-    const target = mode === 'push' ? current.text : mode === 'pull' ? before : merge(kind, base, local, before)
+    const target = mode === 'push' ? current.text : mode === 'pull' ? before : !remote.exists ? local :
+      merge(kind, base, local, before, pending === null ? state.remote : base)
     const fingerprint = canonical(kind, target)
     const upload = mode !== 'pull' && (!remote.exists || fingerprint !== remoteFingerprint)
-    const applyLocal = mode !== 'push' && (fingerprint !== canonical(kind, current.text) ||
+    const unchanged = mode === 'sync' && pending === null && kind === 'settings' &&
+      canonical(kind, state.local) === canonical(kind, current.text) && canonical(kind, state.remote) === fingerprint
+    const applyLocal = mode !== 'push' && !unchanged && (fingerprint !== canonical(kind, current.text) ||
       kind === 'favorites' && parseSyncFavorites(target).size !== current.favorites.length)
     const attachments: Record<string, string> = kind === 'settings' && applyLocal ?
       await prepareSettings(client, target, current.attachments) : {}
@@ -161,7 +169,9 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
       confirmed: !upload, upload: upload
     }
     const next: SyncTextState = { local: state.local, remote: state.remote, operation: operation }
-    journal.write(next)
+    if (upload || applyLocal) {
+      journal.write(next)
+    }
     if (upload) {
       if (kind === 'settings') {
         await publishAttachments(client, target, current.attachments)
@@ -180,6 +190,7 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
       operation.confirmed = true
       journal.write(next)
     }
+    let localBase = applyLocal ? target : current.text
     if (applyLocal) {
       if (kind === 'favorites') {
         if (!db.applySyncedHomeFavs(current.favorites, Array.from(parseSyncFavorites(target).values()), journal.key, operationId)) {
@@ -196,11 +207,27 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
           }
           throw new Error('Local settings changed during download')
         }
-        await BackupSettings.applySettingsTxt(target, (name: string): string | null => attachments[name] ?? null,
-          settings, context, true, latest.revision, journal.key, operationId)
+        try {
+          const revision = await BackupSettings.applySettingsTxt(target, (name: string): string | null => attachments[name] ?? null,
+            settings, context, true, latest.revision, journal.key, operationId)
+          if (revision === settings.mutationRevision) {
+            const restored = await snapshot(kind)
+            if (restored.revision === revision) {
+              localBase = restored.text
+            }
+          }
+        } catch (error) {
+          if (mode === 'sync' && attempt < 2 && settings.mutationRevision !== latest.revision &&
+            !settings.hasSettingsSyncReceipt(journal.key, operationId)) {
+            continue
+          }
+          throw error as Error
+        }
       }
     }
-    journal.write({ local: applyLocal ? target : current.text, remote: target, operation: null })
+    if (upload || applyLocal || pending !== null || state.local !== localBase || state.remote !== target) {
+      journal.write({ local: localBase, remote: target, operation: null })
+    }
     const times = settings.readWebDavSyncState()
     settings.writeWebDavSyncState(times['bookmarks'], kind === 'favorites' ? Date.now() : times['favorites'],
       kind === 'settings' ? Date.now() : times['settings'])

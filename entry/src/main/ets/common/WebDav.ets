@@ -358,7 +358,7 @@ export class WebDavClient {
     if (!file.exists) {
       return { 'If-None-Match': '*' }
     }
-    if (file.etag !== '') {
+    if (file.etag !== '' && !file.etag.startsWith('W/')) {
       return { 'If-Match': file.etag }
     }
     if (file.lastModified !== '') {

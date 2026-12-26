@@ -437,6 +437,8 @@ export struct SyncPage {
           placeholder: fieldKey === 'webdav_url' ? 'https://example.com/dav' : '',
           text: this.fieldDraft
         })
+          .type(fieldKey === 'webdav_pwd' ? InputType.Password : InputType.Normal)
+          .showPasswordIcon(fieldKey === 'webdav_pwd')
           .width('100%')
           .height(44)
           .fontSize(14)
@@ -743,6 +745,7 @@ export struct SyncPage {
     runWebDavSync(mode, this.settings.webdavSyncFlags, retry).then((report) => {
       this.working = false
       if (report.conflict !== null) {
+        this.conflictIssues = report.issues.map((issue: WebDavSyncIssue): string => this.issueText(issue)).join('\n')
         this.openConflictDialog(report.conflict)
         return
       }
@@ -849,6 +852,7 @@ export struct SyncPage {
 
   @Local conflictDialogId: number = -1
   @Local conflictTime: string = ''
+  @Local conflictIssues: string = ''
 
   private openConflictDialog(conflict: SyncResultError): void {
     this.conflictTime = this.formatTime(conflict.remoteTime)
@@ -888,6 +892,13 @@ export struct SyncPage {
         .fontWeight(FontWeight.Bold)
         .width('100%')
         .padding({ left: 16, right: 16, top: 12, bottom: 8 })
+      if (this.conflictIssues !== '') {
+        Text(this.conflictIssues)
+          .fontSize(14)
+          .fontColor($r('app.color.fg'))
+          .width('100%')
+          .padding({ left: 16, right: 16 })
+      }
       Text($r('app.string.webdav_conflict_choose', this.conflictTime))
         .fontSize(14)
         .fontColor($r('app.color.fg'))

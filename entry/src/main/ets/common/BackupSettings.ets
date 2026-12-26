@@ -357,6 +357,7 @@ export class BackupSettings {
     if (s.fabupaction !== 23) {
       st['fabupaction'] = s.fabupaction
     }
+    st['fabmiddleaction'] = s.fabmiddleaction
     if (s.fabdownaction !== 1) {
       st['fabdownaction'] = s.fabdownaction
     }
@@ -395,12 +396,13 @@ export class BackupSettings {
   // mode 0 = settings.txt（跳过当前 UA 记录、当前引擎 selected）
   // mode 1 = data-for-older-versions kvdata（type1 id==uachoice 跳过、
   // type2 id==uachoice 加 selected，基准同为 uachoice）
-  static settingsDataRecords(s: AppSettings, state: SettingsExportState, mode: number): Record<string, Object>[] {
+  static settingsDataRecords(s: AppSettings, state: SettingsExportState, mode: number,
+    forSync: boolean = false): Record<string, Object>[] {
     const records: Record<string, Object>[] = []
     const now = Date.now()
     for (let i = 0; i < s.customUaList.length; i++) {
       const skip = mode === 0 ? i === state.skipUaRecordIdx : (i + 1) === state.uachoice
-      if (skip) {
+      if (skip && !forSync) {
         continue
       }
       const entry: CustomUaEntry = s.customUaList[i]
@@ -410,8 +412,12 @@ export class BackupSettings {
       rec['content'] = entry.ua
       rec['flag'] = 0
       rec['type'] = 1
-      rec['lastUpdatedAt'] = now
-      rec['createdAt'] = now
+      if (!forSync) {
+        rec['lastUpdatedAt'] = now
+        rec['createdAt'] = now
+      } else if (i === state.skipUaRecordIdx) {
+        rec['selected'] = true
+      }
       records.push(rec)
     }
     for (let i = 0; i < s.customEngines.length; i++) {
@@ -422,8 +428,10 @@ export class BackupSettings {
       item['content'] = rec.template
       item['flag'] = 0
       item['type'] = 2
-      item['lastUpdatedAt'] = now
-      item['createdAt'] = now
+      if (!forSync) {
+        item['lastUpdatedAt'] = now
+        item['createdAt'] = now
+      }
       if (mode === 0) {
         if (rec.id === state.search2) {
           item['selected'] = true
@@ -630,11 +638,29 @@ export class BackupSettings {
 
     // ---- settings----
     const state = BackupSettings.collectExportState(s)
-    const st = BackupSettings.buildSettingsRecord(s, state)
+    let st = BackupSettings.buildSettingsRecord(s, state)
+    if (forSync && s.homeLogoType === 1) {
+      const shared: Record<string, Object> = {}
+      for (const key of Object.keys(st)) {
+        if (key !== 'logochioce' && key !== 'taghome') {
+          shared[key] = st[key]
+        }
+      }
+      st = shared
+    }
+    if (forSync) {
+      st['fableftaction'] = s.fableftaction
+      st['fabrightaction'] = s.fabrightaction
+      st['fabupaction'] = s.fabupaction
+      st['fabdownaction'] = s.fabdownaction
+      st['searchtoolbarorder'] = s.searchToolbarOrder
+      st['searchtoolbardisabled'] = s.searchToolbarDisabled
+      st['searchshortcuts'] = s.searchshortcuts
+    }
     out += BackupSettings.line('settings', st)
 
     // ---- settingsData----
-    const records = BackupSettings.settingsDataRecords(s, state, 0)
+    const records = BackupSettings.settingsDataRecords(s, state, 0, forSync)
     for (let i = 0; i < records.length; i++) {
       out += BackupSettings.line('settingsData', records[i])
     }
@@ -674,10 +700,12 @@ export class BackupSettings {
         rec['enabled'] = true
       }
       if (forSync) {
-        rec['code'] = await encodeSyncScript(script.code)
-        const updatedAt = loadScriptMeta(script.id)?.lastUpdatedAt ?? 0
-        if (updatedAt > 0) {
-          rec['lastUpdated'] = updatedAt
+        if (script.downloadUrl === '') {
+          rec['code'] = await encodeSyncScript(script.code)
+          const updatedAt = loadScriptMeta(script.id)?.lastUpdatedAt ?? 0
+          if (updatedAt > 0) {
+            rec['lastUpdated'] = updatedAt
+          }
         }
       } else {
         rec['path'] = fileName
@@ -694,7 +722,7 @@ export class BackupSettings {
       }
       // 已添加订阅列表：启用中或已有规则文件的订阅视为已添加
       const ruleContent = BackupSettings.readRuleFile(context, sub.key)
-      if (!sub.enabled && ruleContent === '') {
+      if (!sub.enabled && ruleContent === '' && (!forSync || sub.isPreset)) {
         continue
       }
       const rec: Record<string, Object> = {}
@@ -705,9 +733,8 @@ export class BackupSettings {
       if (sub.enabled) {
         rec['enabled'] = true
       }
-      if (ruleContent !== '') {
-        const path = forSync ? `filters-${await BackupCrypto.md5Hex(sub.url)}-${await BackupCrypto.md5Hex(ruleContent)}.txt` :
-          `filters-${BackupSettings.namePrefix(sub.name)}${await BackupCrypto.md5Hex(sub.url)}.txt`
+      if (!forSync && ruleContent !== '') {
+        const path = `filters-${BackupSettings.namePrefix(sub.name)}${await BackupCrypto.md5Hex(sub.url)}.txt`
         rec['path'] = path
         writeText(path, ruleContent)
         rec['size'] = BackupCrypto.utf8Encode(ruleContent).length
@@ -856,7 +883,7 @@ export class BackupSettings {
   // filters-custom.txt）
   static async applySettingsTxt(txt: string, readFile: (name: string) => string | null,
     s: AppSettings, context: Context, forSync: boolean = false, expectedRevision: number = -1,
-    receiptKey: string = '', operationId: string = ''): Promise<void> {
+    receiptKey: string = '', operationId: string = ''): Promise<number> {
     const settingsLines: Record<string, Object>[] = []
     const settingsData: Record<string, Object>[] = []
     const siteConfLines: Record<string, Object>[] = []
@@ -897,7 +924,7 @@ export class BackupSettings {
     }
     if (settingsLines.length === 0 && settingsData.length === 0 && siteConfLines.length === 0
       && scriptLines.length === 0 && filterLines.length === 0) {
-      return
+      return -1
     }
 
     // 最终写入通道：内部键名 kv → applyBackupKv（四组白名单回写）
@@ -1032,7 +1059,7 @@ export class BackupSettings {
       // fab 族 / urlbarcolor：键名与默认值（80/12/13/23/1/-1）一致，直传（功能未实施仅存储）
       const intDirectKeys: string[] = ['videoorientation', 'cleardata2', 'labflag',
         'bookmarksviewmode', 'bookmarksorder',
-        'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'urlbarcolor']
+        'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'fabmiddleaction', 'urlbarcolor']
       for (let dk = 0; dk < intDirectKeys.length; dk++) {
         const rawKey = intDirectKeys[dk]
         if (typeof st[rawKey] === 'number') {
@@ -1121,17 +1148,17 @@ export class BackupSettings {
         kv['desktopCustomUa'] = BackupSettings.getString(st, 'duastring', '')
       }
       const searchtoolbarorder = BackupSettings.getString(st, 'searchtoolbarorder', '')
-      if (searchtoolbarorder !== '') {
+      if (searchtoolbarorder !== '' || forSync && st['searchtoolbarorder'] === '') {
         kv['searchToolbarOrder'] = searchtoolbarorder
       }
       const searchtoolbardisabled = BackupSettings.getString(st, 'searchtoolbardisabled', '')
-      if (searchtoolbardisabled !== '') {
+      if (searchtoolbardisabled !== '' || forSync && st['searchtoolbardisabled'] === '') {
         kv['searchToolbarDisabled'] = searchtoolbardisabled
       }
       // searchshortcuts：搜索快捷词 JSON 串，原样存储，
       // 引擎 id 键在 settingsData 合并后重映射
       const searchshortcuts = BackupSettings.getString(st, 'searchshortcuts', '')
-      if (searchshortcuts !== '') {
+      if (searchshortcuts !== '' || forSync && st['searchshortcuts'] === '') {
         kv['searchshortcuts'] = searchshortcuts
       }
       // taghome：主页 logo 内容（Base64 编码）；
@@ -1193,7 +1220,7 @@ export class BackupSettings {
       if (type === 2 && title !== '' && content !== '') {
         let newId = -1
         for (let j = 0; j < engines.length; j++) {
-          if (engines[j].name === title) {
+          if (forSync ? engines[j].template === content : engines[j].name === title) {
             newId = engines[j].id
             break
           }
@@ -1210,7 +1237,7 @@ export class BackupSettings {
       } else if (type === 1 && title !== '' && content !== '') {
         let exists = false
         for (let j = 0; j < uaList.length; j++) {
-          if (uaList[j].title === title) {
+          if (forSync ? uaList[j].ua === content : uaList[j].title === title) {
             uaById[String(id)] = uaList[j]
             exists = true
             break
@@ -1585,9 +1612,9 @@ export class BackupSettings {
     }
 
     if (forSync) {
-      await s.applySyncedKv(kv, s.mutationRevision, receiptKey, operationId)
-    } else {
-      await s.applyBackupKv(kv)
+      return await s.applySyncedKv(kv, expectedRevision, receiptKey, operationId)
     }
+    await s.applyBackupKv(kv)
+    return -1
   }
 }

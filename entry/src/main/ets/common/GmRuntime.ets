@@ -847,6 +847,32 @@ interface GmRequestCallbacks {
 }
 
 export class GmHttpRequest {
+  private static active: number = 0
+  private static waiting: GmHttpRequest[] = []
+
+  enqueue(): void {
+    if (GmHttpRequest.active >= 8) {
+      if (GmHttpRequest.waiting.length < 64) {
+        GmHttpRequest.waiting.push(this)
+      } else {
+        const state = new GmResponseState()
+        state.readyState = 4
+        this.fireError(state)
+      }
+      return
+    }
+    GmHttpRequest.active++
+    this.start().catch((error: BusinessError) => {
+      Logger.error(TAG, 'gm http request failed:', error.message)
+    }).finally(() => {
+      GmHttpRequest.active--
+      const next = GmHttpRequest.waiting.shift()
+      if (next !== undefined) {
+        next.enqueue()
+      }
+    })
+  }
+
   private static readonly MAX_SIZE = 8388608
   private static readonly PROGRESS_STEP = 32768
   private method: string = 'GET'
@@ -1023,7 +1049,7 @@ export class GmHttpRequest {
   // synchronous=true 时语义为阻塞执行、回调投递；ArkTS 桥接方法
   // 不可阻塞（阻塞主线程会冻结 UI），故统一 async 执行——回调同样仅在请求完成后触发，
   // 观感语义一致。
-  async start(): Promise<void> {
+  private async start(): Promise<void> {
     if (this.url === '') {
       const state = new GmResponseState()
       this.fireError(state)
@@ -1188,7 +1214,7 @@ export class GmHttpRequest {
     })
     // readyState=1 时先触发 onloadstart（前置 onreadystatechange），随后才连接
     this.fire(this.cb.onloadstart, state, true)
-    session.requestInStream(this.url, options).then((responseCode: number) => {
+    const completion = session.requestInStream(this.url, options).then((responseCode: number) => {
       if (aborted) {
         return
       }
@@ -1243,6 +1269,7 @@ export class GmHttpRequest {
       }
     })
     fireUploadAfterStart()
+    await completion
   }
 
   private toHttpMethod(): http.RequestMethod {
@@ -1501,9 +1528,7 @@ export class GmBridge {
           const details = argsMap['details']
           const request = new GmHttpRequest(typeof details === 'string' ? details : '{}',
             this.evaluateJs, this.userAgent())
-          request.start().catch((error: BusinessError) => {
-            Logger.error(TAG, 'gm http request failed:', error.message)
-          })
+          request.enqueue()
           return null
         }
         case 'getResourceText': {

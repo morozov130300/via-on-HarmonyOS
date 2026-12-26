@@ -3,36 +3,17 @@ import { ClosedTabEntry, ClosedTabsStore } from '../common/ClosedTabsStore'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { TabStore } from '../common/TabStore'
 import { UiaIcon } from '../components/UiaIcon'
-import { UiInsets } from '../common/Immersive'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { systemShare } from '@kit.ShareKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 
-// 关闭的标签页：
-// - 标题 rf「关闭的标签页」，搜索框（vx 图标），列表按关闭时间倒序（w3）
-// - 行 = favicon + 标题（空标题回退 bh「无标题」）+ 主机名行（i6.g0.d）
-// - 点击 f3：恢复该标签（前台）并返回；长按菜单 e3/l3 =
-//   [后台打开(af)/新标签打开(ag)/删除(x)/复制链接(s)/分享(at)]；
-//   后台打开 toast pc「已在后台打开」，单删无确认（c3）
-// - 底栏 a0：左 [更多(nu)]，右 [清空(y) 强调色、空列表禁用]；
-//   清空 → 确认框「清空」+「你确定继续吗？」(g8) → h() 清空（q3/h3）
-// - 恢复后从恢复库移除条目（标签加载后移除）
 
 @ComponentV2
 export struct ClosedTabsPage {
   private tabStore: TabStore = TabStore.getInstance()
   private store: ClosedTabsStore = ClosedTabsStore.getInstance()
-  private insets: UiInsets = UiInsets.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（每个页面包一层可滑容器）
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
   @Local items: ClosedTabEntry[] = []
   @Local query: string = ''
   @Local menuRowId: string = ''
@@ -51,6 +32,10 @@ export struct ClosedTabsPage {
   build() {
     NavDestination() {
       Stack() {
+        Blank()
+          .width('100%')
+          .height('100%')
+          .onClick(() => { this.navPathStack.pop() })
         Column() {
           this.HeaderBar()
           this.SearchField()
@@ -72,9 +57,13 @@ export struct ClosedTabsPage {
           }
           this.BottomBar()
         }
-        .width('100%')
-        .height('100%')
+        .width('80%')
+        .constraintSize({ maxWidth: 600, maxHeight: '80%' })
+        .height('80%')
         .backgroundColor($r('app.color.page_bg'))
+        .borderRadius(18)
+        .clip(true)
+        .onClick(() => {})
 
         if (this.showClearConfirm) {
           this.ClearConfirmOverlay()
@@ -82,46 +71,11 @@ export struct ClosedTabsPage {
       }
       .width('100%')
       .height('100%')
+      .backgroundColor('rgba(0,0,0,0.4)')
     }
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
     .hideTitleBar(true)
-    .padding({ top: this.insets.top })
-    .backgroundColor($r('app.color.page_bg'))
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .mode(NavDestinationMode.DIALOG)
+    .backgroundColor(Color.Transparent)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
     })
@@ -301,7 +255,7 @@ export struct ClosedTabsPage {
     }
     .width('100%')
     // 底部组件避让导航条：组件 padding 推入安全区，背景由本组件自身铺满含导航条整段，不缺肉
-    .padding({ bottom: this.insets.bottom })
+    .padding({ bottom: 8 })
     .backgroundColor($r('app.color.surface'))
   }
 

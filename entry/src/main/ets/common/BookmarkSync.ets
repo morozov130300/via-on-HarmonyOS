@@ -7,6 +7,7 @@ import { WebDavClient, WebDavError, webDavText } from './WebDav'
 import { AppSettings } from './Settings'
 import { AppContextHolder } from './Reader'
 import { syncWebDavData } from './WebDavDataSync'
+import { WebDavJournal } from './WebDavJournal'
 
 // 同步模式：自动合并、推送、合并、拉取。
 export enum SyncOpMode {
@@ -605,14 +606,14 @@ function readSyncState(): SyncStateFile {
     }
     return { base: base, op: op }
   } catch (error) {
-    return { base: null, op: null }
+    throw new Error('Invalid bookmark sync state')
   }
 }
 
 function writeSyncState(state: SyncStateFile): void {
   const path = stateFilePath()
   if (path === '') {
-    return
+    throw new Error('application context unavailable')
   }
   const o: Record<string, Object> = {}
   if (state.base !== null) {
@@ -629,13 +630,7 @@ function writeSyncState(state: SyncStateFile): void {
     }
     o['operation'] = op
   }
-  try {
-    const file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
-    fs.writeSync(file.fd, JSON.stringify(o))
-    fs.closeSync(file)
-  } catch (error) {
-    console.error('write bookmark sync state failed')
-  }
+  WebDavJournal.writeAtomic(path, JSON.stringify(o))
 }
 
 // ===== SHA-256（远端内容指纹） =====

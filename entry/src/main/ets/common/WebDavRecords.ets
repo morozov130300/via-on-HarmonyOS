@@ -190,6 +190,7 @@ function groupedBits(bits: number, groups: number[]): number {
 function remapSettingIds(records: Map<string, SyncSettingRecord>, target: Map<string, SyncSettingRecord>): Map<string, SyncSettingRecord> {
   const used = new Set<number>()
   const ids = new Map<number, number>()
+  const uaIds = new Map<number, number>()
   for (const item of target.values()) {
     if (item.type === 'settingsData' && Number(item.data['id']) > 0) {
       used.add(Number(item.data['id']))
@@ -213,7 +214,8 @@ function remapSettingIds(records: Map<string, SyncSettingRecord>, target: Map<st
     }
     used.add(mapped)
     if (mapped !== id) {
-      ids.set(id, mapped)
+      const lookup = item.data['type'] === 1 ? uaIds : ids
+      lookup.set(id, mapped)
     }
   }
   const result = new Map<string, SyncSettingRecord>()
@@ -222,11 +224,13 @@ function remapSettingIds(records: Map<string, SyncSettingRecord>, target: Map<st
     const item = pair[1]
     const data = JSON.parse(JSON.stringify(item.data)) as Record<string, Object>
     if (item.type === 'settingsData') {
-      data['id'] = ids.get(Number(data['id'])) ?? data['id']
+      const lookup = data['type'] === 1 ? uaIds : ids
+      data['id'] = lookup.get(Number(data['id'])) ?? data['id']
     } else if (item.type === 'settings' || item.type === 'siteConf') {
       for (const name of ['uachoice', 'duachoice', 'search2']) {
         if (typeof data[name] === 'number') {
-          data[name] = ids.get(data[name] as number) ?? data[name]
+          const lookup = name === 'search2' ? ids : uaIds
+          data[name] = lookup.get(data[name] as number) ?? data[name]
         }
       }
       for (const name of ['searchtoolbarorder', 'searchtoolbardisabled']) {
@@ -248,11 +252,83 @@ function remapSettingIds(records: Map<string, SyncSettingRecord>, target: Map<st
   return result
 }
 
-export function mergeSyncSettings(baseText: string, localText: string, remoteText: string): string {
+export function normalizeSyncSettings(text: string): string {
+  return writeSyncSettings(remapSettingIds(parseSyncSettings(text), new Map<string, SyncSettingRecord>()))
+}
+
+function selection(records: Map<string, SyncSettingRecord>, type: number, field: string): Object | undefined {
+  for (const item of records.values()) {
+    if (item.type === 'settingsData' && item.data['type'] === type && item.data['selected'] === true) {
+      return item.data['id']
+    }
+  }
+  return records.get('settings\u0000')?.data[field]
+}
+
+function reconcileSelection(result: Map<string, SyncSettingRecord>, base: Map<string, SyncSettingRecord>,
+  local: Map<string, SyncSettingRecord>, remote: Map<string, SyncSettingRecord>, type: number, field: string): void {
+  const settings = result.get('settings\u0000')
+  const choice = selection(local, type, field)
+  const other = selection(remote, type, field)
+  const id = choice === undefined || choice === selection(base, type, field) ? other ?? choice : choice
+  if (settings === undefined || id === undefined) {
+    return
+  }
+  settings.data[field] = id
+  for (const pair of result.entries()) {
+    const item = pair[1]
+    if (item.type !== 'settingsData' || item.data['type'] !== type) {
+      continue
+    }
+    if (item.data['id'] === id) {
+      item.data['selected'] = true
+    } else if (item.data['selected'] !== undefined) {
+      const data: Record<string, Object> = {}
+      for (const key of Object.keys(item.data)) {
+        if (key !== 'selected') {
+          data[key] = item.data[key]
+        }
+      }
+      result.set(pair[0], new SyncSettingRecord(item.type, item.key, data))
+    }
+  }
+}
+
+function mergeFlags(data: Record<string, Object>, local: Record<string, Object>, before: Record<string, Object>,
+  remote: Record<string, Object>, full: string, shared: string, sharedMask: number): void {
+  const field = typeof local[full] === 'number' ? full : shared
+  if (typeof local[field] !== 'number') {
+    return
+  }
+  const value = Number(local[field])
+  let mask = before[field] === undefined ? -1 : value ^ Number(before[field])
+  if (full === 'webflag') {
+    mask = groupedBits(mask, [48, 393216, 100663296])
+  }
+  if (field === shared) {
+    mask &= sharedMask
+  }
+  let merged = Number(remote[full] ?? value)
+  if (typeof remote[shared] === 'number') {
+    merged = (merged & ~sharedMask) | (Number(remote[shared]) & sharedMask)
+  }
+  merged = (merged & ~mask) | (value & mask)
+  if (local[full] !== undefined || remote[full] !== undefined) {
+    data[full] = merged
+  }
+  if (local[shared] !== undefined || remote[shared] !== undefined) {
+    data[shared] = merged & sharedMask
+  }
+}
+
+export function mergeSyncSettings(baseText: string, localText: string, remoteText: string,
+  remoteBaseText: string = baseText): string {
   const remote = parseSyncSettings(remoteText)
   const local = remapSettingIds(parseSyncSettings(localText), remote)
   const base = baseText === '' ? new Map<string, SyncSettingRecord>() : remapSettingIds(parseSyncSettings(baseText), remote)
   const result = new Map<string, SyncSettingRecord>(remote)
+  const remoteBase = remoteBaseText === baseText ? base : remoteBaseText === '' ?
+    new Map<string, SyncSettingRecord>() : remapSettingIds(parseSyncSettings(remoteBaseText), remote)
   for (const pair of local.entries()) {
     const key = pair[0]
     const item = pair[1]
@@ -275,18 +351,42 @@ export function mergeSyncSettings(baseText: string, localText: string, remoteTex
         data = filtered
       }
     }
-    if (item.type === 'settings' && before !== undefined && other !== undefined) {
-      for (const field of ['webflag', 'appflag', 'searchsuggestion']) {
-        if (typeof item.data[field] === 'number' && typeof before.data[field] === 'number') {
-          const changed = Number(item.data[field]) ^ Number(before.data[field])
-          const mask = field === 'webflag' ? groupedBits(changed, [48, 393216, 100663296]) : changed
-          data[field] = (Number(other.data[field] ?? item.data[field]) & ~mask) | (Number(item.data[field]) & mask)
+    if (item.type === 'script' && other !== undefined &&
+      (before?.data['code'] !== item.data['code'] || before?.data['url'] !== item.data['url'])) {
+      const fields = ['code', 'url', 'lastUpdated', 'name', 'path']
+      const combined: Record<string, Object> = {}
+      for (const name of Object.keys(data)) {
+        if (!fields.includes(name)) {
+          combined[name] = data[name]
         }
       }
+      for (const name of fields) {
+        if (item.data[name] !== undefined) {
+          combined[name] = item.data[name]
+        }
+      }
+      data = combined
     }
-    if (item.type === 'siteConf' && before !== undefined && other !== undefined) {
-      const mask = groupedBits((Number(item.data['flags']) ^ Number(before.data['flags'])) |
+    if (item.type === 'settings' && other !== undefined) {
+      mergeFlags(data, item.data, before?.data ?? {}, other.data, 'webflag', 'sharedWebFlags', 25208955)
+      mergeFlags(data, item.data, before?.data ?? {}, other.data, 'appflag', 'sharedAppFlags', 42082)
+      mergeFlags(data, item.data, before?.data ?? {}, other.data, 'searchsuggestion', 'sharedSuggestions', 63)
+    }
+    if (item.type === 'siteConf' && other !== undefined) {
+      let mask = before === undefined ? -1 : groupedBits((Number(item.data['flags']) ^ Number(before.data['flags'])) |
         (Number(item.data['enabled'] ?? 0) ^ Number(before.data['enabled'] ?? 0)), [192, 768, 6144, 24576, 98304])
+      if (item.data['sharedSite'] === true) {
+        mask &= 129231
+      }
+      if (item.data['sharedSite'] !== true || other.data['sharedSite'] !== true) {
+        const site: Record<string, Object> = {}
+        for (const name of Object.keys(data)) {
+          if (name !== 'sharedSite') {
+            site[name] = data[name]
+          }
+        }
+        data = site
+      }
       for (const field of ['flags', 'enabled']) {
         data[field] = (Number(other.data[field] ?? 0) & ~mask) | (Number(item.data[field] ?? 0) & mask)
       }
@@ -297,9 +397,11 @@ export function mergeSyncSettings(baseText: string, localText: string, remoteTex
     const key = pair[0]
     const item = pair[1]
     if (COLLECTION_TYPES.includes(item.type) && !local.has(key) &&
-      (syncValue(remote.get(key)?.data) === syncValue(item.data) || remote.get(key) === undefined)) {
+      (syncValue(remote.get(key)?.data) === syncValue(remoteBase.get(key)?.data) || remote.get(key) === undefined)) {
       result.delete(key)
     }
   }
+  reconcileSelection(result, base, local, remote, 1, 'uachoice')
+  reconcileSelection(result, base, local, remote, 2, 'search2')
   return writeSyncSettings(result)
 }

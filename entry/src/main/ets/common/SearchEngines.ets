@@ -94,7 +94,7 @@ export function engineKeyFromId(id: number): string | null {
 //   bing   = https://www.bing.com/search?q=
 //   sogou  = https://wap.sogou.com/web/sl?keyword=
 //   360    = https://m.so.com/s?q=（触屏版为 m.so.com，非桌面 www.so.com）
-//   shenma = https://yz.m.sm.cn/s?q=
+//   shenma = https://yz.m.sm.cn/s?word=
 //   duckduckgo = https://duckduckgo.com/?q=
 //   toutiao = https://so.toutiao.com/search?keyword=
 //   metaso = https://metaso.cn/?q=
@@ -109,7 +109,7 @@ export const SEARCH_ENGINES: SearchEngineDef[] = [
   new SearchEngineDef('metaso', '秘塔 AI', 'https://metaso.cn/?q=%s', -12),
   new SearchEngineDef('sogou', '搜狗', 'https://wap.sogou.com/web/sl?keyword=%s', -6),
   new SearchEngineDef('toutiao', '头条', 'https://so.toutiao.com/search?keyword=%s', -11),
-  new SearchEngineDef('shenma', '神马', 'https://yz.m.sm.cn/s?q=%s', -4),
+  new SearchEngineDef('shenma', '神马', 'https://yz.m.sm.cn/s?word=%s', -4),
   new SearchEngineDef('so360', '360 搜索', 'https://m.so.com/s?q=%s', -5),
   new SearchEngineDef('duckduckgo', 'DuckDuckGo', 'https://duckduckgo.com/?q=%s', -10),
   new SearchEngineDef('yahoo', 'Yahoo', 'https://search.yahoo.com/search?p=%s', -8),
@@ -150,7 +150,7 @@ export function getBuiltinEngines(isZh: boolean, isRu: boolean): SearchEngineDef
   return list
 }
 
-// 原版搜索工具栏根据当前页桌面模式选择内置引擎 URL 模板。
+// 搜索工具栏根据当前页桌面模式选择内置引擎 URL 模板。
 export function getSearchToolbarEngines(isChina: boolean, isRu: boolean, desktop: boolean): SearchEngineDef[] {
   const engines = getBuiltinEngines(isChina, isRu)
   for (let i = 0; i < engines.length; i++) {

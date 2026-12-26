@@ -1,4 +1,3 @@
-import { showViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
@@ -203,6 +202,20 @@ export struct SettingsToolbarPage {
                 this.settings.setFabEnabled(isOn)
               }
             })
+            Row() {
+              ForEach(['fab0', 'fab2', 'fab4', 'fab3', 'fab1'], (target: string) => {
+                Stack() {
+                  UiaIcon({ icon: this.shortcutIcon(this.actionValueOf(target)), iconSize: 22,
+                    iconColor: $r('app.color.fg') })
+                }
+                .height(48)
+                .layoutWeight(1)
+                .accessibilityText(this.resourceText(ACTION_NAME_KEYS[this.actionValueOf(target)], ''))
+                .onClick(() => this.openActionPicker(target))
+              })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, bottom: 12 })
 
             SettingNavRow({
               rowLabel: $r('app.string.app_layout'), searchId: 'ssi_l7_1',
@@ -341,74 +354,45 @@ export struct SettingsToolbarPage {
           this.openActionPicker(fraction > 0 ? 'swipe0' : 'swipe1')
         }))
 
-      // FAB 演示悬浮球，铺在预览工具栏下方右下角（margin 12dp）；
-      // 图标 tint 强调色，padding 10dp，背景椭圆 shadow。
-      // 点击 → toast 提示；拖出四向（30dp 阈值，0.75 增益、40% 距离提交）
-      // → Snackbar 显示当前动作 + 「修改」→ 选择器。
-      Stack() {
-        Column() {
-          // 拖动方向换动作图标（back/forward/up/down），
-          // 静止态 = fab 本体图标；预览里固定用菜单图标（与 Index FAB 静止态一致）
-          UiaIcon({
-            icon: $r('app.media.uia_ic_menu'),
-            iconName: 'ic_menu',
-            iconSize: 22,
-            iconColor: $r('app.color.dialog_bg')
-          })
-        }
-        .width(42)
-        .height(42)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(HorizontalAlign.Center)
-        .borderRadius(21)
-        .backgroundColor($r('app.color.accent'))
-        .opacity(0.9)
-        .shadow({ radius: 8, color: 'rgba(0,0,0,0.3)', offsetX: 0, offsetY: 2 })
-        .onClick(() => {
-          // 点击 → toast 提示
-          showViaToastOptions(this.getUIContext(), {
-            message: $r('app.string.orig_it')})
-        })
-        .gesture(PanGesture({ fingers: 1, direction: PanDirection.All, distance: 5 })
-          .onActionEnd((event: GestureEvent) => {
-            const dir = this.fabDragDir(this.getUIContext().px2vp(event.offsetX), this.getUIContext().px2vp(event.offsetY))
-            if (dir < 0) {
-              return
-            }
-            // 拖出后回弹，按方向分派动作
-            const targets: string[] = ['fab0', 'fab1', 'fab2', 'fab3']
-            const dirNames: string[] = ['向左拖动', '向右拖动', '向上拖动', '向下拖动']
-            this.showActionSnackbar(dirNames[dir], this.actionValueOf(targets[dir]), targets[dir])
-          }))
-      }
-      .width('100%')
-      .height(80)
-      .alignContent(Alignment.BottomEnd)
     }
     .width('100%')
   }
 
-  // 方向位 = 位移超 touchSlop 的主轴方向
-  //（1=左 2=右 4=上 8=下）；预览里简化为四向索引，未超阈值返回 -1（视为点击）
-  private fabDragDir(offsetX: number, offsetY: number): number {
-    if (Math.abs(offsetX) > 30) {
-      return offsetX <= 0 ? 0 : 1
-    }
-    if (Math.abs(offsetY) > 30) {
-      return offsetY <= 0 ? 2 : 3
-    }
-    return -1
-  }
-
-  // Snackbar（消息 + 动作按钮，2750ms 自动消失）。
-  // 本页无 Index 级 Snackbar 容器，用 showToast 承载消息，动作「修改」改为
-  // 直接由拖拽事件触发选择器打开（Snackbar 只展示信息）。
-  // 按钮类消息：「%1$s按钮 · 长按：%2$s」；滑动/FAB 类消息：「%1$s：%2$s」。
-  private showActionSnackbar(label: string, action: number, target: string): void {
-    const actionName = this.resourceText(ACTION_NAME_KEYS[action], ACTION_NAME_KEYS[action])
-    const message = `${label}：${actionName}`
-    showViaToastOptions(this.getUIContext(), { message: message})
-    this.openActionPicker(target)
+  private shortcutIcon(action: number): Resource {
+    const icons: Resource[] = [
+      $r('app.media.uia_skin_ic_stop'),
+      $r('app.media.uia_skin_ic_reload'),
+      $r('app.media.uia_skin_ic_collapse_text'),
+      $r('app.media.uia_skin_ic_expand_text'),
+      $r('app.media.uia_skin_ic_search'),
+      $r('app.media.uia_skin_ic_add'),
+      $r('app.media.uia_skin_ic_bookmark'),
+      $r('app.media.uia_skin_ic_bookmark'),
+      $r('app.media.uia_skin_ic_history'),
+      $r('app.media.uia_skin_ic_close'),
+      $r('app.media.uia_skin_ic_prev'),
+      $r('app.media.uia_skin_ic_next'),
+      $r('app.media.uia_skin_ic_back'),
+      $r('app.media.uia_skin_ic_forward'),
+      $r('app.media.uia_skin_ic_search'),
+      $r('app.media.uia_skin_ic_webpage'),
+      $r('app.media.uia_skin_ic_close'),
+      $r('app.media.uia_skin_ic_prev'),
+      $r('app.media.uia_skin_ic_next'),
+      $r('app.media.uia_skin_ic_send'),
+      $r('app.media.uia_skin_ic_webpage'),
+      $r('app.media.uia_skin_ic_stop'),
+      $r('app.media.uia_skin_ic_stop'),
+      $r('app.media.uia_skin_ic_tabs'),
+      $r('app.media.uia_skin_ic_resource'),
+      $r('app.media.uia_skin_ic_reader'),
+      $r('app.media.uia_skin_ic_settings'),
+      $r('app.media.uia_skin_ic_tab'),
+      $r('app.media.uia_skin_ic_folder'),
+      $r('app.media.uia_skin_ic_thread'),
+      $r('app.media.uia_skin_ic_bookmark')
+    ]
+    return icons[action] ?? icons[0]
   }
 
   // 图标 22dp（48 - 13*2 内容区），accent 着色；点击/长按设置该按钮长按动作
@@ -515,16 +499,14 @@ export struct SettingsToolbarPage {
     if (target === 'fab2') {
       return this.settings.fabupaction
     }
-    return this.settings.fabdownaction
+    return target === 'fab4' ? this.settings.fabmiddleaction : this.settings.fabdownaction
   }
 
   // 点「保存」才写入
   private saveActionPicker(): void {
     if (this.pickerTarget === 'swipe0' || this.pickerTarget === 'swipe1') {
       this.settings.setGestureToolbar(this.pickerTarget === 'swipe0' ? 0 : 1, this.pickerValue)
-    } else if (this.pickerTarget === 'fab0' || this.pickerTarget === 'fab1' ||
-      this.pickerTarget === 'fab2' || this.pickerTarget === 'fab3') {
-      // 写入悬浮球四向动作键
+    } else if (this.pickerTarget.startsWith('fab')) {
       this.settings.setFabAction(Number(this.pickerTarget.substring(3)), this.pickerValue)
     } else {
       this.settings.setToolbarKey(this.pickerTarget, this.pickerValue)

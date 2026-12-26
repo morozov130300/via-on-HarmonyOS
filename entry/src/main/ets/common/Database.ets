@@ -1252,9 +1252,12 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   }
 
   // ===== 主页收藏（独立于书签的主页宫格数据） =====
-  async listHomeFavs(): Promise<HomeFavRec[]> {
+  async listHomeFavs(requireReady: boolean = false): Promise<HomeFavRec[]> {
     const result: HomeFavRec[] = []
     if (this.rdb === null) {
+      if (requireReady) {
+        throw new Error('database unavailable')
+      }
       return result
     }
     const predicates = new relationalStore.RdbPredicates('home_favs')
