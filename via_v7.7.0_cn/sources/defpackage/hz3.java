@@ -1,0 +1,20 @@
+package defpackage;
+
+/* JADX INFO: compiled from: r8-map-id-df8ea02fc164b2ed8fd824868c7701853eaa3ef32b905c3dda0fcb4c00d3d31c */
+/* JADX INFO: loaded from: classes.dex */
+public final class hz3 extends x04 {
+    public final /* synthetic */ String o;
+    public final /* synthetic */ z14 p;
+
+    /* JADX WARN: 'super' call moved to the top of the method (can break code semantics) */
+    public hz3(z14 z14Var, String str) {
+        super(z14Var, true);
+        this.p = z14Var;
+        this.o = str;
+    }
+
+    @Override // defpackage.x04
+    public final void a() {
+        ((ux3) c82.h(this.p.i)).endAdUnitExposure(this.o, this.e);
+    }
+}

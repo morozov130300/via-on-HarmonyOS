@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="a">
+        <item>@string/ex</item>
+        <item>@string/f2</item>
+        <item>@string/jz</item>
+        <item>@string/f3</item>
+        <item>@string/ez</item>
+        <item>@string/ew</item>
+    </array>
+    <array name="b">
+        <item>@string/ja</item>
+        <item>@string/jb</item>
+        <item>@string/jc</item>
+    </array>
+    <array name="c">
+        <item>@string/f9</item>
+        <item>@string/et</item>
+    </array>
+    <array name="d">
+        <item>@string/f9</item>
+        <item>@string/q2</item>
+        <item>@string/vk</item>
+        <item>@string/k7</item>
+        <item>@string/nk</item>
+    </array>
+    <array name="e">
+        <item>@string/fo</item>
+        <item>@string/al</item>
+        <item>@string/au</item>
+    </array>
+    <array name="f">
+        <item>@string/j1</item>
+        <item>@string/p2</item>
+        <item>@string/p4</item>
+        <item>@string/p3</item>
+    </array>
+    <array name="g">
+        <item>@string/wn</item>
+        <item>@string/wm</item>
+        <item>@string/wl</item>
+        <item>@string/wj</item>
+    </array>
+    <array name="h">
+        <item>@string/n2</item>
+        <item>@string/hd</item>
+        <item>@string/hc</item>
+        <item>@string/he</item>
+        <item>@string/hb</item>
+    </array>
+    <array name="i">
+        <item>@string/vt</item>
+        <item>@string/x_</item>
+        <item>@string/xb</item>
+    </array>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <drawable name="en">r/g/en.png</drawable>
+    <drawable name="eo">r/g/eo.png</drawable>
+    <drawable name="ep">r/g/ep.png</drawable>
+    <drawable name="eq">r/g/eq.png</drawable>
+    <drawable name="er">r/g/er.png</drawable>
+    <drawable name="es">r/g/es.png</drawable>
+    <drawable name="et">r/g/et.png</drawable>
+    <drawable name="eu">r/g/eu.png</drawable>
+    <drawable name="ev">r/g/ev.png</drawable>
+    <drawable name="ew">r/g/ew.png</drawable>
+</resources>

@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="a" parent="@style/t">
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="b" parent="@style/u">
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowFullscreen">false</item>
+        <item name="a">@drawable/h</item>
+        <item name="f">@drawable/b</item>
+        <item name="j">@color/b</item>
+        <item name="u">@drawable/s</item>
+        <item name="v">@color/j</item>
+        <item name="y">@color/o</item>
+        <item name="z">@color/p</item>
+        <item name="a1">@color/u</item>
+        <item name="a2">@drawable/z</item>
+        <item name="a7">@dimen/a4</item>
+        <item name="al">@drawable/j</item>
+        <item name="aq">@drawable/l</item>
+        <item name="b2">@drawable/n</item>
+    </style>
+    <style name="c" parent="@style/a">
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowFullscreen">false</item>
+        <item name="a">@drawable/g</item>
+        <item name="f">@drawable/a</item>
+        <item name="j">@color/a</item>
+        <item name="u">@drawable/r</item>
+        <item name="v">@color/i</item>
+        <item name="y">@color/n</item>
+        <item name="z">@color/q</item>
+        <item name="a1">@color/t</item>
+        <item name="a2">@drawable/y</item>
+        <item name="a7">@dimen/a4</item>
+        <item name="al">@drawable/i</item>
+        <item name="aq">@drawable/k</item>
+        <item name="b2">@drawable/m</item>
+    </style>
+    <style name="d" parent="@android:style/Theme.DeviceDefault">
+        <item name="c">8dp</item>
+        <item name="e">16dp</item>
+    </style>
+    <style name="e" parent="@style/d">
+        <item name="d">16dp</item>
+        <item name="a7">@dimen/a4</item>
+    </style>
+    <style name="f" parent="">
+    </style>
+    <style name="g" parent="">
+        <item name="a7">@dimen/ad</item>
+    </style>
+    <style name="h" parent="">
+        <item name="android:textSize">@dimen/y</item>
+        <item name="android:textColor">?attr/aq</item>
+        <item name="android:ellipsize">3</item>
+        <item name="android:gravity">0x11</item>
+        <item name="android:background">@drawable/p</item>
+        <item name="android:padding">2dp</item>
+        <item name="android:button">@null</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="i" parent="@android:style/Widget.EditText">
+        <item name="android:typeface">0</item>
+        <item name="android:textStyle">0x0</item>
+    </style>
+    <style name="j" parent="@style/f">
+        <item name="android:textSize">@dimen/y</item>
+        <item name="android:textColor">?attr/a4</item>
+        <item name="android:textColorHint">?attr/a5</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:lines">1</item>
+    </style>
+    <style name="k" parent="">
+        <item name="android:background">@drawable/w</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:scrollbars">0x0</item>
+        <item name="android:layout_marginLeft">16dp</item>
+        <item name="android:layout_marginRight">16dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+    </style>
+    <style name="l" parent="">
+        <item name="a7">@dimen/h</item>
+    </style>
+    <style name="m" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/a</item>
+        <item name="android:windowExitAnimation">@anim/d</item>
+    </style>
+    <style name="n" parent="@style/m">
+        <item name="android:windowEnterAnimation">@anim/b</item>
+        <item name="android:windowExitAnimation">@anim/e</item>
+    </style>
+    <style name="o" parent="@style/m">
+        <item name="android:windowEnterAnimation">@anim/c</item>
+        <item name="android:windowExitAnimation">@anim/f</item>
+    </style>
+    <style name="p" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowElevation">24dp</item>
+        <item name="android:ambientShadowAlpha">0.09</item>
+        <item name="android:spotShadowAlpha">0.03</item>
+    </style>
+    <style name="q" parent="@android:style/Theme.Material.Light">
+        <item name="android:statusBarColor">@color/w</item>
+    </style>
+    <style name="r" parent="@android:style/Theme.Material">
+        <item name="android:statusBarColor">@color/e</item>
+    </style>
+    <style name="s" parent="@style/p">
+        <item name="android:backgroundDimAmount">@dimen/g</item>
+        <item name="android:windowBackground">?attr/w</item>
+        <item name="android:windowFrame">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@style/m</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="a7">@dimen/a4</item>
+    </style>
+    <style name="t" parent="@style/q">
+        <item name="android:windowBackground">@color/d</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:editTextStyle">@style/i</item>
+        <item name="s">@color/d</item>
+        <item name="t">@color/g</item>
+        <item name="w">@drawable/t</item>
+        <item name="x">@color/k</item>
+        <item name="a0">@color/r</item>
+        <item name="a3">@color/x</item>
+        <item name="a4">@color/z</item>
+        <item name="a5">@color/a1</item>
+        <item name="a6">@color/a4</item>
+    </style>
+    <style name="u" parent="@style/r">
+        <item name="android:windowBackground">@color/e</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:editTextStyle">@style/i</item>
+        <item name="s">@color/e</item>
+        <item name="t">@color/f</item>
+        <item name="w">@drawable/u</item>
+        <item name="x">@color/l</item>
+        <item name="a0">@color/s</item>
+        <item name="a3">@color/y</item>
+        <item name="a4">@color/a0</item>
+        <item name="a5">@color/a2</item>
+        <item name="a6">@color/a5</item>
+    </style>
+    <style name="v" parent="">
+        <item name="android:windowEnterAnimation">@anim/q</item>
+        <item name="android:windowExitAnimation">@anim/p</item>
+    </style>
+    <style name="w" parent="">
+        <item name="android:windowEnterAnimation">@anim/o</item>
+        <item name="android:windowExitAnimation">@anim/r</item>
+    </style>
+    <style name="x" parent="@style/a0">
+        <item name="android:gravity">0x800013</item>
+        <item name="android:background">@drawable/p</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+    <style name="y" parent="">
+        <item name="android:maxHeight">3dp</item>
+        <item name="android:minHeight">3dp</item>
+    </style>
+    <style name="z" parent="@style/c">
+    </style>
+    <style name="a0" parent="">
+        <item name="android:textSize">@dimen/y</item>
+        <item name="android:textColor">@color/n</item>
+        <item name="android:gravity">0x11</item>
+        <item name="android:background">@drawable/o</item>
+        <item name="android:minWidth">56dp</item>
+    </style>
+    <style name="a1" parent="@style/a0">
+        <item name="android:ellipsize">3</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:lines">1</item>
+    </style>
+    <style name="a2" parent="@style/a4">
+        <item name="android:layout_marginLeft">16dp</item>
+        <item name="android:layout_marginRight">16dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+    </style>
+    <style name="a3" parent="@style/a_">
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:layout_marginLeft">16dp</item>
+        <item name="android:layout_marginRight">16dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
+    </style>
+    <style name="a4" parent="@style/f">
+        <item name="android:textSize">@dimen/y</item>
+        <item name="android:textColor">?attr/a4</item>
+        <item name="android:textColorHint">?attr/a5</item>
+        <item name="android:background">@drawable/w</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:lines">1</item>
+    </style>
+    <style name="a5" parent="">
+        <item name="android:scrollbarSize">@dimen/v</item>
+        <item name="android:scrollbarThumbVertical">@color/v</item>
+        <item name="android:scrollbarTrackVertical">@android:color/transparent</item>
+        <item name="android:scrollbars">0x200</item>
+        <item name="android:overScrollMode">2</item>
+    </style>
+    <style name="a6" parent="">
+        <item name="android:textSize">@dimen/z</item>
+        <item name="android:textColor">?attr/a5</item>
+    </style>
+    <style name="a7" parent="">
+        <item name="android:textSize">@dimen/z</item>
+        <item name="android:textColor">?attr/a5</item>
+        <item name="android:ellipsize">3</item>
+        <item name="android:maxLines">2</item>
+    </style>
+    <style name="a8" parent="">
+        <item name="android:textSize">@dimen/y</item>
+        <item name="android:textColor">?attr/a4</item>
+        <item name="android:ellipsize">3</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:lines">1</item>
+    </style>
+    <style name="a9" parent="">
+        <item name="android:textSize">@dimen/y</item>
+        <item name="android:textColor">?attr/a4</item>
+        <item name="android:lineSpacingExtra">4dp</item>
+    </style>
+    <style name="a_" parent="">
+        <item name="android:textSize">@dimen/w</item>
+        <item name="android:textStyle">0x1</item>
+        <item name="android:textColor">?attr/a4</item>
+        <item name="android:ellipsize">3</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:lines">1</item>
+    </style>
+    <style name="aa" parent="">
+        <item name="android:tint">@color/z</item>
+    </style>
+</resources>

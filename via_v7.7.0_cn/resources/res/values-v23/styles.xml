@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="q" parent="@android:style/Theme.Material.Light">
+        <item name="android:statusBarColor">@color/d</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="r" parent="@android:style/Theme.Material">
+        <item name="android:statusBarColor">@color/e</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="a" format="reference|color">
+    </attr>
+    <attr name="b" format="float">
+    </attr>
+    <attr name="c" format="dimension">
+    </attr>
+    <attr name="d" format="dimension">
+    </attr>
+    <attr name="e" format="dimension">
+    </attr>
+    <attr name="f" format="reference">
+    </attr>
+    <attr name="g" format="color">
+    </attr>
+    <attr name="h" format="dimension">
+    </attr>
+    <attr name="i" format="dimension">
+    </attr>
+    <attr name="j" format="reference|color">
+    </attr>
+    <attr name="k" format="reference|dimension">
+    </attr>
+    <attr name="l" format="reference|color">
+    </attr>
+    <attr name="m" format="reference|dimension">
+    </attr>
+    <attr name="n" format="boolean">
+    </attr>
+    <attr name="o" format="reference">
+    </attr>
+    <attr name="p" format="reference">
+    </attr>
+    <attr name="q" format="reference">
+    </attr>
+    <attr name="r" format="reference">
+    </attr>
+    <attr name="s" format="reference|color">
+    </attr>
+    <attr name="t" format="reference|color">
+    </attr>
+    <attr name="u" format="reference|color">
+    </attr>
+    <attr name="v" format="color">
+    </attr>
+    <attr name="w" format="reference|color">
+    </attr>
+    <attr name="x" format="reference|color">
+    </attr>
+    <attr name="y" format="reference|color">
+    </attr>
+    <attr name="z" format="reference|color">
+    </attr>
+    <attr name="a0" format="reference|color">
+    </attr>
+    <attr name="a1" format="reference|color">
+    </attr>
+    <attr name="a2" format="reference|color">
+    </attr>
+    <attr name="a3" format="reference|color">
+    </attr>
+    <attr name="a4" format="reference|color">
+    </attr>
+    <attr name="a5" format="reference|color">
+    </attr>
+    <attr name="a6" format="reference|color">
+    </attr>
+    <attr name="a7" format="float">
+    </attr>
+    <attr name="a8" format="color">
+    </attr>
+    <attr name="a9" format="dimension">
+    </attr>
+    <attr name="a_" format="reference">
+    </attr>
+    <attr name="aa" format="reference|dimension">
+    </attr>
+    <attr name="ab" format="reference|dimension">
+    </attr>
+    <attr name="ac" format="reference|color">
+    </attr>
+    <attr name="ad" format="reference|dimension">
+    </attr>
+    <attr name="ae" format="reference|color">
+    </attr>
+    <attr name="af" format="reference|dimension">
+    </attr>
+    <attr name="ag" format="reference|dimension">
+    </attr>
+    <attr name="ah" format="reference|color">
+    </attr>
+    <attr name="ai" format="reference|dimension">
+    </attr>
+    <attr name="aj" format="float">
+    </attr>
+    <attr name="ak" format="string">
+    </attr>
+    <attr name="al" format="reference|color">
+    </attr>
+    <attr name="am" format="boolean">
+    </attr>
+    <attr name="an" format="reference">
+    </attr>
+    <attr name="ao" format="boolean">
+    </attr>
+    <attr name="ap" format="dimension">
+    </attr>
+    <attr name="aq" format="reference|color">
+    </attr>
+    <attr name="ar" format="boolean">
+    </attr>
+    <attr name="as" format="integer">
+    </attr>
+    <attr name="at" format="boolean">
+    </attr>
+    <attr name="au" format="reference">
+    </attr>
+    <attr name="av" format="dimension">
+    </attr>
+    <attr name="aw" format="boolean">
+    </attr>
+    <attr name="ax" format="integer">
+    </attr>
+    <attr name="ay" format="reference">
+    </attr>
+    <attr name="az" format="string">
+    </attr>
+    <attr name="b0" format="dimension">
+    </attr>
+    <attr name="b1" format="reference">
+        <flag name="dj" value="0x0" />
+        <flag name="ah" value="0x1" />
+        <flag name="cf" value="0x2" />
+    </attr>
+    <attr name="b2" format="reference|color">
+    </attr>
+    <attr name="b3" format="color">
+    </attr>
+    <attr name="b4" format="dimension">
+    </attr>
+    <attr name="b5" format="dimension">
+    </attr>
+    <attr name="b6" format="dimension">
+    </attr>
+    <attr name="b7" format="color">
+    </attr>
+    <attr name="b8">
+        <enum name="ay" value="1" />
+        <enum name="bw" value="2" />
+        <enum name="bx" value="3" />
+    </attr>
+    <attr name="b9" format="color">
+    </attr>
+    <attr name="b_" format="reference">
+    </attr>
+    <attr name="ba" format="boolean">
+    </attr>
+    <attr name="bb" format="color">
+    </attr>
+    <attr name="bc" format="boolean">
+    </attr>
+    <attr name="bd" format="color">
+    </attr>
+</resources>

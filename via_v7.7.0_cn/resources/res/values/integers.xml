@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <integer name="a">220</integer>
+    <integer name="b">180</integer>
+    <integer name="c">240</integer>
+    <integer name="d">220</integer>
+    <integer name="e">12451000</integer>
+    <integer name="f">160</integer>
+</resources>
