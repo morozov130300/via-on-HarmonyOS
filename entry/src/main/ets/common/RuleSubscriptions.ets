@@ -132,7 +132,7 @@ export class RuleSubManager {
     }
   }
 
-  async loadEnabledInto(context: Context, subs: RuleSubEntry[], blocker: AdBlocker): Promise<void> {
+  readEnabledLines(context: Context, subs: RuleSubEntry[]): string[] {
     const lines: string[] = []
     for (const sub of subs) {
       if (sub.enabled) {
@@ -143,7 +143,11 @@ export class RuleSubManager {
         }
       }
     }
-    blocker.setSubscriptionRules(lines)
+    return lines
+  }
+
+  async loadEnabledInto(context: Context, subs: RuleSubEntry[], blocker: AdBlocker): Promise<void> {
+    blocker.setSubscriptionRules(this.readEnabledLines(context, subs))
   }
 
   async maybeAutoUpdate(context: Context, subs: RuleSubEntry[], intervalDays: number): Promise<boolean> {

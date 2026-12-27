@@ -86,9 +86,10 @@ export const DOCUMENT_BRIDGE_JS: string = `;(function(){
     send('selectFilter',{session:markerSession,filter:markerSelector});
   }
   function markerCapture(event){
-    if(!markerSession){markerCurrent=event.target;return}
-    if(!markerPaused&&event.target!==markerSelected&&(event.type==='touchstart'||event.type==='click')){
-      markerChildren.length=0;
+    markerCurrent=event.target;
+    if(!markerSession)return;
+    if(!markerPaused&&(event.target!==markerSelected||event.type==='touchstart'||event.type==='touchend'||event.type==='click')){
+      if(event.target!==markerSelected)markerChildren.length=0;
       markerUpdate(event.target);
     }
     if(event.cancelable)event.preventDefault();
@@ -103,7 +104,7 @@ export const DOCUMENT_BRIDGE_JS: string = `;(function(){
   function markerSetSession(session){
     if(!markerSupported)return;
     if(!!session!==!!markerSession){
-      for(const name of ['touchstart','touchend','touchmove','touchcancel','click','contextmenu']){
+      for(const name of ['touchstart','touchend','touchmove','touchcancel','click']){
         if(session)window.addEventListener(name,markerCapture,{capture:true,passive:false});
         else window.removeEventListener(name,markerCapture,true);
       }
@@ -126,7 +127,7 @@ export const DOCUMENT_BRIDGE_JS: string = `;(function(){
     else{markerChildren.length=0;markerUpdate(markerSelected.firstElementChild)}
   }
   if(markerSupported){
-    for(const name of ['touchstart','contextmenu'])document.addEventListener(name,markerCapture,{capture:true,passive:true});
+    for(const name of ['touchstart','click'])document.addEventListener(name,markerCapture,{capture:true,passive:true});
     send('markerReady',{});
   }
   window.addEventListener('pagehide',()=>{markerSetSession('');send('frameUnload')});

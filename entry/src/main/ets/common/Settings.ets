@@ -114,6 +114,43 @@ export function defaultEngineKeyForSystem(): string {
   return 'bing'
 }
 
+// 一次加载只使用一份偏好快照，避免多次跨线程取值。单键读取和后续加载不共享快照。
+class SettingsFields {
+  private store: preferences.Preferences
+  private values: Record<string, preferences.ValueType> | null = null
+
+  constructor(store: preferences.Preferences) {
+    this.store = store
+  }
+
+  async load(): Promise<void> {
+    try {
+      this.values = await this.store.getAll() as Record<string, preferences.ValueType>
+    } catch (error) {
+      console.error('settings batch read failed, falling back to individual keys')
+    }
+  }
+
+  private value(key: string, fallback: preferences.ValueType): preferences.ValueType {
+    return this.values === null ? this.store.getSync(key, fallback) : this.values[key]
+  }
+
+  readString(key: string, fallback: string): string {
+    const value = this.value(key, fallback)
+    return typeof value === 'string' ? value : fallback
+  }
+
+  readNumber(key: string, fallback: number): number {
+    const value = this.value(key, fallback)
+    return typeof value === 'number' ? value : fallback
+  }
+
+  readBoolean(key: string, fallback: boolean): boolean {
+    const value = this.value(key, fallback)
+    return typeof value === 'boolean' ? value : fallback
+  }
+}
+
 @ObservedV2
 export class AppSettings {
   private static instance: AppSettings | null = null
@@ -326,7 +363,7 @@ export class AppSettings {
   // 位语义：bit0+bit1(3)=左、bit0+bit2(5)=右、否则居中；
   // bit4+bit6(80)=下、否则上
   @Trace fab: number = 80
-  // 悬浮球常驻开关（开启时网页上始终显示悬浮球，点击/四向动作同 t0 语义）
+  // 悬浮球常驻开关，开启后支持点击和四向滑动。
   @Trace fabEnabled: boolean = false
   // videoGestureFlags 位掩码：
   // bit1=滑动快进快退(SEEK) bit2=长按倍速(HOLD) bit4=音量调节(VOLUME) bit8=亮度调节(BRIGHTNESS)，默认全开 15
@@ -396,17 +433,6 @@ export class AppSettings {
     return defaultValue
   }
 
-  private async readBoolean(key: string, defaultValue: boolean): Promise<boolean> {
-    if (this.store === null) {
-      return defaultValue
-    }
-    const value = await this.store.get(key, defaultValue)
-    if (typeof value === 'boolean') {
-      return value
-    }
-    return defaultValue
-  }
-
   async init(context: Context): Promise<void> {
     if (this.store !== null) {
       return
@@ -437,87 +463,89 @@ export class AppSettings {
       return
     }
     try {
-      this.engineKey = await this.readString('engineKey', defaultEngineKeyForSystem())
-      this.customEngineTemplate = await this.readString('customEngineTemplate', '')
-      this.customEngines = await this.readCustomEngines()
+      const fields = new SettingsFields(this.store)
+      await fields.load()
+      this.engineKey = fields.readString('engineKey', defaultEngineKeyForSystem())
+      this.customEngineTemplate = fields.readString('customEngineTemplate', '')
+      this.customEngines = this.parseCustomEngines(fields.readString('customEngines', '[]'))
       // 迁移：旧版单个 customEngineTemplate → customEngines[0]
       if (this.customEngines.length === 0 && this.customEngineTemplate !== '') {
         this.customEngines = [new CustomEngineRec('自定义', this.customEngineTemplate)]
         this.persistCustomEngines()
       }
-      this.searchSuggestion = await this.readNumber('searchsuggestion', 31)
-      this.adBlockOn = await this.readBoolean('adBlockOn', true)
-      this.adBlockBuiltin = await this.readBoolean('adBlockBuiltin', true)
-      this.adBlockTotal = await this.readNumber('adBlockTotal', 0)
-      this.adBlockSavedBytes = await this.readNumber('adBlockSavedBytes', 0)
-      this.autoExpandFullText = await this.readBoolean('autoExpandFullText', true)
-      this.textZoom = await this.readNumber('textZoom', 100)
+      this.searchSuggestion = fields.readNumber('searchsuggestion', 31)
+      this.adBlockOn = fields.readBoolean('adBlockOn', true)
+      this.adBlockBuiltin = fields.readBoolean('adBlockBuiltin', true)
+      this.adBlockTotal = fields.readNumber('adBlockTotal', 0)
+      this.adBlockSavedBytes = fields.readNumber('adBlockSavedBytes', 0)
+      this.autoExpandFullText = fields.readBoolean('autoExpandFullText', true)
+      this.textZoom = fields.readNumber('textZoom', 100)
       // nightmode2 迁移：旧布尔 nightMode → 手动开(1)/跟随系统(2)
-      const legacyNight = await this.readBoolean('nightMode', false)
-      const rawNight = await this.readNumber('nightMode2', -1)
+      const legacyNight = fields.readBoolean('nightMode', false)
+      const rawNight = fields.readNumber('nightMode2', -1)
       this.nightMode2 = rawNight === -1 ? (legacyNight ? 1 : 2) : rawNight
-      this.nightFilter = Math.max(0, Math.min(255, await this.readNumber('nightFilter', 77)))
-      this.nightCss = await this.readBoolean('nightCss', true)
-      this.uaMode = await this.readNumber('uaMode', UA_MODE_DEFAULT)
-      this.customUa = await this.readString('customUa', '')
-      this.noImage = await this.readBoolean('noImage', false)
-      this.restoreTabsMode = await this.readNumber('restoreclosedtabs', 0)
-      this.homepageMode = await this.readNumber('homepageMode', 0)
-      this.homeUrl = await this.readString('homeUrl', '')
-      this.searchHistory = await this.readStringArray('searchHistory')
-      this.siteSettings = await this.readSiteSettings()
-      this.siteExceptions = await this.readStringArray('siteExceptions')
-      this.desktopAllSites = await this.readNumber('desktopAllSites', 0)
-      this.forceZoom = await this.readBoolean('forceZoom', false)
-      this.siteFontZooms = await this.readSiteFontZooms()
-      this.customRules = await this.readRules()
-      this.customRulesText = await this.readCustomRulesText()
-      this.userScripts = await this.readScripts()
-      this.scriptNextId = await this.readNumber('scriptNextId', 1)
-      this.ruleSubUrl = await this.readString('ruleSubUrl', '')
-      this.ruleAutoUpdate = await this.readNumber('ruleAutoUpdate', 0)
-      this.ruleSubscriptions = await this.readRuleSubs()
-      this.scriptEnabled = await this.readBoolean('scriptEnabled', true)
-      this.jsEnabled = await this.readBoolean('jsEnabled', true)
+      this.nightFilter = Math.max(0, Math.min(255, fields.readNumber('nightFilter', 77)))
+      this.nightCss = fields.readBoolean('nightCss', true)
+      this.uaMode = fields.readNumber('uaMode', UA_MODE_DEFAULT)
+      this.customUa = fields.readString('customUa', '')
+      this.noImage = fields.readBoolean('noImage', false)
+      this.restoreTabsMode = fields.readNumber('restoreclosedtabs', 0)
+      this.homepageMode = fields.readNumber('homepageMode', 0)
+      this.homeUrl = fields.readString('homeUrl', '')
+      this.searchHistory = this.parseStringArray(fields.readString('searchHistory', '[]'), 'searchHistory')
+      this.siteSettings = this.parseSiteSettings(fields.readString('siteSettings', '[]'))
+      this.siteExceptions = this.parseStringArray(fields.readString('siteExceptions', '[]'), 'siteExceptions')
+      this.desktopAllSites = fields.readNumber('desktopAllSites', 0)
+      this.forceZoom = fields.readBoolean('forceZoom', false)
+      this.siteFontZooms = this.parseSiteFontZooms(fields.readString('siteFontZooms', '{}'))
+      this.customRules = this.parseRules(fields.readString('customRules', '[]'))
+      this.customRulesText = this.parseCustomRulesText(fields.readString('customRulesText', ''))
+      this.userScripts = this.parseScripts(fields.readString('userScripts', '[]'))
+      this.scriptNextId = fields.readNumber('scriptNextId', 1)
+      this.ruleSubUrl = fields.readString('ruleSubUrl', '')
+      this.ruleAutoUpdate = fields.readNumber('ruleAutoUpdate', 0)
+      this.ruleSubscriptions = this.parseRuleSubs(fields.readString('ruleSubscriptions', ''))
+      this.scriptEnabled = fields.readBoolean('scriptEnabled', true)
+      this.jsEnabled = fields.readBoolean('jsEnabled', true)
       // 网站设定全局态（webflag 位默认见字段注释）
-      this.cookiesEnabled = await this.readBoolean('cookiesEnabled', true)
-      this.cookiesBlockThirdParty = await this.readBoolean('cookiesBlockThirdParty', false)
-      this.popupAskFirst = await this.readBoolean('popupAskFirst', false)
-      this.clipboardState = await this.readNumber('clipboardState', 1)
-      this.openAppState = await this.readNumber('openAppState', 3)
-      this.geoAskFirst = await this.readBoolean('geoAskFirst', false)
-      this.cameraAskFirst = await this.readBoolean('cameraAskFirst', true)
-      this.micAskFirst = await this.readBoolean('micAskFirst', true)
-      this.redirectAskFirst = await this.readBoolean('redirectAskFirst', false)
-      this.backReloadEnabled = await this.readBoolean('backReloadEnabled', true)
+      this.cookiesEnabled = fields.readBoolean('cookiesEnabled', true)
+      this.cookiesBlockThirdParty = fields.readBoolean('cookiesBlockThirdParty', false)
+      this.popupAskFirst = fields.readBoolean('popupAskFirst', false)
+      this.clipboardState = fields.readNumber('clipboardState', 1)
+      this.openAppState = fields.readNumber('openAppState', 3)
+      this.geoAskFirst = fields.readBoolean('geoAskFirst', false)
+      this.cameraAskFirst = fields.readBoolean('cameraAskFirst', true)
+      this.micAskFirst = fields.readBoolean('micAskFirst', true)
+      this.redirectAskFirst = fields.readBoolean('redirectAskFirst', false)
+      this.backReloadEnabled = fields.readBoolean('backReloadEnabled', true)
       // max(0.25, min(5.0, readNumber('readaloudspeed', 100)/100))
-      this.readAloudSpeed = Math.max(0.25, Math.min(5.0, (await this.readNumber('readaloudspeed', 100)) / 100))
-      this.doNotTrack = await this.readBoolean('doNotTrack', false)
-      this.disableWebRtc = await this.readBoolean('disableWebRtc', false)
-      this.doNotSell = await this.readBoolean('doNotSell', false)
-      this.privacyProxy = await this.readBoolean('privacyProxy', false)
-      this.autoSniffButton = await this.readBoolean('autoSniffButton', false)
-      this.allowDebugWeb = await this.readBoolean('allowDebugWeb', false)
-      this.sslWarningMask = (await this.readNumber('ignoredsslwarning', 0)) & SSL_SUPPORTED_MASK
-      this.logFileEnabled = await this.readBoolean('logFileEnabled', false)
-      this.logFileVerbose = await this.readBoolean('logFileVerbose', false)
-      this.foldAutoPcMode = await this.readBoolean('foldAutoPcMode', false)
-      this.foldPcModeCurrentPage = await this.readBoolean('foldPcModeCurrentPage', false)
-      this.foldAutoClosePcMode = await this.readBoolean('foldAutoClosePcMode', false)
-      this.homeBgColor = await this.readString('homeBgColor', '')
-      this.homeLogoText = await this.readString('homeLogoText', 'UIA')
-      this.homeLogoType = await this.readNumber('homeLogoType', 0)
-      this.homeLogoSize = await this.readNumber('homeLogoSize', 28)
-      this.homeLogoStyle = await this.readNumber('homeLogoStyle', 1)
-      this.homePillCorner = await this.readNumber('homePillCorner', 100)
-      this.homePillOpacity = await this.readNumber('homePillOpacity', 0)
-      this.homePillStrokeWidth = await this.readNumber('homePillStrokeWidth', 1)
-      this.homePillStrokeOpacity = await this.readNumber('homePillStrokeOpacity', 24)
-      this.homePillStyle = await this.readNumber('homePillStyle', 0)
-      this.homeLogoWidth = await this.readNumber('homeLogoWidth', 0)
-      this.homeLogoHeight = await this.readNumber('homeLogoHeight', 72)
-      this.homeLogoCorner = await this.readNumber('homeLogoCorner', 50)
-      this.homeBgImage = await this.readString('homeBgImage', '')
+      this.readAloudSpeed = Math.max(0.25, Math.min(5.0, (fields.readNumber('readaloudspeed', 100)) / 100))
+      this.doNotTrack = fields.readBoolean('doNotTrack', false)
+      this.disableWebRtc = fields.readBoolean('disableWebRtc', false)
+      this.doNotSell = fields.readBoolean('doNotSell', false)
+      this.privacyProxy = fields.readBoolean('privacyProxy', false)
+      this.autoSniffButton = fields.readBoolean('autoSniffButton', false)
+      this.allowDebugWeb = fields.readBoolean('allowDebugWeb', false)
+      this.sslWarningMask = (fields.readNumber('ignoredsslwarning', 0)) & SSL_SUPPORTED_MASK
+      this.logFileEnabled = fields.readBoolean('logFileEnabled', false)
+      this.logFileVerbose = fields.readBoolean('logFileVerbose', false)
+      this.foldAutoPcMode = fields.readBoolean('foldAutoPcMode', false)
+      this.foldPcModeCurrentPage = fields.readBoolean('foldPcModeCurrentPage', false)
+      this.foldAutoClosePcMode = fields.readBoolean('foldAutoClosePcMode', false)
+      this.homeBgColor = fields.readString('homeBgColor', '')
+      this.homeLogoText = fields.readString('homeLogoText', 'UIA')
+      this.homeLogoType = fields.readNumber('homeLogoType', 0)
+      this.homeLogoSize = fields.readNumber('homeLogoSize', 28)
+      this.homeLogoStyle = fields.readNumber('homeLogoStyle', 1)
+      this.homePillCorner = fields.readNumber('homePillCorner', 100)
+      this.homePillOpacity = fields.readNumber('homePillOpacity', 0)
+      this.homePillStrokeWidth = fields.readNumber('homePillStrokeWidth', 1)
+      this.homePillStrokeOpacity = fields.readNumber('homePillStrokeOpacity', 24)
+      this.homePillStyle = fields.readNumber('homePillStyle', 0)
+      this.homeLogoWidth = fields.readNumber('homeLogoWidth', 0)
+      this.homeLogoHeight = fields.readNumber('homeLogoHeight', 72)
+      this.homeLogoCorner = fields.readNumber('homeLogoCorner', 50)
+      this.homeBgImage = fields.readString('homeBgImage', '')
       if (this.homeBgImage !== '' && this.homeBgColor === '') {
         try {
           this.setHomeBgColor(await homeImageColor(this.homeBgImage))
@@ -525,48 +553,48 @@ export class AppSettings {
           console.error('Could not sample saved wallpaper')
         }
       }
-      this.homeLogoImage = await this.readString('homeLogoImage', '')
-      this.homeLogoHtml = await this.readString('homeLogoHtml', '')
-      this.homeFavCorner = await this.readNumber('homeFavCorner', 100)
-      this.homeFavShadow = await this.readNumber('homeFavShadow', 0)
-      this.homeFavWidth = await this.readNumber('homeFavWidth', 64)
-      this.homeFavHeight = await this.readNumber('homeFavHeight', 0)
-      this.homeFavIconStyle = await this.readNumber('homeFavIconStyle', 0)
-      this.homeBgOpacity = await this.readNumber('homeBgOpacity', 0)
-      this.keyback = await this.readNumber('keyback', 2)
-      this.keyforward = await this.readNumber('keyforward', 3)
-      this.keyhome = await this.readNumber('keyhome', 4)
-      this.keytab = await this.readNumber('keytab', 5)
-      this.keymenu = await this.readNumber('keymenu', 1)
-      this.gesturetoolbarleft = await this.readNumber('gesturetoolbarleft', 10)
-      this.gesturetoolbarright = await this.readNumber('gesturetoolbarright', 11)
-      this.homeThemeColor = await this.readString('homeThemeColor', '')
-      this.homeIconEpoch = await this.readNumber('homeIconEpoch', 0)
-      this.homeAdvEffect = await this.readNumber('homeAdvEffect', 0)
-      this.homeAdvArea = await this.readNumber('homeAdvArea', 0)
-      this.homeSearchPosition = await this.readNumber('homeSearchPosition', 0)
-      this.readerAuto = await this.readBoolean('readerAuto', false)
-      this.customCss = await this.readString('customCss', '')
-      this.readerConfirm = await this.readBoolean('readerConfirm', false)
-      this.readerTheme = await this.readNumber('readerTheme', 0)
-      this.readerFontSize = await this.readNumber('readerFontSize', 17)
-      this.readerCustomCss = await this.readString('readerCustomCss', '')
-      this.appLayout = await this.readNumber('appLayout', 0)
-      this.toolbarAutoHide = await this.readNumber('toolbarAutoHide', 0)
-      this.tabBarEnabled = await this.readBoolean('tabBarEnabled', false)
-      this.searchToolbarEnabled = await this.readBoolean('searchToolbarEnabled', true)
+      this.homeLogoImage = fields.readString('homeLogoImage', '')
+      this.homeLogoHtml = fields.readString('homeLogoHtml', '')
+      this.homeFavCorner = fields.readNumber('homeFavCorner', 100)
+      this.homeFavShadow = fields.readNumber('homeFavShadow', 0)
+      this.homeFavWidth = fields.readNumber('homeFavWidth', 64)
+      this.homeFavHeight = fields.readNumber('homeFavHeight', 0)
+      this.homeFavIconStyle = fields.readNumber('homeFavIconStyle', 0)
+      this.homeBgOpacity = fields.readNumber('homeBgOpacity', 0)
+      this.keyback = fields.readNumber('keyback', 2)
+      this.keyforward = fields.readNumber('keyforward', 3)
+      this.keyhome = fields.readNumber('keyhome', 4)
+      this.keytab = fields.readNumber('keytab', 5)
+      this.keymenu = fields.readNumber('keymenu', 1)
+      this.gesturetoolbarleft = fields.readNumber('gesturetoolbarleft', 10)
+      this.gesturetoolbarright = fields.readNumber('gesturetoolbarright', 11)
+      this.homeThemeColor = fields.readString('homeThemeColor', '')
+      this.homeIconEpoch = fields.readNumber('homeIconEpoch', 0)
+      this.homeAdvEffect = fields.readNumber('homeAdvEffect', 0)
+      this.homeAdvArea = fields.readNumber('homeAdvArea', 0)
+      this.homeSearchPosition = fields.readNumber('homeSearchPosition', 0)
+      this.readerAuto = fields.readBoolean('readerAuto', false)
+      this.customCss = fields.readString('customCss', '')
+      this.readerConfirm = fields.readBoolean('readerConfirm', false)
+      this.readerTheme = fields.readNumber('readerTheme', 0)
+      this.readerFontSize = fields.readNumber('readerFontSize', 17)
+      this.readerCustomCss = fields.readString('readerCustomCss', '')
+      this.appLayout = fields.readNumber('appLayout', 0)
+      this.toolbarAutoHide = fields.readNumber('toolbarAutoHide', 0)
+      this.tabBarEnabled = fields.readBoolean('tabBarEnabled', false)
+      this.searchToolbarEnabled = fields.readBoolean('searchToolbarEnabled', true)
       // searchtoolbarorder/searchtoolbardisabled：引擎 int id 逗号串（如 "-1,-10"）；
       // 旧版存引擎 key（'baidu'/'custom:0'）时迁移为 id 串（'custom:<下标>'→下标+1）
       this.searchToolbarOrder = await this.migrateEngineIdList(
-        await this.readString('searchToolbarOrder', ''), 'searchToolbarOrder')
+        fields.readString('searchToolbarOrder', ''), 'searchToolbarOrder')
       this.searchToolbarDisabled = await this.migrateEngineIdList(
-        await this.readString('searchToolbarDisabled', '-1,-10'), 'searchToolbarDisabled', '-1,-10')
-      this.addressBarContent = await this.readNumber('addressBarContent', 0)
-      this.toolbarColorAdapt = await this.readBoolean('toolbarColorAdapt', true)
-      this.appLanguage = await this.readNumber('appLanguage', 0)
-      this.menuHidden = await this.readStringArray('menuHidden')
+        fields.readString('searchToolbarDisabled', '-1,-10'), 'searchToolbarDisabled', '-1,-10')
+      this.addressBarContent = fields.readNumber('addressBarContent', 0)
+      this.toolbarColorAdapt = fields.readBoolean('toolbarColorAdapt', true)
+      this.appLanguage = fields.readNumber('appLanguage', 0)
+      this.menuHidden = this.parseStringArray(fields.readString('menuHidden', '[]'), 'menuHidden')
       const menuOrderUnset: string = '__uia_menu_order_unset__'
-      const storedMenuOrder: string = await this.readString('menuOrder', menuOrderUnset)
+      const storedMenuOrder: string = fields.readString('menuOrder', menuOrderUnset)
       this.menuOrderInitialized = storedMenuOrder !== menuOrderUnset
       this.menuOrder = this.menuOrderInitialized
         ? this.parseStringArray(storedMenuOrder, 'menuOrder') : MENU_INITIAL_DISPLAYED.slice()
@@ -581,15 +609,15 @@ export class AppSettings {
       }
       // hiddenctxmenus 默认 {6,29,39}（保存图片/复制链接文本/复制图片）
       this.longPressHidden = this.parseStringArray(
-        await this.readString('longPressHidden', '["save_image","copy_link_text","copy_image"]'),
+        fields.readString('longPressHidden', '["save_image","copy_link_text","copy_image"]'),
         'longPressHidden')
-      this.toolbarHidden = await this.readStringArray('toolbarHidden')
-      this.scriptAutoUpdate = await this.readNumber('scriptautoupdate', 0)
-      this.lastScriptUpdate = await this.readNumber('lastScriptUpdate', 0)
-      this.aiBackend = await this.readString('aibackend', '')
-      this.aiModel = await this.readString('aimodel', '')
-      this.customUaList = await this.readCustomUaList()
-      this.uaKey = await this.readString('uaKey', '')
+      this.toolbarHidden = this.parseStringArray(fields.readString('toolbarHidden', '[]'), 'toolbarHidden')
+      this.scriptAutoUpdate = fields.readNumber('scriptautoupdate', 0)
+      this.lastScriptUpdate = fields.readNumber('lastScriptUpdate', 0)
+      this.aiBackend = fields.readString('aibackend', '')
+      this.aiModel = fields.readString('aimodel', '')
+      this.customUaList = this.parseCustomUaList(fields.readString('customUaList', '[]'))
+      this.uaKey = fields.readString('uaKey', '')
       if (this.uaKey === '') {
         if (this.uaMode === UA_MODE_PC) {
           this.uaKey = 'win_chrome'
@@ -602,25 +630,25 @@ export class AppSettings {
         }
         this.flushKey('uaKey', this.uaKey)
       }
-      this.desktopUaKey = await this.readString('desktopUaKey', 'win_chrome')
-      this.desktopCustomUa = await this.readString('desktopCustomUa', '')
-      this.simplifyUa = await this.readBoolean('simplifyUa', false)
-      this.syncMode = await this.readString('syncMode', 'cloud')
-      this.webdavUrl = await this.readString('webdavUrl', '')
-      this.webdavUser = await this.readString('webdavUser', '')
-      this.webdavPath = await this.readString('webdavPath', '')
-      this.webdavDigestAuth = await this.readBoolean('webdavDigestAuth', false)
-      this.webdavAutoSync = await this.readBoolean('webdavAutoSync', false)
-      this.webdavSyncFlags = await this.readNumber('webdavSyncFlags', 81)
-      this.webdavLastSyncTime = await this.readNumber('webdavLastSyncTime', 0)
-      this.webdavBookmarkPushTime = await this.readNumber('webdavBookmarkPushTime', 0)
-      this.webdavFavoritePushTime = await this.readNumber('webdavFavoritePushTime', 0)
-      this.webdavSettingsPushTime = await this.readNumber('webdavSettingsPushTime', 0)
+      this.desktopUaKey = fields.readString('desktopUaKey', 'win_chrome')
+      this.desktopCustomUa = fields.readString('desktopCustomUa', '')
+      this.simplifyUa = fields.readBoolean('simplifyUa', false)
+      this.syncMode = fields.readString('syncMode', 'cloud')
+      this.webdavUrl = fields.readString('webdavUrl', '')
+      this.webdavUser = fields.readString('webdavUser', '')
+      this.webdavPath = fields.readString('webdavPath', '')
+      this.webdavDigestAuth = fields.readBoolean('webdavDigestAuth', false)
+      this.webdavAutoSync = fields.readBoolean('webdavAutoSync', false)
+      this.webdavSyncFlags = fields.readNumber('webdavSyncFlags', 81)
+      this.webdavLastSyncTime = fields.readNumber('webdavLastSyncTime', 0)
+      this.webdavBookmarkPushTime = fields.readNumber('webdavBookmarkPushTime', 0)
+      this.webdavFavoritePushTime = fields.readNumber('webdavFavoritePushTime', 0)
+      this.webdavSettingsPushTime = fields.readNumber('webdavSettingsPushTime', 0)
       // WebDAV 密码走 Asset Store 加密存储。
       // 旧明文迁移：prefs 中残留非空 webdavPwd → 写入 asset 后删除明文键。
       this.webdavPwd = await SecureStore.get(SecureStore.ALIAS_WEBDAV_PWD)
       if (this.webdavPwd === '' && this.store !== null) {
-        const legacyPwd = await this.readString('webdavPwd', '')
+        const legacyPwd = fields.readString('webdavPwd', '')
         if (legacyPwd !== '') {
           this.webdavPwd = legacyPwd
           await SecureStore.put(SecureStore.ALIAS_WEBDAV_PWD, legacyPwd)
@@ -636,8 +664,8 @@ export class AppSettings {
       // 否则做旧数据迁移：0(跟随系统)→1、1(竖屏)→3、2(横屏)→4。
       // 缺少 orientation 键时必须保持新默认值 1（跟随系统）；不能把 readNumber 默认 1
       // 当成旧版已存值，否则首次启动会误迁移成 3（竖屏），并覆盖系统旋转策略。
-      const orientationV2 = await this.readNumber('orientationV2', 0) === 1
-      const rawOrientation = await this.readNumber('orientation', -1)
+      const orientationV2 = fields.readNumber('orientationV2', 0) === 1
+      const rawOrientation = fields.readNumber('orientation', -1)
       if (orientationV2) {
         this.orientation = rawOrientation < 1 ? 1 : rawOrientation
       } else if (rawOrientation < 0 || rawOrientation === 0) {
@@ -649,8 +677,8 @@ export class AppSettings {
       } else {
         this.orientation = rawOrientation
       }
-      this.showStatusBar = await this.readBoolean('showStatusBar', true)
-      this.downloadDir = await this.readString('downloadDir', '')
+      this.showStatusBar = fields.readBoolean('showStatusBar', true)
+      this.downloadDir = fields.readString('downloadDir', '')
       if (this.downloadDir !== '') {
         const policy: fileShare.PolicyInfo = {
           uri: this.downloadDir,
@@ -662,20 +690,20 @@ export class AppSettings {
           console.error(`activate download directory failed: ${JSON.stringify(error)}`)
         }
       }
-      this.videoPlayer = await this.readString('videoPlayer', '')
+      this.videoPlayer = fields.readString('videoPlayer', '')
       // 旧工程值 'share' 与空串语义相同（都走系统分享），统一归一为空串
       if (this.videoPlayer === 'share') {
         this.videoPlayer = ''
       }
       // 旧版布尔 externalPlayer 迁移：true → 系统分享（键语义：空串 = 系统分享）
-      if (await this.readBoolean('externalPlayer', false)) {
+      if (fields.readBoolean('externalPlayer', false)) {
         this.videoPlayer = ''
       }
-      this.dlManager = await this.readString('dlManager', 'builtin')
-      this.clearOnExit = await this.readNumber('clearOnExit', 0)
+      this.dlManager = fields.readString('dlManager', 'builtin')
+      this.clearOnExit = fields.readNumber('clearOnExit', 0)
       // 旧版字符串 clearOnExit（history/bookmarks/cookies）迁移为位掩码：历史=4、Cookies=16
       if (this.clearOnExit === 0) {
-        const legacy = await this.readString('clearOnExit', '')
+        const legacy = fields.readString('clearOnExit', '')
         if (legacy.includes('history') || legacy.includes('cookies')) {
           let mask = 0
           if (legacy.includes('history')) {
@@ -688,33 +716,33 @@ export class AppSettings {
           this.flushKey('clearOnExit', mask)
         }
       }
-      this.volumePageFlip = await this.readBoolean('volumePageFlip', false)
-      this.swipeSwitchTab = await this.readBoolean('swipeSwitchTab', true)
+      this.volumePageFlip = fields.readBoolean('volumePageFlip', false)
+      this.swipeSwitchTab = fields.readBoolean('swipeSwitchTab', true)
       // 启用视频播放器手势默认开
-      this.videoGesture = await this.readBoolean('videoGesture', true)
+      this.videoGesture = fields.readBoolean('videoGesture', true)
       // 视频手势细分位掩码（SEEK1|HOLD2|VOLUME4|BRIGHTNESS8）
-      this.videoGestureFlags = await this.readNumber('videoGestureFlags', 15)
-      this.videoOrientation = await this.readNumber('videoorientation', 0)
-      this.uiFont = await this.readString('uifont', '')
-      this.skin = await this.readString('skin', '')
-      this.undoCloseToast = await this.readBoolean('undoCloseToast', false)
-      this.fullScreen = await this.readBoolean('fullScreen', false)
-      this.gameMode = await this.readBoolean('gameMode', false)
-      this.wifiOnlyImages = await this.readBoolean('wifiOnlyImages', false)
-      this.clearData2 = await this.readNumber('cleardata2', 7)
-      this.labFlag = await this.readNumber('labflag', 0)
-      this.searchshortcuts = await this.readString('searchshortcuts', '')
-      this.bookmarksviewmode = await this.readNumber('bookmarksviewmode', 0)
-      this.bookmarksorder = await this.readNumber('bookmarksorder', 0)
-      this.fab = await this.readNumber('fab', 80)
+      this.videoGestureFlags = fields.readNumber('videoGestureFlags', 15)
+      this.videoOrientation = fields.readNumber('videoorientation', 0)
+      this.uiFont = fields.readString('uifont', '')
+      this.skin = fields.readString('skin', '')
+      this.undoCloseToast = fields.readBoolean('undoCloseToast', false)
+      this.fullScreen = fields.readBoolean('fullScreen', false)
+      this.gameMode = fields.readBoolean('gameMode', false)
+      this.wifiOnlyImages = fields.readBoolean('wifiOnlyImages', false)
+      this.clearData2 = fields.readNumber('cleardata2', 7)
+      this.labFlag = fields.readNumber('labflag', 0)
+      this.searchshortcuts = fields.readString('searchshortcuts', '')
+      this.bookmarksviewmode = fields.readNumber('bookmarksviewmode', 0)
+      this.bookmarksorder = fields.readNumber('bookmarksorder', 0)
+      this.fab = fields.readNumber('fab', 80)
       // 悬浮球常驻开关
-      this.fabEnabled = await this.readBoolean('fabEnabled', false)
-      this.fableftaction = await this.readNumber('fableftaction', 12)
-      this.fabrightaction = await this.readNumber('fabrightaction', 13)
-      this.fabupaction = await this.readNumber('fabupaction', 23)
-      this.fabdownaction = await this.readNumber('fabdownaction', 1)
-      this.fabmiddleaction = await this.readNumber('fabmiddleaction', 4)
-      this.urlbarcolor = await this.readNumber('urlbarcolor', -1)
+      this.fabEnabled = fields.readBoolean('fabEnabled', false)
+      this.fableftaction = fields.readNumber('fableftaction', 12)
+      this.fabrightaction = fields.readNumber('fabrightaction', 13)
+      this.fabupaction = fields.readNumber('fabupaction', 23)
+      this.fabdownaction = fields.readNumber('fabdownaction', 1)
+      this.fabmiddleaction = fields.readNumber('fabmiddleaction', 4)
+      this.urlbarcolor = fields.readNumber('urlbarcolor', -1)
       this.applyAppTheme()
     } catch (error) {
       const err = error as BusinessError
@@ -798,7 +826,7 @@ export class AppSettings {
   }
 
   // 夜间模式对主页自设背景色叠加黑色滤镜后用于工具栏/窗口背景
-  // alpha = max(背景亮度>=192 ? 128 : 64, 遮罩强度% * 255)（g6.y.C 亮度判定）
+  // 遮罩 alpha 取背景亮度对应的下限（128 或 64）和遮罩强度百分比乘 255 的较大值。
   nightBlend(hexColor: string): string {
     if (!this.isNightActive()) {
       return hexColor
@@ -1153,8 +1181,7 @@ export class AppSettings {
   }
 
   // 读取自定义引擎；旧数据无 id 时按下标+1 补齐（一次性迁移并回写）
-  private async readCustomEngines(): Promise<CustomEngineRec[]> {
-    const raw = await this.readString('customEngines', '[]')
+  private parseCustomEngines(raw: string): CustomEngineRec[] {
     const result: CustomEngineRec[] = []
     let migrated = false
     try {
@@ -1237,13 +1264,12 @@ export class AppSettings {
     return i18n.System.getSystemLanguage().startsWith('zh')
   }
 
-  private async readRuleSubs(): Promise<RuleSubEntry[]> {
+  private parseRuleSubs(raw: string): RuleSubEntry[] {
     const result: RuleSubEntry[] = []
     for (let i = 0; i < RULE_SUB_PRESETS.length; i++) {
       const p = RULE_SUB_PRESETS[i]
       result.push(new RuleSubEntry(p.key, p.name, p.url, p.enabled, p.ruleCount, p.lastUpdate, p.isPreset))
     }
-    const raw = await this.readString('ruleSubscriptions', '')
     if (raw === '') {
       // 首次启动 Easylist 恒选，中文环境追加 easylistchina
       for (let i = 0; i < result.length; i++) {
@@ -1590,8 +1616,7 @@ export class AppSettings {
     this.flushKey('customUaList', JSON.stringify(payload))
   }
 
-  private async readCustomUaList(): Promise<CustomUaEntry[]> {
-    const raw = await this.readString('customUaList', '[]')
+  private parseCustomUaList(raw: string): CustomUaEntry[] {
     const result: CustomUaEntry[] = []
     try {
       const parsed = JSON.parse(raw) as Object[]
@@ -2337,7 +2362,7 @@ export class AppSettings {
   }
 
   // 站点 UA 选取：
-  //   bVarE = 站点条目(host)；启用且 uaChoice != -1000 → 用站点 UA（-999 取自定义串 bVarE.c()）
+  //   启用站点配置且已指定 UA 时，优先使用站点预设或自定义内容。
   //   否则回落到桌面模式 UA / 全局 uaKey。
   uaForHost(host: string): string | null {
     const site = this.getSiteSetting(host)
@@ -2538,7 +2563,7 @@ export class AppSettings {
     site.javaScript = this.resolveSiteMode(site.javaScriptMode, this.jsEnabled)
     this.upsertSiteSetting(site)
     // 设置变更后，任何「站点级设置已改」都需要让当前页面
-    // 重新应用（p8.w1 的 changed&1 → reload）。挂在写入总入口，
+    // 需要刷新时重新应用。挂在写入总入口，
     // 覆盖单站点页、所有例外页、字体缩放、权限记忆等全部路径。
     this.notifySiteConfChanged()
   }
@@ -2575,8 +2600,7 @@ export class AppSettings {
     return new SiteSetting(host)
   }
 
-  private async readSiteSettings(): Promise<SiteSetting[]> {
-    const raw = await this.readString('siteSettings', '[]')
+  private parseSiteSettings(raw: string): SiteSetting[] {
     const result: SiteSetting[] = []
     try {
       const parsed = JSON.parse(raw) as Object[]
@@ -2638,8 +2662,7 @@ export class AppSettings {
     this.flushKey('customRules', JSON.stringify(payload))
   }
 
-  private async readRules(): Promise<RuleEntry[]> {
-    const raw = await this.readString('customRules', '[]')
+  private parseRules(raw: string): RuleEntry[] {
     const result: RuleEntry[] = []
     try {
       const parsed = JSON.parse(raw) as Object[]
@@ -2656,8 +2679,7 @@ export class AppSettings {
     return result
   }
 
-  private async readCustomRulesText(): Promise<string> {
-    const raw = await this.readString('customRulesText', '')
+  private parseCustomRulesText(raw: string): string {
     if (raw !== '') {
       return raw
     }
@@ -2765,8 +2787,7 @@ export class AppSettings {
     this.flushKey('siteFontZooms', JSON.stringify(payload))
   }
 
-  private async readSiteFontZooms(): Promise<Map<string, number>> {
-    const raw = await this.readString('siteFontZooms', '{}')
+  private parseSiteFontZooms(raw: string): Map<string, number> {
     const result = new Map<string, number>()
     try {
       const parsed = JSON.parse(raw) as Record<string, Object>
@@ -2948,8 +2969,7 @@ export class AppSettings {
     this.flushKey('scriptNextId', this.scriptNextId)
   }
 
-  private async readScripts(): Promise<UserScriptRec[]> {
-    const raw = await this.readString('userScripts', '[]')
+  private parseScripts(raw: string): UserScriptRec[] {
     const result: UserScriptRec[] = []
     try {
       const parsed = JSON.parse(raw) as Object[]
@@ -2980,11 +3000,6 @@ export class AppSettings {
       console.error(`parse ${key} failed`)
     }
     return result
-  }
-
-  private async readStringArray(key: string): Promise<string[]> {
-    const raw = await this.readString(key, '[]')
-    return this.parseStringArray(raw, key)
   }
 
   saveTabsSnapshot(tabs: SavedTab[], activeIndex: number): void {

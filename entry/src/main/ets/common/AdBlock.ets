@@ -1081,26 +1081,23 @@ export class AdBlocker {
     return AdBlocker.instance
   }
 
-  init(settings: AppSettings): void {
+  // 首次加载按自定义、内置、订阅的顺序一次建好索引。
+  init(settings: AppSettings, builtinLines: string[], subLines: string[]): void {
     this.settings = settings
     settings.setAdBlockRulesRefresh((): void => {
       this.rebuild()
     })
+    this.builtinLines = builtinLines
+    this.setSubscriptionRules(subLines)
   }
 
-  // 内建规则（rawfile simple.txt 逐行）
-  setBuiltinRules(lines: string[]): void {
-    this.builtinLines = lines
-    this.rebuild()
-  }
-
-  // 订阅规则行（z4 装载）
+  // 更新订阅规则
   setSubscriptionRules(lines: string[]): void {
     this.subLines = lines
     this.rebuild()
   }
 
-  // 自定义规则文本变化后重编（y4）
+  // 自定义规则文本变化后重编
   rebuildCustomRules(): void {
     this.rebuild()
   }
@@ -1140,7 +1137,7 @@ export class AdBlocker {
       }
       addLines([this.settings.customRules[i].isAllow ? `@@||${domain}^` : `||${domain}^`])
     }
-    // 内建 simple.txt（w9 开关启用时）
+    // 仅在内置规则启用时加入 simple.txt
     if (this.settings.adBlockBuiltin) {
       addLines(this.builtinLines)
     }
@@ -1150,7 +1147,7 @@ export class AdBlocker {
     this.loaded = true
   }
 
-  // na.n0()：「继续加载」加入会话级放行
+  // 「继续加载」加入会话级放行
   addBypassHost(host: string): void {
     if (host !== '') {
       this.bypassHosts.add(host)
@@ -1169,7 +1166,7 @@ export class AdBlocker {
     return this.engine.match(url, requestBits, pageUrl)
   }
 
-  // U1：是否拦截（例外规则命中返回 null）
+  // 是否拦截（例外规则命中返回 null）
   shouldBlock(url: string, requestBits: number, pageUrl: string): NetFilter | null {
     const filter = this.matchFilter(url, requestBits, pageUrl)
     if (filter === null || filter.isException()) {
@@ -1186,7 +1183,7 @@ export class AdBlocker {
     return this.cosmetic.cssForHost(hostOf(pageUrl))
   }
 
-  // na.E0()：元素隐藏 CSS 注入脚本
+  // 元素隐藏 CSS 注入脚本
   cssInjectScript(pageUrl: string): string {
     const css = this.cssForPage(pageUrl)
     if (css === '') {

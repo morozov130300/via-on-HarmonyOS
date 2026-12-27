@@ -302,12 +302,16 @@ export struct TabWeb {
     }
   }
 
+  private needsHomeDoc(): boolean {
+    return this.settings.homepageMode === 0 && this.tab.isHomePage() && !this.tab.pendingWindow
+  }
+
   // 生成主页文档（仅默认主页模式且标签在主页时）。
   // reload=false：只重写文件，正在显示的主页不重载，下次加载主页时生效；
   // reload=true：收藏变化或回主页，重写后立即加载
   private ensureHomeDoc(reload: boolean): void {
     // 新建窗口标签在目标页落定前 URL 为空，但不是主页标签，不能向其 WebView 载入主页文档
-    if (this.settings.homepageMode !== 0 || !this.tab.isHomePage() || this.tab.pendingWindow) {
+    if (!this.needsHomeDoc()) {
       return
     }
     const ctx = this.getUIContext().getHostContext()
@@ -315,7 +319,7 @@ export struct TabWeb {
       return
     }
     HomeDocSource.getInstance().ensure(ctx, this.settings).then((url: string): void => {
-      if (!this.tab.isHomePage() || this.tab.pendingWindow || (this.homeDocAlive && !reload)) {
+      if (!this.needsHomeDoc() || (this.homeDocAlive && !reload)) {
         return
       }
       if (url === '') {
@@ -559,9 +563,9 @@ export struct TabWeb {
   private pointerWindowX: number = -1
   private pointerWindowY: number = -1
   private pointerWindowTime: number = 0
-  // E1 过滤前的完整候选条目（「更多选项」展开态重过滤用）
+  // 过滤前的完整候选条目，展开「更多选项」时重新过滤。
   private ctxCandidates: CtxMenuEntry[] = []
-  // 主列表条目数下限（Z7 size2）：web 分支 = 0
+  // 网页菜单的主列表条目数下限为 0
   private ctxSize2: number = 0
   // —— 页面重定向控制 ——
   // 「允许一次」的一次性放行标记落在 RedirectControl 单例（Snackbar 在 Index 宿主层点击，
@@ -663,6 +667,15 @@ export struct TabWeb {
     // 主页收藏/图标变化 → 重新生成主页文档
     emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, this.onFaviconUpdated)
     emitter.on({ eventId: HOME_DOC_REQUEST_EVENT_ID }, this.onDocRequest)
+    // 利用初始空白文档的加载时间准备收藏和文件，导航仍由 loadInitialUrl 发起。
+    if (this.needsHomeDoc() && (this.tab.initialUrl === '' || this.tab.initialUrl === 'about:blank')) {
+      const context = this.getUIContext().getHostContext()
+      if (context !== undefined) {
+        HomeDocSource.getInstance().prepare(context, this.settings).catch((error: BusinessError) => {
+          console.error(`prepare home doc failed: ${error.message}`)
+        })
+      }
+    }
     NetMonitor.getInstance().start()
   }
 
@@ -1458,7 +1471,7 @@ export struct TabWeb {
             this.recordNetworkRequest(requestUrl, true, rangeFirst)
             return response
           }
-          // 子请求：类型位不可得，按全类型位匹配（w4/d 类型限定规则仍生效）
+          // 子请求类型位不可得，按全类型位匹配，保留类型限定规则。
           const pageUrl = this.tab.url
           const filter = this.adBlocker.shouldBlock(requestUrl, TYPE_ALL_MASK & ~TYPE_DOCUMENT, pageUrl)
           if (filter === null) {
@@ -2439,7 +2452,7 @@ export struct TabWeb {
   // 统一上下文菜单（普通网页分支）：
   // 图片/链接同一菜单，条目集/顺序/条件固定，
   // 展示形态 = 触点锚定卡片（40% 遮罩 + 18dp 圆角 + min(240, 短边×4/7) 宽），
-  // hiddenctxmenus 过滤 + 「更多选项」(36)/「定制菜单」(37) 尾项同 Z7。
+  // 按隐藏设置过滤，尾部保留「更多选项」(36) 和「定制菜单」(37)。
   private handleContextMenu(event?: OnContextMenuShowEvent): boolean {
     if (event === undefined) {
       return false
@@ -2519,7 +2532,7 @@ export struct TabWeb {
     this.pointerWindowTime = Date.now()
   }
 
-  // Z7 候选条目构建 + E1 过滤 + 展示。
+  // 构建候选条目，过滤后展示。
   // 触摸/右键的窗口锚点由调用方换算后传入（vp）。
   private openWebContextMenu(event: OnContextMenuShowEvent, link: string, src: string, anchor: number[]): void {
     const selection = event.param.getSelectionText()
@@ -2628,7 +2641,7 @@ export struct TabWeb {
     }
   }
 
-  // Z7 尾段过滤（见 ContextMenuPopup.filterCtxEntries）：
+  // 通过 ContextMenuPopup.filterCtxEntries 过滤尾部菜单项。
   // 「更多选项」(36) 展开重过滤，「定制菜单」(37) 打开设置页
   private applyCtxFilter(expand: boolean): void {
     this.ctxEntries = filterCtxEntries(this.ctxCandidates, this.settings.longPressHidden, expand,

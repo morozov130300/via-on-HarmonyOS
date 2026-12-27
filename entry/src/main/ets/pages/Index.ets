@@ -175,12 +175,12 @@ struct Index {
   @Local findInitialText: string = ''
 
   @Local showAi: boolean = false
-  // b9/g 面板呈现参数（ba() 时计算）：附件、绑定线程、宽高
+  // 面板呈现参数，包括附件、绑定线程、宽高
   @Local aiAttachment: AiAttachment | null = null
   @Local aiInitThreadId: string = ''
   @Local aiPanelHeightVp: number = 0
   @Local aiPanelWidthVp: number = 0
-  // e0 面板返回键处理（registerBack 注册）
+  // 面板返回键处理（registerBack 注册）
   private aiBackHandler: (() => boolean) | null = null
   @Local showMediaList: boolean = false
   @Local mediaList: string[] = []
@@ -233,7 +233,7 @@ struct Index {
   private displayChangeCallback: (id: number) => void = (id: number): void => {
     this.refreshPhysicalOrientation()
     // 方向变化即重算布局：面板类（菜单/标签/查找条）
-    // 的 N8() 宽与贴边距依赖窗口短边，旋转后必须重新发布，否则横屏残留竖屏尺寸。
+    // 的宽与贴边距依赖窗口短边，旋转后必须重新发布，否则横屏残留竖屏尺寸。
     this.publishMenuMetrics()
   }
   // 折叠屏电脑模式三开关（实验页，仅可折叠设备注册）：
@@ -526,7 +526,7 @@ struct Index {
       .matchMediaSync('(orientation: landscape)')
     this.landscapeListener.on('change', (result: mediaquery.MediaQueryResult) => {
       this.isLandscape = result.matches
-      // 窗口宽高比变化即重算面板尺寸（N8() 依赖窗口短边；PC/平板分屏拖拽也走这里）
+      // 窗口宽高比变化即重算面板尺寸，包括电脑和平板分屏拖拽。
       this.publishMenuMetrics()
     })
     this.isLandscape = this.landscapeListener.matches
@@ -978,8 +978,7 @@ struct Index {
   }
 
   // restoreclosedtabs=2：启动时优先询问是否恢复未关闭标签。
-  // 对齐原版 B1：展示前即消费快照（原版先捕获数据再归档记录），
-  // 弹窗为单「确定」按钮（android.R.string.ok），返回关闭弹窗即不恢复且不再重复询问
+  // 展示前即消费快照，返回关闭弹窗后不再重复询问。
   private askPendingRestore(): void {
     const pending = AppStorage.get<string>('uia_pending_restore_tabs') ?? ''
     if (pending === '') {
@@ -1005,12 +1004,23 @@ struct Index {
     })
   }
 
+  private async readBuiltinRules(context: common.Context): Promise<string[]> {
+    try {
+      const rawRules = await context.resourceManager.getRawFileContent('simple.txt')
+      return util.TextDecoder.create('utf-8').decodeToString(rawRules).split('\n')
+    } catch (error) {
+      console.error(`load builtin ad rules failed: ${error instanceof Error ? error.message : String(error)}`)
+      return []
+    }
+  }
+
   private async bootstrap(): Promise<void> {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
       console.error('host context unavailable')
       return
     }
+    const builtinRules = this.readBuiltinRules(context)
     await this.settings.init(context)
     this.onWebDebugChange()
     // 皮肤目录在启动时快照生效，选择新皮肤后需重启应用
@@ -1037,17 +1047,17 @@ struct Index {
     this.downloads.register(context)
     // blob: 下载分片接收通道
     BlobDownloader.getInstance().register(context as common.UIAbilityContext)
-    const adBlocker = AdBlocker.getInstance()
-    adBlocker.init(this.settings)
-    try {
-      const rawRules = await context.resourceManager.getRawFileContent('simple.txt')
-      const decoder = util.TextDecoder.create('utf-8')
-      adBlocker.setBuiltinRules(decoder.decodeToString(rawRules).split('\n'))
-    } catch (error) {
-      console.error(`load builtin ad rules failed: ${error instanceof Error ? error.message : String(error)}`)
-      adBlocker.setBuiltinRules([])
-    }
     await this.tabStore.init(this.settings)
+    // 恢复标签只准备数据，首次创建 Web 前装好全部本地规则。
+    const adBlocker = AdBlocker.getInstance()
+    const builtin = await builtinRules
+    try {
+      const subscriptions = RuleSubManager.getInstance().readEnabledLines(context, this.settings.ruleSubscriptions)
+      adBlocker.init(this.settings, builtin, subscriptions)
+    } catch (error) {
+      console.error(`load subscription rules failed: ${error instanceof Error ? error.message : String(error)}`)
+      adBlocker.init(this.settings, builtin, [])
+    }
     this.handleInternalCmd()
     this.askPendingRestore()
     if (AppStorage.get<boolean>('uia_open_downloads') === true) {
@@ -1055,7 +1065,10 @@ struct Index {
       this.openPage('downloads')
     }
     this.ready = true
-    this.loadPostStartupServices(context, adBlocker)
+    maybeAutoWebDavSync()
+    this.updateSubscriptionRules(context, adBlocker).catch((error: BusinessError) => {
+      console.error(`update subscription rules failed: ${error.message}`)
+    })
     const launchUrl = AppStorage.get<string>('uia_launch_url') ?? ''
     if (launchUrl !== '') {
       AppStorage.setOrCreate('uia_launch_url', '')
@@ -1071,20 +1084,8 @@ struct Index {
     }
   }
 
-  private loadPostStartupServices(context: common.Context, adBlocker: AdBlocker): void {
-    // WebDAV 自动同步（开关开启时启动静默 SYNC）
-    maybeAutoWebDavSync()
-    CopilotStore.getInstance().init(context).catch((error: BusinessError) => {
-      console.error(`copilot initialization failed: ${error.message}`)
-    })
-    this.loadSubscriptionRules(context, adBlocker).catch((error: BusinessError) => {
-      console.error(`load subscription rules failed: ${error.message}`)
-    })
-  }
-
-  private async loadSubscriptionRules(context: common.Context, adBlocker: AdBlocker): Promise<void> {
+  private async updateSubscriptionRules(context: common.Context, adBlocker: AdBlocker): Promise<void> {
     const manager = RuleSubManager.getInstance()
-    await manager.loadEnabledInto(context, this.settings.ruleSubscriptions, adBlocker)
     const updated = await manager.maybeAutoUpdate(
       context, this.settings.ruleSubscriptions, this.settings.ruleAutoUpdate)
     if (updated) {
@@ -3259,7 +3260,7 @@ struct Index {
           // 传统布局两栏同现会叠到同一边）。
           // 包裹容器自身 HitTestMode.None：空白区不拦截触摸、不阻塞子节点，
           // 网页/主页照常收到手势与点击。
-          // 工具栏随主页内容按原版视差位移。
+          // 工具栏随主页内容做视差位移。
           if (!this.settings.gameMode && !this.videoOverlay.active) {
             Column() {
               this.TopBarArea()
@@ -3286,7 +3287,7 @@ struct Index {
         }
       .width('100%')
       .height('100%')
-      // 原版 edge-to-edge：网页视口从屏幕顶边开始，透明状态栏叠在网页上方。
+      // 网页视口从屏幕顶边开始，透明状态栏叠在网页上方。
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
       // 主页（背景图或背景色）在下方的全屏底层绘制，此层透明透出
       .backgroundColor(this.settingsSwipeReveal.active
@@ -3625,7 +3626,7 @@ struct Index {
       // 自由复制底部面板
       FreeSelectPanel()
 
-      // 网页标记阅读操作面板
+      // 标记广告操作面板
       if (this.ready && this.tabStore.current()) {
         MarkerPanel({ state: this.tabStore.current().marker })
       }
@@ -4302,7 +4303,7 @@ struct Index {
   }
 }
 
-// 下载确认弹层数据（o.java 字段镜像；disposition 平台无 getContentDisposition 恒空）
+// 下载确认弹层数据，平台不提供 Content-Disposition 时留空。
 class PendingDownloadUi {
   kind: string = 'web'
   guid: string = ''
@@ -4329,18 +4330,18 @@ class PendingDownloadUi {
   }
 }
 
-// 下载确认弹层（1:1 w.java + layout e.xml）：
+// 下载确认弹层
 // 标题「你想要下载此文件吗？」+ 文件名输入（hint「文件名」）+ 文件大小行（恒显）+
 // 按钮行（复制链接 | 取消 | 确定）。
-// - 复制链接 es：按钮行最左、样式与取消/确定一致，点击复制 + toast「已复制链接」(n.a/zr)；
+// - 复制链接位于按钮行最左，样式与取消、确定一致，点击复制并提示「已复制链接」。
 //   blob 隐藏；HEAD 探得 >64198568 隐藏，
-//   data: 估算 >1019904 隐藏（q3）。
-// - 大小行 f3 恒显（u3 无守卫）：x8.z.v 格式（0.8 单位阈值/%.1f，dlSizeText）。
-// - 网络源 size≤0 弹层内 HEAD（r3/n3）：Cookie/Referer=self/UA(web 类)，200 →
+//   data: 估算大小超过 1019904 字节时隐藏。
+// - 大小行恒显，使用 dlSizeText 格式化。
+// - 网络源大小未知时在弹层内发 HEAD 请求，200 响应提供
 //   大小(-1 未知)/Content-Type(去';')/Content-Disposition/覆盖文件名(guessFileName+.apk 修)，
-//   失败静默（w7.e0）；data: 源采样估算大小（l5.a.b）。
-// - 聚焦选择（m3）：无扩展名或扩展名≥7 字符全选，否则选到扩展名前。
-// - 点遮罩不关闭（R1 setCanceledOnTouchOutside(false)）。
+//   失败时不提示，data: 源采样估算大小。
+// - 聚焦时无扩展名或扩展名至少 7 字符则全选，否则选到扩展名前。
+// - 点遮罩不关闭。
 @ComponentV2
 struct DownloadConfirmOverlay {
   @Param info: PendingDownloadUi = new PendingDownloadUi('web', '', '', '', 0)
@@ -4359,7 +4360,7 @@ struct DownloadConfirmOverlay {
   private tabStore: TabStore = TabStore.getInstance()
 
   aboutToAppear(): void {
-    // w.V1：data:/file: 再入分支先修 mime/文件名；文件名仍空走 guessFileName + .apk 修
+    // data: 和 file: 再入时先修正 MIME 和文件名，仍为空则推断文件名并修正 APK 后缀。
     this.mime = this.info.mime
     this.disposition = this.info.disposition
     this.fileSize = this.info.size
@@ -4388,7 +4389,7 @@ struct DownloadConfirmOverlay {
       }
     }
     this.fileName = name
-    // w.V1 尾部：网络源未知大小发 HEAD；data: 未知大小采样估算（q3）
+    // 大小未知时，网络源发 HEAD 请求，data: 源采样估算。
     if (this.isNetworkUrl(this.info.url)) {
       if (this.fileSize <= 0) {
         this.probeHead()
@@ -4401,7 +4402,7 @@ struct DownloadConfirmOverlay {
     }
   }
 
-  // 弹窗销毁即中断在途 HEAD（s8.b.a(b1()) 生命周期绑定的等效），响应不落已销毁组件
+  // 弹窗销毁即中断在途 HEAD 请求，响应不落已销毁组件。
   aboutToDisappear(): void {
     if (this.headSession !== null) {
       try {
@@ -4496,7 +4497,7 @@ struct DownloadConfirmOverlay {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .backgroundColor('rgba(0,0,0,0.4)')
-    // R1 setCanceledOnTouchOutside(false)：点遮罩不关闭
+    // 点遮罩不关闭
   }
 
   // URLUtil.isNetworkUrl：http(s):// 前缀（忽略大小写）
@@ -4507,7 +4508,7 @@ struct DownloadConfirmOverlay {
     return url.length > 7 && url.substring(0, 8).toLowerCase() === 'https://'
   }
 
-  // w.m3：聚焦选择——无扩展名或扩展名≥7 字符全选，否则选到扩展名前
+  // 聚焦选择，无扩展名或扩展名至少 7 字符则全选，否则选到扩展名前。
   private applyFocusSelection(): void {
     const text = this.fileName
     const dot = text.lastIndexOf('.')
@@ -4518,7 +4519,7 @@ struct DownloadConfirmOverlay {
     }
   }
 
-  // w.r3/n3：HEAD 探测（Cookie/Referer=self/UA(web 类)），失败静默（w7.e0）
+  // HEAD 探测使用 Cookie、当前地址作为 Referer 以及网页 UA，失败时不提示。
   private probeHead(): void {
     const session = http.createHttp()
     this.headSession = session
@@ -4556,7 +4557,7 @@ struct DownloadConfirmOverlay {
     })
   }
 
-  // w.n3 200 响应 + w.k3：覆盖大小/mime/disposition/文件名（overwritable 默认 true），复制链接 >64198568 隐藏
+  // 200 响应更新大小、MIME、文件描述和文件名，大于 64198568 字节时隐藏复制链接。
   private applyHeadResponse(header: Object): void {
     const headers = header as Record<string, string>
     this.fileSize = parseLong(headerValue(headers, 'Content-Length'))
@@ -4575,7 +4576,7 @@ struct DownloadConfirmOverlay {
     }
     if (this.fileName !== name) {
       this.fileName = name
-      // k3 失焦再聚焦重触发 m3 的等效：聚焦态直接重设选择区
+      // 聚焦态直接重设选择区
       if (this.inputFocused) {
         this.applyFocusSelection()
       }

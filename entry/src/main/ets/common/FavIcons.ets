@@ -39,8 +39,8 @@ export async function favIconBaseName(url: string): Promise<string> {
 }
 
 // 主页文档中以文档所在目录为基准的图标相对路径
-export async function favIconRelativePath(url: string): Promise<string> {
-  return `./${FAVICON_ICON_DIR}/${await favIconBaseName(url)}.png`
+export function favIconRelativePathForBase(base: string): string {
+  return `./${FAVICON_ICON_DIR}/${base}.png`
 }
 
 function faviconDir(filesDir: string): string {
@@ -179,7 +179,7 @@ export async function probePageIconCache(url: string, filesDir: string): Promise
   if (faviconFileExists(path)) {
     return `file://${path}`
   }
-  return probeFaviconCache(url, filesDir)
+  return probeFaviconByBase(base, filesDir)
 }
 
 // 从图片地址（file:// 或相册 URI）读取图片并写入图标缓存，返回图标文件地址
@@ -307,14 +307,12 @@ export async function probeFaviconCache(url: string, filesDir: string): Promise<
   if (url === '') {
     return ''
   }
-  const base = await favIconBaseName(url)
+  return probeFaviconByBase(await favIconBaseName(url), filesDir)
+}
+
+export function probeFaviconByBase(base: string, filesDir: string): string {
   const path = faviconFilePath(filesDir, base)
-  if (faviconFileExists(path)) {
-    console.info(`favicon cache hit: ${url} ${path}`)
-    return `file://${path}`
-  }
-  console.info(`favicon cache miss: ${url} ${path}`)
-  return ''
+  return faviconFileExists(path) ? `file://${path}` : ''
 }
 
 // 首页图标兜底：站点未声明触屏图标时，将内核 favicon 回调按原样落盘的站点图标

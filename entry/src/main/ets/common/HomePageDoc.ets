@@ -6,7 +6,7 @@ import { HomeFavRec } from './Types'
 import { HOME_FAV_SHADOWS, HOME_LOGO_STYLES, HOME_LOGO_TYPES, HOME_PILL_STYLES,
   homeFavColor } from './HomeStyle'
 import { BrowserDb } from './Database'
-import { favIconRelativePath, HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconCache } from './FavIcons'
+import { favIconBaseName, favIconRelativePathForBase, HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconByBase } from './FavIcons'
 import { homeUsesDarkInk } from './ChromeColors'
 import { i18n } from '@kit.LocalizationKit'
 import { emitter } from '@kit.BasicServicesKit'
@@ -31,13 +31,14 @@ export const HOME_FAV_MENU_EVENT_ID: number = 30003
 // 回主页时主页文档尚未生成：通知当前主页标签补载
 export const HOME_DOC_REQUEST_EVENT_ID: number = 30004
 
-// 主页文档：生成 homepage.html + homepage.css，由主页标签以 file:// 加载。
+// 主页文档：生成 homepage2.html + homepage.css，由主页标签以 file:// 加载。
 // 样式表由主页设置拼出固定规则，用户「自定义 CSS」原文追加在末尾，交给浏览器引擎执行。
 
 const HOME_HTML: string = 'homepage2.html'
 const HOME_CSS: string = 'homepage.css'
 
 const HOME_LOGO: string = 'logo.png'
+const COLOR_BATCH_SIZE: number = 8
 
 
 // 浮点数拼接为 CSS 数值：整数带 .0
@@ -66,12 +67,12 @@ export function parseHomeFavId(url: string): number {
 
 // 参与生成的设置项签名，任一变化即需重新生成
 export function homeDocSettingsSignature(s: AppSettings): string {
-  return [s.homepageMode, s.homeBgColor, s.homeLogoText, s.homeLogoType, s.homeLogoSize, s.homeLogoStyle,
+  return JSON.stringify([s.homepageMode, s.homeBgColor, s.homeLogoText, s.homeLogoType, s.homeLogoSize, s.homeLogoStyle,
     s.homePillCorner, s.homePillOpacity, s.homePillStrokeWidth, s.homePillStrokeOpacity, s.homePillStyle,
     s.homeLogoWidth, s.homeLogoHeight, s.homeLogoCorner, s.homeBgImage, s.homeLogoImage, s.homeLogoHtml,
     s.homeFavCorner, s.homeFavShadow, s.homeFavWidth, s.homeFavHeight, s.homeFavIconStyle, s.homeBgOpacity,
     s.homeThemeColor, s.homeAdvEffect, s.homeAdvArea, s.homeSearchPosition, s.homeIconEpoch, s.customCss,
-    s.urlbarcolor, s.colorEpoch].join('|')
+    s.urlbarcolor, s.colorEpoch])
 }
 
 // 用户 CSS 是否给 body/html/#content 指定了背景图（有则主页按「背景图」取色）
@@ -395,15 +396,37 @@ export class HomeDocFile {
   private htmlSignature: string = ''
   private dir: string = ''
 
+  private async readExisting(path: string): Promise<string> {
+    try {
+      return await fileIo.readText(path)
+    } catch (error) {
+      return ''
+    }
+  }
+
+  // 冷启动只预读以便比对；核对当前内容之前不向导航暴露文件地址。
+  async prepare(context: common.Context): Promise<void> {
+    if (this.dir !== '') {
+      return
+    }
+    const dir = context.filesDir
+    const saved = await Promise.all([
+      this.readExisting(`${dir}/${HOME_CSS}`), this.readExisting(`${dir}/${HOME_HTML}`)
+    ])
+    this.cssSignature = saved[0]
+    this.htmlSignature = saved[1]
+  }
+
   // 样式与结构分别按签名判等，内容变了才重写对应文件（尽量少磁盘擦写）；返回主页文档 file:// 地址
   ensure(context: common.Context, css: string, html: string): string {
-    if (this.dir === '') {
+    const first = this.dir === ''
+    if (first) {
       this.dir = context.filesDir
     }
     const url = `file://${this.dir}/${HOME_HTML}`
     const cssChanged = css !== this.cssSignature
     const htmlChanged = html !== this.htmlSignature
-    if (!cssChanged && !htmlChanged) {
+    if (!first && !cssChanged && !htmlChanged) {
       return url
     }
     try {
@@ -471,6 +494,7 @@ export class HomeDocSource {
   private colors: Record<string, string> = {}
   private iconUrls: Record<number, string> = {}
   private dirty: boolean = true
+  private documentKey: string = ''
   // 进行中的收藏重读任务：主页标签与定制预览会同时调用 ensure，必须共用同一次重读
   private reloadTask: Promise<void> | null = null
 
@@ -514,32 +538,53 @@ export class HomeDocSource {
     return this.favs
   }
 
+  private async loadColor(url: string, colors: Record<string, string>): Promise<void> {
+    try {
+      colors[url] = await homeFavColor(url)
+    } catch (error) {
+      colors[url] = ''
+    }
+  }
+
   // 重读主页收藏：读完后一次性替换快照，避免读到写了一半的数据
   private async reloadFavs(context: common.Context, s: AppSettings): Promise<void> {
-    this.dirty = false
     const colors: Record<string, string> = {}
     const iconUrls: Record<number, string> = {}
     let items: HomeFavRec[] = []
     try {
-      items = await BrowserDb.getInstance().listHomeFavs()
+      items = await BrowserDb.getInstance().listHomeFavs(true)
+      const filesDir = context.filesDir
+      const icons = new Map<string, string>()
+      const pending: Promise<void>[] = []
+      const useColor = !favColorDisabled(s)
       for (const item of items) {
+        const base = await favIconBaseName(item.url)
+        iconUrls[item.id] = favIconRelativePathForBase(base)
         if (item.url !== '') {
-          const found = await probeFaviconCache(item.url, context.filesDir)
+          let found = icons.get(base)
+          if (found === undefined) {
+            found = probeFaviconByBase(base, filesDir)
+            icons.set(base, found)
+          }
           if (found !== '') {
             item.icon = found
           }
         }
-        iconUrls[item.id] = await favIconRelativePath(item.url)
-      }
-      for (const item of items) {
-        if (favColorDisabled(s) || colors[item.url] !== undefined) {
+        if (!useColor || colors[item.url] !== undefined) {
           continue
         }
-        try {
-          colors[item.url] = await homeFavColor(item.url)
-        } catch (error) {
-          colors[item.url] = ''
+        // 颜色只由网址决定；本次快照只保留仍在收藏中的网址。
+        colors[item.url] = this.colors[item.url] ?? ''
+        if (colors[item.url] === '') {
+          pending.push(this.loadColor(item.url, colors))
+          if (pending.length === COLOR_BATCH_SIZE) {
+            await Promise.all(pending)
+            pending.length = 0
+          }
         }
+      }
+      if (pending.length > 0) {
+        await Promise.all(pending)
       }
     } catch (error) {
       console.error(`list home favs failed: ${(error as BusinessError).message}`)
@@ -547,31 +592,33 @@ export class HomeDocSource {
     this.favs = items
     this.colors = colors
     this.iconUrls = iconUrls
+    this.documentKey = ''
+  }
+
+  private async refresh(context: common.Context, s: AppSettings): Promise<void> {
+    try {
+      await Promise.all([this.reloadFavs(context, s), HomeDocFile.getInstance().prepare(context)])
+    } finally {
+      this.reloadTask = null
+    }
+  }
+
+  // 重读期间再次收到变更时，所有等待者都以最后一次读取为准。
+  async prepare(context: common.Context, s: AppSettings): Promise<void> {
+    while (this.dirty || this.reloadTask !== null) {
+      if (this.reloadTask === null) {
+        this.dirty = false
+        this.reloadTask = this.refresh(context, s)
+      }
+      await this.reloadTask
+    }
   }
 
   // 生成主页文档；返回 file:// 地址，失败返回空串
   async ensure(context: common.Context, s: AppSettings): Promise<string> {
-    // 并发调用共用同一次重读，全部等待完成后再生成，保证同一时刻生成的文档一致
-    while (this.dirty) {
-      if (this.reloadTask === null) {
-        const task = this.reloadFavs(context, s)
-        this.reloadTask = task
-        task.then(() => {
-          if (this.reloadTask === task) {
-            this.reloadTask = null
-          }
-        })
-      }
-      await this.reloadTask
+    if (this.dirty || this.reloadTask !== null) {
+      await this.prepare(context, s)
     }
-    if (this.reloadTask !== null) {
-      await this.reloadTask
-    }
-    const favs = new HomeDocFavs()
-    favs.favs = this.favs
-    favs.colors = this.colors
-    favs.iconUrls = this.iconUrls
-    const css = buildHomeCss(s, s.getApplicationDark())
     let bookmarksTitle = 'Bookmarks'
     let searchTitle = 'Search'
     try {
@@ -579,10 +626,18 @@ export class HomeDocSource {
       searchTitle = context.resourceManager.getStringByNameSync('search')
     } catch (error) {
     }
-    const html = buildHomeHtml(s, favs, bookmarksTitle, searchTitle)
-    this.lastCss = css
-    this.lastHtml = html
-    return HomeDocFile.getInstance().ensure(context, css, html)
+    const night = s.getApplicationDark()
+    const key = JSON.stringify([homeDocSettingsSignature(s), night, isRtlLanguage(), bookmarksTitle, searchTitle])
+    if (key !== this.documentKey) {
+      const favs = new HomeDocFavs()
+      favs.favs = this.favs
+      favs.colors = this.colors
+      favs.iconUrls = this.iconUrls
+      this.lastCss = buildHomeCss(s, night)
+      this.lastHtml = buildHomeHtml(s, favs, bookmarksTitle, searchTitle)
+      this.documentKey = key
+    }
+    return HomeDocFile.getInstance().ensure(context, this.lastCss, this.lastHtml)
   }
 
   // 最近一次生成的样式与结构，供预览判断能否只换样式不重载

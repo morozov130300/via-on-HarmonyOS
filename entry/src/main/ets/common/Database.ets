@@ -54,6 +54,7 @@ export class BrowserDb {
   private static instance: BrowserDb | null = null
   private rdb: relationalStore.RdbStore | null = null
   private initPromise: Promise<void> | null = null
+  private baseTables: Promise<void> | null = null
   private idSeq: number = 0
   private dataChangeListeners: (() => void)[] = []
 
@@ -80,7 +81,7 @@ export class BrowserDb {
     }
   }
 
-  private async openStore(context: Context): Promise<void> {
+  private async createBaseTables(context: Context): Promise<void> {
     const config: relationalStore.StoreConfig = {
       name: 'uia.db',
       securityLevel: relationalStore.SecurityLevel.S1
@@ -94,6 +95,19 @@ export class BrowserDb {
     await this.rdb.executeSql(SQL_CREATE_SETTINGS)
     await this.rdb.executeSql(SQL_CREATE_HOME_FAVS)
     await this.rdb.executeSql('CREATE TABLE IF NOT EXISTS favorite_sync_receipts (state_key TEXT PRIMARY KEY, operation_id TEXT NOT NULL)')
+  }
+
+  private async openStore(context: Context): Promise<void> {
+    // 启动读取设置和主页收藏只依赖基础表，不必等待书签迁移和云同步注册。
+    this.baseTables = this.createBaseTables(context)
+    try {
+      await this.baseTables
+    } finally {
+      this.baseTables = null
+    }
+    if (this.rdb === null) {
+      return
+    }
     await this.migrateLegacyTables()
     try {
       const distributedConfig: relationalStore.DistributedConfig = {
@@ -298,6 +312,13 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   }
 
   async loadSettingsSnapshot(): Promise<string> {
+    if (this.baseTables !== null) {
+      try {
+        await this.baseTables
+      } catch (error) {
+        return ''
+      }
+    }
     if (this.rdb === null) {
       return ''
     }
@@ -1253,6 +1274,9 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
 
   // ===== 主页收藏（独立于书签的主页宫格数据） =====
   async listHomeFavs(requireReady: boolean = false): Promise<HomeFavRec[]> {
+    if (this.baseTables !== null) {
+      await this.baseTables
+    }
     const result: HomeFavRec[] = []
     if (this.rdb === null) {
       if (requireReady) {

@@ -10,7 +10,7 @@ import { DownloadNotifier } from './DownloadNotifier'
 import { DownloadPaths } from './DownloadPaths'
 
 // ===== 下载引擎状态机 =====
-// 状态码（g5.c.q()）：90=排队 91=探测 92=下载中 95=等待网络 80=已暂停 100=完成 200=失败
+// 下载状态码，90=排队 91=探测 92=下载中 95=等待网络 80=已暂停 100=完成 200=失败
 export const ENGINE_STATE_QUEUED: number = 90
 export const ENGINE_STATE_PROBING: number = 91
 export const ENGINE_STATE_DOWNLOADING: number = 92
@@ -19,7 +19,7 @@ export const ENGINE_STATE_PAUSED: number = 80
 export const ENGINE_STATE_COMPLETED: number = 100
 export const ENGINE_STATE_FAILED: number = 200
 
-// g5.b：状态判定
+// 状态判定
 export function engineStateIsCompleted(state: number): boolean {
   return state >= 100 && state < 200
 }
@@ -46,7 +46,7 @@ function statusOfState(state: number): DownloadStatus {
   return DownloadStatus.Running
 }
 
-// ===== m5.h：下载错误（code + message） =====
+// 下载错误（code + message）
 export class DownloadErr {
   readonly code: number
   readonly message: string
@@ -56,7 +56,7 @@ export class DownloadErr {
     this.message = message
   }
 
-  // m5.h.b()：错误码文案
+  // 错误码文案
   static textOf(code: number): string {
     switch (code) {
       case 1:
@@ -97,12 +97,12 @@ export class DownloadErr {
     return new DownloadErr(code, text)
   }
 
-  // m5.h.i()：HTTP Error: code message（无消息时省略尾空格）
+  // HTTP Error: code message（无消息时省略尾空格）
   static httpError(code: number, message: string): DownloadErr {
     return new DownloadErr(code, message !== '' ? `HTTP Error: ${code} ${message}` : `HTTP Error: ${code}`)
   }
 
-  // m5.h.e()：可重试错误（500/503/20/23/31）
+  // 可重试错误（500/503/20/23/31）
   isRetryable(): boolean {
     return this.code === 503 || this.code === 500 || this.code === 20 || this.code === 23 || this.code === 31
   }
@@ -324,15 +324,15 @@ export function guessFileName(url: string, disposition: string, mime: string): s
   return `${name}${extWithDot}`
 }
 
-// ===== l5.a / l5.c：data: URL 采样解码与嗅探（下载弹窗 V1/q3 用） =====
+// 下载弹窗使用的 data: URL 采样解码与嗅探
 
-// l5.a.a 出参 iArr[0]（实际消耗长度）的类替代
+// 保存采样实际消耗的长度
 export class DataSegment {
   bytes: Uint8Array = new Uint8Array(0)
   consumed: number = 0
 }
 
-// l5.a.g：URLDecoder 解码（%XX 且 '+'→空格），base64 场景把空格还原成 '+' 并去换行
+// URLDecoder 解码（%XX 且 '+'→空格），base64 场景把空格还原成 '+' 并去换行
 function decodeUrlSegment(str: string, base64: boolean): string {
   let decoded: string
   try {
@@ -346,7 +346,7 @@ function decodeUrlSegment(str: string, base64: boolean): string {
   return decoded
 }
 
-// l5.a.a：data: 负载采样解码——%尾修剪 → %解码 → base64 失败逐字重试修剪（≤min(len-4,12) 次）
+// data: 负载采样解码——%尾修剪 → %解码 → base64 失败逐字重试修剪（≤min(len-4,12) 次）
 function decodeDataSegment(input: string, base64: boolean): DataSegment {
   const result = new DataSegment()
   if (input === '') {
@@ -399,7 +399,7 @@ function decodeDataSegment(input: string, base64: boolean): DataSegment {
   return result
 }
 
-// l5.a.b：data: URL 大小估算——采样解码，decoded.len × floor(总长/采样消耗长)
+// data: URL 大小估算——采样解码，decoded.len × floor(总长/采样消耗长)
 export function dataUrlSizeEstimate(url: string): number {
   if (!url.startsWith('data:')) {
     return 0
@@ -421,14 +421,14 @@ export function dataUrlSizeEstimate(url: string): number {
   return decoded.bytes.length * Math.floor(length / decoded.consumed)
 }
 
-// l5.a.c(mime, null)：randomUUID 去横线 + [.扩展名]
+// randomUUID 去横线 + [.扩展名]
 export function dataUrlRandomName(mime: string): string {
   const ext = extOfMime(mime)
   const uuid = util.generateRandomUUID(false).split('-').join('')
   return ext === null ? uuid : `${uuid}.${ext}`
 }
 
-// l5.a.d：data: URL MIME 嗅探——声明的 mime 非空且非 octet-stream 直接用；否则前 144 字符魔数 + svg
+// data: URL MIME 嗅探——声明的 mime 非空且非 octet-stream 直接用；否则前 144 字符魔数 + svg
 export function sniffDataUrlMime(url: string): string {
   if (!url.startsWith('data:')) {
     return ''
@@ -463,7 +463,7 @@ export function sniffDataUrlMime(url: string): string {
   return ''
 }
 
-// l5.c.d：前 4 字节魔数嗅探（JPEG/PNG/GIF/TIFF/BMP/ZIP/RAR）
+// 前 4 字节魔数嗅探（JPEG/PNG/GIF/TIFF/BMP/ZIP/RAR）
 export function sniffMagic(data: Uint8Array): string {
   if (data.length === 0) {
     return ''
@@ -521,7 +521,7 @@ function totalFromContentRange(range: string): number {
   return -1
 }
 
-// ===== g5.a：分块 =====
+// 分块
 class EngineChunk {
   id: number
   taskId: number
@@ -540,7 +540,7 @@ class EngineChunk {
   }
 }
 
-// ===== g5.c：任务（镜像 downloads 行） =====
+// 任务（镜像 downloads 行）
 class EngineTask {
   rec: DownloadRec
   chunks: EngineChunk[] = []
@@ -602,7 +602,7 @@ class EngineTask {
     }
   }
 
-  // g5.c.X()：MIME 未知（m1.A3 图片保存注入，flag 16）
+  // 图片保存请求的 MIME 未知标志位为 16
   isMimeUnknown(): boolean {
     return (this.flags & 16) === 16
   }
@@ -677,7 +677,7 @@ export function parseLong(value: string): number {
   return num
 }
 
-// m5.e：相对 Location 解析为绝对地址（协议相对 //、根相对 /、目录相对）
+// 相对 Location 解析为绝对地址（协议相对 //、根相对 /、目录相对）
 function resolveLocation(base: string, location: string): string {
   const trimmed = location.trim()
   if (trimmed === '') {
@@ -713,7 +713,7 @@ function sleep(ms: number): Promise<void> {
   })
 }
 
-// i5.b:88-94 + m5.d.e()：每请求实时取网页 Cookie（失败返回空，回退任务快照）
+// 每次请求实时取网页 Cookie，读取失败或为空时回退到任务快照
 export function freshWebCookie(url: string): string {
   try {
     return webview.WebCookieManager.fetchCookieSync(url)
@@ -722,7 +722,7 @@ export function freshWebCookie(url: string): string {
   }
 }
 
-// ===== m5.d：分块下载器 =====
+// 分块下载器
 class ChunkDownloader {
   private task: EngineTask
   private chunk: EngineChunk
@@ -750,7 +750,7 @@ class ChunkDownloader {
   }
 
   async run(): Promise<DownloadErr | null> {
-    // m5.d.f()：分块已完成直接成功
+    // 分块已完成直接成功
     if (this.chunk.length > 0 && this.chunk.downloaded === this.chunk.length) {
       return null
     }
@@ -767,7 +767,7 @@ class ChunkDownloader {
     return result
   }
 
-  // m5.d.g()+j()：发起带 Range 的流式请求并落盘
+  // 发起带 Range 的流式请求并落盘
   private async doRequest(): Promise<DownloadErr | null> {
     if (!connection.hasDefaultNet()) {
       return DownloadErr.make(32)
@@ -833,7 +833,7 @@ class ChunkDownloader {
         if (resolved) {
           return
         }
-        // m5.d.a.c()：206=续传成功；200=仅允许非续传场景，否则 24 不可续传
+        // 206=续传成功；200=仅允许非续传场景，否则 24 不可续传
         if (code !== 200 && code !== 206) {
           finish(DownloadErr.httpError(code, ''))
           return
@@ -866,7 +866,7 @@ class ChunkDownloader {
     return null
   }
 
-  // m5.d.j()：Content-Length 校验（无 Range 且响应非 Connection: close/chunked 时学习总长）
+  // Content-Length 校验（无 Range 且响应非 Connection: close/chunked 时学习总长）
   private verifyLength(responseHeaders: Record<string, string>): DownloadErr | null {
     const contentLength = parseLong(headerValue(responseHeaders, 'Content-Length'))
     const mayLearn = this.chunk.length <= 0 && this.chunk.start === 0 &&
@@ -917,7 +917,7 @@ class ChunkDownloader {
     return DownloadErr.make(31)
   }
 
-  // m5.d.k()：速度平滑 + 周期持久化/上报
+  // 速度平滑 + 周期持久化/上报
   private trackProgress(final: boolean): void {
     const now = Date.now()
     const bytes = this.chunk.downloaded
@@ -939,8 +939,8 @@ class ChunkDownloader {
     this.runner.onChunkProgress(this.chunk, final)
   }
 
-  // m5.d.e()：IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
-  // （m5.h.h()：message 取 h.b() 文案，不带异常消息）
+  // IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
+  // 使用错误码对应的文案，不带异常消息
   private mapHttpError(error: BusinessError): DownloadErr {
     if (error.code === 2300028) {
       return DownloadErr.make(23)
@@ -952,7 +952,7 @@ class ChunkDownloader {
   }
 }
 
-// ===== m5.e：任务执行器（探测→分块→聚合） =====
+// 任务执行器（探测、分块、聚合）
 class TaskRunner {
   private task: EngineTask
   private engine: DownloadEngine
@@ -1021,7 +1021,7 @@ class TaskRunner {
     }
   }
 
-  // k5.c 写入：定位写分块数据
+  // 定位写分块数据
   writeChunk(chunk: EngineChunk, data: ArrayBuffer): DownloadErr | null {
     try {
       if (this.file === null) {
@@ -1034,7 +1034,7 @@ class TaskRunner {
     }
   }
 
-  // m5.d.k() 持久化回调
+  // 持久化回调
   onChunkProgress(chunk: EngineChunk, final: boolean): void {
     this.task.rec.received = this.task.downloadedSize()
     let speed = 0
@@ -1051,12 +1051,12 @@ class TaskRunner {
     }
   }
 
-  // m5.e.call()：主流程
+  // 主流程
   async run(): Promise<void> {
     const task = this.task
     let err: DownloadErr | null = null
     if (engineStateIsCompleted(task.rec.state) || engineStateIsFailed(task.rec.state)) {
-      // m5.e.call()：已完成/失败任务重复调度静默返回，不触发持久化/监听/通知
+      // 已完成/失败任务重复调度静默返回，不触发持久化/监听/通知
       return
     }
     if (!task.isProbed()) {
@@ -1131,8 +1131,8 @@ class TaskRunner {
     }
   }
 
-  // m5.e.j()：探测——Referer×UA 候选回退循环，每候选 T(strT) 重置起始 URL；
-  // 任一候选命中（q() 匹配）即保存生效 Referer/UA（w() 语义，空=移除）并完成探测；
+  // 按 Referer 和 UA 候选组合依次探测，每轮重置起始 URL。
+  // 命中即保存生效的请求头，移除空值并完成探测。
   // 错误 1/21 立即返回；全部候选耗尽返回最后一次错误
   private async probe(): Promise<DownloadErr | null> {
     if (!connection.hasDefaultNet()) {
@@ -1140,7 +1140,7 @@ class TaskRunner {
     }
     const task = this.task
     const startUrl = task.rec.url
-    // Referer 候选（o()=headers.Referer）：无→[无, 主URL]；==主→[主, 无]；否则→[备用, 主URL, 无]
+    // Referer 缺失时先留空再试主 URL，已有其他值时优先尝试该值。
     const referer = task.headerOf('Referer')
     let refererCandidates: string[] = []
     if (referer === '') {
@@ -1161,14 +1161,14 @@ class TaskRunner {
         }
         const refererValue = refererCandidates[refIdx]
         const uaValue = uaCandidates[uaIdx]
-        // m5.e.j()：T(strT) 每候选重置起始 URL
+        // 每个候选组合都从起始 URL 探测
         task.rec.url = startUrl
         lastErr = await this.probeOnce(refererValue, uaValue)
         if (this.cancelled) {
           return DownloadErr.make(1)
         }
         if (lastErr === null) {
-          // m5.e.q() w()：保存生效候选（空值=移除请求头）
+          // 保存生效候选，空值移除请求头
           if (refererValue !== '') {
             task.setHeader('Referer', refererValue)
           } else {
@@ -1181,7 +1181,7 @@ class TaskRunner {
           }
           return null
         }
-        // m5.e.j()：取消/域名解析失败不换候选
+        // 取消/域名解析失败不换候选
         if (lastErr.code === 1 || lastErr.code === 21) {
           return lastErr
         }
@@ -1190,9 +1190,9 @@ class TaskRunner {
     return lastErr
   }
 
-  // m5.e.a + i5.b：单候选探测请求链——重定向行内跟随（≤4 次请求，第 4 次仍重定向 → 25）；
-  // 每跳 f() 复制任务头（排除 Referer/UA）+ 候选值 + 实时 Cookie；超时 20000；
-  // 最终响应 q() 匹配即应用并断开（i5.b getResponseCode 头到达即 disconnect，响应体从不消费）
+  // 单个候选最多发出四次请求，第四次仍重定向则返回错误 25。
+  // 每跳复制任务头，替换 Referer 和 UA 并附上实时 Cookie，超时 20000 毫秒。
+  // 响应头匹配即应用并断开，不消费响应体。
   private async probeOnce(referer: string, ua: string): Promise<DownloadErr | null> {
     const task = this.task
     for (let hop = 0; hop < 4; hop++) {
@@ -1273,19 +1273,19 @@ class TaskRunner {
           return DownloadErr.make(1)
         }
         if (hop === 3) {
-          // i5.b：第 4 次请求仍重定向（i10 将达 5）→ 错误 25
+          // 第四次请求仍重定向，返回错误 25
           return DownloadErr.make(25)
         }
         const next = resolveLocation(task.rec.url, location)
         if (next === '') {
-          // i5.b：new URL(base, spec) 失败 → IOException → e() → 错误 20
+          // 重定向地址解析失败，返回错误 20
           return DownloadErr.make(20)
         }
-        // i5.b 回调 b()：跟随重定向更新任务 URL
+        // 跟随重定向更新任务 URL
         task.rec.url = next
         continue
       }
-      // m5.e.a.c()：最终响应应用探测结果
+      // 最终响应应用探测结果
       const matched = await this.applyProbeResult(responseHeaders)
       if (matched) {
         this.removeSession(session)
@@ -1293,7 +1293,7 @@ class TaskRunner {
         task.setProbed(true)
         return null
       }
-      // q() 不匹配：续读取状态码——200/206 → h.f(20)；其余 → h.i(code)；
+      // 类型不匹配时等待读取状态码，200 和 206 映射为错误 20，其余保留 HTTP 错误。
       // 128KB 封顶 destroy 后按请求失败映射（≈20）
       try {
         const code = await result
@@ -1318,7 +1318,7 @@ class TaskRunner {
     return DownloadErr.make(25)
   }
 
-  // m5.e.a.e()：IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
+  // IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
   private mapProbeError(error: BusinessError): DownloadErr {
     if (error.code === 2300028) {
       return DownloadErr.make(23)
@@ -1329,7 +1329,7 @@ class TaskRunner {
     return DownloadErr.make(20)
   }
 
-  // m5.e.q()：应用探测结果（修正 MIME/文件名/总长/续传判定/ETag/线程数）；false=类型与任务不匹配
+  // 应用探测结果（修正 MIME/文件名/总长/续传判定/ETag/线程数）；false=类型与任务不匹配
   private async applyProbeResult(responseHeaders: Record<string, string>): Promise<boolean> {
     const task = this.task
     let contentType = headerValue(responseHeaders, 'Content-Type')
@@ -1338,7 +1338,7 @@ class TaskRunner {
       if (semi >= 0) {
         contentType = contentType.substring(0, semi)
       }
-      // m5.e.q()：无论有无 ';' 一律 trim + 小写
+      // 无论有无 ';' 一律 trim + 小写
       contentType = contentType.trim().toLowerCase()
     }
     let ext = extOfMime(contentType)
@@ -1352,11 +1352,11 @@ class TaskRunner {
       }
     }
     const html = looksLikeHtml(contentType, ext === null ? '' : ext)
-    // m5.e.q()：!X() 且 html 判定与任务 MIME 不一致 → false 换下一候选
+    // 已知任务 MIME 时，HTML 判定不一致则换下一候选
     if (!task.isMimeUnknown() && html !== (task.rec.mime === 'text/html')) {
       return false
     }
-    // 修正文件名（V() 且 MIME 有变）：换扩展名并回写任务 MIME（K()+J()）
+    // 允许改名且 MIME 有变时更换扩展名并回写任务 MIME
     if (task.canRename() && contentType !== '' && task.rec.mime.toLowerCase() !== contentType) {
       let name = this.baseName()
       if (ext !== null && ext !== '' && ext !== 'bin') {
@@ -1370,7 +1370,7 @@ class TaskRunner {
       task.rec.path = await DownloadPaths.createTarget(name, this.engine.saveDirOf())
       task.rec.mime = contentType
     } else if (task.isMimeUnknown()) {
-      // m5.e.q()：X() 时回写真实 MIME（缺失回退 octet-stream）
+      // 任务 MIME 未知时回写真实 MIME，缺失时回退到 octet-stream
       task.rec.mime = contentType !== '' ? contentType : 'application/octet-stream'
     }
     let total = parseLong(headerValue(responseHeaders, 'Content-Length'))
@@ -1380,7 +1380,7 @@ class TaskRunner {
     if (total === -1) {
       total = totalFromContentRange(headerValue(responseHeaders, 'Content-Range'))
     }
-    // m5.e.q():456：Accept-Ranges: bytes 或存在 Content-Range 才判可续传（即使 206）
+    // 仅当 Accept-Ranges 为 bytes 或存在 Content-Range 时才判定可续传，206 响应也需要检查。
     const acceptRanges = headerValue(responseHeaders, 'Accept-Ranges').toLowerCase() === 'bytes' ||
       headerValue(responseHeaders, 'Content-Range') !== ''
     task.setResumable(acceptRanges)
@@ -1407,13 +1407,13 @@ class TaskRunner {
     return DownloadPaths.decodedName(this.task.rec.path)
   }
 
-  // m5.e.i()+n()+r()
+  // 准备目标文件和分块
   private async execute(): Promise<DownloadErr | null> {
     if (this.cancelled) {
       return DownloadErr.make(1)
     }
     const task = this.task
-    // n()：优先读库中分块，否则生成
+    // 优先读库中分块，否则生成
     let chunks = await this.engine.loadChunks(task)
     if (chunks === null || chunks.length === 0) {
       const generated = this.generateChunks()
@@ -1422,7 +1422,7 @@ class TaskRunner {
     }
     task.chunks = chunks
     task.rec.received = task.downloadedSize()
-    // m5.e.r()：文件长度≠预期时无条件截断/预分配到精确总长，仅 ≤0 才重置分块
+    // 文件长度≠预期时无条件截断/预分配到精确总长，仅 ≤0 才重置分块
     if (this.file === null) {
       this.openFile()
     }
@@ -1456,7 +1456,7 @@ class TaskRunner {
     return this.runChunks(task.chunks.slice())
   }
 
-  // m5.e.m()：生成分块
+  // 生成分块
   private generateChunks(): EngineChunk[] {
     const task = this.task
     const list: EngineChunk[] = []
@@ -1473,7 +1473,7 @@ class TaskRunner {
     return list
   }
 
-  // m5.e.h()：并发执行分块（重试预算=分块数*2，轮间 300ms）
+  // 并发执行分块（重试预算=分块数*2，轮间 300ms）
   private async runChunks(pending: EngineChunk[]): Promise<DownloadErr | null> {
     const task = this.task
     let retries = pending.length * 2
@@ -1532,7 +1532,7 @@ class TaskRunner {
   }
 }
 
-// ===== m5.i + f5：调度器与引擎 =====
+// 调度器与引擎
 export class DownloadEngine {
   private static instance: DownloadEngine | null = null
   private db: BrowserDb = BrowserDb.getInstance()
@@ -1574,7 +1574,7 @@ export class DownloadEngine {
     } catch (error) {
       console.error('create engine download dir failed')
     }
-    // 原版：无网络只保留 95 等待态，网络恢复后统一重新入队。
+    // 无网络只保留 95 等待态，网络恢复后统一重新入队。
     try {
       const conn = connection.createNetConnection()
       this.netConnection = conn
@@ -1671,7 +1671,7 @@ export class DownloadEngine {
     return next
   }
 
-  // m5.i.m()：同一任务的状态操作顺序执行，退出后再进入调度队列。
+  // 同一任务的状态操作顺序执行，退出后再进入调度队列。
   async resumeTask(rec: DownloadRec): Promise<void> {
     await this.enqueueTaskOperation(rec.id, async (): Promise<void> => {
       const runner = this.runners.get(rec.id)
@@ -1725,7 +1725,7 @@ export class DownloadEngine {
     })
   }
 
-  // m5.i.j()：取消并等待当前执行器收尾，再持久化暂停状态。
+  // 取消并等待当前执行器收尾，再持久化暂停状态。
   async pauseTask(rec: DownloadRec): Promise<void> {
     await this.enqueueTaskOperation(rec.id, async (): Promise<void> => {
       const runner = this.runners.get(rec.id)
@@ -1747,7 +1747,7 @@ export class DownloadEngine {
     })
   }
 
-  // m5.i.k()：暂停全部
+  // 暂停全部
   async pauseAll(): Promise<void> {
     const states = [ENGINE_STATE_QUEUED, ENGINE_STATE_PROBING, ENGINE_STATE_DOWNLOADING, ENGINE_STATE_WAIT_RETRY]
     const tasks = await this.db.listDownloadsByState(states)
@@ -1808,7 +1808,7 @@ export class DownloadEngine {
     return
   }
 
-  // m5.i.o()：调度（并发上限 3；90 先于 95；组内按 created 降序）
+  // 调度（并发上限 3；90 先于 95；组内按 created 降序）
   async schedule(): Promise<void> {
     if (this.appContext === null || !this.databaseReady || !this.networkAvailable || this.runners.size >= 3) {
       return
@@ -1856,7 +1856,7 @@ export class DownloadEngine {
     return this.runners.has(id)
   }
 
-  // 状态流转（m5.e.p()）：持久化 + 通知
+  // 状态流转时持久化并通知监听器
   setTaskState(task: EngineTask, state: number): void {
     if (task.rec.state === state) {
       return

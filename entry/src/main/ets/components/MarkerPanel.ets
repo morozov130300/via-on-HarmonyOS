@@ -9,19 +9,14 @@ export struct MarkerPanel {
     Stack({ alignContent: Alignment.Bottom }) {
       if (this.state.visible) {
         Column() {
-          Text('标记阅读')
-            .fontSize(16)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.fg'))
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 14, bottom: 6 })
-          Text(this.state.selector === '' ? '点击网页元素以选择' : this.state.selector)
+          Text(this.state.selector === '' ? '请点击广告区域来标记' : this.state.selector)
             .fontSize(13)
             .fontColor($r('app.color.fg_secondary'))
-            .maxLines(2)
+            .textAlign(TextAlign.Center)
+            .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
-            .padding({ left: 16, right: 16, bottom: 8 })
+            .padding({ left: 16, right: 16, top: 4, bottom: 4 })
           Row() {
             MarkerAction({ label: '父级', action: (): void => this.state.parent() })
             MarkerAction({ label: '子级', action: (): void => this.state.child() })
@@ -31,7 +26,6 @@ export struct MarkerPanel {
             MarkerAction({ label: '隐藏', action: (): void => this.state.hide() })
           }
           .width('100%')
-          .justifyContent(FlexAlign.SpaceEvenly)
           Row() {
             MarkerAction({ label: '清除', action: (): void => this.state.clearSelection() })
             MarkerAction({ label: this.state.preview ? '显示' : '预览', action: (): void => {
@@ -40,7 +34,6 @@ export struct MarkerPanel {
             MarkerAction({ label: '关闭', action: (): void => this.state.stop() })
           }
           .width('100%')
-          .justifyContent(FlexAlign.SpaceEvenly)
           .padding({ bottom: 10 })
         }
         .width('100%')
@@ -63,6 +56,8 @@ struct MarkerAction {
 
   build() {
     Text(this.label)
+      .layoutWeight(1)
+      .textAlign(TextAlign.Center)
       .fontSize(14)
       .fontColor($r('app.color.accent'))
       .padding({ left: 10, right: 10, top: 9, bottom: 9 })
