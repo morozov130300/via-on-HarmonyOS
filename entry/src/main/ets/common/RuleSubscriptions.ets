@@ -1,48 +1,43 @@
 import { http } from '@kit.NetworkKit'
-import { fileIo } from '@kit.CoreFileKit'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { util } from '@kit.ArkTS'
 import { RuleSubEntry } from './Types'
-import { AdBlocker } from './AdBlock'
+import { AdBlocker, isValidRuleLine } from './AdBlock'
 import { mirrorUrlOf } from './ScriptUpdater'
+import { RuleCache } from './RuleCache'
+import { AppSettings } from './Settings'
 
-export interface ParsedRules {
-  blocks: string[]
-  allows: string[]
+export interface RuleUpdate {
+  count: number
+  changed: boolean
+}
+
+interface DownloadedRules {
+  body: string
   count: number
 }
 
-// 逐行解析为网络规则/元素隐藏并保留全部语法
-export function parseAbpRules(body: string): ParsedRules {
-  const blocks: string[] = []
-  const allows: string[] = []
-  const lines = body.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim()
+function parseSubscription(body: string): DownloadedRules | null {
+  let count = 0
+  for (const raw of body.split('\n')) {
+    const line = raw.trim()
     if (line === '' || line.startsWith('!') || line.startsWith('[')) {
       continue
     }
-    if (line.indexOf('#@#') >= 0) {
-      // 元素隐藏异常规则单独存 allow 侧
-      allows.push(line)
-      continue
+    if (count === 0 && line.startsWith('<') && line.includes('>')) {
+      return null
     }
-    if (line.indexOf('##') >= 0) {
-      blocks.push(line)
-      continue
-    }
-    // 网络规则整行保留（||host^、通配、$ 选项由引擎处理）
-    if (line.startsWith('@@')) {
-      allows.push(line)
-    } else {
-      blocks.push(line)
+    if (isValidRuleLine(line)) {
+      count++
     }
   }
-  return { blocks: blocks, allows: allows, count: blocks.length + allows.length }
+  return count === 0 ? null : { body: body, count: count }
 }
 
 export class RuleSubManager {
   private static instance: RuleSubManager | null = null
   private updating: boolean = false
+  private pending: Map<string, Promise<RuleUpdate>> = new Map<string, Promise<RuleUpdate>>()
 
   static getInstance(): RuleSubManager {
     if (RuleSubManager.instance === null) {
@@ -51,80 +46,68 @@ export class RuleSubManager {
     return RuleSubManager.instance
   }
 
-  private subsDir(context: Context): string {
-    return `${context.filesDir}/rulesubs`
+  updateSubscription(context: Context, sub: RuleSubEntry): Promise<RuleUpdate> {
+    const id = sub.key + '\n' + sub.url
+    const existing = this.pending.get(id)
+    if (existing !== undefined) {
+      return existing
+    }
+    const task = this.download(context, sub.key, sub.url).finally(() => {
+      this.pending.delete(id)
+    })
+    this.pending.set(id, task)
+    return task
   }
 
-  private ensureDir(context: Context): void {
-    try {
-      fileIo.mkdirSync(this.subsDir(context))
-    } catch (error) {
-      try {
-        fileIo.accessSync(this.subsDir(context))
-      } catch (accessError) {
-        throw new Error(`create rulesubs directory failed: ${accessError instanceof Error ? accessError.message : String(accessError)}`)
+  private async download(context: Context, key: string, url: string): Promise<RuleUpdate> {
+    let rules = await this.fetchRules(url)
+    if (rules === null) {
+      const mirror = mirrorUrlOf(url)
+      if (mirror !== null && mirror !== url) {
+        rules = await this.fetchRules(mirror)
       }
     }
-  }
-
-  // github 源下载失败回退 jsdelivr 镜像。
-  // 与 ScriptUpdater.mirrorUrlOf（s5/b.f）同语义：gh 镜像必须带 '@' 分隔 branch/path。
-  private mirrorUrl(url: string): string | null {
-    return mirrorUrlOf(url)
-  }
-
-  async updateSubscription(context: Context, sub: RuleSubEntry): Promise<number> {
-    let body = await this.fetchText(sub.url)
-    if (body === null) {
-      const mirror = this.mirrorUrl(sub.url)
-      if (mirror !== null) {
-        body = await this.fetchText(mirror)
-      }
-    }
-    if (body === null) {
+    if (rules === null) {
       throw new Error('download failed')
     }
-    const parsed = parseAbpRules(body)
-    this.ensureDir(context)
-    const blockPath = `${this.subsDir(context)}/${sub.key}.block`
-    const allowPath = `${this.subsDir(context)}/${sub.key}.allow`
-    const blockFile = fileIo.openSync(blockPath,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-    try {
-      fileIo.writeSync(blockFile.fd, parsed.blocks.join('\n'))
-    } finally {
-      fileIo.closeSync(blockFile)
+    const settings = AppSettings.getInstance()
+    if (!settings.ruleSubscriptions.some((item: RuleSubEntry): boolean => item.key === key && item.url === url)) {
+      throw new Error('Subscription changed during download')
     }
-    const allowFile = fileIo.openSync(allowPath,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-    try {
-      fileIo.writeSync(allowFile.fd, parsed.allows.join('\n'))
-    } finally {
-      fileIo.closeSync(allowFile)
-    }
-    return parsed.count
+    const changed = RuleCache.write(context, key, rules.body)
+    settings.updateRuleSubEntry(key, rules.count, Date.now())
+    return { count: rules.count, changed: changed }
   }
 
-  // 响应码 200 且 Content-Type 为 text/plain 才落盘；UA Chrome/83
-  private async fetchText(url: string): Promise<string | null> {
+  private async fetchRules(url: string): Promise<DownloadedRules | null> {
     const request = http.createHttp()
     try {
       const response = await request.request(url, {
         method: http.RequestMethod.GET,
-        connectTimeout: 10000,
-        readTimeout: 30000,
+        connectTimeout: 5000,
+        readTimeout: 15000,
         usingCache: false,
-        header: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0 Safari/537.36' }
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
+        header: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4103.116 Safari/537.36' }
       })
-      if (response.responseCode !== 200) {
+      if (response.responseCode !== 200 || !(response.result instanceof ArrayBuffer)) {
         return null
       }
-      const mime = `${response.header['content-type'] ?? ''}`.toLowerCase()
-      if (mime !== '' && mime.indexOf('text/') < 0) {
+      const bytes = new Uint8Array(response.result)
+      const headers = response.header as Record<string, string>
+      let length = -1
+      let encoded = false
+      for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === 'content-length') {
+          length = Number(headers[name])
+        } else if (name.toLowerCase() === 'content-encoding') {
+          encoded = headers[name].toLowerCase() !== 'identity'
+        }
+      }
+      if (!encoded && length >= 0 && length !== bytes.length) {
         return null
       }
-      const body = response.result
-      return typeof body === 'string' ? body : null
+      return parseSubscription(new util.TextDecoder('utf-8').decodeToString(bytes))
     } catch (error) {
       return null
     } finally {
@@ -132,84 +115,40 @@ export class RuleSubManager {
     }
   }
 
-  // 预览页：读取本地规则文件逐行展示
   readSubLines(context: Context, key: string): string[] {
-    const lines: string[] = []
-    const paths = [`${this.subsDir(context)}/${key}.block`, `${this.subsDir(context)}/${key}.allow`]
-    for (let i = 0; i < paths.length; i++) {
-      try {
-        if (fileIo.accessSync(paths[i])) {
-          const content = fileIo.readTextSync(paths[i])
-          if (content !== '') {
-            const fileLines = content.split('\n')
-            for (let j = 0; j < fileLines.length; j++) {
-              if (fileLines[j] !== '') {
-                lines.push(fileLines[j])
-              }
-            }
-          }
-        }
-      } catch (error) {
-      }
+    try {
+      return RuleCache.read(context, key).split(/\r?\n/).filter((line: string): boolean => line.trim() !== '')
+    } catch (error) {
+      console.error(`read subscription failed: ${key}`)
+      return []
     }
-    return lines
   }
 
-  async removeSubFiles(context: Context, key: string): Promise<void> {    const paths = [`${this.subsDir(context)}/${key}.block`, `${this.subsDir(context)}/${key}.allow`]
-    for (let i = 0; i < paths.length; i++) {
-      try {
-        if (fileIo.accessSync(paths[i])) {
-          fileIo.unlinkSync(paths[i])
-        }
-      } catch (error) {
-      }
+  async removeSubFiles(context: Context, key: string): Promise<void> {
+    try {
+      RuleCache.remove(context, key)
+    } catch (error) {
+      console.error(`remove subscription failed: ${key}`)
     }
   }
 
   async loadEnabledInto(context: Context, subs: RuleSubEntry[], blocker: AdBlocker): Promise<void> {
     const lines: string[] = []
-    for (let i = 0; i < subs.length; i++) {
-      const sub = subs[i]
-      if (!sub.enabled) {
-        continue
-      }
-      const blockPath = `${this.subsDir(context)}/${sub.key}.block`
-      const allowPath = `${this.subsDir(context)}/${sub.key}.allow`
-      try {
-        if (fileIo.accessSync(blockPath)) {
-          const content = fileIo.readTextSync(blockPath)
-          if (content !== '') {
-            const blockLines = content.split('\n')
-            for (let j = 0; j < blockLines.length; j++) {
-              if (blockLines[j] !== '') {
-                lines.push(blockLines[j])
-              }
-            }
+    for (const sub of subs) {
+      if (sub.enabled) {
+        for (const line of this.readSubLines(context, sub.key)) {
+          if (!line.startsWith('[') && !line.startsWith('!')) {
+            lines.push(line.trim())
           }
         }
-      } catch (error) {
-      }
-      try {
-        if (fileIo.accessSync(allowPath)) {
-          const content = fileIo.readTextSync(allowPath)
-          if (content !== '') {
-            const allowLines = content.split('\n')
-            for (let j = 0; j < allowLines.length; j++) {
-              if (allowLines[j] !== '') {
-                lines.push(allowLines[j])
-              }
-            }
-          }
-        }
-      } catch (error) {
       }
     }
     blocker.setSubscriptionRules(lines)
   }
 
-  async maybeAutoUpdate(context: Context, subs: RuleSubEntry[], intervalDays: number): Promise<RuleSubEntry[] | null> {
+  async maybeAutoUpdate(context: Context, subs: RuleSubEntry[], intervalDays: number): Promise<boolean> {
     if (intervalDays <= 0 || this.updating) {
-      return null
+      return false
     }
     const spanMs = intervalDays * 24 * 60 * 60 * 1000
     const now = Date.now()
@@ -220,14 +159,15 @@ export class RuleSubManager {
       }
     }
     if (due.length === 0) {
-      return null
+      return false
     }
+    let changed = false
     this.updating = true
     try {
       for (let i = 0; i < due.length; i++) {
         try {
-          due[i].ruleCount = await this.updateSubscription(context, due[i])
-          due[i].lastUpdate = Date.now()
+          const result = await this.updateSubscription(context, due[i])
+          changed = result.changed || changed
         } catch (error) {
           const err = error as BusinessError
           console.error(`auto update sub failed: ${due[i].key}, ${err.message}`)
@@ -236,6 +176,6 @@ export class RuleSubManager {
     } finally {
       this.updating = false
     }
-    return due
+    return changed
   }
 }

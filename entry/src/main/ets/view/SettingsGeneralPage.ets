@@ -1123,7 +1123,8 @@ export struct SettingsGeneralPage {
 
   private passwordVaultGuideDialogId: number = -1
 
-  // 密码管理器引导（用户拍板：弹系统密码保险箱说明，不建五项子页）；
+  // 豁免：密码管理器入口展示系统密码保险箱说明，不建设原生密码库管理子页。
+  // 网页表单自动填充是独立能力，不由此豁免。
   // 弹窗样式 = 标准卡片
   @Builder
   PasswordVaultGuideDialog() {

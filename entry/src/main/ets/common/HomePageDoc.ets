@@ -364,7 +364,7 @@ const HOME_SEARCH_SCRIPT: string = '<script type="text/javascript">' +
 
 const HOME_SUGGESTION_SCRIPT: string = '<script type="text/javascript">' +
   'var OpenSuggestion=function(){function m(b){function a(c){c=c.target.value;' +
-  'try{window.uia.postMessage(JSON.stringify({action:106,text:c}))}catch(g){}}' +
+  'try{if(window.__uiaDocument)window.__uiaDocument.send("requestSuggestions",{text:c});else window.uia.postMessage(JSON.stringify({action:106,text:c}))}catch(g){}}' +
   'b.addEventListener("input",a);b.addEventListener("focus",a);document.addEventListener("click",function(c){b.contains(c.target)||k()},!1)}' +
   'function n(b){e.innerHTML="";if(b&&0!==b.length){d.style.display="block";f.classList.add(h);' +
   'for(var a=0;a<b.length;a++){var c=document.createElement("tr"),g=document.createElement("td");' +

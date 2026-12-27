@@ -1,6 +1,7 @@
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { AppContextHolder } from './Reader'
 import { BackupCrypto } from './BackupCrypto'
+import { writeAtomicText } from './AtomicText'
 
 export interface SyncTextOperation {
   id: string
@@ -51,27 +52,6 @@ export class WebDavJournal {
   }
 
   write(state: SyncTextState): void {
-    WebDavJournal.writeAtomic(this.path, JSON.stringify(state))
-  }
-
-  static writeAtomic(path: string, text: string): void {
-    const temporary = `${path}.next`
-    try {
-      const file = fs.openSync(temporary, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
-      try {
-        const bytes = BackupCrypto.utf8Encode(text)
-        if (fs.writeSync(file.fd, bytes.buffer) !== bytes.byteLength) {
-          throw new Error('Incomplete sync state write')
-        }
-        fs.fsyncSync(file.fd)
-      } finally {
-        fs.closeSync(file)
-      }
-      fs.renameSync(temporary, path)
-    } finally {
-      if (fs.accessSync(temporary)) {
-        fs.unlinkSync(temporary)
-      }
-    }
+    writeAtomicText(this.path, JSON.stringify(state))
   }
 }

@@ -5,6 +5,7 @@ import { BrowserDb } from './Database'
 import { DownloadRec } from './Types'
 import { DownloadEngine } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
+import { BlobDownloader } from './BlobDownloader'
 
 // 下载前确认弹层（可编辑文件名 + 文件大小 + 取消/下载）
 // 10003 已被 OPEN_DOWNLOADS_EVENT_ID 占用，取 10007（原 10003 冲突会串扰打开下载页）
@@ -17,6 +18,26 @@ interface PendingWebDownload {
 }
 
 export class DownloadCoordinator {
+  private linkUrl: string = ''
+  private linkName: string = ''
+  private linkTab: number = -1
+  private linkExpires: number = 0
+
+  rememberFilename(tabId: number, url: string, name: string): void {
+    const file = name.trim()
+    if (url === '' || url.length > 1048576 || !file || file === '.' || file === '..' ||
+      /[\\/\x00-\x1f]/.test(file) || file === 'undefined' || file === 'null') {
+      return
+    }
+    this.linkUrl = url
+    this.linkName = file
+    this.linkTab = tabId
+    this.linkExpires = Date.now() + 60000
+  }
+
+  private hasLink(url: string): boolean {
+    return url === this.linkUrl && Date.now() < this.linkExpires
+  }
   private static instance: DownloadCoordinator | null = null
   private db: BrowserDb = BrowserDb.getInstance()
   private saveDir: string = ''
@@ -95,8 +116,13 @@ export class DownloadCoordinator {
     if (this.saveDir === '') {
       return
     }
-    // blob: 源不进 HTTP 引擎，确认后经页面分片读取
-    if (item.getUrl().startsWith('blob:')) {
+    const url = item.getUrl()
+    const hasLink = this.hasLink(url)
+    const fileName = hasLink ? this.linkName : item.getSuggestedFileName()
+    if (url.startsWith('blob:')) {
+      const owner = BlobDownloader.getInstance().sourceTab(url)
+      const size = item.getTotalBytes()
+      const mime = item.getMimeType()
       try {
         item.cancel()
       } catch (error) {
@@ -105,17 +131,15 @@ export class DownloadCoordinator {
       this.emitConfirm({
         'kind': 'blob',
         'guid': '',
-        'url': item.getUrl(),
-        'fileName': item.getSuggestedFileName(),
-        'size': item.getTotalBytes(),
-        'mime': item.getMimeType()
+        'url': url,
+        'sourceTabId': owner >= 0 ? owner : (hasLink ? this.linkTab : -1),
+        'fileName': fileName,
+        'size': size,
+        'mime': mime
       })
       return
     }
     const guid = item.getGuid()
-    const url = item.getUrl()
-    // 文件名原样透传，可为空；为空时由弹窗兜底。
-    const fileName = item.getSuggestedFileName()
     const size = item.getTotalBytes()
     const mime = item.getMimeType()
     try {
@@ -130,6 +154,7 @@ export class DownloadCoordinator {
     })
     this.emitConfirm({
       'kind': 'web',
+      'sourceTabId': hasLink ? this.linkTab : -1,
       'guid': guid,
       'url': url,
       'fileName': fileName,

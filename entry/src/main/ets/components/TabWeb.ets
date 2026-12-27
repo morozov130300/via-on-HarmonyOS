@@ -29,11 +29,12 @@ import { RedirectControl } from '../common/RedirectControl'
 import { Reader, READER_THEME_COLORS } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
 import { BlobDownloader } from '../common/BlobDownloader'
+import { DOCUMENT_BRIDGE_JS, DocumentRegistry, DocumentCommandQueue, inDocument } from '../common/DocumentBridge'
 import { copyImageToPasteboard, saveImageToGallery, ensureImageVideoPermission } from '../common/ImageActions'
 import { GmBridge, gmSecret, gmFakeTampermonkeyJs, gmSandboxJs, GmRequireStore } from '../common/GmRuntime'
 import { FontStore } from '../common/FontStore'
 import { NetMonitor } from '../common/NetState'
-import { RemoteConfig } from '../common/RemoteConfig'
+import { skipsMediaDetection, skipsUserScripts } from '../common/SiteRules'
 import { ThemeColorCache } from '../common/ThemeColorCache'
 import { VideoOverlayState } from './VideoPlayerOverlay'
 import { TranslateState } from './TranslatePanel'
@@ -114,28 +115,41 @@ const GIF_PLACEHOLDER: Uint8Array = new Uint8Array([
   0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3B
 ])
 
-// 用户脚本桥：runAt 1=文档开始/2=DOMContentLoaded/4=load，
-// 经 window.uia.postMessage({action:101,runAt,from}) 回传主线程分发；
-// 附加 top=window.top===window 供 @noframes 脚本过滤 iframe。
-// 三段各自 try/catch 互不拖累，且不访问 documentElement：避免观察未就绪节点抛错中断后续阶段注册
-const USER_SCRIPT_BRIDGE_JS: string = '(function(){' +
-  'var e=function(r){try{window.uia.postMessage(JSON.stringify({action:101,runAt:r,from:location.href,top:window.top===window}))}catch(x){}};' +
-  'try{e(1)}catch(x){}' +
-  'try{if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){e(2)})}else{e(2)}}catch(x){}' +
-  'try{if(document.readyState!=="complete"){window.addEventListener("load",function(){e(4)})}else{e(4)}}catch(x){}' +
-  '})()'
-
 // @font-face ViaCustomFont + body 字体族 CSS（排除图标字体），__PATH__ 运行时替换
 const CUSTOM_FONT_JS: string = '(function(){var i=\'via_custom_font\';var f=\'@font-face{font-family:ViaCustomFont;font-display:swap;src:url("__PATH__")}body,body :not(.bi):not(.bx):not(.bxr):not(.docon):not(.fa):not(.fab):not(.fad):not(.fal):not(.far):not(.fas):not(.glyphicon):not(.icon):not(.la):not(.las):not(.material-icons):not(.material-icons-outlined):not(.material-icons-round):not(.material-icons-sharp):not(.material-icons-two-tone):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-symbols-sharp):not(.md):not(.typcn):not(.uni-btn-icon):not(.uni-icons):not(ion-icon):not(mat-icon):not(maticon):not(mdui-icon):not(i[data-feather]):not(span[data-feather]):not(i[class^="ri-"]):not(span[class^="ri-"]):not([class*="fa-"]):not([class*="mce-i-"]):not([class*=FONT]):not([class*=Font]):not([class*=ICON]):not([class*=Icon]):not([class*=arrow]):not([class*=font]):not([class*=icon]):not([class*=player]):not([class*=sf]){font-family:ViaCustomFont,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji"!important}\';var s=document.getElementById(i);if(s){s.innerHTML=f}else{s=document.createElement(\'style\');s.id=i;s.type=\'text/css\';s.innerHTML=f;(document.head||document.documentElement).appendChild(s)}})();'
 
 interface ScriptRunMsg {
-  action: number
+  request?: string
+  index?: number
+  lines?: string[]
+  stage?: number
+  main?: boolean
+  blocked?: boolean
+  failed?: number[]
+  indices?: number[]
+  url?: string
+  action: number | string
+  name?: string
+  document?: string
+  origin?: string
+  remove?: boolean
   runAt: number
   from: string
   // window.top===window，@noframes 脚本过滤 iframe 用（旧桥消息缺省视为顶层）
   top?: boolean
   // 自由复制（action 121）选中文本
   text?: string
+  active?: boolean
+  paused?: boolean
+  rate?: number
+  currentTime?: number
+  target?: string
+  duration?: number
+  width?: number
+  height?: number
+  priority?: number
+  area?: number
+  locked?: boolean
 }
 
 // ArkWeb ProtectedResourceType 实际取值（SDK component/web.d.ts declare enum ProtectedResourceType）。
@@ -169,9 +183,18 @@ const PICTURE_MODE_JS: string =
 class ViaBridge {
   handler: (msg: string) => void = (): void => {
   }
+  callHandler: (msg: string) => string = (_msg: string): string => 'null'
 
   postMessage(msg: string): void {
     this.handler(msg)
+  }
+
+  send(msg: string): void {
+    this.handler(msg)
+  }
+
+  call(msg: string): string {
+    return this.callHandler(msg)
   }
 }
 
@@ -194,6 +217,13 @@ export struct TabWeb {
   // 避免同一次请求（拦截器放行后继续走网络栈）在日志里记两遍
   private interceptRecordedAt: Map<string, number> = new Map()
   private viaBridge: ViaBridge = new ViaBridge()
+  private documents: DocumentRegistry = new DocumentRegistry()
+  private documentCommands: DocumentCommandQueue = new DocumentCommandQueue()
+  private activeVideoDocument: string = ''
+  private activeVideoTarget: string = ''
+  private activeVideoPriority: number = 0
+  private activeVideoArea: number = 0
+  private activeVideoPaused: boolean = true
   // window.via_gm GM_* 分派桥（每 tab 一实例）
   private gmBridge: GmBridge = new GmBridge()
   // Web 获焦时按键先经宿主分发再进网页
@@ -256,6 +286,10 @@ export struct TabWeb {
   }
 
   aboutToDisappear(): void {
+    this.tab.pageText.cancel()
+    this.documents.clear()
+    this.documentCommands.clear()
+    BlobDownloader.getInstance().releaseDocument(this.tab.id, '')
     emitter.off(HOME_FAVICON_UPDATED_EVENT_ID, this.onFaviconUpdated)
     emitter.off(HOME_DOC_REQUEST_EVENT_ID, this.onDocRequest)
     ContextMenuState.getInstance().hideIfOwner(this.ctxOwner())
@@ -589,6 +623,7 @@ export struct TabWeb {
     this.viaBridge.handler = (msg: string): void => {
       this.onViaMessage(msg)
     }
+    this.viaBridge.callHandler = (msg: string): string => this.callViaBridge(msg)
     // GM 桥宿主回调接线
     this.gmBridge.onSetClipboard = (data: string, type: string): void => {
       if (type !== 'text/plain' && type !== 'text' && type !== 'text/unicode') {
@@ -823,6 +858,8 @@ export struct TabWeb {
         .zoomAccess(true)
         .multiWindowAccess(true)
         .imageAccess(this.imageAllowedNow())
+        // ArkWeb 自动填充由系统密码保险箱提供；管理页面保持独立实现。
+        .enableAutoFill(true)
         .mixedMode(MixedMode.Compatible)
         .textZoomRatio(this.textZoomForTab(this.tab.isHomeShown() ? '' : this.tab.url))
         // 强制网页深色由全局夜间设置控制；主页文档不强制深色，
@@ -835,7 +872,7 @@ export struct TabWeb {
         .javaScriptProxy({
           object: this.viaBridge,
           name: 'uia',
-          methodList: ['postMessage'],
+          methodList: ['postMessage', 'send', 'call'],
           controller: this.tab.controller
         })
         // 划词菜单：默认项 + 自定义「翻译」开翻译面板
@@ -1451,7 +1488,8 @@ export struct TabWeb {
         // 进入全屏唤起视频播放器覆盖层
         .onFullScreenEnter((event: FullScreenEnterEvent) => {
           const state = VideoOverlayState.getInstance()
-          state.begin(this.tab, event.handler, this.getUIContext().getHostContext())
+          state.begin(this.tab, event.handler, this.getUIContext().getHostContext(),
+            (op: string, value: Object): void => this.dispatchActiveVideoCommand(op, value))
           if (event.videoWidth !== undefined && event.videoWidth > 0) {
             const vw = event.videoWidth
             const vh = event.videoHeight === undefined ? 0 : event.videoHeight
@@ -1475,7 +1513,7 @@ export struct TabWeb {
             // 记录**屏幕绝对坐标**；ArkUI GestureEvent.globalX/globalY 语义一致（见 gestureGlobalPoint）。
             // GestureEvent.timestamp 单位 μs，换算 ms 供速度窗口。
             const startPoint = this.gestureGlobalPoint(event)
-            this.onAutoHideTouch(0, startPoint[0], startPoint[1])
+            this.onAutoHideTouch(0, startPoint[0] - event.offsetX, startPoint[1] - event.offsetY)
             this.swipeNav.onDown(startPoint[0], startPoint[1], 0, this.directionBits())
           })
           .onActionUpdate((event: GestureEvent) => {
@@ -2206,8 +2244,7 @@ export struct TabWeb {
     const isMedia = mediaTypes.indexOf(resourceType) >= 0 || rangeFirst
     // 媒体白名单页（v.qq/youku/iqiyi/mgtv/bilibili/ximalaya/film.qq）
     // 已置白名单标记时不记录媒体类资源
-    const inWlr = RemoteConfig.getInstance().isInWlr(this.tab.url)
-    if (inWlr && isMedia) {
+    if (isMedia && skipsMediaDetection(hostOf(this.tab.url))) {
       return
     }
     // 记录去重时间戳：拦截器放行的请求随后仍会到达网络栈
@@ -2402,6 +2439,15 @@ export struct TabWeb {
       return false
     }
     const anchor = this.contextMenuAnchor(event.param.x(), event.param.y())
+    if (event.param.getInputFieldType() === 2) {
+      try {
+        event.result.requestPasswordAutoFill()
+      } catch (error) {
+        console.error('request password autofill failed')
+      }
+      event.result.closeContextMenu()
+      return true
+    }
     // 主页文档：收藏链接走主页收藏菜单；logo（via://bookmarks）、
     // 空白区域等非收藏元素一律不弹菜单
     if (this.homeDocAlive) {
@@ -3005,7 +3051,7 @@ export struct TabWeb {
   // 命中视频站白名单（youku/iqiyi/mgtv/qq）时
   // 跳过元素隐藏 CSS 注入，视频站不被干扰
   private injectBlockerCss(pageUrl: string): void {
-    if (RemoteConfig.getInstance().isInWlb(pageUrl)) {
+    if (hostOf(pageUrl) === 'challenges.cloudflare.com' || pageUrl.includes('/cdn-cgi/')) {
       return
     }
     const script = this.adBlocker.cssInjectScript(pageUrl)
@@ -3093,12 +3139,6 @@ export struct TabWeb {
       // 用户已确认自动进入（localStorage.__via_reader_enabled__）
       return Reader.checkState(this.tab).then((state: number) => {
         if (state === 5) {
-          // 白名单命中 →「不支持该网站」，不进入阅读
-          if (RemoteConfig.getInstance().isInWld(this.tab.url)) {
-            showViaToastOptions(this.getUIContext(), {
-              message: $r('app.string.site_not_supported')})
-            return false
-          }
           // 进阅读后写配色缓存，
           // 配色联动经 onPageThemeColor 回调宿主统一处理
           const themeColor = READER_THEME_COLORS[this.settings.readerTheme]
@@ -3122,9 +3162,7 @@ export struct TabWeb {
   }
 
   private expandFullText(): void {
-    // 白名单（v.qq.com/film.qq.com）豁免，不自动展开
-    if (!this.settings.autoExpandFullText || this.tab.incognito || this.tab.isHomePage() ||
-      RemoteConfig.getInstance().isInWls(this.tab.url)) {
+    if (!this.settings.autoExpandFullText || this.tab.incognito || this.tab.isHomePage()) {
       return
     }
     const js = '(function(){var k=/(展开全文|阅读全文|查看全文|显示全文|展开剩余|show more|read more|view more)/i;if(k.test(document.body?document.body.innerText:"")){var els=document.querySelectorAll("button,a,div,span,p");for(var i=0;i<els.length;i++){var t=(els[i].innerText||"").trim();if(t&&t.length<=10&&k.test(t)){els[i].click();break}}}})()'
@@ -3160,49 +3198,94 @@ export struct TabWeb {
     })
   }
 
-  // 网页 Clipboard API 补丁。平台没有宿主级剪贴板读写授权钩子，
-  // 因此该脚本只影响网页写入 API 和 copy 事件；原生选择菜单/宿主 pasteboard 不受它控制。
+  // 每个文档只安装一次。上下文菜单允许一次复制，询问时使用实际文档域名。
   private clipboardGuardJs(host: string): string {
     const mode = this.settings.siteClipboardMode(host)
-    if (mode === 2) {
-      return '(function(){if(window.__uia_clip_deny__)return;window.__uia_clip_deny__=!0;' +
-        'var permit=false,R=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
-        'try{var n=navigator,c=n.clipboard;if(c){["writeText","write"].forEach(function(k){' +
-        'var f=c[k];if(typeof f!=="function")return;c[k]=function(v){if(!permit)return R();' +
-        'permit=false;return f.call(c,v)}})}else{' +
-        'Object.defineProperty(n,"clipboard",{value:{writeText:R,write:R},configurable:!0})}}catch(e){}' +
-        'document.addEventListener("contextmenu",function(){permit=true},{passive:!0});' +
-        'document.addEventListener("mousedown",function(){permit=false},{passive:!0});' +
-        'document.addEventListener("copy",function(e){if(permit){permit=false;return}' +
-        'e.preventDefault();e.stopImmediatePropagation()},{capture:!0,passive:!1});})();'
-    }
-    if (mode === 3) {
-      // ArkWeb 的 confirm 回调返回 true 后由宿主调用 JsResult，写入仍交给原生 Clipboard API。
-      const promptMessage = JSON.stringify(`是否从 ${host} 复制文本？`)
-      return '(function(){if(window.__uia_clip_ask__)return;window.__uia_clip_ask__=!0;' +
-        'var M=' + promptMessage + ',inside=false,permit=false,deny=function(){return Promise.reject(new DOMException("NotAllowedError","NotAllowedError"))};' +
-        'var ask=function(){if(permit){permit=false;return true}return window.confirm(M)};' +
-        'var wrap=function(c,name){var original=c[name];if(typeof original!=="function")return;' +
-        'c[name]=function(v){if(!ask())return deny();inside=true;' +
-        'try{return original.call(c,v)}finally{inside=false}}};' +
-        'try{var c=navigator.clipboard;if(c){wrap(c,"writeText");wrap(c,"write")}}catch(e){}' +
-        'document.addEventListener("contextmenu",function(){permit=true},{passive:!0});' +
-        'document.addEventListener("mousedown",function(){permit=false},{passive:!0});' +
-        'document.addEventListener("copy",function(e){if(!inside&&!ask()){' +
-        'e.preventDefault();e.stopImmediatePropagation()}},{capture:!0,passive:!1})})();'
-    }
-    // 仅当引擎没有 navigator.clipboard 时安装 execCommand 兼容实现
-    return '(function(){if(navigator&&"clipboard"in navigator&&navigator.clipboard)return;' +
-      'if(window.__uia_clip_allow__)return;window.__uia_clip_allow__=!0;' +
-      'var e=function(t){return new Promise(function(ok,no){try{if(!document.hasFocus())' +
-      'return no(new Error("Document not focused"));var a=document.createElement("textarea");' +
-      'a.value=t;Object.assign(a.style,{position:"fixed",top:0,left:0,width:"1px",height:"1px",opacity:0});' +
-      'document.body.appendChild(a);a.select();var r=document.execCommand("copy");' +
-      'document.body.removeChild(a);r?ok():no(new Error("execCommand failed"))}catch(x){no(x)}})};' +
-      'var c={writeText:e,write:function(v){var a=Array.isArray(v)?v:[v];' +
-      'return Promise.all(a.flatMap(function(x){return(x.types||[]).indexOf("text/plain")>=0?' +
-      '[x.getType("text/plain").then(function(y){return y.text()})]:[]})).then(function(a){return e(a.join("\\n"))})}};' +
-      'try{Object.defineProperty(navigator,"clipboard",{value:c,configurable:!0})}catch(x){navigator.clipboard=c}})();'
+    const message = this.getUIContext().getHostContext()?.resourceManager
+      .getStringSync($r('app.string.clipboard_copy_from').id) ?? ''
+    return `(function(mode,prompt){
+      const restricted=mode===2||mode===3;
+      function denied(){return new DOMException('NotAllowedError','NotAllowedError')}
+      function install(win){
+        try{
+          const doc=win.document, nav=win.navigator, api=nav.clipboard;
+          if(!restricted&&api)return;
+          const key='__uia_clipboard_guard';
+          if(win[key]){win[key]();return}
+          let permit=false,asking=false;
+          function allow(){
+            if(!restricted)return true;
+            if(permit){permit=false;return true}
+            if(mode!==3||asking||!prompt)return false;
+            asking=true;
+            try{return win.confirm(prompt.replace('%DOMAIN%',win.location.hostname||win.location.origin||''))}
+            finally{asking=false}
+          }
+          if(restricted){
+            win[key]=function(){
+              if(doc[key]===doc.documentElement)return;
+              doc[key]=doc.documentElement;
+              permit=false;
+              doc.addEventListener('copy',e=>{if(!allow()){e.preventDefault();e.stopImmediatePropagation()}},true);
+              doc.addEventListener('contextmenu',()=>{permit=true});
+              doc.addEventListener('mousedown',()=>{permit=false});
+            };
+            win[key]();
+          }
+          const nativeText=api&&api.writeText&&api.writeText.bind(api);
+          const nativeWrite=api&&api.write&&api.write.bind(api);
+          async function text(value){
+            if(nativeText)return nativeText(value);
+            if(!restricted&&!doc.hasFocus())throw new Error('Document not focused');
+            const el=doc.createElement('textarea');
+            el.value=String(value);
+            el.style.cssText='position:fixed;left:-9999px;top:-9999px';
+            doc.body.appendChild(el);
+            try{
+              el.focus();el.select();permit=true;
+              if(!doc.execCommand('copy'))throw new Error('execCommand copy failed');
+            }finally{permit=false;doc.body.removeChild(el)}
+          }
+          async function plain(item){
+            const blob=await item.getType('text/plain');
+            if(blob.text)return blob.text();
+            return new Promise((resolve,reject)=>{
+              const reader=new FileReader();
+              reader.onload=()=>resolve(String(reader.result||''));
+              reader.onerror=reject;reader.readAsText(blob);
+            });
+          }
+          const wrapper={
+            async writeText(value){if(!allow())throw denied();return text(value)},
+            async write(items){
+              if(!allow())throw denied();
+              const parts=[];
+              for(const item of Array.isArray(items)?items:[items]){
+                if(item&&item.types&&item.getType&&item.types.includes('text/plain')){
+                  const part=plain(item);
+                  parts.push(restricted?part.catch(()=>''):part);
+                }
+              }
+              const values=await Promise.all(parts);
+              const content=(restricted?values.filter(Boolean):values).join('\\n');
+              if(content||!restricted)return text(content);
+              if(nativeWrite)return nativeWrite(items);
+              throw denied();
+            }
+          };
+          if(api)Object.assign(api,wrapper);
+          else try{Object.defineProperty(nav,'clipboard',{value:wrapper,configurable:true})}
+          catch(e){nav.clipboard=wrapper}
+        }catch(e){}
+      }
+      install(window);
+      if(restricted&&!document.__uia_clip_frames){
+        document.__uia_clip_frames=true;
+        function frame(el){if(el.tagName==='IFRAME'&&el.contentDocument)install(el.contentWindow)}
+        document.addEventListener('load',e=>frame(e.target),true);
+        for(const el of document.getElementsByTagName('iframe'))frame(el);
+      }
+    })(${mode},${JSON.stringify(message)});`
   }
 
   // 隐私设置注入脚本：defineProperty 只读属性，页面脚本无法读取真实值或提前缓存。
@@ -3233,7 +3316,7 @@ export struct TabWeb {
   private refreshPrivacyScripts(url: string): void {
     // 桥 JS 始终在文档开始注入，隐私脚本按需拼接；
     // 自定义字体同样在文档开始注入，首帧即按所选字体渲染
-    let script = this.buildPrivacyScript(url) + USER_SCRIPT_BRIDGE_JS
+    let script = this.buildPrivacyScript(url) + DOCUMENT_BRIDGE_JS
     if (this.settings.forceZoom) {
       script += FORCE_ZOOM_JS
     }
@@ -3395,44 +3478,195 @@ export struct TabWeb {
     return mime !== '' ? mime : 'text/html'
   }
 
-  // window.uia.postMessage 分发（101=注入用户脚本；108=翻译脚本被 CSP 拦截 → 弹翻译菜单）
   private onViaMessage(msg: string): void {
     try {
       const parsed = JSON.parse(msg) as ScriptRunMsg
-      if (parsed.action === 101) {
-        this.runUserScripts(parsed.runAt, parsed.from, parsed.top !== false)
-      } else if (parsed.action === 108) {
-        // CSP 拦截回落 → 百度/谷歌跳转菜单
+      const id = parsed.document ?? ''
+      const top = parsed.top !== false
+      const blobs = BlobDownloader.getInstance()
+      if (typeof parsed.action === 'string') {
+        if (typeof id !== 'string' || !/^\d{1,10}(-\d{1,10}){3}$/.test(id) || typeof parsed.from !== 'string') {
+          return
+        }
+        if (parsed.action === 'startDocument') {
+          if (top) {
+            this.tab.pageText.cancel()
+            blobs.releaseDocument(this.tab.id, '')
+            this.documentCommands.clear()
+          }
+          this.documents.register(id, parsed.from, top)
+          return
+        }
+        if (!this.documents.accepts(id, parsed.from, top)) {
+          return
+        }
+        if (parsed.action === 'frameUnload') {
+          if (top) {
+            this.tab.pageText.cancel()
+          }
+          this.documents.unload(id)
+          this.documentCommands.clearDocument(id)
+          if (this.activeVideoDocument === id) {
+            this.activeVideoDocument = ''
+            this.activeVideoTarget = ''
+            this.activeVideoPriority = 0
+            this.activeVideoArea = 0
+            this.activeVideoPaused = true
+          }
+          blobs.releaseDocument(this.tab.id, top ? '' : id)
+          return
+        }
+        if (parsed.action === 'pageText' && typeof parsed.request === 'string' &&
+          typeof parsed.index === 'number' && parsed.lines !== undefined) {
+          this.tab.pageText.receive(parsed.request, parsed.index, parsed.lines)
+          return
+        }
+        if (parsed.action === 'blobUrl' && typeof parsed.url === 'string') {
+          blobs.trackUrl(this.tab.id, id, top, parsed.url, parsed.remove === true)
+          return
+        }
+        if (parsed.action === 'updateDownloadFilename' && typeof parsed.url === 'string' &&
+          typeof parsed.name === 'string') {
+          DownloadCoordinator.getInstance().rememberFilename(this.tab.id, parsed.url, parsed.name)
+          return
+        }
+        if (parsed.action === 'videoState' && typeof parsed.paused === 'boolean') {
+          if (typeof parsed.target === 'string' && parsed.target !== '') {
+            const priority = typeof parsed.priority === 'number' ? parsed.priority : 0
+            const area = typeof parsed.area === 'number' ? parsed.area : 0
+            const currentTarget = this.activeVideoDocument === id && this.activeVideoTarget === parsed.target
+            const take = currentTarget || parsed.active === true || this.activeVideoDocument === '' ||
+              priority > this.activeVideoPriority ||
+              (priority === this.activeVideoPriority && !parsed.paused && this.activeVideoPaused) ||
+              (priority === this.activeVideoPriority && parsed.paused === this.activeVideoPaused && area > this.activeVideoArea)
+            if (take) {
+              this.activeVideoDocument = id
+              this.activeVideoTarget = parsed.target
+              this.activeVideoPriority = priority
+              this.activeVideoArea = area
+              this.activeVideoPaused = parsed.paused
+              VideoOverlayState.getInstance().syncPlaybackState(parsed.paused,
+                typeof parsed.rate === 'number' ? parsed.rate : 1,
+                typeof parsed.currentTime === 'number' ? parsed.currentTime : 0)
+            }
+          }
+          return
+        }
+        if (parsed.action === 'pictureInPicture' && typeof parsed.active === 'boolean') {
+          // API 26 的 ArkWeb 直接实现 W3C 画中画，状态由网页事件回传并同步到宿主。
+          VideoOverlayState.getInstance().syncPictureInPicture(parsed.active)
+          return
+        }
+        if (parsed.action === 'pictureInPictureError') {
+          VideoOverlayState.getInstance().syncPictureInPicture(false)
+          return
+        }
+      }
+      if (parsed.action === 'runScript' || parsed.action === 101) {
+        const source = this.tab.controller.getLastJavascriptProxyCallingFrameUrl()
+        if (!source || source !== parsed.from || ![1, 2, 4].includes(parsed.runAt)) {
+          return
+        }
+        if (parsed.action === 101 || this.documents.beginStage(id, parsed.runAt)) {
+          this.runUserScripts(parsed.runAt, source, top, id)
+        }
+      } else if (parsed.action === 'translate' || parsed.action === 108) {
         openTranslateMenu()
-      } else if (parsed.action === 106) {
-        // 主页页内搜索框输入 → 网络建议回推给页内 OpenSuggestion
+      } else if ((parsed.action === 'requestSuggestions' || parsed.action === 106) && top) {
         this.pushHomeSuggestions(typeof parsed.text === 'string' ? parsed.text : '')
-      } else if (parsed.action === 120) {
-        // blob 下载 chunk/end/error 分片回传
-        BlobDownloader.getInstance().onPageMessage(this.tab.id, msg)
-      } else if (parsed.action === 121) {
-        // 自由复制选中文本回传
+      } else if (parsed.action === 'blobDownload' || parsed.action === 120) {
+        blobs.onPageMessage(this.tab.id, msg)
+      } else if (parsed.action === 'freeSelect' || parsed.action === 121) {
         if (typeof parsed.text === 'string' && parsed.text !== '') {
           FreeSelectState.getInstance().open(parsed.text)
         }
       }
     } catch (error) {
+      return
     }
+  }
+
+  private callViaBridge(msg: string): string {
+    try {
+      const parsed = JSON.parse(msg) as ScriptRunMsg
+      const action = parsed.action
+      const id = parsed.document ?? ''
+      const top = parsed.top !== false
+      if (typeof action !== 'string' || typeof parsed.from !== 'string' ||
+        !/^\d{1,10}(-\d{1,10}){3}$/.test(id)) {
+        return 'null'
+      }
+      if (action === 'startDocument') {
+        if (top) {
+          this.tab.pageText.cancel()
+          BlobDownloader.getInstance().releaseDocument(this.tab.id, '')
+          this.documentCommands.clear()
+        }
+        this.documents.register(id, parsed.from, top)
+        return JSON.stringify(true)
+      }
+      if (!this.documents.accepts(id, parsed.from, top)) {
+        return 'null'
+      }
+      if (action === 'getScripts' && typeof parsed.stage === 'number' && parsed.url === parsed.from &&
+        typeof parsed.main === 'boolean' && parsed.main === top && typeof parsed.blocked === 'boolean') {
+        const scripts = this.buildUserScripts(parsed.stage, parsed.from, top)
+        return JSON.stringify(parsed.blocked ? [[], scripts] : [scripts, []])
+      }
+      if (action === 'takeCommand' && typeof parsed.request === 'string' && typeof parsed.origin === 'string') {
+        return this.documentCommands.take(parsed.request, id, parsed.origin)
+      }
+      if (action === 'finishUsers' && typeof parsed.stage === 'number' && parsed.failed !== undefined) {
+        const scripts = this.buildUserScripts(parsed.stage, parsed.from, top)
+        const retry: string[] = []
+        for (let i = 0; i < parsed.failed.length; i++) {
+          const index: number = parsed.failed[i]
+          if (Number.isInteger(index) && index >= 0 && index < scripts.length) {
+            retry.push(scripts[index])
+          }
+        }
+        return JSON.stringify(retry)
+      }
+      if (action === 'getSettings') {
+        return JSON.stringify((this.settings.clipboardState & 3) | (this.settings.disableWebRtc ? 4 : 0))
+      }
+      return 'null'
+    } catch (error) {
+      return 'null'
+    }
+  }
+
+  private dispatchActiveVideoCommand(op: string, value: Object): void {
+    const id = this.activeVideoDocument
+    const videoTarget = this.activeVideoTarget
+    if (id === '' || videoTarget === '') {
+      return
+    }
+    const origin = this.documents.originOf(id)
+    if (origin === '') {
+      return
+    }
+    const request = this.documentCommands.issue(id, origin, op, value, id, videoTarget)
+    const payload = JSON.stringify({ viaCommand: request, viaTarget: id })
+    const js = `(function visit(w){try{if(w.__uiaDocument&&w.__uiaDocument.id===${JSON.stringify(id)}){w.postMessage(${JSON.stringify(payload)},'*');return true}}catch(e){}for(let i=0;i<w.length;i++){try{if(visit(w[i]))return true}catch(e){}}return false})(window)`
+    this.tab.controller.runJavaScript(js).catch((): void => {
+      this.documentCommands.clearDocument(id)
+    })
   }
 
   // 非空非 file:// 才执行；runAt 1/2 时脚本站 host 注入假 Tampermonkey；
   // 每脚本 wrap = !script.unwrap，code 非空门，
   // 拼接顺序 = [wrap头] + 沙盒(脚本id, secret, grant) + 各 require 内容 + '\n\n' + code + [wrap尾]；
   // @noframes 脚本仅在顶层页面执行（isTop=false 即 iframe 上下文时跳过）
-  private runUserScripts(runAt: number, from: string, isTop: boolean): void {
-    if (from === '' || from.startsWith('file://')) {
+  private runUserScripts(runAt: number, from: string, isTop: boolean, id: string): void {
+    if (from === '' || from.startsWith('file://') || skipsUserScripts(hostOf(from))) {
       return
     }
     if (runAt === 1 || runAt === 2) {
       const scriptSiteHost = this.urlAuthority(from)
       if (scriptSiteHost.indexOf('greasyfork.org') >= 0 || scriptSiteHost.indexOf('userscript.zone') >= 0 ||
         scriptSiteHost.indexOf('openuserjs.org') >= 0 || scriptSiteHost.indexOf('sleazyfork.org') >= 0) {
-        this.tab.controller.runJavaScript(gmFakeTampermonkeyJs(gmSecret())).catch(() => {
+        this.tab.controller.runJavaScript(inDocument(id, gmFakeTampermonkeyJs(gmSecret()), isTop)).catch(() => {
         })
       }
     }
@@ -3482,10 +3716,47 @@ export struct TabWeb {
       if (wrap) {
         code += '\n})();'
       }
-      this.tab.controller.runJavaScript(code).catch((error: BusinessError) => {
+      this.tab.controller.runJavaScript(inDocument(id, code, isTop)).catch((error: BusinessError) => {
         console.error(`run user script failed: ${error.message}`)
       })
     }
+  }
+
+  private buildUserScripts(runAt: number, from: string, isTop: boolean): string[] {
+    if (from === '' || from.startsWith('file://') || skipsUserScripts(hostOf(from))) {
+      return []
+    }
+    const output: string[] = []
+    if (runAt === 1 || runAt === 2) {
+      const host = this.urlAuthority(from)
+      if (host.includes('greasyfork.org') || host.includes('userscript.zone') ||
+        host.includes('openuserjs.org') || host.includes('sleazyfork.org')) {
+        output.push(gmFakeTampermonkeyJs(gmSecret()))
+      }
+    }
+    for (const script of this.settings.userScripts) {
+      if (!script.enabled || (script.runAt & runAt) === 0 || (script.noframes && !isTop) || script.code === '') {
+        continue
+      }
+      const includes = parseJsonArray(script.includes)
+      if (!includes.some((pattern: string): boolean => globMatches(pattern, from))) {
+        continue
+      }
+      if (parseJsonArray(script.excludes).some((pattern: string): boolean => globMatches(pattern, from))) {
+        continue
+      }
+      let code = script.unwrap ? '' : '(function(){\n'
+      code += gmSandboxJs(String(script.id), gmSecret(), script.grantBits)
+      for (const requireUrl of parseJsonArray(script.requires)) {
+        code += GmRequireStore.getInstance().readCached(requireUrl) + '\n\n'
+      }
+      code += script.code
+      if (!script.unwrap) {
+        code += '\n})();'
+      }
+      output.push(code)
+    }
+    return output
   }
 
   // 取 URL 的 host:port（小写），非网络 URL 返回空串

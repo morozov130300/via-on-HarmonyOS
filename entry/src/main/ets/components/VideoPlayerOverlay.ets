@@ -104,6 +104,8 @@ export class VideoOverlayState {
   @Trace centerVisible: boolean = false
   @Trace centerText: string = ''
   @Trace centerIcon: number = CENTER_ICON_NONE
+  // 网页视频画中画由 ArkWeb 直接承载，记录系统小窗状态供宿主生命周期同步。
+  @Trace pictureInPictureActive: boolean = false
   // 速度 chip
   @Trace showChip: boolean = false
   @Trace chipText: string = '1.0X'
@@ -128,6 +130,8 @@ export class VideoOverlayState {
   videoLandscape: boolean = false // videoWidth > videoHeight
   duration: number = 0
   rate: number = 1.0
+  paused: boolean = false
+  currentTime: number = 0
 
   // ---- 手势 ----
   touchState: number = TOUCH_NONE
@@ -147,6 +151,7 @@ export class VideoOverlayState {
   private controller: webview.WebviewController | null = null
   private exitHandler: FullScreenExitHandler | null = null
   private appContext: Context | null = null
+  private commandHandler: ((op: string, value: Object) => void) | null = null
   settings: AppSettings = AppSettings.getInstance()
 
   private mainWindow(): window.Window | null {
@@ -155,14 +160,17 @@ export class VideoOverlayState {
   }
 
   // ---- 进入全屏 ----
-  begin(tab: TabItem, handler: FullScreenExitHandler, context: Context | undefined): void {
+  begin(tab: TabItem, handler: FullScreenExitHandler, context: Context | undefined,
+    commandHandler?: (op: string, value: Object) => void): void {
     if (this.active) {
       return
     }
     this.appContext = context === undefined ? null : context
+    this.commandHandler = commandHandler ?? null
     this.exitHandler = handler
     this.controller = tab.controller
     this.active = true
+    this.pictureInPictureActive = false
     this.locked = false
     this.touchState = TOUCH_NONE
     this.seekSeconds = 0
@@ -202,6 +210,7 @@ export class VideoOverlayState {
       this.configure(tab)
     }, 150)
   }
+
 
   private measureDisplay(): void {
     try {
@@ -281,6 +290,17 @@ export class VideoOverlayState {
   }
 
   // ---- 记录视频横竖 + 应用方向 ----
+  syncPlaybackState(paused: boolean, rate: number, currentTime: number): void {
+    this.paused = paused
+    this.rate = rate > 0 ? rate : this.rate
+    this.currentTime = Math.max(0, currentTime)
+    this.chipText = `${formatSpeed(this.rate)}X`
+  }
+
+  sendVideoCommand(op: string, value: Object): void {
+    this.commandHandler?.(op, value)
+  }
+
   setVideoSize(videoWidth: number, videoHeight: number): void {
     this.videoLandscape = videoWidth > videoHeight
     this.applyOrientation()
@@ -327,6 +347,7 @@ export class VideoOverlayState {
   toggleLock(): void {
     this.cancelHideTimer()
     this.locked = !this.locked
+    this.commandHandler?.('lock', this.locked)
     this.showControlsAutoHide()
     this.applyOrientation()
   }
@@ -593,7 +614,9 @@ export class VideoOverlayState {
 
   // ---- UP 提交 seek ----
   private commitSeek(): void {
-    if (this.controller !== null) {
+    if (this.commandHandler !== null) {
+      this.commandHandler('seek', this.seekSeconds)
+    } else if (this.controller !== null) {
       try {
         this.controller.runJavaScript(seekJs(this.seekSeconds)).catch(() => {
         })
@@ -608,7 +631,9 @@ export class VideoOverlayState {
   setSpeed(speed: number): void {
     this.rate = speed
     this.chipText = `${formatSpeed(speed)}X`
-    if (this.controller !== null) {
+    if (this.commandHandler !== null) {
+      this.commandHandler('rate', speed)
+    } else if (this.controller !== null) {
       try {
         this.controller.runJavaScript(speedJs(speed)).catch(() => {
         })
@@ -626,7 +651,9 @@ export class VideoOverlayState {
     }
     this.holding = true
     this.holdSavedRate = this.rate
-    try {
+    if (this.commandHandler !== null) {
+      this.commandHandler('hold', 2.0)
+    } else try {
       this.controller?.runJavaScript(holdJs(2.0)).catch(() => {
       })
     } catch (error) {
@@ -644,7 +671,9 @@ export class VideoOverlayState {
     }
     this.holding = false
     this.centerVisible = false
-    try {
+    if (this.commandHandler !== null) {
+      this.commandHandler('release', this.holdSavedRate)
+    } else try {
       this.controller?.runJavaScript(holdJs(0)).catch(() => {
       })
     } catch (error) {
@@ -713,6 +742,7 @@ export class VideoOverlayState {
     this.brightnessBase = -1.0
     this.cancelHideTimer()
     this.active = false
+    this.pictureInPictureActive = false
     this.centerVisible = false
     this.hideAllControls()
     this.locked = false
@@ -724,6 +754,11 @@ export class VideoOverlayState {
     }
     this.exitHandler = null
     this.controller = null
+    this.commandHandler = null
+  }
+
+  syncPictureInPicture(active: boolean): void {
+    this.pictureInPictureActive = active
   }
 }
 

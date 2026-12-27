@@ -1741,6 +1741,10 @@
       "value": "权限"
     },
     {
+      "name": "clipboard_copy_from",
+      "value": "是否从 %DOMAIN% 复制文本？"
+    },
+    {
       "name": "orig_dx",
       "value": "剪贴板"
     },

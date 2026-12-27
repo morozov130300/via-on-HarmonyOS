@@ -1,4 +1,4 @@
-import { fileIo } from '@kit.CoreFileKit'
+import { RuleCache } from './RuleCache'
 import { AppSettings, CustomEngineRec } from './Settings'
 import { SiteSetting, UserScriptRec, RuleSubEntry, parseUserScriptMeta } from './Types'
 import { CustomUaEntry } from './UaTable'
@@ -579,49 +579,7 @@ export class BackupSettings {
     return map
   }
 
-  // 订阅规则文件内容（rulesubs/<key>.block + .allow 合并行）
-  private static readRuleFile(context: Context, key: string): string {
-    const lines: string[] = []
-    const paths = [`${context.filesDir}/rulesubs/${key}.block`, `${context.filesDir}/rulesubs/${key}.allow`]
-    for (let i = 0; i < paths.length; i++) {
-      try {
-        if (fileIo.accessSync(paths[i])) {
-          const content = fileIo.readTextSync(paths[i])
-          if (content !== '') {
-            const parts = content.split('\n')
-            for (let j = 0; j < parts.length; j++) {
-              if (parts[j] !== '') {
-                lines.push(parts[j])
-              }
-            }
-          }
-        }
-      } catch (error) {
-      }
-    }
-    return lines.join('\n')
-  }
-
-  // 导入侧写订阅规则文件
-  private static writeRuleFile(context: Context, key: string, content: string): void {
-    try {
-      const dir = `${context.filesDir}/rulesubs`
-      try {
-        fileIo.accessSync(dir)
-      } catch (error) {
-        fileIo.mkdirSync(dir)
-      }
-      const path = `${dir}/${key}.block`
-      const file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-      try {
-        fileIo.writeSync(file.fd, content)
-      } finally {
-        fileIo.closeSync(file)
-      }
-    } catch (error) {
-      console.error(`write rule file failed: ${(error as Error).message}`)
-    }
-  }
+  // 订阅预览和备份共用同一份规则缓存。
 
   // 导出 settings.txt 全部内容；writeText 用于落盘附带文件
   // （script-*.txt 脚本代码、filters-*.txt 订阅规则、filters-custom.txt 自定义规则，
@@ -721,7 +679,7 @@ export class BackupSettings {
         continue
       }
       // 已添加订阅列表：启用中或已有规则文件的订阅视为已添加
-      const ruleContent = BackupSettings.readRuleFile(context, sub.key)
+      const ruleContent = RuleCache.read(context, sub.key)
       if (!sub.enabled && ruleContent === '' && (!forSync || sub.isPreset)) {
         continue
       }
@@ -1566,7 +1524,7 @@ export class BackupSettings {
           subsChanged = true
         }
         if (ruleContent !== '') {
-          BackupSettings.writeRuleFile(context, sub.key, ruleContent)
+          RuleCache.write(context, sub.key, ruleContent)
           sub.lastUpdate = lastUpdated
           subsChanged = true
         }
@@ -1579,7 +1537,7 @@ export class BackupSettings {
         const entry = new RuleSubEntry(key, title !== '' ? title : url, url, enabled, 0, lastUpdated, false)
         subscriptions.push(entry)
         if (ruleContent !== '') {
-          BackupSettings.writeRuleFile(context, key, ruleContent)
+          RuleCache.write(context, key, ruleContent)
         }
         subsChanged = true
       }

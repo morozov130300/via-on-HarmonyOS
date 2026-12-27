@@ -19,7 +19,7 @@ import { probePageIconCache } from '../common/FavIcons'
 import { notifyHomeFavsChanged } from '../common/HomePageDoc'
 import { hostOf } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
-import { RemoteConfig } from '../common/RemoteConfig'
+import { skipsMediaDetection, skipsUserScripts, skipsAdBlocking } from '../common/SiteRules'
 import { scriptPatternMatches } from '../common/ScriptMatch'
 import { isMenuId, MENU_DEFAULT_ORDER, menuIcon, menuLabel, menuSkinIconName,
   menuStateIcon, menuStateLabel, menuStateSkinIconName } from '../common/MenuItems'
@@ -825,7 +825,7 @@ export struct MenuSheet {
     if (!(url.startsWith('http://') || url.startsWith('https://'))) {
       return false
     }
-    if (RemoteConfig.getInstance().isInWls(url)) {
+    if (skipsUserScripts(hostOf(url))) {
       return false
     }
     return scriptPatternMatches(url, this.settings.userScripts)
@@ -3139,7 +3139,7 @@ export struct MenuSheet {
       this.homePageGuard()
       return
     }
-    if (RemoteConfig.getInstance().isInWlr(tab.url)) {
+    if (skipsMediaDetection(hostOf(tab.url))) {
       this.onClose()
       showViaToastOptions(this.getUIContext(), { message: $r('app.string.res_sniffer_unsupported')})
       return
@@ -3325,6 +3325,10 @@ export struct MenuSheet {
   // 标记广告：非 http(s) 提示（dc），随后注入选择器
   private markAd(): void {
     const tab = this.tabStore.current()
+    if (skipsAdBlocking(hostOf(tab.url))) {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.site_not_supported') })
+      return
+    }
     if (tab.isHomePage()) {
       this.homePageGuard()
       return

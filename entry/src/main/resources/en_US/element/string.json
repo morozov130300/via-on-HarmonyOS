@@ -1709,6 +1709,10 @@
       "value": "Permissions"
     },
     {
+      "name": "clipboard_copy_from",
+      "value": "Are you sure you want to copy text from %DOMAIN%?"
+    },
+    {
       "name": "orig_dx",
       "value": "Clipboard"
     },

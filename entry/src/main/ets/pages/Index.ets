@@ -62,7 +62,6 @@ import { hostOf, buildSearchUrl, isUrlLike, extractUrlsFromText } from '../commo
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
-import { RemoteConfig } from '../common/RemoteConfig'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
 import { wallpaperAlpha, systemBarDarkContent, resolveColorHex, homeWallpaperThrough, toolbarMotionBackgroundColor } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
@@ -84,9 +83,7 @@ const EXTERNAL_LINK_EVENT_ID = 10002
 const OPEN_DOWNLOADS_EVENT_ID = 10003
 // 双击返回显式退出；退出清除仅在显式退出时执行
 const EXIT_CLEAR_EVENT_ID = 10005
-// 抽取正文 innerText（阅读模式覆盖层；类名统一 uia-reader-body）
-const READ_ALOUD_EXTRACT_JS: string =
-  '(function(){try{var e=document.getElementsByClassName("uia-reader-body"),n=e.length>0?e[0].innerText:document.body.innerText;return JSON.stringify(n.split("\\n"))}catch(e){}})()'
+
 // 保存网页降级序列化：canvas 转 img data URL（跨域污染 catch 跳过）+ outerHTML
 const SAVE_PAGE_SERIALIZE_JS: string =
   '(function(){try{var cs=document.querySelectorAll("canvas");' +
@@ -1089,13 +1086,9 @@ struct Index {
     await manager.loadEnabledInto(context, this.settings.ruleSubscriptions, adBlocker)
     const updated = await manager.maybeAutoUpdate(
       context, this.settings.ruleSubscriptions, this.settings.ruleAutoUpdate)
-    if (updated === null) {
-      return
+    if (updated) {
+      await manager.loadEnabledInto(context, this.settings.ruleSubscriptions, adBlocker)
     }
-    for (let i = 0; i < updated.length; i++) {
-      this.settings.updateRuleSubEntry(updated[i].key, updated[i].ruleCount, updated[i].lastUpdate)
-    }
-    await manager.loadEnabledInto(context, this.settings.ruleSubscriptions, adBlocker)
   }
 
   // 接收分享文本的入口：
@@ -3184,6 +3177,11 @@ struct Index {
                     },
                     // 触摸事件全量喂竖滑状态机（action 0=down 1=up 2=move 3=cancel）
                     onAutoHideTouch: (action: number, x: number, y: number): void => {
+                      if (action === 0 && this.insets.gestureBottom > 0 &&
+                        y >= this.windowHeightVp() - this.insets.gestureBottom) {
+                        this.autoHideGesture.reset()
+                        return
+                      }
                       this.autoHideGesture.onTouch(action, x, y)
                     }
                   })
@@ -3767,12 +3765,6 @@ struct Index {
         this.syncSystemBarContentColor()
         return Reader.exitReader(tab)
       }
-      // 进入阅读前远程配置命中 → 「不支持该网站」，不执行阅读检查
-      if (RemoteConfig.getInstance().isInWld(tab.url)) {
-        showViaToastOptions(this.getUIContext(), {
-          message: $r('app.string.site_not_supported')})
-        return
-      }
       const themeColor = READER_THEME_COLORS[this.settings.readerTheme]
       return Reader.injectReaderScripts(tab).then(() => {
         return Reader.enterReader(tab, themeColor,
@@ -3896,21 +3888,11 @@ struct Index {
     const taskId = `ra${Date.now()}${Math.floor(Math.random() * 100000)}`
     const url = tab.url
     const title = tab.title
-    try {
-      tab.controller.runJavaScript(READ_ALOUD_EXTRACT_JS, (error: BusinessError, result: string) => {
-        if (error) {
-          console.error(`read aloud extract failed: ${error.code}`)
-          showViaToastOptions(this.getUIContext(), {
-            message: $r('app.string.read_aloud_cannot')})
-          return
-        }
+    tab.pageText.collect(tab.controller, (result: string): void => {
+      if (this.tabStore.current() === tab && tab.url === url) {
         this.submitReadAloud(taskId, url, title, result)
-      })
-    } catch (error) {
-      console.error('runJavaScript read aloud failed')
-      showViaToastOptions(this.getUIContext(), {
-        message: $r('app.string.read_aloud_cannot')})
-    }
+      }
+    })
   }
 
   // 切分句子 → 提交任务 → 播放 → Snackbar「开始朗读/查看」→ 显示悬浮控件

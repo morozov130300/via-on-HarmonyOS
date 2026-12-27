@@ -7,7 +7,7 @@ import { WebDavClient, WebDavError, webDavText } from './WebDav'
 import { AppSettings } from './Settings'
 import { AppContextHolder } from './Reader'
 import { syncWebDavData } from './WebDavDataSync'
-import { WebDavJournal } from './WebDavJournal'
+import { writeAtomicText } from './AtomicText'
 
 // 同步模式：自动合并、推送、合并、拉取。
 export enum SyncOpMode {
@@ -630,7 +630,7 @@ function writeSyncState(state: SyncStateFile): void {
     }
     o['operation'] = op
   }
-  WebDavJournal.writeAtomic(path, JSON.stringify(o))
+  writeAtomicText(path, JSON.stringify(o))
 }
 
 // ===== SHA-256（远端内容指纹） =====

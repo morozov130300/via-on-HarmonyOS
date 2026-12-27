@@ -10,6 +10,7 @@ export class UiInsets {
   private static instance: UiInsets | null = null
   @Trace top: number = 0
   @Trace bottom: number = 0
+  @Trace gestureBottom: number = 0
   // 三键导航贴侧避让宽度（vp）：沉浸式全屏 + 横屏时三键贴屏幕侧边，
   // 该键区不计入系统避让区，内容需按键区宽度整体避让。
   @Trace right: number = 0
@@ -31,6 +32,8 @@ export class UiInsets {
         ? sys.bottomRect.height
         : indicator.bottomRect.height
       this.bottom = uiContext.px2vp(bottomPx)
+      const gesture = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM_GESTURE)
+      this.gestureBottom = uiContext.px2vp(Math.max(gesture.bottomRect.height, indicator.bottomRect.height))
     } catch (error) {
       console.error('refresh insets failed')
     }

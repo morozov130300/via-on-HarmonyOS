@@ -1,4 +1,5 @@
 import { SearchEngineDef } from './SearchEngines'
+import { i18n } from '@kit.LocalizationKit'
 
 // 图片搜索共用稳定 ID，设置页与图片菜单使用同一张表。
 export const IMAGE_SEARCH_ENGINES: SearchEngineDef[] = [
@@ -16,5 +17,21 @@ export const IMAGE_SEARCH_ENGINES: SearchEngineDef[] = [
 ]
 
 export function availableImageSearchEngines(hidden: string[]): SearchEngineDef[] {
-  return IMAGE_SEARCH_ENGINES.filter((engine: SearchEngineDef): boolean => !hidden.includes(engine.key))
+  // 百度和 360 搜索仅在中国区域提供。区域读取失败时保守保留引擎，避免设置页因系统信息异常变空。
+  let chinaRegion = true
+  try {
+    const region = i18n.System.getSystemRegion().toUpperCase()
+    const language = i18n.System.getSystemLanguage().toLowerCase()
+    chinaRegion = region === 'CN' || (region === '' && language.startsWith('zh'))
+  } catch (error) {
+    chinaRegion = true
+  }
+  return IMAGE_SEARCH_ENGINES.filter((engine: SearchEngineDef): boolean => {
+    if (engine.id === -104 || engine.id === -105) {
+      if (!chinaRegion) {
+        return false
+      }
+    }
+    return !hidden.includes(engine.key)
+  })
 }

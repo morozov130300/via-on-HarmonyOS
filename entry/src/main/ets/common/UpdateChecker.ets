@@ -1,8 +1,8 @@
 import { bundleManager } from '@kit.AbilityKit'
 import { common, Want } from '@kit.AbilityKit'
 
-// 豁免项11：检查更新改用华为应用市场官方接口——不再连 Via 原作者服务器拉版本 JSON。
-// 应用市场内详情页自会显示本应用是否有新版本并提供更新入口；本端只负责拉起详情页。
+// 豁免：更新检查使用华为应用市场官方入口；不请求第三方版本 JSON。
+// 应用市场详情页负责显示版本状态并提供更新入口。
 export class UpdateChecker {
   // 拉起华为应用市场本应用详情页（ohos.want.action.appdetail +
   // store://appgallery.huawei.com/app/detail?id=<bundleName>，见 AppGallery Kit 文档）

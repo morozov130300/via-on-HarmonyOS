@@ -325,7 +325,7 @@ export class BackupManager {
     if (password !== null && uuid !== null && (flags & BackupManager.EXPORT_BIT_PASSWORDS) !== 0) {
       // PBKDF2WithHmacSHA1(password, salt=UTF-8(uuid), 10000, 256bit)
       const key = BackupCrypto.pbkdf2Sha1(password, BackupCrypto.utf8Encode(uuid), 10000, 32)
-      // 用户拍板豁免：本工程无密码数据，勾选 bit32 时导出不含密码条目，
+      // 豁免：本工程不维护原生密码库；勾选 bit32 时仍写入空密码载荷以保持备份格式兼容。
       // 仅写 CSV 表头以维持安卓端 pass.enc 格式可解析（真互通）
       const csv = 'name,url,username,password,note\n'
       const enc = await BackupCrypto.aesCbcEncrypt(key, BackupCrypto.utf8Encode(csv))
@@ -674,7 +674,7 @@ export class BackupManager {
   }
 
   // CSV（头 name,url,username,password,note）逐行入库。
-  // 本工程无密码表（豁免项4），以 uia_settings preferences 专用键存 JSON 数组（最接近的现有存储路径）。
+  // 豁免：本工程不维护原生密码表；导入的兼容条目暂存于 preferences，不代表网页自动填充已实现。
   private static async importPassCsv(csv: string): Promise<number> {
     const lines = csv.split('\n')
     const items: Record<string, Object>[] = []

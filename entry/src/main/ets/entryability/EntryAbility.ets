@@ -14,7 +14,6 @@ import { applyImmersiveWindow, applyWindowBackgroundColor } from '../common/Imme
 import { systemBarDarkContent } from '../common/ChromeColors';
 import { initReaderContext } from '../common/Reader';
 import { initGmRuntime } from '../common/GmRuntime';
-import { RemoteConfig } from '../common/RemoteConfig';
 import { ProxyManager } from '../common/ProxyConfig';
 import { DownloadEngine } from '../common/DownloadEngine';
 import { DownloadNotifier, DL_ACTION_PAUSE, DL_ACTION_RESUME } from '../common/DownloadNotifier';
@@ -155,10 +154,6 @@ export default class EntryAbility extends UIAbility {
     DownloadNotifier.getInstance().init(this.context);
     // 通知栏暂停/恢复按钮 → 引擎
     this.subscribeDownloadActions();
-    // 启动时抓取远程配置（60s 节流 + 文件缓存），应用到 RemoteConfig 单例；
-    // 失败静默降级默认值
-    RemoteConfig.getInstance().load(this.context).catch(() => {
-    });
     // 启动时机：读 proxy config → enabled 则启动应用级代理
     ProxyManager.getInstance().applyOnStartup(this.context);
     // NFC 前台分发注册所需 ElementName；

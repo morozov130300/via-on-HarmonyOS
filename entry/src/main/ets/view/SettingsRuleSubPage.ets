@@ -3,7 +3,7 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { RuleSubEntry, RULE_SUB_PRESETS } from '../common/Types'
 import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
-import { RuleSubManager } from '../common/RuleSubscriptions'
+import { RuleSubManager, RuleUpdate } from '../common/RuleSubscriptions'
 import { AdBlocker } from '../common/AdBlock'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
@@ -323,10 +323,11 @@ export struct SettingsRuleSubPage {
     }
     showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_a0q')})
     this.updating = true
-    RuleSubManager.getInstance().updateSubscription(context, sub).then((count: number) => {
-      this.settings.updateRuleSubEntry(sub.key, count, Date.now())
+    RuleSubManager.getInstance().updateSubscription(context, sub).then((result: RuleUpdate) => {
       this.syncFromSettings()
-      this.reloadBlocker()
+      if (result.changed) {
+        this.reloadBlocker()
+      }
       showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_a0k')})
     }).catch((error: BusinessError) => {
       console.error(`update sub failed: ${error.message}`)
@@ -357,10 +358,11 @@ export struct SettingsRuleSubPage {
     const manager = RuleSubManager.getInstance()
     let done = 0
     let succeeded = 0
+    let changed = false
     for (let i = 0; i < targets.length; i++) {
       const sub = targets[i]
-      manager.updateSubscription(context, sub).then((count: number) => {
-        this.settings.updateRuleSubEntry(sub.key, count, Date.now())
+      manager.updateSubscription(context, sub).then((result: RuleUpdate) => {
+        changed = result.changed || changed
         this.syncFromSettings()
         succeeded++
       }).catch((error: BusinessError) => {
@@ -369,7 +371,9 @@ export struct SettingsRuleSubPage {
         done = done + 1
         if (done === targets.length) {
           this.updating = false
-          this.reloadBlocker()
+          if (changed) {
+            this.reloadBlocker()
+          }
           const message = succeeded === targets.length
             ? $r('app.string.orig_a0k')
             : `规则更新完成：成功 ${succeeded}/${targets.length}，失败 ${targets.length - succeeded}`

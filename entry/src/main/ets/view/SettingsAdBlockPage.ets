@@ -1,6 +1,5 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
-import { RemoteConfig } from '../common/RemoteConfig'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
@@ -118,17 +117,14 @@ export struct SettingsAdBlockPage {
                 this.navPathStack.pushPathByName('ruleSub', '', true)
               }
             })
-            // 标志位开关（默认可见）控制第 5 项显隐
-            if (RemoteConfig.getInstance().autoExpandSwitchVisible) {
-              SettingCheckRow({
-                rowLabel: $r('app.string.orig_ia'), searchId: 'ssi_d_5',
-                rowDesc: $r('app.string.orig_ib'),
-                isChecked: this.settings.autoExpandFullText,
-                onCheckRow: (isOn: boolean) => {
-                  this.settings.setAutoExpandFullText(isOn)
-                }
-              })
-            }
+            SettingCheckRow({
+              rowLabel: $r('app.string.orig_ia'), searchId: 'ssi_d_5',
+              rowDesc: $r('app.string.orig_ib'),
+              isChecked: this.settings.autoExpandFullText,
+              onCheckRow: (isOn: boolean) => {
+                this.settings.setAutoExpandFullText(isOn)
+              }
+            })
           }
           .width('100%')
         }

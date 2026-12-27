@@ -29,7 +29,7 @@ export function freeSelectArmJs(): string {
     'try{var sel=window.getSelection();sel.removeAllRanges();' +
     'var rng=document.createRange();rng.selectNodeContents(block);sel.addRange(rng);text=String(sel);}catch(e){}' +
     'if(text===""){try{text=block.innerText||block.textContent||""}catch(e){}}' +
-    'try{window.uia.postMessage(JSON.stringify({action:121,text:text}))}catch(e){}' +
+    'try{if(window.__uiaDocument)window.__uiaDocument.send("freeSelect",{text:text});else window.uia.postMessage(JSON.stringify({action:121,text:text}))}catch(e){}' +
     'done();}' +
     'function done(){' +
     'if(window.__uiaFreeSelect){document.removeEventListener("touchend",window.__uiaFreeSelect,true);window.__uiaFreeSelect=null;}}' +

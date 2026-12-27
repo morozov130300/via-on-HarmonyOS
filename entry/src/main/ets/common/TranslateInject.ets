@@ -90,7 +90,7 @@ function googleIncludedLanguages(lang: string): string {
 // CSP 回落脚本（经 window.uia 桥回传宿主，action=108）。
 // 本端桥名统一为 uia，且宿主桥不校验 secret，故只需回传 JSON。
 function cspFallbackJs(): string {
-  return `window.uia.postMessage(JSON.stringify({action:108}))`
+  return `window.__uiaDocument?window.__uiaDocument.send("translate"):window.uia.postMessage(JSON.stringify({action:108}))`
 }
 
 // 谷歌页内翻译（Google element.js + showBanner）

@@ -1,4 +1,5 @@
 import { webview } from '@kit.ArkWeb'
+import { PageTextCollector } from './DocumentBridge'
 import { image } from '@kit.ImageKit'
 import { i18n } from '@kit.LocalizationKit'
 import { util } from '@kit.ArkTS'
@@ -104,6 +105,7 @@ export class TabItem {
   pendingLoad: string = ''
   prepareNavigation: ((url: string) => void) | undefined = undefined
   controller: webview.WebviewController
+  readonly pageText: PageTextCollector = new PageTextCollector()
   private closed: boolean = false
 
   constructor(id: number, incognito: boolean) {

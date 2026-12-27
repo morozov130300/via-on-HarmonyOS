@@ -8,7 +8,7 @@ import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS, 
 import { builtinEngineId } from './SearchEngines'
 import { BrowserDb } from './Database'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
-import { RemoteConfig } from './RemoteConfig'
+import { skipsAdBlocking } from './SiteRules'
 import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN } from './MenuItems'
 import { emitter } from '@kit.BasicServicesKit'
 import { fileShare } from '@kit.CoreFileKit'
@@ -450,8 +450,7 @@ export class AppSettings {
       this.adBlockBuiltin = await this.readBoolean('adBlockBuiltin', true)
       this.adBlockTotal = await this.readNumber('adBlockTotal', 0)
       this.adBlockSavedBytes = await this.readNumber('adBlockSavedBytes', 0)
-      // 键缺失时按远程 fl1 位开关取默认
-      this.autoExpandFullText = await this.readBoolean('autoExpandFullText', RemoteConfig.getInstance().isFl1AutoExpandEnabled())
+      this.autoExpandFullText = await this.readBoolean('autoExpandFullText', true)
       this.textZoom = await this.readNumber('textZoom', 100)
       // nightmode2 迁移：旧布尔 nightMode → 手动开(1)/跟随系统(2)
       const legacyNight = await this.readBoolean('nightMode', false)
@@ -2265,6 +2264,9 @@ export class AppSettings {
   }
 
   siteAdBlockEnabled(host: string): boolean {
+    if (skipsAdBlocking(host)) {
+      return false
+    }
     const site = this.getSiteSetting(host)
     if (site !== null && site.enabled && site.adBlockMode !== SITE_MODE_DEFAULT) {
       return site.adBlockMode === SITE_MODE_ON

@@ -194,6 +194,8 @@ export struct SyncPage {
   @Builder
   CloudPanel() {
     Column() {
+      // 豁免：保留 HarmonyOS 华为云同步；WebDAV 作为并存渠道，不替换此能力。
+      // 不提供旧 Via 云数据迁移入口。
       Text('书签、历史与设置将通过华为云空间在登录同一华为账号的设备间自动同步。')
         .fontSize(13)
         .fontColor($r('app.color.fg_secondary'))

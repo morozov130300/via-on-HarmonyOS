@@ -8,6 +8,7 @@ import { DownloadRec, DownloadStatus } from './Types'
 import { ENGINE_STATE_COMPLETED } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
 import { DownloadPaths } from './DownloadPaths'
+import { inDocument } from './DocumentBridge'
 
 // blob 下载分支：
 // blob: 下载经页面 fetch→Blob→分片 FileReader(readAsDataURL)→window.uia 桥(action 120)回传，
@@ -20,7 +21,13 @@ export const BLOB_TOAST_EVENT_ID: number = 10009
 const CHUNK_SIZE: number = 1048576
 const CHUNK_TIMEOUT_MS: number = 30000
 
+interface BlobOwner {
+  document: string
+  top: boolean
+}
+
 interface BlobTransfer {
+  document: string
   id: string
   url: string
   fileName: string
@@ -39,7 +46,8 @@ interface BlobTransfer {
 }
 
 interface BlobBridgeMsg {
-  action: number
+  action: number | string
+  document?: string
   id: string
   phase: string
   size?: number
@@ -52,6 +60,53 @@ export class BlobDownloader {
   private static instance: BlobDownloader | null = null
   private db: BrowserDb = BrowserDb.getInstance()
   private transfers: Map<string, BlobTransfer> = new Map<string, BlobTransfer>()
+  private owners: Map<number, Map<string, BlobOwner>> = new Map<number, Map<string, BlobOwner>>()
+
+  sourceTab(url: string): number {
+    for (const entry of this.owners.entries()) {
+      if (entry[1].has(url)) {
+        return entry[0]
+      }
+    }
+    return -1
+  }
+
+  trackUrl(tabId: number, document: string, top: boolean, url: string, remove: boolean): void {
+    if (!url.startsWith('blob:')) {
+      return
+    }
+    let entries = this.owners.get(tabId)
+    if (entries === undefined) {
+      if (remove) {
+        return
+      }
+      entries = new Map<string, BlobOwner>()
+      this.owners.set(tabId, entries)
+    }
+    if (!remove && !entries.has(url)) {
+      entries.set(url, { document: document, top: top })
+    } else if (remove && entries.get(url)?.document === document) {
+      entries.delete(url)
+    }
+  }
+
+  releaseDocument(tabId: number, document: string): void {
+    const entries = this.owners.get(tabId)
+    if (document === '') {
+      this.owners.delete(tabId)
+    } else if (entries !== undefined) {
+      for (const pair of entries.entries()) {
+        if (pair[1].document === document) {
+          entries.delete(pair[0])
+        }
+      }
+    }
+    for (const transfer of Array.from(this.transfers.values())) {
+      if (transfer.tabId === tabId && (document === '' || transfer.document === document)) {
+        this.fail(transfer, 5)
+      }
+    }
+  }
   private appContext: Context | null = null
 
   static getInstance(): BlobDownloader {
@@ -101,7 +156,9 @@ export class BlobDownloader {
       return
     }
     const id = `blob_${Date.now()}_${Math.floor(Math.random() * 1000000)}`
+    const owner = this.owners.get(tabId)?.get(url)
     this.transfers.set(id, {
+      document: owner?.document ?? '',
       id: id,
       url: url,
       fileName: fileName,
@@ -125,7 +182,12 @@ export class BlobDownloader {
     t.timerId = this.armTimeout(id)
     this.toastStart()
     try {
-      controller.runJavaScript(blobTransferJs(id, url)).catch(() => {
+      const js = inDocument(t.document, blobTransferJs(id, url), owner?.top ?? true)
+      controller.runJavaScript(js).then((result: string) => {
+        if (result === 'false') {
+          this.fail(t, 5)
+        }
+      }).catch(() => {
         this.fail(t, 1)
       })
     } catch (error) {
@@ -153,11 +215,12 @@ export class BlobDownloader {
     } catch (error) {
       return
     }
-    if (parsed.action !== 120) {
+    if (parsed.action !== 120 && parsed.action !== 'blobDownload') {
       return
     }
     const t = this.transfers.get(parsed.id)
-    if (t === undefined || t.finished || t.tabId !== tabId) {
+    if (t === undefined || t.finished || t.tabId !== tabId ||
+      (t.document !== '' && parsed.document !== t.document)) {
       return
     }
     switch (parsed.phase) {
@@ -363,7 +426,7 @@ function blobTransferJs(id: string, url: string): string {
   return '(function(){var T=' + JSON.stringify(id) + ',U=' + JSON.stringify(url) + ';' +
     'if(!window.__uiaBlob)window.__uiaBlob={};window.__uiaBlob[T]={stop:false};' +
     'var S=window.__uiaBlob[T];' +
-    'function send(o){try{window.uia.postMessage(JSON.stringify(o))}catch(e){}}' +
+    'function send(o){if(window.__uiaDocument)window.__uiaDocument.send("blobDownload",o);else window.uia.postMessage(JSON.stringify(o))}' +
     'fetch(U).then(function(r){return r.blob()}).then(function(b){' +
     'if(S.stop)return;' +
     'send({action:120,id:T,phase:"meta",size:b.size,mime:b.type||"application/octet-stream"});' +
