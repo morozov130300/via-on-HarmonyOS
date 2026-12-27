@@ -40,7 +40,6 @@ import { VideoOverlayState } from './VideoPlayerOverlay'
 import { TranslateState } from './TranslatePanel'
 import { openTranslateMenu } from './TranslateMenu'
 import { FreeSelectState } from './FreeSelectPanel'
-import { MARK_AD_INJECT_JS } from './MenuSheet'
 import { ContextMenuState, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
 import { freeSelectArmJs } from '../common/FreeSelect'
 import { AppIcon } from './AppIcon'
@@ -143,6 +142,8 @@ interface ScriptRunMsg {
   paused?: boolean
   rate?: number
   currentTime?: number
+  filter?: string
+  session?: string
   target?: string
   duration?: number
   width?: number
@@ -289,6 +290,7 @@ export struct TabWeb {
     this.tab.pageText.cancel()
     this.documents.clear()
     this.documentCommands.clear()
+    this.tab.marker.resetForDocument()
     BlobDownloader.getInstance().releaseDocument(this.tab.id, '')
     emitter.off(HOME_FAVICON_UPDATED_EVENT_ID, this.onFaviconUpdated)
     emitter.off(HOME_DOC_REQUEST_EVENT_ID, this.onDocRequest)
@@ -978,6 +980,9 @@ export struct TabWeb {
           this.tab.prepareNavigation = (url: string): void => {
             this.applyUa(url)
           }
+          this.tab.prepareBackNavigation = (url: string): void => {
+            this.applyBackForwardCache(url)
+          }
           this.setupSchemeHandler()
           this.applyAdvancedSettings()
           this.applyBackForwardCache(this.tab.url)
@@ -1019,6 +1024,7 @@ export struct TabWeb {
           }
         })
         .onPageBegin((event: OnPageBeginEvent) => {
+          this.tab.marker.stop()
           Logger.info('WebNavigation', `page begin url=${event.url} initialDocSeen=${this.initialDocSeen}`)
           // 主页文档：标签保持主页态（url 为空），只走主页相关的状态更新
           if (isHomeDocUrl(event.url)) {
@@ -2572,14 +2578,10 @@ export struct TabWeb {
     candidates.push(new CtxMenuEntry(22, $r('app.string.page_info'), (): void => {
       this.showPageInfo(link)
     }))
-    if (pageHttp && this.settings.siteAdBlockEnabled(hostOf(this.tab.url))) {
-      // 标记广告(23)：注入元素选择器（条件：广告拦截开启）
+    const pageHost = hostOf(this.tab.url)
+    if (pageHttp && this.settings.siteAdBlockEnabled(pageHost) && this.settings.siteJavaScriptEnabled(pageHost)) {
       candidates.push(new CtxMenuEntry(23, $r('app.string.mark_ad'), (): void => {
-        try {
-          this.tab.controller.runJavaScript(MARK_AD_INJECT_JS)
-        } catch (error) {
-          console.error('inject mark ad failed')
-        }
+        this.tab.marker.start()
       }))
     }
     if (selection !== '') {
@@ -3478,6 +3480,16 @@ export struct TabWeb {
     return mime !== '' ? mime : 'text/html'
   }
 
+  private registerDocument(id: string, from: string, top: boolean): void {
+    if (top) {
+      this.tab.pageText.cancel()
+      BlobDownloader.getInstance().releaseDocument(this.tab.id, '')
+      this.documentCommands.clear()
+      this.tab.marker.resetForDocument()
+    }
+    this.documents.register(id, from, top)
+  }
+
   private onViaMessage(msg: string): void {
     try {
       const parsed = JSON.parse(msg) as ScriptRunMsg
@@ -3489,12 +3501,7 @@ export struct TabWeb {
           return
         }
         if (parsed.action === 'startDocument') {
-          if (top) {
-            this.tab.pageText.cancel()
-            blobs.releaseDocument(this.tab.id, '')
-            this.documentCommands.clear()
-          }
-          this.documents.register(id, parsed.from, top)
+          this.registerDocument(id, parsed.from, top)
           return
         }
         if (!this.documents.accepts(id, parsed.from, top)) {
@@ -3506,6 +3513,11 @@ export struct TabWeb {
           }
           this.documents.unload(id)
           this.documentCommands.clearDocument(id)
+          if (top) {
+            this.tab.marker.resetForDocument()
+          } else {
+            this.tab.marker.unload(id)
+          }
           if (this.activeVideoDocument === id) {
             this.activeVideoDocument = ''
             this.activeVideoTarget = ''
@@ -3514,6 +3526,16 @@ export struct TabWeb {
             this.activeVideoPaused = true
           }
           blobs.releaseDocument(this.tab.id, top ? '' : id)
+          return
+        }
+        if (parsed.action === 'markerReady') {
+          this.tab.marker.bind(id, (op: string, value: Object): string => {
+            return this.dispatchMarkerCommand(id, op, value)
+          })
+          return
+        }
+        if (parsed.action === 'selectFilter' && typeof parsed.session === 'string' && typeof parsed.filter === 'string') {
+          this.tab.marker.updateSelector(id, parsed.session, parsed.filter)
           return
         }
         if (parsed.action === 'pageText' && typeof parsed.request === 'string' &&
@@ -3597,12 +3619,7 @@ export struct TabWeb {
         return 'null'
       }
       if (action === 'startDocument') {
-        if (top) {
-          this.tab.pageText.cancel()
-          BlobDownloader.getInstance().releaseDocument(this.tab.id, '')
-          this.documentCommands.clear()
-        }
-        this.documents.register(id, parsed.from, top)
+        this.registerDocument(id, parsed.from, top)
         return JSON.stringify(true)
       }
       if (!this.documents.accepts(id, parsed.from, top)) {
@@ -3652,6 +3669,24 @@ export struct TabWeb {
     this.tab.controller.runJavaScript(js).catch((): void => {
       this.documentCommands.clearDocument(id)
     })
+  }
+
+  private dispatchMarkerCommand(id: string, op: string, value: Object): string {
+    const origin = this.documents.originOf(id)
+    if (origin === '') {
+      return ''
+    }
+    const request = this.documentCommands.issue(id, origin, op, value, id)
+    const payload = JSON.stringify({ viaCommand: request, viaTarget: id })
+    // 跨域子帧的文档标识只能由接收端核对。消息按来源投递，命令由目标文档领取一次。
+    const js = `(function visit(w){
+      w.postMessage(${payload},${JSON.stringify(origin)});
+      for(let i=0;i<w.length;i++)visit(w[i]);
+    })(window)`
+    this.tab.controller.runJavaScript(js).catch((): void => {
+      this.documentCommands.cancel(request)
+    })
+    return request
   }
 
   // 非空非 file:// 才执行；runAt 1/2 时脚本站 host 注入假 Tampermonkey；

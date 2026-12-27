@@ -44,6 +44,7 @@ import { ReadAloudPanel } from '../components/ReadAloudPanel'
 import { ReadAloudFloat } from '../components/ReadAloudFloat'
 import { TranslatePanel, TranslateState } from '../components/TranslatePanel'
 import { FreeSelectPanel } from '../components/FreeSelectPanel'
+import { MarkerPanel } from '../components/MarkerPanel'
 import { freeSelectArmJs } from '../common/FreeSelect'
 import { AiPanel } from '../components/AiPanel'
 import { CopilotStore, AiAttachment } from '../common/CopilotStore'
@@ -1324,6 +1325,10 @@ struct Index {
       this.videoOverlay.requestExit()
       return true
     }
+    if (this.tabStore.current()?.marker.visible) {
+      this.tabStore.current().marker.stop()
+      return true
+    }
     // 翻译面板先关闭
     if (TranslateState.getInstance().visible) {
       TranslateState.getInstance().close()
@@ -1448,7 +1453,7 @@ struct Index {
   private pcOverlayOpen(): boolean {
     return this.showMenu || this.showSearch || this.showTabPanel || this.showFindBar || this.showAi ||
       this.showMediaList || this.downloadConfirm !== null || this.showReadAloudPanel ||
-      TranslateState.getInstance().visible
+      this.tabStore.current()?.marker.visible === true || TranslateState.getInstance().visible
   }
 
   // 主场景：无弹层且未进入设置等二级页
@@ -1467,6 +1472,10 @@ struct Index {
   // 关闭顶层弹层（顺序与 onBackPress 一致）
   private pcCloseTopOverlay(): void {
     if (ContextMenuState.getInstance().dismissTabMenu()) {
+      return
+    }
+    if (this.tabStore.current()?.marker.visible) {
+      this.tabStore.current().marker.stop()
       return
     }
     // 翻译面板：栈顶，最先关闭
@@ -3200,6 +3209,7 @@ struct Index {
                   }
                 }
               }
+              .onWillHide((): void => tab.marker.stop())
             }, (tab: TabItem) => `${tab.id}_${tab.webGeneration}`)
           }
           .scrollable(false)
@@ -3614,6 +3624,11 @@ struct Index {
 
       // 自由复制底部面板
       FreeSelectPanel()
+
+      // 网页标记阅读操作面板
+      if (this.ready && this.tabStore.current()) {
+        MarkerPanel({ state: this.tabStore.current().marker })
+      }
 
       if (this.snackbarText !== '') {
         Column() {

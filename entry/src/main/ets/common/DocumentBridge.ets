@@ -47,8 +47,90 @@ export const DOCUMENT_BRIDGE_JS: string = `;(function(){
     blobs.forEach(url=>send('blobUrl',{url}));
   }
   register();
-  window.addEventListener('pagehide',()=>send('frameUnload'));
-  window.addEventListener('pageshow',e=>{if(e.persisted)register()});
+  const markerSupported=/^https?:$/.test(location.protocol)&&window.origin!=='null';
+  let markerSession='',markerPaused=false,markerPreview=false,markerSelector='';
+  let markerCurrent=null,markerSelected=null,markerStyle=null,markerHiddenStyle=null;
+  const markerChildren=[];
+  function markerApply(selector,hidden){
+    if(!document.head)return;
+    if(!markerStyle&&!selector)return;
+    if(!markerStyle||!markerStyle.isConnected){markerStyle=document.createElement('style');markerStyle.id='__uia_marker__';document.head.appendChild(markerStyle)}
+    const text=selector?(selector+(hidden?'{display:none!important;}':'{outline:3px solid red!important;outline-offset:-3px!important;}')):'';
+    if(markerStyle.textContent!==text)markerStyle.textContent=text;
+  }
+  function markerSelectorFor(element,trail){
+    if(!element||trail.length>=3)return trail;
+    if(element.nodeName==='BODY'){trail.push('body');return trail}
+    const elementId=element.getAttribute&&element.getAttribute('id');
+    if(elementId&&document.getElementById(elementId)===element){trail.push('#'+CSS.escape(elementId));return trail}
+    let best='',count=Infinity;
+    for(const name of element.classList){
+      const n=document.getElementsByClassName(name).length;
+      if(n>0&&n<count){best=name;count=n;if(n===1)break}
+    }
+    if(best){trail.push('.'+CSS.escape(best));return trail}
+    let piece=CSS.escape(element.localName);
+    const parent=element.parentElement;
+    if(parent){
+      let same=[];try{same=Array.from(parent.children).filter(item=>item.localName===element.localName)}catch(e){}
+      if(same.length>1){const index=same.indexOf(element);if(index>=0)piece+=':nth-of-type('+(index+1)+')'}
+    }
+    trail.push(piece);
+    return markerSelectorFor(parent,trail);
+  }
+  function markerUpdate(element){
+    if(!element||element.nodeType!==1||!document.documentElement.contains(element))return;
+    markerSelected=element;
+    markerSelector=markerSelectorFor(element,[]).reverse().join('>');
+    markerApply(markerSelector,markerPreview);
+    send('selectFilter',{session:markerSession,filter:markerSelector});
+  }
+  function markerCapture(event){
+    if(!markerSession){markerCurrent=event.target;return}
+    if(!markerPaused&&event.target!==markerSelected&&(event.type==='touchstart'||event.type==='click')){
+      markerChildren.length=0;
+      markerUpdate(event.target);
+    }
+    if(event.cancelable)event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+  function markerClear(){markerPreview=false;markerSelector='';markerSelected=null;markerChildren.length=0;markerApply('',false)}
+  function markerHide(){
+    if(!markerSelector||!document.head)return;
+    if(!markerHiddenStyle){markerHiddenStyle=document.createElement('style');markerHiddenStyle.id='__uia_marker_hidden__';document.head.appendChild(markerHiddenStyle)}
+    markerHiddenStyle.textContent+=markerSelector+'{display:none!important;}';
+  }
+  function markerSetSession(session){
+    if(!markerSupported)return;
+    if(!!session!==!!markerSession){
+      for(const name of ['touchstart','touchend','touchmove','touchcancel','click','contextmenu']){
+        if(session)window.addEventListener(name,markerCapture,{capture:true,passive:false});
+        else window.removeEventListener(name,markerCapture,true);
+      }
+    }
+    markerSession=session;
+    markerPaused=false;
+    markerClear();
+    if(session)markerUpdate(markerCurrent);
+    markerCurrent=null;
+  }
+  function markerParent(){
+    if(!markerSelected||markerSelected===document.body||!markerSelected.parentElement)return;
+    markerChildren.push(markerSelected);
+    markerUpdate(markerSelected.parentElement);
+  }
+  function markerChild(){
+    if(!markerSelected)return;
+    const child=markerChildren.pop();
+    if(child&&child.parentElement===markerSelected)markerUpdate(child);
+    else{markerChildren.length=0;markerUpdate(markerSelected.firstElementChild)}
+  }
+  if(markerSupported){
+    for(const name of ['touchstart','contextmenu'])document.addEventListener(name,markerCapture,{capture:true,passive:true});
+    send('markerReady',{});
+  }
+  window.addEventListener('pagehide',()=>{markerSetSession('');send('frameUnload')});
+  window.addEventListener('pageshow',e=>{if(e.persisted){register();if(markerSupported)send('markerReady',{})}});
   window.addEventListener('message',event=>{
     const data=event.data;
     if((event.source===window.top||event.source===window)&&data&&typeof data.viaCommand==='string'&&
@@ -56,6 +138,17 @@ export const DOCUMENT_BRIDGE_JS: string = `;(function(){
       if(typeof data.viaTarget==='string'&&data.viaTarget!==id)return;
       const command=request('takeCommand',{request:data.viaCommand,origin:location.origin});
       if(!command||typeof command.op!=='string')return;
+      if(['mark','pauseMark','hide','clear','parent','child','preview'].indexOf(command.op)>=0){
+        if(command.op==='mark')markerSetSession(command.value===true?command.request:'');
+        else if(!markerSession)return;
+        else if(command.op==='pauseMark')markerPaused=command.value===true;
+        else if(command.op==='hide')markerHide();
+        else if(command.op==='clear')markerClear();
+        else if(command.op==='parent')markerParent();
+        else if(command.op==='child')markerChild();
+        else if(command.op==='preview'){markerPreview=command.value===true;markerApply(markerSelector,markerPreview)}
+        return;
+      }
       if(['state','toggle','rate','hold','release','seek','lock'].indexOf(command.op)>=0){
         watchVideos(document);
         let video=null;
@@ -189,7 +282,7 @@ export const DOCUMENT_BRIDGE_JS: string = `;(function(){
         node=document.createElement('script');
         const nonce=document.querySelector('script[nonce]');
         if(nonce)node.nonce=nonce.nonce;
-        node.textContent='document.currentScript.__uiaStarted=true;\n'+injected[i];
+        node.textContent='document.currentScript.__uiaStarted=true;\\n'+injected[i];
         (document.head||document.documentElement).appendChild(node);
       }catch(error){}
       if(!node||!node.__uiaStarted)injectFailed.push(i);
@@ -313,6 +406,10 @@ export class DocumentCommandQueue {
     }
     this.commands.delete(request)
     return JSON.stringify({ request: request, target: command.videoTarget, op: command.op, value: command.value })
+  }
+
+  cancel(request: string): void {
+    this.commands.delete(request)
   }
 
   clearDocument(document: string): void {

@@ -275,6 +275,11 @@ export class TabStore {
         }
       }
       try {
+        const entries = tab.controller.getBackForwardEntries()
+        const target = entries.getItemAtIndex(entries.currentIndex - 1)
+        if (target !== undefined) {
+          tab.prepareBackNavigation?.(target.historyUrl)
+        }
         tab.controller.backward()
         return true
       } catch (error) {

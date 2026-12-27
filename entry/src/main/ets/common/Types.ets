@@ -1,5 +1,6 @@
 import { webview } from '@kit.ArkWeb'
 import { PageTextCollector } from './DocumentBridge'
+import { MarkerState } from './MarkerState'
 import { image } from '@kit.ImageKit'
 import { i18n } from '@kit.LocalizationKit'
 import { util } from '@kit.ArkTS'
@@ -104,8 +105,10 @@ export class TabItem {
   initialDocCommitted: boolean = false
   pendingLoad: string = ''
   prepareNavigation: ((url: string) => void) | undefined = undefined
+  prepareBackNavigation: ((url: string) => void) | undefined = undefined
   controller: webview.WebviewController
   readonly pageText: PageTextCollector = new PageTextCollector()
+  readonly marker: MarkerState = new MarkerState()
   private closed: boolean = false
 
   constructor(id: number, incognito: boolean) {
