@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 // 定制页：
 // 上方实时预览（HomePage），底部「分类标签行」与「参数条目行」；
@@ -107,6 +108,7 @@ class CustomParam {
 
 @ComponentV2
 export struct SettingsCustomPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { horizontal: true })
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
@@ -895,7 +897,7 @@ export struct SettingsCustomPage {
   // 列数 = max(1, ceil(容器宽/56vp))。
   @Builder
   PaletteRow() {
-    Scroll() {
+    Scroll(this.edgeStretch.scroller) {
       Row() {
         // 项 0：默认
         this.PaletteCell('', PALETTE_DEFAULT)
@@ -906,6 +908,7 @@ export struct SettingsCustomPage {
         }, (colorHex: string) => colorHex)
       }
     }
+    .attributeModifier(this.edgeStretch)
     .scrollable(ScrollDirection.Horizontal)
     .width('100%')
     .height(96)

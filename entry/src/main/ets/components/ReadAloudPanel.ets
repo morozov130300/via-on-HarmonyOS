@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from './ViaToast'
 import { display } from '@kit.ArkUI'
 import { pasteboard } from '@kit.BasicServicesKit'
@@ -47,6 +48,7 @@ export struct ReadAloudPanel {
   onSpeedChanged: (speed: number) => void = () => {
   }
   private listScroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.listScroller })
   // 当前任务 id
   @State taskId: string | null = null
   // 当前句索引
@@ -316,7 +318,7 @@ export struct ReadAloudPanel {
           .padding({ top: 16, bottom: 16 })
           .clip(true)
           .scrollBar(BarState.Off)
-          .edgeEffect(EdgeEffect.None)
+          .attributeModifier(this.edgeStretch)
           .onScrollStart(() => {
             // 拖动 → 禁用自动滚动
             this.autoScrollUntil = -1

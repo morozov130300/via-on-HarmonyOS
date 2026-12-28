@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { HistoryRec } from '../common/Types'
@@ -48,6 +49,9 @@ class ClearGroup {
 
 @ComponentV2
 export struct HistoryPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), {
+    onEnd: (): void => this.loadNextPage()
+  })
   private db: BrowserDb = BrowserDb.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   // 容器页（RecordContainerPage）注入：返回拦截回调
@@ -141,7 +145,7 @@ export struct HistoryPage {
           .layoutWeight(1)
           .justifyContent(FlexAlign.Center)
         } else {
-          List({ space: 1 }) {
+          List({ space: 1, scroller: this.edgeStretch.scroller }) {
             // 官方约束：Repeat.virtualScroll 模式下 each 内禁止 if/else 条件渲染，
             // 违反导致节点复用映射失效、列表点击无响应（2dd1708 引入后真机复现）。
             // 分页数据量（每页 120）用普通 ForEach 全量渲染即可，header/item 二态分支保留。
@@ -163,11 +167,9 @@ export struct HistoryPage {
               }
             }, (row: HistoryRow) => row.isHeader ? `h${row.header}` : `r${row.item === null ? 0 : row.item.id}`)
           }
+          .attributeModifier(this.edgeStretch)
           .width('100%')
           .layoutWeight(1)
-          .onReachEnd(() => {
-            this.loadNextPage()
-          })
         }
         this.BottomBar()
       }

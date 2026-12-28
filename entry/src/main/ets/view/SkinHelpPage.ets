@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
@@ -10,6 +11,7 @@ import { skinHelpIcon, SKIN_HELP_MENU_ICONS, SKIN_HELP_UI_GROUPS } from '../comm
 // 点击任一图标复制其文件名并提示「已复制文本」。
 @ComponentV2
 export struct SkinHelpPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
@@ -76,7 +78,7 @@ export struct SkinHelpPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             this.SectionLabel($r('app.string.skin_help_ui'))
             ForEach(SKIN_HELP_UI_GROUPS, (group: string[]) => {
@@ -95,6 +97,7 @@ export struct SkinHelpPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       }

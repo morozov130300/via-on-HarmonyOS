@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { sloganText, AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -33,6 +34,7 @@ export struct SettingsAboutPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -161,6 +163,7 @@ export struct SettingsAboutPage {
         }
         .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

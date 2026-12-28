@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { fileIo, picker } from '@kit.CoreFileKit'
@@ -34,6 +35,8 @@ function persistScriptMeta(context: Context | undefined, script: UserScriptRec):
 // 添加菜单 [添加脚本 / 下载脚本 / 导入脚本]
 @ComponentV2
 export struct UserScriptsPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
+  private readonly updateStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
@@ -194,7 +197,7 @@ export struct UserScriptsPage {
           })
         } else {
           AppBarHeader({ bar: this.pageBar })
-          Scroll() {
+          Scroll(this.edgeStretch.scroller) {
             Column() {
             SettingCheckRow({
               rowLabel: $r('app.string.enable_script'),
@@ -275,11 +278,12 @@ export struct UserScriptsPage {
               }))
               }
             }, (script: UserScriptRec) => `${script.id}_${script.enabled}_${script.name}_${script.code.length}`)
+            }
+            .width('100%')
           }
-          .width('100%')
+          .attributeModifier(this.edgeStretch)
           .layoutWeight(1)
           .align(Alignment.Top)
-        }
         }
       }
       .width('100%')
@@ -308,7 +312,7 @@ export struct UserScriptsPage {
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.fg'))
-            Scroll() {
+            Scroll(this.updateStretch.scroller) {
               Column() {
                 ForEach(this.updateNames, (name: string, index: number) => {
                   Row({ space: 12 }) {
@@ -336,6 +340,7 @@ export struct UserScriptsPage {
               }
               .width('100%')
             }
+            .attributeModifier(this.updateStretch)
             .constraintSize({ maxHeight: 320 })
             .width('100%')
             Row() {

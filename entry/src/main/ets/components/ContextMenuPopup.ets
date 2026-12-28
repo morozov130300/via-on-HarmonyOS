@@ -3,6 +3,7 @@
 // 7=以图搜图 8=看图模式 14=编辑 15=删除 22=页面信息 23=标记广告 29=复制链接文本
 // 31=分享 32=排序 33=分享图片 34=扫描二维码 35=自由复制 36=更多选项 37=定制菜单
 // 38=下载图片 39=复制图片 40=二维码）；hiddenctxmenus 过滤与「更多选项」展开均按此 id 匹配。
+import { EdgeStretch } from '../common/EdgeStretch'
 import { UiaIcon } from './UiaIcon'
 
 export class CtxMenuEntry {
@@ -222,6 +223,7 @@ export class ContextMenuState {
 //   · 透明触摸层点空白关闭并拦截下层触摸；切换标签或宿主卸载时关闭。
 @ComponentV2
 export struct ContextMenuPopup {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private menu: ContextMenuState = ContextMenuState.getInstance()
   // 根层覆盖区的实测尺寸与窗口原点（vp）；覆盖区常驻，先于菜单完成测量
   @Local areaW: number = 0
@@ -299,7 +301,7 @@ export struct ContextMenuPopup {
           })
         // 展开方向容器：横向占卡片宽，纵向从根区一边贴到卡片贴触点的一边
         Column() {
-          Scroll() {
+          Scroll(this.edgeStretch.scroller) {
             Column() {
               ForEach(this.menu.entries, (entry: CtxMenuEntry) => {
                 Row() {
@@ -326,6 +328,7 @@ export struct ContextMenuPopup {
             }
             .width('100%')
           }
+          .attributeModifier(this.edgeStretch)
           .scrollBar(BarState.Off)
           .width('100%')
           .constraintSize({ maxHeight: this.cardMaxH() })

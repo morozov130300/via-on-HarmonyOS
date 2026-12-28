@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { UA_TABLE, UaDef, uaByKey, CustomUaEntry } from '../common/UaTable'
@@ -37,6 +38,7 @@ export struct UaPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -155,6 +157,7 @@ export struct UaPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

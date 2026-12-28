@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppSettings } from '../common/Settings'
 import { CopilotStore, AiSuggestion } from '../common/CopilotStore'
 import { AppBar, AppBarHeader } from '../components/AppBar'
@@ -12,6 +13,7 @@ import { ViaListDialog } from '../components/ViaListDialog'
 // 长按行 → [编辑/删除] 对话框；点击行 → 编辑页
 @ComponentV2
 export struct SettingsAiPromptsPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private store: CopilotStore = CopilotStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
@@ -111,7 +113,7 @@ export struct SettingsAiPromptsPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             // 空列表占位视图
             if (this.isEmpty) {
@@ -135,6 +137,7 @@ export struct SettingsAiPromptsPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

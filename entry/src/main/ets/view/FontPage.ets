@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { common } from '@kit.AbilityKit'
 import { picker } from '@kit.CoreFileKit'
@@ -18,6 +19,7 @@ import { ViaListDialog } from '../components/ViaListDialog'
 // 失败 toast「添加字体失败，错误码：%1$d」
 @ComponentV2
 export struct FontPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private settings: AppSettings = AppSettings.getInstance()
   private store: FontStore = FontStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
@@ -235,7 +237,7 @@ export struct FontPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        List() {
+        List({ scroller: this.edgeStretch.scroller }) {
           ForEach(this.entries, (entry: FontEntry) => {
             ListItem() {
               SettingRadioRow({
@@ -252,6 +254,7 @@ export struct FontPage {
             }
           }, (entry: FontEntry) => `${entry.name}_${this.settings.uiFont}_${this.fontTick}`)
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .divider({ strokeWidth: 0.5, color: $r('app.color.appbar_divider'), startMargin: 16, endMargin: 16 })

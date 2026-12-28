@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { formatTimeStamp } from '../common/DateFormat'
 import { NetworkLogEntry, TabItem } from '../common/Types'
@@ -44,6 +45,7 @@ const NET_LOG_FILTERS: NetLogFilterOption[] = [
 
 @ComponentV2
 export struct NetLogPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   // 滑动返回（每个页面包一层可滑容器）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
@@ -121,7 +123,7 @@ export struct NetLogPage {
             .layoutWeight(1)
             .justifyContent(FlexAlign.Center)
           } else {
-            List({ space: 0 }) {
+            List({ space: 0, scroller: this.edgeStretch.scroller }) {
               ForEach(this.tab.networkLogs.slice(Math.max(0, this.tab.networkLogs.length - 64)).reverse(), (entry: NetworkLogEntry) => {
                 if (this.isVisible(entry)) {
                   ListItem() {
@@ -174,6 +176,7 @@ export struct NetLogPage {
                 }
               }, (entry: NetworkLogEntry) => `${entry.id}-${entry.url}`)
             }
+            .attributeModifier(this.edgeStretch)
             .width('100%')
             .layoutWeight(1)
           }

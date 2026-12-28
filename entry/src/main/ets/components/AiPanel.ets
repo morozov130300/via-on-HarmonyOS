@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp, formatTimeStamp, pad2, relativeTimeLabel } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
 // AiPanel.ets —— AI 面板
@@ -90,6 +91,9 @@ export struct AiPanel {
   private settings: AppSettings = AppSettings.getInstance()
   private engine: AiEngine = new AiEngine()
   private scroller: Scroller = new Scroller()
+  private readonly threadsStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
+  private readonly messagesStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
+  private readonly chipsStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { horizontal: true })
 
   // ----- UI 状态（LiveData 对应）-----
   @Local page: number = 0
@@ -982,7 +986,7 @@ export struct AiPanel {
 
       // 主题列表
       if (this.threadRows.length > 0) {
-        List() {
+        List({ scroller: this.threadsStretch.scroller }) {
           ForEach(this.threadRows, (row: ThreadDisplay) => {
             ListItem() {
               Row() {
@@ -1030,6 +1034,7 @@ export struct AiPanel {
             }
           }, (row: ThreadDisplay) => `${row.thread.id}_${row.title}_${row.preview}_${row.time}`)
         }
+        .attributeModifier(this.threadsStretch)
         .width('100%')
         .layoutWeight(1)
         .scrollBar(BarState.Off)
@@ -1131,6 +1136,7 @@ export struct AiPanel {
             }
           }, (m: MsgDisplay) => m.id)
         }
+        .attributeModifier(this.messagesStretch)
         .width('100%')
         .layoutWeight(1)
         .scrollBar(BarState.Off)
@@ -1149,7 +1155,7 @@ export struct AiPanel {
 
       // chips 行
       if (this.chips.length > 0) {
-        Scroll() {
+        Scroll(this.chipsStretch.scroller) {
           Row({ space: 4 }) {
             ForEach(this.chips, (c: ChipDisplay) => {
               Text(c.label)
@@ -1170,6 +1176,7 @@ export struct AiPanel {
           }
           .padding({ left: 12, right: 12, top: 8, bottom: 8 })
         }
+        .attributeModifier(this.chipsStretch)
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
         .width('100%')

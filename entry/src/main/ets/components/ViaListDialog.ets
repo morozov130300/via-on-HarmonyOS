@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { ViaStandardDialog } from './ViaStandardDialog'
 import { UiaDialogButton } from './UiaDialogButton'
 
@@ -9,6 +10,7 @@ import { UiaDialogButton } from './UiaDialogButton'
 // 打开/关闭由调用方通过 getPromptAction().openCustomDialog / closeCustomDialog 控制。
 @ComponentV2
 export struct ViaListDialog {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Param title: ResourceStr = ''
   @Param message: ResourceStr = ''
   @Param @Require items: ResourceStr[] = []
@@ -70,7 +72,7 @@ export struct ViaListDialog {
           .width('100%')
           .padding({ left: 16, right: 16, top: 4, bottom: 4 })
       }
-      Scroll() {
+      Scroll(this.edgeStretch.scroller) {
         Column() {
           ForEach(this.items, (label: ResourceStr, index: number) => {
             if (this.isRadio) {
@@ -82,6 +84,7 @@ export struct ViaListDialog {
         }
         .width('100%')
       }
+      .attributeModifier(this.edgeStretch)
       .constraintSize({ maxHeight: 384 })
       .width('100%')
       if (this.actionLabel !== ('' as ResourceStr)) {

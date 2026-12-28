@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppSettings } from '../common/Settings'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarHeader } from '../components/AppBar'
@@ -15,6 +16,7 @@ export struct SettingsPage {
   private pageBar: AppBar = new AppBar()
   private searchController: TextInputController = new TextInputController()
   private settingsScroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.settingsScroller })
   private lastTitleTap: number = 0
   private titleTapCount: number = 0
   // 设置内搜索
@@ -208,6 +210,7 @@ export struct SettingsPage {
             .width('100%')
           }
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

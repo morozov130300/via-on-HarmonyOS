@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from './ViaToast'
 import { hostOf } from '../common/SearchEngines'
 import { DownloadCoordinator } from '../common/Downloads'
@@ -9,6 +10,7 @@ import { UiaIcon } from './UiaIcon'
 
 @ComponentV2
 export struct MediaListPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Param mediaUrls: string[] = []
   @Event onClose: () => void = () => {
   }
@@ -52,7 +54,7 @@ export struct MediaListPage {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
       } else {
-        List({ space: 1 }) {
+        List({ space: 1, scroller: this.edgeStretch.scroller }) {
           ForEach(this.mediaUrls, (url: string) => {
             ListItem() {
               Row({ space: 12 }) {
@@ -92,6 +94,7 @@ export struct MediaListPage {
             }
           }, (url: string) => url)
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
       }

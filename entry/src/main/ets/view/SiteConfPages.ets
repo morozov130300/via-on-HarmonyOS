@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings, FONT_ZOOM_PREVIEW } from '../common/Settings'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
@@ -100,6 +101,7 @@ export struct SiteConfDetailPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -265,6 +267,7 @@ export struct SiteConfDetailPage {
           .width('100%')
           .padding({ bottom: 20 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
@@ -859,6 +862,7 @@ export struct DesktopModePage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -946,6 +950,7 @@ export struct DesktopModePage {
           .width('100%')
           .padding({ bottom: 20 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
@@ -1175,6 +1180,7 @@ export struct UaExceptionPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -1305,6 +1311,7 @@ export struct UaExceptionPage {
           .width('100%')
           .padding({ bottom: 20 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
@@ -1586,6 +1593,7 @@ export struct ImageSettingPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -1726,6 +1734,7 @@ export struct ImageSettingPage {
           .width('100%')
           .padding({ bottom: 20 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
@@ -1950,6 +1959,7 @@ export struct JavaScriptSettingPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -2080,6 +2090,7 @@ export struct JavaScriptSettingPage {
           .width('100%')
           .padding({ bottom: 20 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

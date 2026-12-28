@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -37,6 +38,8 @@ export struct SettingsGeneralPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
+  private readonly exportStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -202,6 +205,7 @@ export struct SettingsGeneralPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
@@ -797,13 +801,14 @@ export struct SettingsGeneralPage {
       actions: this.exportDialogActions(),
       selectable: true
     }) {
-      Scroll() {
+      Scroll(this.exportStretch.scroller) {
         Column() {
           ForEach(SettingsGeneralPage.EXPORT_ITEMS, (label: string, index: number) => {
             this.ExportDataItem(label, index)
           }, (label: string) => label)
         }
       }
+      .attributeModifier(this.exportStretch)
       .width('100%')
       .constraintSize({ maxHeight: 384 })
     }

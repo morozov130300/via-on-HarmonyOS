@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { TabItem } from '../common/Types'
 import { showViaConfirm } from './ViaConfirmDialog'
 import { TabStore } from '../common/TabStore'
@@ -65,6 +66,9 @@ export struct SearchToolbar {
   private settings: AppSettings = AppSettings.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), {
+    scroller: this.scroller, horizontal: true
+  })
 
   private enginesInOrder(): SearchEngineDef[] {
     const locale = i18n.System.getSystemLanguage()
@@ -214,7 +218,7 @@ export struct SearchToolbar {
       }
       .listDirection(Axis.Horizontal)
       .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.None)
+      .attributeModifier(this.edgeStretch)
       .width('100%')
       .height(40)
       .padding({ left: 12, right: 12 })

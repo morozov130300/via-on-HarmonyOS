@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
@@ -16,6 +17,7 @@ class ShortcutItem {
 
 @ComponentV2
 export struct KeyboardShortcutsPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
@@ -50,7 +52,7 @@ export struct KeyboardShortcutsPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             ForEach(this.items, (item: ShortcutItem) => {
               Row() {
@@ -73,6 +75,7 @@ export struct KeyboardShortcutsPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

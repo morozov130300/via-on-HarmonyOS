@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { UserScriptRec } from '../common/Types'
 import { SettingCheckControl } from '../components/SettingRows'
 import { AppSettings } from '../common/Settings'
@@ -15,6 +16,7 @@ import { gmSecret, gmMenusJs, gmMenuInvokeJs } from '../common/GmRuntime'
 // 右上 + → 为该网址新建脚本编辑器
 @ComponentV2
 export struct WebScriptsPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Local private source: TabStore = TabStore.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
@@ -126,7 +128,7 @@ export struct WebScriptsPage {
           })
         } else {
           AppBarHeader({ bar: this.pageBar })
-          Scroll() {
+          Scroll(this.edgeStretch.scroller) {
             Column() {
             ForEach(this.matchedScripts(), (script: UserScriptRec) => {
               Row() {
@@ -155,6 +157,7 @@ export struct WebScriptsPage {
           }
             .width('100%')
           }
+          .attributeModifier(this.edgeStretch)
           .layoutWeight(1)
           .align(Alignment.Top)
           .width('100%')

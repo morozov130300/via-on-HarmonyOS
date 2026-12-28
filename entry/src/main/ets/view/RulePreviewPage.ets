@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { RuleSubManager } from '../common/RuleSubscriptions'
@@ -10,6 +11,7 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 // 规则行列表，点击行弹单行「预览」对话框（g6.n.l(W, line)）
 @ComponentV2
 export struct RulePreviewPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
@@ -32,7 +34,7 @@ export struct RulePreviewPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             if (this.lines.length === 0) {
               Text('暂无规则')
@@ -58,6 +60,7 @@ export struct RulePreviewPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

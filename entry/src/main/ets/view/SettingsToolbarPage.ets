@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
@@ -127,6 +128,8 @@ export struct SettingsToolbarPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
+  private readonly pickerStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -253,6 +256,7 @@ export struct SettingsToolbarPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
@@ -482,7 +486,7 @@ export struct SettingsToolbarPage {
       actions: dialogActions((): void => this.closeActionPicker(), (): void => this.saveActionPicker(),
         $r('app.string.save'))
     }) {
-      Scroll(this.scroller) {
+      Scroll(this.pickerStretch.scroller) {
         Column() {
           this.ActionRow(0)
           ForEach(ACTION_GROUPS, (group: ActionGroup) => {
@@ -499,6 +503,7 @@ export struct SettingsToolbarPage {
         }
         .width('100%')
       }
+      .attributeModifier(this.pickerStretch)
       .width('100%')
       .constraintSize({ maxHeight: 400 })
       .scrollBar(BarState.Auto)

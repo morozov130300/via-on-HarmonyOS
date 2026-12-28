@@ -11,6 +11,7 @@
 // 重置确认弹窗：标题「重置为默认设置」16sp 粗体、正文「你确定继续吗？」14sp、
 //   左下「取消」右下「重置」14sp #6f8de1 minWidth 56dp padding 16dp，
 //   弹窗背景圆角 18dp 描边 1dp #30808080 底色 #ffffff/#1c1b1d、dim 0.4。
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { AppBar, AppBarHeader } from '../components/AppBar'
@@ -327,6 +328,7 @@ export struct SettingsMenuPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -454,6 +456,7 @@ export struct SettingsMenuPage {
               this.onFlatMove(from, to)
             })
         }
+        .attributeModifier(this.edgeStretch)
         .columnsTemplate('1fr 1fr 1fr 1fr 1fr')
           .columnsGap(0)
           .rowsGap(0)

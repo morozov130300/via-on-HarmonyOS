@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { computeDialogWidthVp, dialogTransition } from './UiaDialogCard'
 import { UiaDialogButton } from './UiaDialogButton'
 
@@ -77,6 +78,7 @@ export struct ViaDialogInput {
 
 @ComponentV2
 export struct ViaStandardDialog {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Param title: ResourceStr = ''
   @Param items: ViaStandardDialogItem[] = []
   @Param actions: ViaStandardDialogAction[] = []
@@ -111,7 +113,7 @@ export struct ViaStandardDialog {
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
       if (this.items.length > 0) {
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             ForEach(this.items, (entry: ViaStandardDialogItem) => {
               Row({ space: this.selectable ? 24 : 0 }) {
@@ -138,6 +140,7 @@ export struct ViaStandardDialog {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .constraintSize({ maxHeight: this.maxListHeight })
         .width('100%')
       }

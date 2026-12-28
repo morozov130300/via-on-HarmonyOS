@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { common } from '@kit.AbilityKit'
@@ -16,6 +17,7 @@ import { SettingRadioRow } from '../components/SettingRows'
 // appbar 右侧 + 按钮 → 文件选择器（application/zip），失败 toast「加载皮肤失败」
 @ComponentV2
 export struct SkinPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private settings: AppSettings = AppSettings.getInstance()
   private store: SkinStore = SkinStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
@@ -158,7 +160,7 @@ export struct SkinPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        List() {
+        List({ scroller: this.edgeStretch.scroller }) {
           // 首项固定默认
           ListItem() {
             SettingRadioRow({
@@ -184,6 +186,7 @@ export struct SkinPage {
             }
           }, (entry: SkinEntry) => entry.name)
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .divider({ strokeWidth: 0.5, color: $r('app.color.appbar_divider'), startMargin: 16, endMargin: 16 })

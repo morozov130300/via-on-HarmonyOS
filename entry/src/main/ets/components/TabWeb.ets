@@ -2301,7 +2301,7 @@ export struct TabWeb {
     const host = hostOf(url)
     const text = host === '' ? message : `${host}\n${message}`
     showViaConfirm(this.getUIContext(), {
-      title: $r('app.string.app_name'),
+      title: $r('app.string.EntryAbility_label'),
       message: text,
       autoCancel: false,
       primaryButton: {
@@ -2340,7 +2340,7 @@ export struct TabWeb {
     const host = hostOf(this.tab.url)
     const prompt = host === '' ? '允许页面打开弹出窗口吗？' : `允许 ${host} 打开弹出窗口吗？`
     showViaConfirm(this.getUIContext(), {
-      title: $r('app.string.app_name'),
+      title: $r('app.string.EntryAbility_label'),
       message: prompt,
       autoCancel: false,
       primaryButton: {

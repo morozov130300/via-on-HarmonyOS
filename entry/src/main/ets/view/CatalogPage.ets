@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
@@ -65,6 +66,7 @@ const TAG_GLYPH: string = 'M6 0 L0 0 L0 7 L7 7 L7 1 Z M0 0 L2 0 L0 2 Z M5 1.5 A1
 
 @ComponentV2
 export struct CatalogPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   private tabStore: TabStore = TabStore.getInstance()
   // 滑动返回
@@ -86,7 +88,7 @@ export struct CatalogPage {
     NavDestination() {
       Column() {
         AppBarSpacer()
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             ForEach(CATALOG_ENTRIES, (entry: CatalogEntry) => {
               this.CatalogRow(entry)
@@ -94,6 +96,7 @@ export struct CatalogPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

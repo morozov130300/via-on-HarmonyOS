@@ -3161,17 +3161,9 @@ struct Index {
     // 根布局：全屏容器，网页铺满，
     // 顶栏/底栏悬浮其上，用 translationY 收放 —— 网页不位移，隐藏时自然扩到全屏。
     Stack() {
-      // 主页背景图由外壳全屏绘制，网页透明，
-      // 工具栏透明分支直接透出同一张图。
-      // 主页场景在此全屏画一次；HomePage 不再自绘（避免 cover 裁切不一致出现接缝）。
-      if (!this.isSettingsStackActive() && this.homeBackColorActive()) {
-        Column()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(this.homeBackColor())
-          .hitTestBehavior(HitTestMode.None)
-      }
-      if (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
+      // 主页和设置共用一张全窗壁纸，出入设置栈时保留已解码的图像。
+      if (this.barBgThrough() || (this.showSettingsBackground() &&
+        (this.settings.homeBgImage !== '' || this.homeCssBackgroundUrl() !== ''))) {
         Image(this.settings.startupWallpaper.current(this.settings.homeBgImage) ?? this.homeBackgroundImageUrl())
           .syncLoad(this.settings.startupWallpaper.current(this.settings.homeBgImage) !== undefined)
           .onDisAppear(() => this.settings.startupWallpaper.clear())
@@ -3181,21 +3173,23 @@ struct Index {
           // 标签面板弹出时壁纸一并 30px 模糊。
           .blur(this.showTabPanel && this.settings.isBlurEffect() ? this.getUIContext().px2vp(30) : 0)
           .hitTestBehavior(HitTestMode.None)
-        // 背景图不透明度遮罩随壁纸铺满全窗 —— 工具栏区域与视口统一，无色带接缝。
+        // 只模糊设置页覆盖的区域，左侧露出的壁纸保持主页效果。
+        if (this.showSettingsBackground() && this.settings.isBlurEffect()) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backdropBlur(30)
+            .translate({ x: this.homeWidthVp - this.settingsBackgroundWidth() })
+            .hitTestBehavior(HitTestMode.None)
+        }
+      }
+      // 纯色底和壁纸遮罩都贴着滑动边界揭示，转场完成时已经覆盖整个主页。
+      if (this.barBgThrough() || this.homeBackColorActive()) {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor(`#${wallpaperAlpha(this.settings)}000000`)
-          .hitTestBehavior(HitTestMode.None)
-      }
-      if (this.settings.isShowSettingsBackground()
-        && this.isSettingsStackActive()
-        && (this.settings.homeBgImage !== '' || this.homeCssBackgroundUrl() !== '')) {
-        Image(this.homeBackgroundImageUrl())
-          .width('100%')
-          .height('100%')
-          .objectFit(ImageFit.Cover)
-          .blur(this.settings.isShowSettingsBackground() && this.settings.isBlurEffect() ? 30 : 0)
+          .backgroundColor(this.barBgThrough() ? `#${wallpaperAlpha(this.settings)}000000` : this.homeBackColor())
+          .translate({ x: -this.settingsBackgroundWidth() })
           .hitTestBehavior(HitTestMode.None)
       }
       Navigation(this.mainNavStack) {
@@ -3333,9 +3327,8 @@ struct Index {
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
       // 主页（背景图或背景色）在下方的全屏底层绘制，此层透明透出
       .backgroundColor(this.settingsSwipeReveal.revealHome
-        || (this.settings.isShowSettingsBackground() && this.isSettingsStackActive())
-        || (!this.isSettingsStackActive() && (homeWallpaperThrough(this.tabStore.current(), this.settings)
-          || this.homeBackColorActive()))
+        || this.showSettingsBackground()
+        || (!this.isSettingsStackActive() && (this.barBgThrough() || this.homeBackColorActive()))
         ? Color.Transparent : $r('app.color.page_bg'))
       .hideTitleBar(true)
       .mode(NavigationMode.Stack)
@@ -3355,8 +3348,7 @@ struct Index {
 
       // 使用全局标题栏的页面在此处渲染，设置页的标题栏位于各自的目的页内。
       WithTheme({ colorMode: this.pageBar.colorMode }) {
-        AppBarHeader({ transparentBackground: !this.pageBar.closeButton && this.settings.isShowSettingsBackground()
-          && this.isSettingsStackActive() })
+        AppBarHeader({ transparentBackground: !this.pageBar.closeButton && this.showSettingsBackground() })
           .position({ x: 0, y: 0 })
       }
 
@@ -3919,6 +3911,18 @@ struct Index {
 
   private isSettingsStackActive(): boolean {
     return this.settingsStackVisible
+  }
+
+  private showSettingsBackground(): boolean {
+    return this.isSettingsStackActive() && this.settings.isShowSettingsBackground()
+  }
+
+  private settingsBackgroundWidth(): number {
+    if (!this.showSettingsBackground()) {
+      return 0
+    }
+    return this.settingsSwipeReveal.revealHome
+      ? this.homeWidthVp * (1 - this.settingsSwipeReveal.progress) : this.homeWidthVp
   }
 
   private homeCssBackgroundUrl(): string {

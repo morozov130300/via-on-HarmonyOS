@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { menuWidthVp } from '../common/MenuMetrics'
 import { curves, display } from '@kit.ArkUI'
 import { TabItem } from '../common/Types'
@@ -39,6 +40,7 @@ const PANEL_HEIGHT_CURVE: ICurve = curves.customCurve((t: number): number => {
 
 @ComponentV2
 export struct TabPanel {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Event onClose: () => void = () => {}
   private tabStore: TabStore = TabStore.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
@@ -202,7 +204,7 @@ export struct TabPanel {
       .hitTestBehavior(HitTestMode.None)
 
       Column() {
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             ForEach(this.tabStore.tabs, (tab: TabItem, index: number) => {
               // 行结构：水平布局，整行无内边距、无间距——
@@ -387,6 +389,7 @@ export struct TabPanel {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .height(this.panelMaxHeight)
         .align(Alignment.Bottom)

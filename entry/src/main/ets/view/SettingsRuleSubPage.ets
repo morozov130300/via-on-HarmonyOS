@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { RuleSubEntry, RULE_SUB_PRESETS } from '../common/Types'
@@ -28,6 +29,7 @@ export function relativeUpdateTime(ts: number): string {
 // 工具栏：＋新建（预设单选 + 自定义）、更新
 @ComponentV2
 export struct SettingsRuleSubPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
@@ -64,7 +66,7 @@ export struct SettingsRuleSubPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             Column() {
               Text($r('app.string.auto_update'))
@@ -135,6 +137,7 @@ export struct SettingsRuleSubPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { DownloadRec } from '../common/Types'
@@ -143,6 +144,7 @@ export struct DownloadPage {
   // 本页横向偏移由转场 delegate 驱动（含滑动返回）
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   private listScroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.listScroller })
   @Local slideOffset: string = '0'
   @Local items: DownloadRec[] = []
   @Local rows: DlRow[] = []
@@ -1412,7 +1414,7 @@ export struct DownloadPage {
             .width('100%')
             .layoutWeight(1)
             .scrollBar(BarState.Off)
-            .edgeEffect(EdgeEffect.Spring)
+            .attributeModifier(this.edgeStretch)
           }
           this.BottomBar()
         }

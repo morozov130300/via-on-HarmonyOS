@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { i18n } from '@kit.LocalizationKit'
 import { AppSettings } from '../common/Settings'
@@ -86,6 +87,7 @@ export struct SettingsSearchToolbarPage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -146,7 +148,7 @@ export struct SettingsSearchToolbarPage {
         AppBarHeader({ bar: this.pageBar })
         // 单一列表，[0]=开关行 [1]=「搜索引擎」分组头 [2..]=引擎行；
         // 仅索引不小于 2 的引擎行可拖拽，落下后保存顺序。
-        List() {
+        List({ scroller: this.scroller }) {
           ListItem() {
             SettingCheckRow({
               rowLabel: $r('app.string.orig_hn'), searchId: 'ssi_i6_1',
@@ -209,7 +211,7 @@ export struct SettingsSearchToolbarPage {
         }
         .width('100%')
         .layoutWeight(1)
-        .edgeEffect(EdgeEffect.Spring)
+        .attributeModifier(this.edgeStretch)
         .id('searchScroll_SettingsSearchToolbarPage')
         .onItemDragStart((event: ItemDragInfo, index: number) => {
           // index<2（开关/分组头）不可拖拽

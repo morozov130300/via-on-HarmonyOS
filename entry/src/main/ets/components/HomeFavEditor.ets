@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from './ViaToast'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
 import { display } from '@kit.ArkUI'
@@ -14,6 +15,7 @@ import { UiaIcon } from './UiaIcon'
 // ma.e1「管理收藏」底部弹层：v0（管理页）+ o（编辑页）双页（layout s.xml / z.xml 复刻）
 @ComponentV2
 export struct HomeFavEditor {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   // f1.k()：打开时主页首行收藏数（q4.U4 的 count）
   @Param homeFirstRow: number = 0
   @Event onClose: () => void = () => {}
@@ -181,7 +183,7 @@ export struct HomeFavEditor {
       .width('100%')
       .height(48)
       // RecyclerView：cols = max(fit, f1.k())，H padding 居中公式（v0.j3）
-      Grid() {
+      Grid(this.edgeStretch.scroller) {
         ForEach(this.favs, (item: HomeFavRec, index: number) => {
           GridItem() {
             FavManageCell({
@@ -216,6 +218,7 @@ export struct HomeFavEditor {
             this.onFavsChanged()
           })
       }
+      .attributeModifier(this.edgeStretch)
       .columnsTemplate(this.manageColumnsTemplate())
       .width('100%')
       .layoutWeight(1)

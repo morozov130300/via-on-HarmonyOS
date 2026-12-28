@@ -1,8 +1,10 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { SearchEngineDef } from '../common/SearchEngines'
 import { ViaStandardDialog } from './ViaStandardDialog'
 
 @ComponentV2
 export struct SearchEngineDialog {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Param @Require title: ResourceStr
   @Param @Require items: SearchEngineDef[]
   @Param @Require selectedKey: string
@@ -10,7 +12,7 @@ export struct SearchEngineDialog {
 
   build() {
     ViaStandardDialog({ title: this.title }) {
-      Scroll() {
+      Scroll(this.edgeStretch.scroller) {
         Column() {
           ForEach(this.items, (item: SearchEngineDef) => {
             Row({ space: 24 }) {
@@ -34,6 +36,7 @@ export struct SearchEngineDialog {
         }
         .width('100%')
       }
+      .attributeModifier(this.edgeStretch)
       .constraintSize({ maxHeight: 384 })
     }
   }

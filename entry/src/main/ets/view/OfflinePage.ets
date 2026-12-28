@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { fileSizeText } from '../common/FileSize'
 import { showViaToastOptions } from '../components/ViaToast'
@@ -28,6 +29,7 @@ class OfflineEntry {
 
 @ComponentV2
 export struct OfflinePage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private tabStore: TabStore = TabStore.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
   // 容器页（RecordContainerPage）注入：返回拦截回调
@@ -748,7 +750,7 @@ export struct OfflinePage {
             .justifyContent(FlexAlign.Center)
             .padding({ left: 32, right: 32 })
           } else {
-            List({ space: 1 }) {
+            List({ space: 1, scroller: this.edgeStretch.scroller }) {
               ForEach(this.visibleItems(), (entry: OfflineEntry) => {
                 ListItem() {
                   this.ItemRow(entry)
@@ -758,7 +760,7 @@ export struct OfflinePage {
             .width('100%')
             .layoutWeight(1)
             .scrollBar(BarState.Off)
-            .edgeEffect(EdgeEffect.Spring)
+            .attributeModifier(this.edgeStretch)
           }
           Divider()
             .strokeWidth(0.5)

@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { SettingCheckRow, SettingNavRow } from '../components/SettingRows'
@@ -39,6 +40,8 @@ export struct SettingsGesturePage {
   }
 
   private scroller: Scroller = new Scroller()
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
+  private readonly pickerStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -171,6 +174,7 @@ export struct SettingsGesturePage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
@@ -465,7 +469,7 @@ export struct SettingsGesturePage {
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
         .margin({ bottom: 6 })
 
-      Scroll(this.scroller) {
+      Scroll(this.pickerStretch.scroller) {
         Column() {
           ForEach(ACTION_PICKER_GROUPS, (group: ActionPickerGroup) => {
             Text(this.groupTitleText(group.titleKey))
@@ -481,6 +485,7 @@ export struct SettingsGesturePage {
         }
         .width('100%')
       }
+      .attributeModifier(this.pickerStretch)
       .width('100%')
       .constraintSize({ maxHeight: 400 })
       .scrollBar(BarState.Auto)

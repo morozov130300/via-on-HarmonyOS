@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -52,6 +53,7 @@ class FolderStackEntry {
 
 @ComponentV2
 export struct BookmarkPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private db: BrowserDb = BrowserDb.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
@@ -135,7 +137,7 @@ export struct BookmarkPage {
           if (this.query.trim() !== '' || this.visibleFolders().length + this.visibleBookmarks().length > 0) {
             this.SearchField()
           }
-          List({ space: 0 }) {
+          List({ space: 0, scroller: this.edgeStretch.scroller }) {
             ForEach(this.visibleFolders(), (folder: BookmarkFolderRec) => {
               ListItem() {
                 this.FolderRow(folder)
@@ -147,6 +149,7 @@ export struct BookmarkPage {
               }
             }, (item: BookmarkRec) => `b${item.id}_${item.title}`)
           }
+          .attributeModifier(this.edgeStretch)
           .width('100%')
           .layoutWeight(1)
           .onItemDragStart((event: ItemDragInfo, index: number) => {
@@ -1614,6 +1617,7 @@ struct NewFolderOverlay {
 // 移动至文件夹选择弹层（e0.Q3 → a8.b2 目录树等价：平铺 + 缩进）
 @ComponentV2
 struct FolderPickerOverlay {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Event onClose: () => void = () => {}
   @Event onPicked: (folderId: number) => void = (folderId: number) => {}
   @Local folders: BookmarkFolderRec[] = []
@@ -1657,7 +1661,7 @@ struct FolderPickerOverlay {
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
-        List() {
+        List({ scroller: this.edgeStretch.scroller }) {
           ListItem() {
             Text($r('app.string.bookmarks'))
               .fontSize(14)
@@ -1689,6 +1693,7 @@ struct FolderPickerOverlay {
             }
           }, (folder: BookmarkFolderRec) => `fp${folder.id}`)
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .height(260)
         .borderRadius(8)

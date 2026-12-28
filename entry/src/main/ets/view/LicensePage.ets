@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { common, Want } from '@kit.AbilityKit'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { AppBar, AppBarHeader } from '../components/AppBar'
@@ -37,6 +38,7 @@ const LICENSES: LicenseEntry[] = [
 
 @ComponentV2
 export struct LicensePage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
@@ -70,7 +72,7 @@ export struct LicensePage {
 
   @Builder
   Licenses() {
-    Scroll() {
+    Scroll(this.edgeStretch.scroller) {
       Column() {
         ForEach(LICENSES, (entry: LicenseEntry) => {
           Row() {
@@ -102,6 +104,7 @@ export struct LicensePage {
       }
       .width('100%')
     }
+    .attributeModifier(this.edgeStretch)
     .width('100%')
     .layoutWeight(1)
     .align(Alignment.Top)

@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaConfirm } from './ViaConfirmDialog'
 import { i18n } from '@kit.LocalizationKit'
 import { display } from '@kit.ArkUI'
@@ -379,6 +380,7 @@ class PanelCorners {
 
 @ComponentV2
 export struct SearchOverlay {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Event onClose: () => void = () => {}
   @Param initialText: string = ''
   // uiflags bit1：布局0/1 输入条贴顶、2/3 贴底
@@ -592,7 +594,7 @@ export struct SearchOverlay {
   // 贴底时条目自下往上堆叠（reverseLayout/stackFromEnd）。
   @Builder
   SuggestionList() {
-    Scroll() {
+    Scroll(this.edgeStretch.scroller) {
       Column() {
         ForEach(this.displayRows(), (row: SuggestRow, index: number) => {
           this.EntryRow(row, () => {
@@ -605,6 +607,7 @@ export struct SearchOverlay {
       .borderRadius(this.listRadius())
       .clip(true)
     }
+    .attributeModifier(this.edgeStretch)
     .width('100%')
     // 列表为 wrap 高；上限取屏高扣除输入条与 72dp 留白
     .constraintSize({ maxHeight: this.maxListHeight() })

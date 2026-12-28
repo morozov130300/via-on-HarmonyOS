@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { display, window } from '@kit.ArkUI'
 import { BookmarkRec, BookmarkFolderRec } from '../common/Types'
@@ -64,6 +65,7 @@ export class PickerEntry {
 
 @ComponentV2
 export struct BookmarkPickerDialog {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   // 初始文件夹（无参 → 根目录）
   @Param initialFolderId: number = 0
   // 选中书签后回调
@@ -216,7 +218,7 @@ export struct BookmarkPickerDialog {
           .textAlign(TextAlign.Center)
           .padding({ top: 32, bottom: 32 })
       } else {
-        List() {
+        List({ scroller: this.edgeStretch.scroller }) {
           ForEach(this.entries, (entry: PickerEntry) => {
             ListItem() {
               Row({ space: 12 }) {
@@ -256,6 +258,7 @@ export struct BookmarkPickerDialog {
             }
           }, (entry: PickerEntry) => `${entry.isFolder ? 'f' : 'b'}${entry.id}_${entry.isParent ? 'up' : ''}`)
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .scrollBar(BarState.Auto)

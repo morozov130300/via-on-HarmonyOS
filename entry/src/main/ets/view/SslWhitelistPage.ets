@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppSettings } from '../common/Settings'
 import { SSL_ROWS, SslRow } from '../common/SslWhitelist'
 import { AppBar, AppBarHeader } from '../components/AppBar'
@@ -7,6 +8,7 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 
 @ComponentV2
 export struct SslWhitelistPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
@@ -29,7 +31,7 @@ export struct SslWhitelistPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             ForEach(SSL_ROWS, (row: SslRow) => {
               SettingRadioRow({
@@ -44,6 +46,7 @@ export struct SslWhitelistPage {
           .width('100%')
           .padding({ bottom: 20 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

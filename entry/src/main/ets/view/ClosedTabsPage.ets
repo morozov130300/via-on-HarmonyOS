@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { ClosedTabEntry, ClosedTabsStore } from '../common/ClosedTabsStore'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -10,6 +11,7 @@ import { shareTextUrl } from '../common/LinkShare'
 
 @ComponentV2
 export struct ClosedTabsPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private tabStore: TabStore = TabStore.getInstance()
   private store: ClosedTabsStore = ClosedTabsStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
@@ -44,13 +46,14 @@ export struct ClosedTabsPage {
               .width('100%')
               .layoutWeight(1)
           } else {
-            List({ space: 0 }) {
+            List({ space: 0, scroller: this.edgeStretch.scroller }) {
               ForEach(this.items, (item: ClosedTabEntry) => {
                 ListItem() {
                   this.ItemRow(item)
                 }
               }, (item: ClosedTabEntry) => item.id)
             }
+            .attributeModifier(this.edgeStretch)
             .width('100%')
             .layoutWeight(1)
           }

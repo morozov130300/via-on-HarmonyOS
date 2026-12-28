@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { menuWidthVp } from '../common/MenuMetrics'
 import { showViaToastOptions } from './ViaToast'
 import { i18n } from '@kit.LocalizationKit'
@@ -81,6 +82,8 @@ export const MARK_AD_INJECT_JS: string = `(function(){if(window.__uia_mark_ad__)
 
 @ComponentV2
 export struct MenuSheet {
+  private readonly uaStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
+  private readonly foldersStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Event onClose: () => void = () => {}
   @Event onOpenHarmonyScan: () => void = () => {}
   @Event onOpenPage: (page: string) => void = (page: string) => {}
@@ -306,7 +309,7 @@ export struct MenuSheet {
           .width('100%')
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
           .margin({ bottom: 6 })
-        Scroll() {
+        Scroll(this.uaStretch.scroller) {
           Column() {
             ForEach(UA_TABLE, (choice: UaDef) => {
               Row({ space: 24 }) {
@@ -353,6 +356,7 @@ export struct MenuSheet {
           }
           .width('100%')
         }
+        .attributeModifier(this.uaStretch)
         .width('100%')
       }
       .width(computeDialogWidthVp())
@@ -1791,13 +1795,14 @@ export struct MenuSheet {
         .margin({ bottom: 4 })
       }
       // 列表（搜索态扁平过滤，树态跳过折叠后代；根目录为虚拟行 id 0），贴卡片底边（无 margin）
-      List() {
+      List({ scroller: this.foldersStretch.scroller }) {
         ForEach(this.abVisibleRows(), (row: AbFolderRow) => {
           ListItem() {
             this.AbFolderRowView(row)
           }
         }, (row: AbFolderRow) => `${row.id}_${row.level}_${row.hasChildren}_${row.expanded}_${this.abFolderId}_${this.abFolderSearch}`)
       }
+      .attributeModifier(this.foldersStretch)
       .width('100%')
       .layoutWeight(1)
       // ey 空态（空空如也…：16sp ae 色，centerInParent）
@@ -2234,7 +2239,7 @@ export struct MenuSheet {
   private addToDesktop(): void {
     const tab = this.tabStore.current()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const appName = context.resourceManager.getStringSync($r('app.string.app_name').id)
+    const appName = context.resourceManager.getStringSync($r('app.string.EntryAbility_label').id)
     this.scUrl = tab.isHomePage() ? '' : tab.url
     const rawTitle = tab.title.trim()
     this.scTitle = rawTitle !== '' ? rawTitle : appName

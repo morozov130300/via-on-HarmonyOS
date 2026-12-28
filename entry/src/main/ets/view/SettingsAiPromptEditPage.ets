@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -26,6 +27,7 @@ class PromptVariable {
 // AppBar 右上「保存」；标题「新建」/「编辑」；返回 = 未保存确认（保存并退出/退出）
 @ComponentV2
 export struct SettingsAiPromptEditPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private store: CopilotStore = CopilotStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
@@ -177,7 +179,7 @@ export struct SettingsAiPromptEditPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             // 标题输入框（hint「标题」）
             TextInput({ text: this.titleDraft, placeholder: $r('app.string.ai_title_label') })
@@ -236,6 +238,7 @@ export struct SettingsAiPromptEditPage {
           .width('100%')
           .padding({ left: 16, right: 16, top: 12 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -16,6 +17,7 @@ import { UiaIcon } from '../components/UiaIcon'
 // AppBar 菜单：[验证][保存]；返回 = 未保存确认（提示/修改的内容未保存…）
 @ComponentV2
 export struct SettingsAiProviderEditPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private store: CopilotStore = CopilotStore.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
@@ -285,7 +287,7 @@ export struct SettingsAiProviderEditPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             // 名称
             TextInput({ text: this.nameDraft, placeholder: $r('app.string.ai_title_label') })
@@ -412,6 +414,7 @@ export struct SettingsAiProviderEditPage {
           .width('100%')
           .padding({ left: 16, right: 16, top: 12 })
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)

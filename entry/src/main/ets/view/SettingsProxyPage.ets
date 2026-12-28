@@ -1,3 +1,4 @@
+import { EdgeStretch } from '../common/EdgeStretch'
 import { AppSettings } from '../common/Settings'
 import { ProxyManager } from '../common/ProxyConfig'
 import { dialogTransition } from '../common/Transitions'
@@ -14,6 +15,7 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 // 离开页面：config 有变化则保存；enabled 则 stop+start 重设，否则 stop
 @ComponentV2
 export struct SettingsProxyPage {
+  private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
@@ -56,7 +58,7 @@ export struct SettingsProxyPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        Scroll() {
+        Scroll(this.edgeStretch.scroller) {
           Column() {
             // 特性不支持时整页仅一行 Enable Proxy / Proxy is not supported.
             if (!this.manager.isSupported()) {
@@ -135,6 +137,7 @@ export struct SettingsProxyPage {
           }
           .width('100%')
         }
+        .attributeModifier(this.edgeStretch)
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
