@@ -3,14 +3,14 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { HistoryRec } from '../common/Types'
 import { BrowserDb } from '../common/Database'
 import { TabStore } from '../common/TabStore'
+import { faviconUrl } from '../common/RecordUrl'
+import { localDayStart, recentDayLabel, recordDateLabel } from '../common/DateFormat'
 import { AppIcon } from '../components/AppIcon'
 import { UiaIcon } from '../components/UiaIcon'
 import { RecordBackController } from './RecordTypes'
 import { UiInsets } from '../common/Immersive'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
-import { common } from '@kit.AbilityKit'
-import { systemShare } from '@kit.ShareKit'
-import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { shareTextUrl } from '../common/LinkShare'
 
 // 历史页：
 // - 日期分组头：今天/昨天/同年「MM月dd日 EEE」/跨年「yyyy年MM月dd日 EEE」
@@ -71,9 +71,9 @@ export struct HistoryPage {
   // 多选
   @Local selecting: boolean = false
   @Local selectedIds: number[] = []
-  // 长按行锚定（n.b3）
+  // 长按菜单对齐当前行。
   @Local menuRowId: number = -1
-  // 分组清除菜单（n.Y2）
+  // 分组清除菜单
   @Local clearMenuOpen: boolean = false
   @Local clearGroupsCache: ClearGroup[] = []
   // favicon 加载失败回退
@@ -187,7 +187,7 @@ export struct HistoryPage {
           UiaIcon({ icon: $r('app.media.uia_skin_ic_history'), iconSize: 22, iconColor: $r('app.color.fg'),
             iconName: 'ic_history', syncSkin: true })
         } else {
-          Image(this.faviconUrl(item.url))
+          Image(faviconUrl(item.url))
             .width(22)
             .height(22)
             .objectFit(ImageFit.Contain)
@@ -295,7 +295,7 @@ export struct HistoryPage {
     .height(24)
   }
 
-  // 长按菜单（n.b3：[后台打开 af/新标签打开 ag/删除 x/复制链接 s/分享 at]）
+  // 长按菜单支持后台打开、新标签打开、删除、复制链接和分享。
   @Builder
   RowMenu(item: HistoryRec) {
     Column() {
@@ -324,7 +324,7 @@ export struct HistoryPage {
         }
       })
       this.MenuItem('分享', (): void => {
-        this.shareUrl(item.url)
+        shareTextUrl(item.url, this.getUIContext(), 'share history url failed')
       })
     }
     .width(200)
@@ -433,7 +433,7 @@ export struct HistoryPage {
       })
   }
 
-  // 分组清除菜单（n.Y2：[所有时间/过去 7 天/今天和昨天/今天/过去一小时] 倒序，0 计数跳过）
+  // 按时间范围从大到小展示，跳过没有记录的分组。
   @Builder
   ClearGroupsMenu() {
     Column() {
@@ -562,7 +562,7 @@ export struct HistoryPage {
     this.selectedIds = next
   }
 
-  // 批量删除确认（n.q3：1 条 →「这将删除 %1$s。」(fy)，多条 →「选中的 %1$d 个项目将被删除。」(mh2.a)）
+  // 批量删除时，单条显示名称，多条显示数量。
   private confirmDeleteSelected(): void {
     if (this.selectedIds.length === 0) {
       return
@@ -634,7 +634,7 @@ export struct HistoryPage {
     })
   }
 
-  // 分组清除（th1.g3：标题=分组名、正文「这将清空%1$s的历史记录。」(kn)、单按钮「清空」）
+  // 以分组名为标题，确认后清空该时段的历史记录。
   private confirmClearGroup(group: ClearGroup): void {
     showViaConfirm(this.getUIContext(), {
       title: group.name,
@@ -659,14 +659,14 @@ export struct HistoryPage {
     return this.items
   }
 
-  // 日期分组行（v8.b/v8.a：按自然日分组；今天/昨天/同年「MM月dd日 EEE」/跨年「yyyy年MM月dd日 EEE」）
+  // 按本地自然日分组，分页时沿用上一页末尾的分组。
   private buildRows(items: HistoryRec[], lastDayStart: number = -1): HistoryRow[] {
     const rows: HistoryRow[] = []
     const now = new Date()
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    const todayStart = localDayStart(now)
     for (let i = 0; i < items.length; i++) {
       const item = items[i]
-      const dayStart = this.dayStartOf(item.visited * 1000)
+      const dayStart = localDayStart(new Date(item.visited * 1000))
       if (dayStart !== lastDayStart) {
         lastDayStart = dayStart
         rows.push(new HistoryRow(true, this.headerText(dayStart, todayStart), null))
@@ -676,28 +676,11 @@ export struct HistoryPage {
     return rows
   }
 
-  private dayStartOf(timeMs: number): number {
-    const d = new Date(timeMs)
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  }
-
   private headerText(dayStart: number, todayStart: number): string {
-    if (dayStart === todayStart) {
-      return '今天'
-    }
-    if (dayStart === todayStart - 86400000) {
-      return '昨天'
-    }
-    const d = new Date(dayStart)
-    const now = new Date()
-    const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(d)
-    if (d.getFullYear() === now.getFullYear()) {
-      return `${d.getMonth() + 1}月${d.getDate()}日 ${weekday}`
-    }
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${weekday}`
+    return recentDayLabel(dayStart, todayStart) ?? recordDateLabel(new Date(dayStart), new Date())
   }
 
-  // 分组清除数据（bb.v.t：5 个边界 [过去一小时/今天/今天和昨天/过去 7 天/所有时间]，倒序展示）
+  // 清除历史的时间范围按最近一小时、今天、今天和昨天、过去 7 天、所有时间排列。
   private clearGroups(): ClearGroup[] {
     return this.clearGroupsCache
   }
@@ -705,7 +688,7 @@ export struct HistoryPage {
   private loadClearGroups(): void {
     const now = Date.now()
     const day = new Date(now)
-    const todayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
+    const todayStart = localDayStart(day)
     const boundaries: number[] = [now - 3600000, todayStart, todayStart - 86400000,
       todayStart - 6 * 86400000, 0]
     this.db.countHistoryGroups(boundaries).then((counts: number[]) => {
@@ -721,34 +704,6 @@ export struct HistoryPage {
       ]
     }).catch((error: BusinessError) => {
       console.error(`count clear history groups failed: ${error.message}`)
-    })
-  }
-
-  private faviconUrl(url: string): string {
-    const withoutScheme = url.replace(/^https?:\/\//, '')
-    const slash = withoutScheme.indexOf('/')
-    const host = slash < 0 ? withoutScheme : withoutScheme.substring(0, slash)
-    if (host === '') {
-      return ''
-    }
-    return `https://${host}/favicon.ico`
-  }
-
-  private shareUrl(url: string): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    const shareData: systemShare.SharedData = new systemShare.SharedData({
-      utd: utd.UniformDataType.PLAIN_TEXT,
-      content: url
-    })
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
-    controller.show(context as common.UIAbilityContext, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DETAIL
-    }).catch(() => {
-      console.error('share history url failed')
     })
   }
 
@@ -797,7 +752,7 @@ export struct HistoryPage {
       } else {
         const previousItems = this.items
         const lastItem = previousItems.length > 0 ? previousItems[previousItems.length - 1] : null
-        const lastDayStart = lastItem === null ? -1 : this.dayStartOf(lastItem.visited * 1000)
+        const lastDayStart = lastItem === null ? -1 : localDayStart(new Date(lastItem.visited * 1000))
         const newRows = this.buildRows(items, lastDayStart)
         const mergedItems = previousItems.slice()
         for (let i = 0; i < items.length; i++) {

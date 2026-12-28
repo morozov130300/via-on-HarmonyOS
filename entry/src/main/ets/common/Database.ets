@@ -50,6 +50,50 @@ export class SyncBookmarkEntry {
   }
 }
 
+function readBookmark(resultSet: relationalStore.ResultSet): BookmarkRec {
+  const rec = new BookmarkRec()
+  rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
+  rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
+  rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
+  rec.folder = resultSet.getString(resultSet.getColumnIndex('folder'))
+  rec.folderId = resultSet.getDouble(resultSet.getColumnIndex('folder_id'))
+  rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
+  rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
+  rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
+  return rec
+}
+
+function readBookmarkFolder(resultSet: relationalStore.ResultSet): BookmarkFolderRec {
+  const rec = new BookmarkFolderRec()
+  rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
+  rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
+  rec.parentId = resultSet.getDouble(resultSet.getColumnIndex('parent_id'))
+  rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
+  rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
+  return rec
+}
+
+function readDownload(resultSet: relationalStore.ResultSet): DownloadRec {
+  const rec = new DownloadRec()
+  rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
+  rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
+  rec.path = resultSet.getString(resultSet.getColumnIndex('path'))
+  rec.mime = resultSet.getString(resultSet.getColumnIndex('mime'))
+  rec.size = resultSet.getDouble(resultSet.getColumnIndex('size'))
+  rec.received = resultSet.getDouble(resultSet.getColumnIndex('received'))
+  rec.status = resultSet.getDouble(resultSet.getColumnIndex('status'))
+  rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
+  rec.errorMessage = resultSet.getString(resultSet.getColumnIndex('error_message'))
+  rec.state = resultSet.getDouble(resultSet.getColumnIndex('state'))
+  rec.speed = resultSet.getDouble(resultSet.getColumnIndex('speed'))
+  rec.chunks = resultSet.getDouble(resultSet.getColumnIndex('chunks'))
+  rec.flags = resultSet.getDouble(resultSet.getColumnIndex('flags'))
+  rec.priority = resultSet.getDouble(resultSet.getColumnIndex('priority'))
+  rec.header = resultSet.getString(resultSet.getColumnIndex('header'))
+  rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
+  return rec
+}
+
 export class BrowserDb {
   private static instance: BrowserDb | null = null
   private rdb: relationalStore.RdbStore | null = null
@@ -344,16 +388,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     predicates.orderByAsc('ordering')
     const resultSet = await this.rdb.query(predicates)
     while (resultSet.goToNextRow()) {
-      const rec = new BookmarkRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
-      rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
-      rec.folder = resultSet.getString(resultSet.getColumnIndex('folder'))
-      rec.folderId = resultSet.getDouble(resultSet.getColumnIndex('folder_id'))
-      rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
-      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
-      result.push(rec)
+      result.push(readBookmark(resultSet))
     }
     resultSet.close()
     return result
@@ -389,16 +424,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     predicates.orderByAsc('ordering')
     const resultSet = await this.rdb.query(predicates)
     while (resultSet.goToNextRow()) {
-      const rec = new BookmarkRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
-      rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
-      rec.folder = resultSet.getString(resultSet.getColumnIndex('folder'))
-      rec.folderId = resultSet.getDouble(resultSet.getColumnIndex('folder_id'))
-      rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
-      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
-      result.push(rec)
+      result.push(readBookmark(resultSet))
     }
     resultSet.close()
     return result
@@ -415,13 +441,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     predicates.orderByAsc('ordering')
     const resultSet = await this.rdb.query(predicates)
     while (resultSet.goToNextRow()) {
-      const rec = new BookmarkFolderRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
-      rec.parentId = resultSet.getDouble(resultSet.getColumnIndex('parent_id'))
-      rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
-      result.push(rec)
+      result.push(readBookmarkFolder(resultSet))
     }
     resultSet.close()
     return result
@@ -484,15 +504,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     const resultSet = await this.rdb.query(predicates)
     let rec: BookmarkRec | null = null
     while (resultSet.goToNextRow()) {
-      rec = new BookmarkRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
-      rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
-      rec.folder = resultSet.getString(resultSet.getColumnIndex('folder'))
-      rec.folderId = resultSet.getDouble(resultSet.getColumnIndex('folder_id'))
-      rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
-      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
+      rec = readBookmark(resultSet)
     }
     resultSet.close()
     return rec
@@ -526,12 +538,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     predicates.orderByAsc('created')
     const resultSet = await this.rdb.query(predicates)
     while (resultSet.goToNextRow()) {
-      const rec = new BookmarkFolderRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
-      rec.parentId = resultSet.getDouble(resultSet.getColumnIndex('parent_id'))
-      rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
+      const rec = readBookmarkFolder(resultSet)
       rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
       result.push(rec)
     }
@@ -577,12 +584,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     const resultSet = await this.rdb.query(predicates)
     let rec: BookmarkFolderRec | null = null
     while (resultSet.goToNextRow()) {
-      rec = new BookmarkFolderRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
-      rec.parentId = resultSet.getDouble(resultSet.getColumnIndex('parent_id'))
-      rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
+      rec = readBookmarkFolder(resultSet)
     }
     resultSet.close()
     return rec
@@ -1033,23 +1035,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     const resultSet = await this.rdb.query(predicates)
     let rec: DownloadRec | null = null
     if (resultSet.goToNextRow()) {
-      rec = new DownloadRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
-      rec.path = resultSet.getString(resultSet.getColumnIndex('path'))
-      rec.mime = resultSet.getString(resultSet.getColumnIndex('mime'))
-      rec.size = resultSet.getDouble(resultSet.getColumnIndex('size'))
-      rec.received = resultSet.getDouble(resultSet.getColumnIndex('received'))
-      rec.status = resultSet.getDouble(resultSet.getColumnIndex('status'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
-      rec.errorMessage = resultSet.getString(resultSet.getColumnIndex('error_message'))
-      rec.state = resultSet.getDouble(resultSet.getColumnIndex('state'))
-      rec.speed = resultSet.getDouble(resultSet.getColumnIndex('speed'))
-      rec.chunks = resultSet.getDouble(resultSet.getColumnIndex('chunks'))
-      rec.flags = resultSet.getDouble(resultSet.getColumnIndex('flags'))
-      rec.priority = resultSet.getDouble(resultSet.getColumnIndex('priority'))
-      rec.header = resultSet.getString(resultSet.getColumnIndex('header'))
-      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
+      rec = readDownload(resultSet)
     }
     resultSet.close()
     return rec
@@ -1079,25 +1065,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     predicates.orderByDesc('created')
     const resultSet = await this.rdb.query(predicates)
     while (resultSet.goToNextRow()) {
-      const rec = new DownloadRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
-      rec.path = resultSet.getString(resultSet.getColumnIndex('path'))
-      rec.mime = resultSet.getString(resultSet.getColumnIndex('mime'))
-      rec.size = resultSet.getDouble(resultSet.getColumnIndex('size'))
-      rec.received = resultSet.getDouble(resultSet.getColumnIndex('received'))
-      const status = resultSet.getDouble(resultSet.getColumnIndex('status'))
-      rec.status = status
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
-      rec.errorMessage = resultSet.getString(resultSet.getColumnIndex('error_message'))
-      rec.state = resultSet.getDouble(resultSet.getColumnIndex('state'))
-      rec.speed = resultSet.getDouble(resultSet.getColumnIndex('speed'))
-      rec.chunks = resultSet.getDouble(resultSet.getColumnIndex('chunks'))
-      rec.flags = resultSet.getDouble(resultSet.getColumnIndex('flags'))
-      rec.priority = resultSet.getDouble(resultSet.getColumnIndex('priority'))
-      rec.header = resultSet.getString(resultSet.getColumnIndex('header'))
-      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
-      result.push(rec)
+      result.push(readDownload(resultSet))
     }
     resultSet.close()
     return result
@@ -1140,24 +1108,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     const resultSet = await this.rdb.querySql(
       `SELECT * FROM downloads WHERE state IN (${inList}) ORDER BY created ASC`)
     while (resultSet.goToNextRow()) {
-      const rec = new DownloadRec()
-      rec.id = resultSet.getDouble(resultSet.getColumnIndex('id'))
-      rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
-      rec.path = resultSet.getString(resultSet.getColumnIndex('path'))
-      rec.mime = resultSet.getString(resultSet.getColumnIndex('mime'))
-      rec.size = resultSet.getDouble(resultSet.getColumnIndex('size'))
-      rec.received = resultSet.getDouble(resultSet.getColumnIndex('received'))
-      rec.status = resultSet.getDouble(resultSet.getColumnIndex('status'))
-      rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
-      rec.errorMessage = resultSet.getString(resultSet.getColumnIndex('error_message'))
-      rec.state = resultSet.getDouble(resultSet.getColumnIndex('state'))
-      rec.speed = resultSet.getDouble(resultSet.getColumnIndex('speed'))
-      rec.chunks = resultSet.getDouble(resultSet.getColumnIndex('chunks'))
-      rec.flags = resultSet.getDouble(resultSet.getColumnIndex('flags'))
-      rec.priority = resultSet.getDouble(resultSet.getColumnIndex('priority'))
-      rec.header = resultSet.getString(resultSet.getColumnIndex('header'))
-      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
-      result.push(rec)
+      result.push(readDownload(resultSet))
     }
     resultSet.close()
     return result

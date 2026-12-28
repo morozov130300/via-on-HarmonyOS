@@ -254,7 +254,6 @@ export struct SettingsAiProvidersPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'

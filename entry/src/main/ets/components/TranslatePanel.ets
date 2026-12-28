@@ -1,3 +1,5 @@
+import { menuWidthVp } from '../common/MenuMetrics'
+import { iconTintMatrix } from '../common/ColorHex'
 import { showViaToastOptions } from './ViaToast'
 import { http } from '@kit.NetworkKit'
 import { display, curves, window, AnimatorResult } from '@kit.ArkUI'
@@ -448,11 +450,8 @@ export struct TranslatePanel {
   }
 
   private panelWidthVp(): number {
-    const published = AppStorage.get<number>('uia_menu_size_vp')
-    if (published !== undefined && published > 0) {
-      return published
-    }
-    return trPanelWidthFallback()
+    const published = menuWidthVp()
+    return published > 0 ? published : trPanelWidthFallback()
   }
 
   // ── 进度动画状态机（输入域 0-100 → 内部域 0-1000）────────────
@@ -529,11 +528,7 @@ export struct TranslatePanel {
 
   private themeIconFilter(colorResource: Resource): number[] {
     const context = this.getUIContext().getHostContext() as common.Context
-    const color: number = context.resourceManager.getColorSync(colorResource.id)
-    const red: number = ((color >>> 16) & 0xFF) / 255
-    const green: number = ((color >>> 8) & 0xFF) / 255
-    const blue: number = (color & 0xFF) / 255
-    return [0, 0, 0, 0, red, 0, 0, 0, 0, green, 0, 0, 0, 0, blue, 0, 0, 0, 1, 0]
+    return iconTintMatrix(context.resourceManager.getColorSync(colorResource.id))
   }
 
   @Styles
@@ -791,18 +786,13 @@ export struct TranslatePanel {
   // 主页或贴底圆上侧、主页或贴顶圆下侧
   private panelRadius(): BorderRadiuses {
     const r = 18
-    if (this.isHomePage()) {
+    if (TabStore.getInstance().current().isHomePage()) {
       return { topLeft: r, topRight: r, bottomLeft: r, bottomRight: r }
     }
     if (this.isTopAnchored()) {
       return { topLeft: 0, topRight: 0, bottomLeft: r, bottomRight: r }
     }
     return { topLeft: r, topRight: r, bottomLeft: 0, bottomRight: 0 }
-  }
-
-  // 圆角语义中的「主页」= 当前标签是主页。
-  private isHomePage(): boolean {
-    return TabStore.getInstance().current().isHomePage()
   }
 
   // 输入态：无结果 7 行、有结果 5 行；结果态：输入 1 行

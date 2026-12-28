@@ -10,7 +10,7 @@ import { AppSettings } from './Settings'
 import { UserScriptRec, md5Hex } from './Types'
 import { startScriptsAutoUpdate } from './ScriptUpdater'
 import { initScriptResources, loadScriptMeta, readScriptResourceText, readScriptResourceDataUrl,
-  resourceUrlOf, ensureScriptResourceCached, scriptIdOf, pruneScriptResources } from './ScriptResources'
+  resourceUrlOf, forEachResourceUrl, ensureScriptResourceCached, scriptIdOf, pruneScriptResources } from './ScriptResources'
 
 const TAG = 'GmRuntime'
 
@@ -628,7 +628,7 @@ export class GmRequireStore {
   }
 }
 
-// 安装/保存脚本后预取 @require（sa/d1 安装路径 p5.t() 等价）
+// 安装或保存脚本后预取 @require 依赖。
 export function fetchScriptRequires(rec: UserScriptRec): void {
   try {
     const requires = JSON.parse(rec.requires) as string[]
@@ -660,17 +660,9 @@ export function pruneScriptCaches(context: common.Context): void {
       } catch (error) {
       }
       try {
-        const parsed = JSON.parse(rec.resources) as Object
-        if (parsed instanceof Object && !(parsed instanceof Array)) {
-          const obj = parsed as Record<string, Object>
-          const keys = Object.keys(obj)
-          for (let j = 0; j < keys.length; j++) {
-            const value = obj[keys[j]]
-            if (typeof value === 'string' && (value as string) !== '') {
-              resourceKeep.add(md5Hex(value as string))
-            }
-          }
-        }
+        forEachResourceUrl(rec.resources, (url: string): void => {
+          resourceKeep.add(md5Hex(url))
+        })
       } catch (error) {
       }
     }
@@ -1291,14 +1283,7 @@ export class GmHttpRequest {
     return http.RequestMethod.GET
   }
 
-  // 二进制响应 → data:<mime>;base64,<...>
-  private buildDataUrl(chunks: ArrayBuffer[], state: GmResponseState): string {
-    const contentType = this.headerValueOf(state.responseHeaders, 'content-type')
-    let mime = contentType === '' ? 'text/plain' : contentType
-    const semi = mime.indexOf(';')
-    if (semi > 0) {
-      mime = mime.substring(0, semi)
-    }
+  private mergeResponseChunks(chunks: ArrayBuffer[]): Uint8Array {
     let total = 0
     for (let i = 0; i < chunks.length; i++) {
       total += chunks[i].byteLength
@@ -1309,6 +1294,18 @@ export class GmHttpRequest {
       merged.set(new Uint8Array(chunks[i]), offset)
       offset += chunks[i].byteLength
     }
+    return merged
+  }
+
+  // 二进制响应 → data:<mime>;base64,<...>
+  private buildDataUrl(chunks: ArrayBuffer[], state: GmResponseState): string {
+    const contentType = this.headerValueOf(state.responseHeaders, 'content-type')
+    let mime = contentType === '' ? 'text/plain' : contentType
+    const semi = mime.indexOf(';')
+    if (semi > 0) {
+      mime = mime.substring(0, semi)
+    }
+    const merged = this.mergeResponseChunks(chunks)
     try {
       return 'data:' + mime + ';base64,' + new util.Base64Helper().encodeToStringSync(merged)
     } catch (error) {
@@ -1330,16 +1327,7 @@ export class GmHttpRequest {
       }
       charset = contentType.substring(start, end).trim()
     }
-    let total = 0
-    for (let i = 0; i < chunks.length; i++) {
-      total += chunks[i].byteLength
-    }
-    const merged = new Uint8Array(total)
-    let offset = 0
-    for (let i = 0; i < chunks.length; i++) {
-      merged.set(new Uint8Array(chunks[i]), offset)
-      offset += chunks[i].byteLength
-    }
+    const merged = this.mergeResponseChunks(chunks)
     try {
       return util.TextDecoder.create(charset).decodeToString(merged)
     } catch (error) {

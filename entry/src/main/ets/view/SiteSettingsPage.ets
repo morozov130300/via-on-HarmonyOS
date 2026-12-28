@@ -1,16 +1,12 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
-import { uaByKey } from '../common/UaTable'
 import { SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// 网站设定根页：
-// j3() 行清单 + o3() 每行导航到独立子页（case 1 w6 / 2 n1 / 3 v5 / 4 e0 / 5 j2 / 6 t / 7 u2 /
-// 8 y1 / 9 i0 / 10 u3 / 11 f3 / 12 i / 13 q3 / 14 k5 / 15 z5 / 16 c1 / 17 r0）；
-// 副标题逐行动态读取全局态（webflag 位默认 96495261）
+// 每项进入独立子页，副标题实时读取全局设置。
 @ComponentV2
 export struct SiteSettingsPage {
   private settings: AppSettings = AppSettings.getInstance()
@@ -89,20 +85,17 @@ export struct SiteSettingsPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // q(1, c0 所有网站) → hb/w6
             SettingNavRow({
               rowLabel: $r('app.string.all_sites'), searchId: 'ssi_y4_1',
               onTapRow: () => {
                 this.navPathStack.pushPathByName('siteAll', '', true)
               }
             })
-            // l(R1 内容)
             Text($r('app.string.ai_content_label'))
               .fontSize(13)
               .fontColor($r('app.color.accent'))
               .width('100%')
               .padding({ left: 16, top: 14, bottom: 4 })
-            // q(14, ua 字体大小, "%d%%") → jb/k5
             SettingNavRow({
               rowLabel: $r('app.string.text_size'), searchId: 'mark_via_settings_site_TextSizeSettingsFragment_1',
               rowValue: `${this.settings.textZoom}%`,
@@ -110,15 +103,13 @@ export struct SiteSettingsPage {
                 this.navPathStack.pushPathByName('fontSettings', '', true)
               }
             })
-            // q(3, bh 浏览器标识, 全局 UA 名) → jb/v5
             SettingNavRow({
               rowLabel: $r('app.string.browser_ua'), searchId: 'mark_via_settings_site_UserAgentSettingsFragment_1',
-              rowValue: this.uaLabel(),
+              rowValue: this.settings.uaLabel(),
               onTapRow: () => {
                 this.navPathStack.pushPathByName('uaException', '', true)
               }
             })
-            // q(17, aj 电脑模式, l() ? os 打开 : oo 关闭) → jb/r0
             SettingNavRow({
               rowLabel: $r('app.string.pc_mode'), searchId: 'mark_via_settings_site_DesktopModeSettingsFragment_1',
               rowValue: this.settings.desktopAllSites === 1 ? $r('app.string.open_action') : $r('app.string.close_btn'),
@@ -126,15 +117,13 @@ export struct SiteSettingsPage {
                 this.navPathStack.pushPathByName('desktopMode', '', true)
               }
             })
-            // q(2, kt 图像, l3(q()) / r() → ky) → jb/n1
             SettingNavRow({
               rowLabel: $r('app.string.orig_kt'), searchId: 'mark_via_settings_site_ImagesSettingsFragment_1',
-              rowValue: this.imageValue(),
+              rowValue: this.settings.imagePolicyLabel(),
               onTapRow: () => {
                 this.navPathStack.pushPathByName('imageSetting', '', true)
               }
             })
-            // q(8, lx JavaScript, l3(t())) → jb/y1
             SettingNavRow({
               rowLabel: 'JavaScript', searchId: 'mark_via_settings_site_JavaScriptSettingsFragment_1',
               rowValue: this.settings.jsEnabled ? $r('app.string.perm_allow') : $r('app.string.orig_cx'),
@@ -142,7 +131,6 @@ export struct SiteSettingsPage {
                 this.navPathStack.pushPathByName('jsSetting', '', true)
               }
             })
-            // q(9, eg Cookies, (!j() || C()) ? l3(j()) : ei) → jb/i0
             SettingNavRow({
               rowLabel: 'Cookies', searchId: 'mark_via_settings_site_CookiesSettingsFragment_1',
               rowValue: this.cookiesValue(),
@@ -150,7 +138,6 @@ export struct SiteSettingsPage {
                 this.navPathStack.pushPathByName('cookiesSetting', '', true)
               }
             })
-            // q(10, qw 弹出式窗口, h() ? ch 优先询问 : c8 允许) → jb/u3
             SettingNavRow({
               rowLabel: $r('app.string.orig_qw'), searchId: 'mark_via_settings_site_PopupsSettingsFragment_1',
               rowValue: this.settings.popupAskFirst ? $r('app.string.orig_ch') : $r('app.string.perm_allow'),
@@ -158,13 +145,11 @@ export struct SiteSettingsPage {
                 this.navPathStack.pushPathByName('popupSetting', '', true)
               }
             })
-            // l(Q1 基本)
             Text($r('app.string.orig_dg'))
               .fontSize(13)
               .fontColor($r('app.color.accent'))
               .width('100%')
               .padding({ left: 16, top: 14, bottom: 4 })
-            // q(12, ct 广告拦截, g() ? os : oo) → jb/i
             SettingNavRow({
               rowLabel: $r('app.string.ad_block'), searchId: 'mark_via_blocker_AdBlockFragment_1',
               rowValue: this.settings.adBlockOn ? $r('app.string.open_action') : $r('app.string.close_btn'),
@@ -172,13 +157,11 @@ export struct SiteSettingsPage {
                 this.navPathStack.pushPathByName('adBlockException', '', true)
               }
             })
-            // l(S1 权限)
             Text($r('app.string.orig_di'))
               .fontSize(13)
               .fontColor($r('app.color.accent'))
               .width('100%')
               .padding({ left: 16, top: 14, bottom: 4 })
-            // q(4, dx 剪贴板, m3(e())) → jb/e0
             SettingNavRow({
               rowLabel: $r('app.string.orig_dx'), searchId: 'mark_via_settings_site_ClipboardSettingsFragment_1',
               rowValue: this.triStateValue(this.settings.clipboardState),
@@ -186,7 +169,6 @@ export struct SiteSettingsPage {
                 this.openPermission('clipboard')
               }
             })
-            // q(11, oz 打开应用, m3(f())) → jb/f3
             SettingNavRow({
               rowLabel: $r('app.string.orig_oz'), searchId: 'mark_via_settings_site_OpenAppSettingsFragment_1',
               rowValue: this.triStateValue(this.settings.openAppState),
@@ -194,7 +176,6 @@ export struct SiteSettingsPage {
                 this.openPermission('openapp')
               }
             })
-            // q(5, mh 位置信息, k3(u())) → jb/j2
             SettingNavRow({
               rowLabel: $r('app.string.orig_mh'), searchId: 'mark_via_settings_site_LocationSettingsFragment_1',
               rowValue: this.settings.geoAskFirst ? $r('app.string.orig_ch') : $r('app.string.orig_cx'),
@@ -202,7 +183,6 @@ export struct SiteSettingsPage {
                 this.openPermission('geo')
               }
             })
-            // q(6, d6 摄像头, k3(i())) → jb/t
             SettingNavRow({
               rowLabel: $r('app.string.perm_camera_label'), searchId: 'mark_via_settings_site_CameraSettingsFragment_1',
               rowValue: this.settings.cameraAskFirst ? $r('app.string.orig_ch') : $r('app.string.orig_cx'),
@@ -210,7 +190,6 @@ export struct SiteSettingsPage {
                 this.openPermission('camera')
               }
             })
-            // q(7, nn 麦克风, k3(v())) → jb/u2
             SettingNavRow({
               rowLabel: $r('app.string.perm_mic_label'), searchId: 'mark_via_settings_site_MicrophoneSettingsFragment_1',
               rowValue: this.settings.micAskFirst ? $r('app.string.orig_ch') : $r('app.string.orig_cx'),
@@ -218,7 +197,6 @@ export struct SiteSettingsPage {
                 this.openPermission('mic')
               }
             })
-            // q(13, q5 页面重定向, k() ? l3(true) : q_) → jb/q3
             SettingNavRow({
               rowLabel: $r('app.string.orig_q5'), searchId: 'mark_via_settings_site_PageRedirectionSettingsFragment_1',
               rowValue: this.settings.redirectAskFirst ? $r('app.string.orig_q_') : $r('app.string.perm_allow'),
@@ -226,13 +204,11 @@ export struct SiteSettingsPage {
                 this.openPermission('redirect')
               }
             })
-            // l(tl 高级)
             Text($r('app.string.advanced'))
               .fontSize(13)
               .fontColor($r('app.color.accent'))
               .width('100%')
               .padding({ left: 16, top: 14, bottom: 4 })
-            // q(16, r4 返回不重载, p() ? os : oo) → jb/c1
             SettingNavRow({
               rowLabel: $r('app.string.orig_r4'), searchId: 'mark_via_settings_site_GoBackWithoutReloadingSettingsFragment_1',
               rowValue: this.settings.backReloadEnabled ? $r('app.string.open_action') : $r('app.string.close_btn'),
@@ -270,7 +246,6 @@ export struct SiteSettingsPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -308,24 +283,7 @@ export struct SiteSettingsPage {
     })
   }
 
-  private uaLabel(): string {
-    if (this.settings.uaKey === 'custom') {
-      return '自定义'
-    }
-    const def = uaByKey(this.settings.uaKey)
-    return def !== null ? def.label : '默认'
-  }
-
-  // y4.j3：图像副标题 l3(q())；r() → D6 ky「仅在 Wi-Fi 连接时允许」
-  private imageValue(): string {
-    if (this.settings.wifiOnlyImages) {
-      return '仅在 Wi-Fi 连接时允许'
-    }
-    return this.settings.noImage ? '已禁止' : '允许'
-  }
-
-  // y4.j3：Cookies 副标题 (!j() || C()) ? l3(j()) : B2 ei
-  // （C() 置位 = 允许第三方；清位 = 拦截第三方 → ei「允许（第三方除外）」）
+  // 允许 Cookies 但拦截第三方时，副标题单独标明例外。
   private cookiesValue(): string {
     if (!this.settings.cookiesEnabled) {
       return '已禁止'
@@ -333,7 +291,7 @@ export struct SiteSettingsPage {
     return this.settings.cookiesBlockThirdParty ? '允许（第三方除外）' : '允许'
   }
 
-  // y4.m3(i)：1 → c8 允许 / 2 → cx 已禁止 / 3 → ch 优先询问
+  // 权限值 1、2、3 分别表示允许、已禁止、优先询问。
   private triStateValue(state: number): string {
     if (state === 3) {
       return '优先询问'

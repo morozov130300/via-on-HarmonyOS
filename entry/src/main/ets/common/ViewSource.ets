@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { http } from '@kit.NetworkKit'
-import { webview } from '@kit.ArkWeb'
+import { freshWebCookie } from './WebCookie'
 import { util } from '@kit.ArkTS'
 import { TabItem } from './Types'
 import { TabStore } from './TabStore'
@@ -538,15 +538,6 @@ function decodeBody(buffer: ArrayBuffer, contentType: string): string {
   }
 }
 
-// 重新抓取时带上当前会话的 Cookie
-function freshCookie(url: string): string {
-  try {
-    return webview.WebCookieManager.fetchCookieSync(url)
-  } catch (error) {
-    return ''
-  }
-}
-
 // 主路径：重新抓取服务端原始响应体
 function fetchRawSource(url: string, ua: string): Promise<string> {
   return new Promise<string>((resolve: (value: string) => void) => {
@@ -555,7 +546,7 @@ function fetchRawSource(url: string, ua: string): Promise<string> {
     if (ua !== '') {
       headers['User-Agent'] = ua
     }
-    const cookie: string = freshCookie(url)
+    const cookie: string = freshWebCookie(url)
     if (cookie !== '') {
       headers['Cookie'] = cookie
     }

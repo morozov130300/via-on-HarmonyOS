@@ -5,7 +5,7 @@ import { window } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
 import { commonEventManager } from '@kit.BasicServicesKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { systemShare } from '@kit.ShareKit';
+import lazy { systemShare } from '@kit.ShareKit';
 import { preferences } from '@kit.ArkData';
 import { AppSettings } from '../common/Settings';
 import { UIA_CMD_EVENT_ID } from '../common/DeepLink';
@@ -150,6 +150,7 @@ export default class EntryAbility extends UIAbility {
     initGmRuntime(this.context);
     // 自研下载引擎：恢复 90/95 状态任务并调度
     DownloadEngine.getInstance().init(this.context);
+    AppSettings.getInstance().prepareStartup(this.context);
     // 下载通知渠道（通知授权 + downloadTemplate 支持查询）
     DownloadNotifier.getInstance().init(this.context);
     // 通知栏暂停/恢复按钮 → 引擎
@@ -543,7 +544,7 @@ export default class EntryAbility extends UIAbility {
             Logger.error('testTag', 'Failed to clear web cache. Cause:', JSON.stringify(err));
           }
           // 递归清空 cacheDir（含 ArkWeb cache/web 全部子目录）
-          this.clearAppCache();
+          clearAllCache(this.context);
           // 按已装脚本 require/resource URL 白名单清理 gm_requires/gm_resources
           pruneScriptCaches(this.context);
           store.putSync('lastcleantime', now);
@@ -574,7 +575,7 @@ export default class EntryAbility extends UIAbility {
           }
         }
         if ((mask & 32) !== 0) {
-          this.clearAppCache();
+          clearAllCache(this.context);
         }
       } catch (err) {
         Logger.error('testTag', 'Failed to clear on exit. Cause:', JSON.stringify(err));
@@ -582,9 +583,5 @@ export default class EntryAbility extends UIAbility {
     }).catch((error: BusinessError) => {
       Logger.error('testTag', 'Failed to open preferences on exit. Cause:', JSON.stringify(error.code));
     });
-  }
-
-  private clearAppCache(): void {
-    clearAllCache(this.context);
   }
 }

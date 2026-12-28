@@ -148,11 +148,8 @@ export function filterCtxEntries(candidates: CtxMenuEntry[], hiddenIds: string[]
   }
   if (hiddenList.length > 0) {
     main.push(new CtxMenuEntry(36, moreLabel, onMore))
-    return main
-  }
-  if (main.length > size2) {
+  } else if (main.length > size2) {
     main.push(new CtxMenuEntry(37, customizeLabel, onCustomize))
-    return main
   }
   return main
 }

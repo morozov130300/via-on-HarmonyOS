@@ -1,6 +1,7 @@
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { RuleSubEntry, RULE_SUB_PRESETS } from '../common/Types'
+import { relativeTimeLabel } from '../common/DateFormat'
 import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { RuleSubManager, RuleUpdate } from '../common/RuleSubscriptions'
@@ -16,32 +17,12 @@ import { UiaDialogButton } from '../components/UiaDialogButton'
 const AUTO_UPDATE_DAYS: number[] = [0, 1, 3, 7, 15]
 const AUTO_UPDATE_LABELS: string[] = ['从不', '每天', '每 3 天', '每周', '每 15 天']
 
-// 相对时间（<1 分钟「刚刚」，对齐 DateUtils.getRelativeTimeSpanString zh 语义）
 export function relativeUpdateTime(ts: number): string {
   const now = Date.now()
   if (ts <= 0 || ts > now) {
     return '从未更新'
   }
-  const mins = Math.floor((now - ts) / 60000)
-  if (mins < 1) {
-    return '刚刚'
-  }
-  if (mins < 60) {
-    return `${mins} 分钟前`
-  }
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) {
-    return `${hours} 小时前`
-  }
-  const days = Math.floor(hours / 24)
-  if (days === 1) {
-    return '昨天'
-  }
-  if (days < 7) {
-    return `${days} 天前`
-  }
-  const d = new Date(ts)
-  return `${d.getMonth() + 1}月${d.getDate()}日`
+  return relativeTimeLabel(ts, now, '刚刚', false)
 }
 
 // 规则订阅页

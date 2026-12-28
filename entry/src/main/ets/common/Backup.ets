@@ -4,7 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { preferences } from '@kit.ArkData'
 import { AppContextHolder } from './Reader'
 import { BrowserDb } from './Database'
-import { AppSettings, SavedTab } from './Settings'
+import { AppSettings } from './Settings'
 import { BackupSettings } from './BackupSettings'
 import { ClosedTabsStore, ClosedTabEntry } from './ClosedTabsStore'
 import { ZipStoreWriter } from './ZipWriter'
@@ -61,11 +61,58 @@ function isIntegerString(s: string): boolean {
   return /^[+-]?\d+$/.test(s)
 }
 
-// 全量导出/还原（ZipBackupManager）：
+interface TimedLink {
+  title: string
+  url: string
+  updatedAt: number
+}
+
+function timedLinkLine(title: string, url: string, updatedAt: number): string {
+  const obj: Record<string, Object> = {}
+  obj['title'] = title
+  obj['url'] = url
+  obj['updated_at'] = updatedAt
+  return JSON.stringify(obj) + '\n'
+}
+
+// 历史记录逐行去除首尾空白，最近关闭的标签保留原行。缺失时间记为 0。
+function parseTimedLinks(text: string, trimLines: boolean): TimedLink[] {
+  const result: TimedLink[] = []
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const line = trimLines ? lines[i].trim() : lines[i]
+    if (line === '') {
+      continue
+    }
+    try {
+      const obj = JSON.parse(line) as Record<string, Object>
+      const title = obj['title']
+      const url = obj['url']
+      const updatedAt = obj['updated_at']
+      let time = 0
+      if (updatedAt !== undefined) {
+        const value = typeof updatedAt === 'string' ? updatedAt : String(updatedAt)
+        if (!isIntegerString(value)) {
+          continue
+        }
+        time = Number(value)
+        if (!Number.isSafeInteger(time)) {
+          continue
+        }
+      }
+      if (typeof title === 'string' && typeof url === 'string' && url !== '') {
+        result.push({ title: title, url: url, updatedAt: time })
+      }
+    } catch (error) {
+      continue
+    }
+  }
+  return result
+}
+
+// 全量导出与还原
 // - 导出条目顺序 info.enc → bookmarks.html → favorites.txt → icons.zip →
 //   history.txt → tabs.txt → settings.txt(+附件) → pass.enc → data-for-older-versions.txt
-//   favorites.txt → icons.zip → history.txt → tabs.txt → settings.txt(+附件)
-//   → pass.enc → data-for-older-versions.txt
 // - 还原 handler 序 bookmarks,favorites,history,tabs,settings（mode 0），
 //   pass.enc 仅在提供密码时解密，data-for-older 不恢复
 // - bookmarks.html 导出条件：文件夹+书签非全空；导入 mode0 =
@@ -187,7 +234,7 @@ export class BackupManager {
   static readonly EXPORT_BIT_TABS: number = 16
   static readonly EXPORT_BIT_PASSWORDS: number = 32
 
-  // ZipBackupManager.b（:150）：uuid = UUID.randomUUID().toString().replace("-","")
+  // 生成不带连字符的 UUID。
   private randomUuid32(): string {
     const bytes = BackupCrypto.randomBytes(16)
     bytes[6] = (bytes[6] & 0x0F) | 0x40
@@ -204,7 +251,7 @@ export class BackupManager {
     return favIconBaseName(url)
   }
 
-  // ZipBackupManager.b：按位打包 ZIP；bit32 时 password 非 null（经密码弹窗）
+  // 按标志位打包 ZIP，包含密码时需提供加密口令。
   async buildZipBackup(flags: number, context: Context, password: string | null): Promise<ZipStoreWriter> {
     if (flags === 0) {
       throw new Error('no export scope selected')
@@ -244,7 +291,7 @@ export class BackupManager {
           favText += JSON.stringify(obj) + '\n'
         }
         writer.addText('favorites.txt', favText)
-        // icons.zip：w3.l 派生路径的图标文件存在才打包，条目数>0 才产出
+        // 仅收集存在的图标文件，至少有一个条目才写入 icons.zip。
         const iconWriter = new ZipStoreWriter()
         let iconCount = 0
         for (let i = 0; i < favs.length; i++) {
@@ -277,11 +324,7 @@ export class BackupManager {
         let historyText = ''
         for (let i = 0; i < history.length; i++) {
           const item = history[i]
-          const obj: Record<string, Object> = {}
-          obj['title'] = item.title
-          obj['url'] = item.url
-          obj['updated_at'] = item.visited
-          historyText += JSON.stringify(obj) + '\n'
+          historyText += timedLinkLine(item.title, item.url, item.visited)
         }
         writer.addText('history.txt', historyText)
       }
@@ -297,11 +340,7 @@ export class BackupManager {
         if (entry.url === '' || entry.url === 'about:blank') {
           continue
         }
-        const obj: Record<string, Object> = {}
-        obj['title'] = entry.title
-        obj['url'] = entry.url
-        obj['updated_at'] = entry.time
-        tabsText += JSON.stringify(obj) + '\n'
+        tabsText += timedLinkLine(entry.title, entry.url, entry.time)
       }
       if (tabsText !== '') {
         writer.addText('tabs.txt', tabsText)
@@ -418,7 +457,7 @@ export class BackupManager {
   static readonly RESTORE_SKIPPED: number = 1
   static readonly RESTORE_FAILED: number = 2
 
-  // ZipBackupManager.e：安卓端导出的 .zip 备份还原（mode 0）。
+  // 以合并方式还原 ZIP 备份。
   // password：勾选「保存的密码」位且 ZIP 含 pass.enc 时由调用方弹窗索取（豁免项5 导出空库的对称导入侧）。
   async restoreFromZipBackup(uri: string, context: Context, password?: string): Promise<number> {
     let result: number = BackupManager.RESTORE_SUCCESS
@@ -512,7 +551,7 @@ export class BackupManager {
           await db.replaceHomeFavByUrl(favs[i]['title'] as string, favs[i]['url'] as string,
             favs[i]['order'] as number)
         }
-        // icons.zip：解压后按 w3.r 派生文件名回写收藏 icon
+        // 解压后按文件名匹配收藏并回写图标路径。
         const iconsEntry = entryPath('icons.zip')
         if (iconsEntry !== null) {
           await this.restoreIconsZip(iconsEntry, context)
@@ -522,89 +561,24 @@ export class BackupManager {
       // ---- history.txt 逐行合并，空行/坏行跳过（mode 0）----
       const historyText = readEntryText('history.txt')
       if (historyText !== null) {
-        const historyItems: Record<string, Object>[] = []
-        const lines = historyText.split('\n')
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i].trim()
-          if (line === '') {
-            continue
-          }
-          try {
-            const obj = JSON.parse(line) as Record<string, Object>
-            const title = obj['title']
-            const url = obj['url']
-            const updatedAt = obj['updated_at']
-            let updatedAtValue: number = 0
-            if (updatedAt !== undefined) {
-              const updatedAtText = typeof updatedAt === 'string' ? updatedAt : String(updatedAt)
-              if (!isIntegerString(updatedAtText)) {
-                continue
-              }
-              updatedAtValue = Number(updatedAtText)
-              if (!Number.isSafeInteger(updatedAtValue)) {
-                continue
-              }
-            }
-            if (typeof title === 'string' && typeof url === 'string' && url !== '') {
-              const item: Record<string, Object> = {}
-              item['title'] = title
-              item['url'] = url
-              item['updatedAt'] = updatedAtValue
-              historyItems.push(item)
-            }
-          } catch (error) {
-            continue
-          }
-        }
+        const historyItems = parseTimedLinks(historyText, true)
         const defaultVisited = Math.floor(Date.now() / 1000) - historyItems.length
         for (let i = 0; i < historyItems.length; i++) {
           const item = historyItems[i]
-          const visited = item['updatedAt'] as number
-          await db.addHistoryWithTime(item['title'] as string, item['url'] as string,
-            visited === 0 ? defaultVisited + i : visited)
+          const visited = item.updatedAt
+          await db.addHistoryWithTime(item.title, item.url, visited === 0 ? defaultVisited + i : visited)
         }
       }
 
       // ---- tabs.txt 逐行收集，追加去重 ----
       const tabsText = readEntryText('tabs.txt')
       if (tabsText !== null) {
-        const saved: SavedTab[] = []
-        const savedTimes: number[] = []
-        const lines = tabsText.split('\n')
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i]
-          if (line === '') {
-            continue
-          }
-          try {
-            const obj = JSON.parse(line) as Record<string, Object>
-            const title = obj['title']
-            const url = obj['url']
-            const updatedAt = obj['updated_at']
-            let updatedAtValue: number = 0
-            if (updatedAt !== undefined) {
-              const updatedAtText = typeof updatedAt === 'string' ? updatedAt : String(updatedAt)
-              if (!isIntegerString(updatedAtText)) {
-                continue
-              }
-              updatedAtValue = Number(updatedAtText)
-              if (!Number.isSafeInteger(updatedAtValue)) {
-                continue
-              }
-            }
-            if (typeof title === 'string' && typeof url === 'string' && url !== '') {
-              saved.push(new SavedTab(url, false, typeof title === 'string' ? title : ''))
-              savedTimes.push(updatedAtValue)
-            }
-          } catch (error) {
-            continue
-          }
-        }
+        const saved = parseTimedLinks(tabsText, false)
         if (saved.length > 0) {
           // 解析后入最近关闭标签库（按 URL 去重），非当前标签
           const closedItems: ClosedTabEntry[] = []
           for (let i = 0; i < saved.length; i++) {
-            closedItems.push(new ClosedTabEntry('', saved[i].url, saved[i].title, savedTimes[i]))
+            closedItems.push(new ClosedTabEntry('', saved[i].url, saved[i].title, saved[i].updatedAt))
           }
           await ClosedTabsStore.getInstance().ensureInit()
           ClosedTabsStore.getInstance().addAllDedup(closedItems)
@@ -617,7 +591,7 @@ export class BackupManager {
         await BackupSettings.applySettingsTxt(settingsText, readEntryText,
           AppSettings.getInstance(), context)
       }
-      // ---- ZipBackupManager.e:283-296：pass.enc 仅在提供密码时解密入库 ----
+      // 仅在提供密码时解密并导入 pass.enc。
       // 链路：info.enc XOR 解出 uuid → PBKDF2-HMAC-SHA1(password, uuid, 10000, 256)
       // → AES-256-CBC（前 16 字节 IV）解出 pass.csv → CSV 逐行（头 name,url,username,password,note）
       const passEntry = entryPath('pass.enc')
@@ -753,7 +727,7 @@ export class BackupManager {
   }
 
   // icons.zip 还原：解压到临时目录，把文件复制到 filesDir/icon/，
-  // 并对命中 w3.r 派生名的收藏回写 icon 路径
+  // 按派生文件名匹配收藏并回写图标路径。
   private async restoreIconsZip(iconsZipPath: string, context: Context): Promise<void> {
     const stamp = Date.now().toString()
     const tempZip = `${context.cacheDir}/icons_import_${stamp}.zip`
@@ -812,7 +786,7 @@ export class BackupManager {
     await this.mergeParsedBookmarkTree(tree)
   }
 
-  // o9/e.z + o9/g.x（mode 0 合并）：先 p.p 重映射（按 标题+父目录 匹配既有目录），
+  // 合并时先按标题和父目录匹配已有文件夹。
   // 文件夹按 _id 删+插、书签按 url 删+插；新目录建 id 映射；时间秒→毫秒
   private async mergeParsedBookmarkTree(tree: ParsedBookmarkTree): Promise<void> {
     const db = BrowserDb.getInstance()

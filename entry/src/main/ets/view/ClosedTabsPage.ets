@@ -2,11 +2,10 @@ import { showViaToastOptions } from '../components/ViaToast'
 import { ClosedTabEntry, ClosedTabsStore } from '../common/ClosedTabsStore'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { TabStore } from '../common/TabStore'
+import { faviconUrl, hostOf } from '../common/RecordUrl'
 import { UiaIcon } from '../components/UiaIcon'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
-import { common } from '@kit.AbilityKit'
-import { systemShare } from '@kit.ShareKit'
-import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { shareTextUrl } from '../common/LinkShare'
 
 
 @ComponentV2
@@ -131,7 +130,7 @@ export struct ClosedTabsPage {
           UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg'),
             iconName: 'ic_webpage', syncSkin: true })
         } else {
-          Image(this.faviconUrl(item.url))
+          Image(faviconUrl(item.url))
             .width(22)
             .height(22)
             .objectFit(ImageFit.Contain)
@@ -147,7 +146,7 @@ export struct ClosedTabsPage {
           .fontColor($r('app.color.fg'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.hostOf(item.url))
+          Text(hostOf(item.url))
           .fontSize(12)
           .fontColor($r('app.color.fg_secondary'))
           .maxLines(1)
@@ -206,7 +205,7 @@ export struct ClosedTabsPage {
         }
       })
       this.MenuItem('分享', (): void => {
-        this.shareUrl(item.url)
+        shareTextUrl(item.url, this.getUIContext(), 'share closed tab url failed')
       })
     }
     .width(200)
@@ -329,38 +328,6 @@ export struct ClosedTabsPage {
       return
     }
     this.navPathStack.pop()
-  }
-
-  private hostOf(url: string): string {
-    const withoutScheme = url.replace(/^https?:\/\//, '')
-    const slash = withoutScheme.indexOf('/')
-    return slash < 0 ? withoutScheme : withoutScheme.substring(0, slash)
-  }
-
-  private faviconUrl(url: string): string {
-    const host = this.hostOf(url)
-    if (host === '') {
-      return ''
-    }
-    return `https://${host}/favicon.ico`
-  }
-
-  private shareUrl(url: string): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    const shareData: systemShare.SharedData = new systemShare.SharedData({
-      utd: utd.UniformDataType.PLAIN_TEXT,
-      content: url
-    })
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
-    controller.show(context as common.UIAbilityContext, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DETAIL
-    }).catch(() => {
-      console.error('share closed tab url failed')
-    })
   }
 
   private toastMsg(message: string): void {

@@ -1,3 +1,4 @@
+import { pdfBaseName } from '../common/FileName'
 import { pdfService, pdfViewManager, PdfView } from '@kit.PDFKit'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
@@ -145,14 +146,6 @@ export struct PdfViewerView {
   }
 }
 
-function pdfBaseName(path: string): string {
-  const index = path.lastIndexOf('/')
-  if (index >= 0 && index < path.length - 1) {
-    return path.substring(index + 1)
-  }
-  return path
-}
-
 // PDF 查看页：pdfPath 参数打开，标题 = pdfName
 @ComponentV2
 export struct PdfViewerPage {
@@ -200,7 +193,6 @@ export struct PdfViewerPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'

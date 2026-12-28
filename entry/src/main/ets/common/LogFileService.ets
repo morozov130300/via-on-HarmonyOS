@@ -7,6 +7,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import Logger from './Logger'
 import { AppSettings } from './Settings'
+import { formatDateStamp, formatTimeStamp } from './DateFormat'
 
 const TAG: string = 'LogFileService'
 const LOG_FILE_NAME: string = 'uia.log'
@@ -31,28 +32,24 @@ export class LogFileService {
     }
   }
 
-  private settings(): AppSettings {
-    return AppSettings.getInstance()
-  }
-
   public isEnabled(): boolean {
-    return this.settings().logFileEnabled
+    return AppSettings.getInstance().logFileEnabled
   }
 
   // 详细日志开关状态：供 Logger 的 verboseGate 查询（DEBUG/INFO 是否写盘）。
   // 基础开关未开启时详细模式无意义，恒为 false。
   public isVerbose(): boolean {
-    return this.settings().logFileVerbose && this.settings().logFileEnabled
+    return AppSettings.getInstance().logFileVerbose && AppSettings.getInstance().logFileEnabled
   }
 
   // 开关落盘持久化由 AppSettings 负责；开启后只记录开启之后产生的日志，关闭期间不补录。
   // 关闭时同步关闭详细模式并删除本地日志残留，下次开启从空文件重新记录。
   public setEnabled(on: boolean): void {
     if (!on) {
-      this.settings().setLogFileVerbose(false)
+      AppSettings.getInstance().setLogFileVerbose(false)
       this.clearLogFile()
     }
-    this.settings().setLogFileEnabled(on)
+    AppSettings.getInstance().setLogFileEnabled(on)
     if (on) {
       // 开启即建文件写入标记行：保证「开了日志但还没产生 WARN/ERROR」时导出也有产物，
       // 用户可据此确认开关已生效
@@ -62,7 +59,7 @@ export class LogFileService {
 
   // 详细日志开关落盘持久化；仅影响 DEBUG/INFO 是否写盘，不改变基础开关。
   public setVerbose(on: boolean): void {
-    this.settings().setLogFileVerbose(on)
+    AppSettings.getInstance().setLogFileVerbose(on)
     if (on && this.isEnabled()) {
       this.append('INFO', TAG, '=== 详细日志开启：DEBUG/INFO 也写盘 ===')
     }
@@ -124,9 +121,7 @@ export class LogFileService {
   // 导出默认文件名：Uia_yyyyMMdd_HHmmss.log（用户仍可在系统文件管理器里改名）
   public defaultExportFileName(): string {
     const d: Date = new Date()
-    const p = (n: number): string => n.toString().padStart(2, '0')
-    return `Uia_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_` +
-      `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.log`
+    return `Uia_${formatDateStamp(d)}_${formatTimeStamp(d)}.log`
   }
 
   // 拉起系统文件管理器（DocumentViewPicker.save）由用户选择保存位置，直接把沙箱日志文件
@@ -179,8 +174,6 @@ export class LogFileService {
 
   private static timestamp(): string {
     const d: Date = new Date()
-    const p = (n: number, w: number): string => n.toString().padStart(w, '0')
-    return `${d.getFullYear()}-${p(d.getMonth() + 1, 2)}-${p(d.getDate(), 2)} ` +
-      `${p(d.getHours(), 2)}:${p(d.getMinutes(), 2)}:${p(d.getSeconds(), 2)}.${p(d.getMilliseconds(), 3)}`
+    return `${formatDateStamp(d, '-')} ${formatTimeStamp(d, ':')}.${d.getMilliseconds().toString().padStart(3, '0')}`
   }
 }

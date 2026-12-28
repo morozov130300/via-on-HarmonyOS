@@ -1,3 +1,4 @@
+import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo, fileShare, picker } from '@kit.CoreFileKit'
@@ -6,7 +7,6 @@ import { AppSettings, applyOrientationSetting } from '../common/Settings'
 import { common, Want } from '@kit.AbilityKit'
 import { BrowserDb } from '../common/Database'
 import { BackupManager } from '../common/Backup'
-import { uaByKey } from '../common/UaTable'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { buildNavSlide } from './PageTransitions'
@@ -108,7 +108,7 @@ export struct SettingsGeneralPage {
             SettingNavRow({ rowLabel: $r('app.string.sync'), searchId: 'ssi_b4_26', rowValue: this.syncLabel(), onTapRow: () => {
               this.navPathStack.pushPathByName('syncPage', '', true)
             } })
-            SettingNavRow({ rowLabel: $r('app.string.browser_ua'), searchId: 'mark_via_settings_site_UserAgentSettingsFragment_1', rowValue: this.uaLabel(), onTapRow: () => {
+            SettingNavRow({ rowLabel: $r('app.string.browser_ua'), searchId: 'mark_via_settings_site_UserAgentSettingsFragment_1', rowValue: this.settings.uaLabel(), onTapRow: () => {
               this.navPathStack.pushPathByName('uaPage', '', true)
             } })
             SettingNavRow({ rowLabel: $r('app.string.clear_data'), searchId: 'ssi_b4_3', onTapRow: () => {
@@ -269,14 +269,6 @@ export struct SettingsGeneralPage {
 
   private syncLabel(): string {
     return this.settings.syncMode === 'webdav' ? 'WebDAV' : '华为云空间'
-  }
-
-  private uaLabel(): string {
-    if (this.settings.uaKey === 'custom') {
-      return '自定义'
-    }
-    const def = uaByKey(this.settings.uaKey)
-    return def !== null ? def.label : '默认'
   }
 
   // 1..4 语义：1=跟随系统 2=自动 3=竖屏 4=横屏
@@ -722,12 +714,6 @@ export struct SettingsGeneralPage {
   private passwordInput: string = ''
   private passwordDialogId: number = -1
 
-  // 弹窗宽 = min(窗口宽,窗口高) − 72dp；大屏或横屏时上限 300dp
-  // （取应用窗口而非物理屏）
-  private dialogWidthVp(): number {
-    return computeDialogWidthVp()
-  }
-
   private exportData(): void {
     // 先弹导出范围多选弹窗，确定后按位打包 ZIP
     this.exportSelection = [true, true, true, true, true, false]
@@ -833,7 +819,7 @@ export struct SettingsGeneralPage {
       return
     }
     const now = new Date()
-    const ymd = `${now.getFullYear()}${this.pad2(now.getMonth() + 1)}${this.pad2(now.getDate())}`
+    const ymd = formatDateStamp(now)
     const fileName = `Uia_导出数据_${ymd}.zip`
     try {
       const documentPicker = new picker.DocumentViewPicker(context)
@@ -881,10 +867,6 @@ export struct SettingsGeneralPage {
     } catch (error) {
       console.error('open save picker failed')
     }
-  }
-
-  private pad2(n: number): string {
-    return n < 10 ? `0${n}` : `${n}`
   }
 
   @Builder
@@ -998,7 +980,7 @@ export struct SettingsGeneralPage {
       .width('100%')
       .margin({ left: 16, right: 16, top: 12 })
     }
-    .width(this.dialogWidthVp())
+    .width(computeDialogWidthVp())
     .padding({ top: 12, bottom: 12 })
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
@@ -1508,7 +1490,7 @@ export struct SettingsGeneralPage {
       .width('100%')
       .margin({ left: 16, right: 16, top: 12 })
     }
-    .width(this.dialogWidthVp())
+    .width(computeDialogWidthVp())
     .padding({ top: 12, bottom: 12 })
     .backgroundColor($r('app.color.dialog_bg'))
     .borderRadius(18)
@@ -1545,7 +1527,7 @@ export struct SettingsGeneralPage {
       } catch (error) {
         console.error('clear web cache failed')
       }
-      this.clearAppCache()
+      clearAllCache(this.getUIContext().getHostContext())
       const ctx = this.getUIContext().getHostContext()
       if (ctx !== undefined) {
         pruneScriptCaches(ctx)
@@ -1573,7 +1555,7 @@ export struct SettingsGeneralPage {
       })
     }
     if (selected[5]) {
-      this.clearAppCache()
+      clearAllCache(this.getUIContext().getHostContext())
     }
     // 确认后保存选中掩码，有清除项时 toast「数据已清除」
     // 「表单数据」位2已从 UI 移除，保留原存储值以保证与安卓端备份互操作
@@ -1587,14 +1569,6 @@ export struct SettingsGeneralPage {
     if (mask !== 0) {
       showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_f4')})
     }
-  }
-
-  private clearAppCache(): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    clearAllCache(context)
   }
 }
 

@@ -320,37 +320,15 @@ export struct SettingsGesturePage {
       this.openActionPicker('tab')
     })
     .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
-      this.showActionSnackbar(this.actionValueOf('tab'), 'tab')
+      this.showActionSnackbar(this.settings.keytab, 'tab')
     }))
   }
 
-  private actionValueOf(target: string): number {
-    if (target === 'back') {
-      return this.settings.keyback
-    }
-    if (target === 'forward') {
-      return this.settings.keyforward
-    }
-    if (target === 'home') {
-      return this.settings.keyhome
-    }
-    if (target === 'tab') {
-      return this.settings.keytab
-    }
-    if (target === 'menu') {
-      return this.settings.keymenu
-    }
-    if (target === 'swipe0') {
-      return this.settings.gesturetoolbarleft
-    }
-    return this.settings.gesturetoolbarright
-  }
-
-  private actionNameOf(action: number): string {
-    return this.actionText(action)
-  }
-
   // 资源名 → 当前语言文案（表内是资源键，绝非中文）
+  private actionValueOf(target: string): number {
+    return this.settings.toolbarGestureAction(target) ?? this.settings.gesturetoolbarright
+  }
+
   private actionText(action: number): string {
     const key = TOOLBAR_ACTION_NAMES[action]
     if (key === undefined) {
@@ -382,7 +360,7 @@ export struct SettingsGesturePage {
   // Snackbar 显示当前动作名 + 「修改」动作按钮
   // 文案 = 当前动作名（不带槽位前缀，与工具栏设置页格式不同）
   private showActionSnackbar(action: number, target: string): void {
-    this.showSnackbar(this.actionNameOf(action), this.modifyLabel(), (): void => {
+    this.showSnackbar(this.actionText(action), this.modifyLabel(), (): void => {
       this.openActionPicker(target)
     })
   }
@@ -553,7 +531,7 @@ export struct SettingsGesturePage {
   @Builder
   ActionRow(action: number) {
     Row() {
-      Text(this.actionPickerLabel(action))
+      Text(this.actionText(action))
         .fontSize(14)
         .fontColor(this.pickerValue === action ? $r('app.color.accent') : $r('app.color.dialog_text'))
         .maxLines(1)
@@ -574,11 +552,6 @@ export struct SettingsGesturePage {
       this.pickerValue = action
       this.saveActionPicker()
     })
-  }
-
-  // 动作编号 → 文案（复用 SettingsToolbarPage 的名称表，表内是资源键）
-  private actionPickerLabel(action: number): string {
-    return this.actionText(action)
   }
 }
 

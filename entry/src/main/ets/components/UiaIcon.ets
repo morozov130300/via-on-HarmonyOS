@@ -1,6 +1,7 @@
 import { SkinStore } from '../common/SkinStore'
 import { image } from '@kit.ImageKit'
 import { AppSettings } from '../common/Settings'
+import { iconTintMatrix } from '../common/ColorHex'
 
 @ComponentV2
 export struct UiaIcon {
@@ -28,14 +29,7 @@ export struct UiaIcon {
   @Computed
   get tintMatrix(): number[] {
     const epoch: number = this.settings.colorEpoch
-    const c: number = this.resolveColor(epoch)
-    const r: number = ((c >>> 16) & 0xFF) / 255;
-    const g: number = ((c >>> 8) & 0xFF) / 255;
-    const b: number = (c & 0xFF) / 255;
-    return [0, 0, 0, 0, r,
-      0, 0, 0, 0, g,
-      0, 0, 0, 0, b,
-      0, 0, 0, 1, 0];
+    return iconTintMatrix(this.resolveColor(epoch))
   }
 
   @Param syncSkin: boolean = false

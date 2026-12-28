@@ -1,3 +1,4 @@
+import { formatDateStamp, formatTimeStamp, pad2, relativeTimeLabel } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
 // AiPanel.ets —— AI 面板
 import { showViaConfirm } from './ViaConfirmDialog'
@@ -63,41 +64,6 @@ function truncate(text: string | null, max: number): string {
   return text.length > max ? text.substring(0, max) : text
 }
 
-// 相对时间（zh：刚刚 / N 分钟前 / N 小时前 / 昨天 / N 天前 / M月d日 / yyyy年M月d日）
-function formatRelativeTime(ts: number, justNow: string): string {
-  const now = Date.now()
-  const diff = now - ts
-  if (diff < 60000) {
-    return justNow
-  }
-  const minutes = Math.floor(diff / 60000)
-  if (minutes < 60) {
-    return `${minutes} 分钟前`
-  }
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) {
-    return `${hours} 小时前`
-  }
-  const date = new Date(ts)
-  const nowDate = new Date(now)
-  const days = Math.floor(hours / 24)
-  if (days === 1) {
-    return '昨天'
-  }
-  if (days < 7) {
-    return `${days} 天前`
-  }
-  const sameYear = date.getFullYear() === nowDate.getFullYear()
-  if (sameYear) {
-    return `${date.getMonth() + 1}月${date.getDate()}日`
-  }
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`
-}
-
-function two(n: number): string {
-  return n < 10 ? `0${n}` : `${n}`
-}
-
 // {{time}}：yyyy-MM-dd HH:mm:ss EEEE (ZZZZ)
 function formatVarTime(): string {
   const d = new Date()
@@ -106,15 +72,8 @@ function formatVarTime(): string {
   const sign = offset >= 0 ? '+' : '-'
   const oh = Math.floor(Math.abs(offset) / 60)
   const om = Math.abs(offset) % 60
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ` +
-    `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ` +
-    `${weekdays[d.getDay()]} (${sign}${two(oh)}:${two(om)})`
-}
-
-// 导出文件名日期 yyyy-MM-dd
-function formatFileDate(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+  return `${formatDateStamp(d, '-')} ${formatTimeStamp(d, ':')} ` +
+    `${weekdays[d.getDay()]} (${sign}${pad2(oh)}:${pad2(om)})`
 }
 
 @ComponentV2
@@ -198,7 +157,7 @@ export struct AiPanel {
       const row = new ThreadDisplay()
       row.thread = t
       row.title = t.name === '' ? this.str('ai_no_title') : t.name
-      row.time = formatRelativeTime(t.updatedAt, justNow)
+      row.time = relativeTimeLabel(t.updatedAt, Date.now(), justNow, true)
       row.preview = t.preview === '' ? this.str('ai_no_messages') : t.preview
       row.selected = this.selectedIds.has(t.id)
       rows.push(row)
@@ -728,7 +687,8 @@ export struct AiPanel {
     if (content === '') {
       return
     }
-    const name = `${(this.titleText === this.str('ai_new_topic') ? this.str('ai_no_title') : this.titleText)}_${formatFileDate()}.txt`
+    const title = this.titleText === this.str('ai_new_topic') ? this.str('ai_no_title') : this.titleText
+    const name = `${title}_${formatDateStamp(new Date(), '-')}.txt`
     try {
       const docPicker = new picker.DocumentViewPicker(this.context())
       const options = new picker.DocumentSaveOptions()

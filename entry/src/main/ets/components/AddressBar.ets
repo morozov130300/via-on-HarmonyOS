@@ -1,10 +1,10 @@
 import { TabItem } from '../common/Types'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
-import { AppSettings } from '../common/Settings'
+import { AppSettings, isHostDark } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { UiaIcon } from './UiaIcon'
 import { hostOf, SearchEngineDef, getBuiltinEngines, extractUrlsFromText } from '../common/SearchEngines'
-import { ConfigurationConstant, common } from '@kit.AbilityKit'
+import { common } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from './UiaDialogCard'
@@ -255,7 +255,7 @@ export struct AddressBar {
     if (this.style === 'plain') {
       return Color.Transparent
     }
-    if (this.isDarkMode()) {
+    if (isHostDark(() => this.getUIContext())) {
       return '#22FFFFFF'
     }
     return '#10000000'
@@ -275,15 +275,6 @@ export struct AddressBar {
       return { left: 4, right: 4, top: 4, bottom: 4 }
     }
     return { left: 0, right: 0, top: 0, bottom: 0 }
-  }
-
-  private isDarkMode(): boolean {
-    try {
-      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-      return ctx.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK
-    } catch (error) {
-      return false
-    }
   }
 
   // 顶栏地址栏图标/标题与底栏共用一次着色计算（亮度自适应）。

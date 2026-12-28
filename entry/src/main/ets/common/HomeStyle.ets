@@ -39,6 +39,11 @@ export const HOME_FAV_ICON_STYLES: string[] = ['图标优先', '文字']
 // 图标色彩（0=多彩 1=透明）
 export const HOME_FAV_SHADOWS: string[] = ['多彩', '透明']
 
+export function firstCodePoint(title: string): string {
+  const cp = title.codePointAt(0) ?? 0
+  return title.substring(0, cp > 0xFFFF ? 2 : 1)
+}
+
 
 // 多彩底色由网址 MD5 派生，非色板——
 // h = md5(url)，R=90+h[0:3]%128，G=90+h[len/2-3:len/2]%128，B=90+h[len-3:]%128

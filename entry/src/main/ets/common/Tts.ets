@@ -1,4 +1,4 @@
-import { textToSpeech } from '@kit.CoreSpeechKit'
+import lazy { textToSpeech } from '@kit.CoreSpeechKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { i18n } from '@kit.LocalizationKit'
 

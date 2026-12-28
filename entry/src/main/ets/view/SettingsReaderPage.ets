@@ -1,34 +1,25 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { AppSettings } from '../common/Settings'
+import { sloganText, AppSettings, isHostDark } from '../common/Settings'
+import { hex6, hexByte } from '../common/ColorHex'
+import { READER_THEME_COLORS } from '../common/Reader'
 import { SettingCheckRow, SettingNavRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
-import { i18n } from '@kit.LocalizationKit'
-import { ConfigurationConstant, common } from '@kit.AbilityKit'
-
-// 主题底色（ARGB int）
-// 0 表示默认主题（透明圆点）
-const READER_THEME_ARG_BS: number[] = [0, -462365, -4133433, -11908531, -15592942]
-
-// 暗色下每个通道 = ch * 0.3（截断）
-function blendDotColorToDark(argb: number): string {
-  if (argb === 0) {
-    return '#00000000'
-  }
-  const r = Math.floor(((argb >> 16) & 255) * 0.3)
-  const g = Math.floor(((argb >> 8) & 255) * 0.3)
-  const b = Math.floor((argb & 255) * 0.3)
-  const toHex = (v: number): string => v.toString(16).padStart(2, '0')
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`
-}
 
 function dotColorOf(argb: number, isDark: boolean): string {
   if (argb === 0) {
     return '#00000000'
   }
-  return isDark ? blendDotColorToDark(argb) : `#${(argb & 0xFFFFFF).toString(16).padStart(6, '0')}`
+  if (!isDark) {
+    return `#${hex6(argb)}`
+  }
+  // 暗色下每个通道乘 0.3 后截断。
+  const r = Math.floor(((argb >> 16) & 255) * 0.3)
+  const g = Math.floor(((argb >> 8) & 255) * 0.3)
+  const b = Math.floor((argb & 255) * 0.3)
+  return `#${hexByte(r)}${hexByte(g)}${hexByte(b)}`
 }
 
 @ComponentV2
@@ -38,23 +29,6 @@ export struct SettingsReaderPage {
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-
-  private isDarkMode(): boolean {
-    try {
-      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-      return ctx.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK
-    } catch (error) {
-      return false
-    }
-  }
-
-  // CN 地区显示中文文案，否则 Less is more.
-  private fontPreviewText(): string {
-    if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
-      return '莫忧世事兼身事，须著人间比梦间。'
-    }
-    return 'Less is more.'
-  }
 
   private bindAppBar(): void {
     AppBar.show({
@@ -149,11 +123,11 @@ export struct SettingsReaderPage {
             // 选中色 = accent，未选中 = #30808080；
             // 填充色 = 主题色，暗色下非 0 色按 30% 向黑混合，色 0 = 透明
             Row({ space: 8 }) {
-              ForEach(READER_THEME_ARG_BS, (argb: number, index: number) => {
+              ForEach(READER_THEME_COLORS, (argb: number, index: number) => {
                 Column()
                   .layoutWeight(1)
                   .height(42)
-                  .backgroundColor(dotColorOf(argb, this.isDarkMode()))
+                  .backgroundColor(dotColorOf(argb, isHostDark(() => this.getUIContext())))
                   .borderRadius(18)
                   .border({
                     width: 2,
@@ -205,9 +179,9 @@ export struct SettingsReaderPage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 4 })
-            // 字体预览文案（中文=「莫忆世事兼身事，须著人间比梦间。」，否则 Less is more.）
+            // 字体预览文案随系统地区变化。
             Column({ space: 2 }) {
-              Text(this.fontPreviewText())
+              Text(sloganText())
                 .fontSize(this.settings.readerFontSize)
                 .fontColor($r('app.color.fg'))
                 .width('100%')

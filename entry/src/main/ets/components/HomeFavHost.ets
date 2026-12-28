@@ -1,8 +1,7 @@
 import { display } from '@kit.ArkUI'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
-import { systemShare } from '@kit.ShareKit'
-import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { shareLink } from '../common/LinkShare'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
@@ -10,9 +9,9 @@ import { HomeFavRec } from '../common/Types'
 import { AppSettings } from '../common/Settings'
 import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { isUrlLike, normalizeUrl } from '../common/SearchEngines'
-import { deleteFaviconCache, HOME_FAVICON_UPDATED_EVENT_ID, saveImageFaviconCache } from '../common/FavIcons'
-import { HomeDocSource, HOME_FAV_MENU_EVENT_ID } from '../common/HomePageDoc'
-import { HomeFavEditor } from './HomeFavEditor'
+import { deleteFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
+import { HomeDocSource, HOME_FAV_MENU_EVENT_ID, notifyHomeFavsChanged } from '../common/HomePageDoc'
+import lazy { HomeFavEditor } from './HomeFavEditor'
 import { showViaConfirm } from './ViaConfirmDialog'
 import { ContextMenuState, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
 import { computeDialogWidthVp } from './UiaDialogCard'
@@ -94,12 +93,6 @@ export struct HomeFavHost {
     return Math.max(1, Math.min(Math.floor(w / unit) - shown, Math.floor(540 / unit), count))
   }
 
-  // 收藏增删改后通知主页标签重新生成文档
-  private notifyFavsChanged(): void {
-    HomeDocSource.getInstance().invalidate()
-    emitter.emit({ eventId: HOME_FAVICON_UPDATED_EVENT_ID })
-  }
-
   // 长按收藏（首页收藏）分支：
   // 后台打开/新标签打开（网络地址）、排序(32)、编辑(14)、删除(15)、
   // 复制链接(3)、分享(31)，hiddenctxmenus 过滤 + 尾项同 Z7（size2=3）
@@ -133,7 +126,7 @@ export struct HomeFavHost {
           value: $r('app.string.delete'),
           action: (): void => {
             this.db.deleteHomeFav(item.id).then(() => {
-              this.notifyFavsChanged()
+              notifyHomeFavsChanged()
             }).catch(() => {
               console.error('delete home fav failed')
             })
@@ -146,7 +139,7 @@ export struct HomeFavHost {
         this.copyText(item.url)
       }))
       candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
-        this.shareLink(item.url)
+        shareLink(() => this.getUIContext(), item.url)
       }))
     }
     this.ctxCandidates = candidates
@@ -177,23 +170,6 @@ export struct HomeFavHost {
         message: $r('app.string.link_copied')})
     }).catch(() => {
       console.error('copy link failed')
-    })
-  }
-
-  private shareLink(link: string): void {
-    const shareData: systemShare.SharedData = new systemShare.SharedData({
-      utd: utd.UniformDataType.HYPERLINK,
-      content: link,
-      title: link,
-      description: link
-    })
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    controller.show(context, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DETAIL
-    }).catch(() => {
-      console.error('share link failed')
     })
   }
   // 「编辑」(14)：ma.h0 编辑对话框（layout/g.xml 复刻）
@@ -274,7 +250,7 @@ export struct HomeFavHost {
     }
     this.db.updateHomeFav(this.editingFavId, name, target, newIcon).then(() => {
       this.closeEditDialog()
-      this.notifyFavsChanged()
+      notifyHomeFavsChanged()
     }).catch(() => {
       console.error('update home fav failed')
     })
@@ -455,7 +431,7 @@ export struct HomeFavHost {
       },
       // favoriteChanged：管理页内保存/删除/撤销/拖拽即时刷新主页宫格
       onFavsChanged: () => {
-        this.notifyFavsChanged()
+        notifyHomeFavsChanged()
       }
     })
   }
@@ -516,7 +492,7 @@ export struct HomeFavHost {
       maskColor: '#40808080',
       backgroundColor: Color.Transparent,
       onDisappear: () => {
-        this.notifyFavsChanged()
+        notifyHomeFavsChanged()
       }
     })
   }

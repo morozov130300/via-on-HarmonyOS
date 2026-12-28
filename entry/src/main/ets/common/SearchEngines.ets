@@ -119,34 +119,29 @@ export const SEARCH_ENGINES: SearchEngineDef[] = [
 
 // 按 locale 返回引擎列表（中英文环境顺序不同）
 export function getBuiltinEngines(isZh: boolean, isRu: boolean): SearchEngineDef[] {
-  const byKey = (key: string): SearchEngineDef => {
-    const found = SEARCH_ENGINES.find((engine: SearchEngineDef): boolean => engine.key === key)
-    const base = found !== undefined ? found : SEARCH_ENGINES[0]
-    return base
-  }
   const list: SearchEngineDef[] = []
   if (isZh) {
-    list.push(byKey('baidu'))
+    list.push(findEngine('baidu'))
   }
-  list.push(byKey('google'))
+  list.push(findEngine('google'))
   if (isRu) {
-    list.push(byKey('yandex'))
+    list.push(findEngine('yandex'))
   }
   if (!isZh) {
-    list.push(byKey('baidu'))
+    list.push(findEngine('baidu'))
   }
-  list.push(byKey('bing'))
+  list.push(findEngine('bing'))
   if (isZh) {
-    list.push(byKey('metaso'))
-    list.push(byKey('sogou'))
-    list.push(byKey('toutiao'))
-    list.push(byKey('shenma'))
-    list.push(byKey('so360'))
+    list.push(findEngine('metaso'))
+    list.push(findEngine('sogou'))
+    list.push(findEngine('toutiao'))
+    list.push(findEngine('shenma'))
+    list.push(findEngine('so360'))
   } else {
-    list.push(byKey('yahoo'))
-    list.push(byKey('startpage'))
+    list.push(findEngine('yahoo'))
+    list.push(findEngine('startpage'))
   }
-  list.push(byKey('duckduckgo'))
+  list.push(findEngine('duckduckgo'))
   return list
 }
 
@@ -273,14 +268,6 @@ export function buildSearchUrl(engineKey: string, customTemplate: string, query:
 // 特殊 scheme：about:/data:/file://javascript:/view-source: 均按 URL 处理
 const SPECIAL_SCHEMES: string[] = ['about:', 'data:', 'file://', 'javascript:', 'view-source:']
 
-function isIpAddress(host: string): boolean {
-  // IPv4 四段数字 或 IPv6 含 ':'
-  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) {
-    return true
-  }
-  return host.indexOf(':') >= 0 && /^[0-9a-fA-F:.]+$/.test(host)
-}
-
 // 全角句点归一为 '.'（。＝U+3002、．＝U+FF0E、｡＝U+FF61）
 export function normalizeHostDots(text: string): string {
   let result = ''
@@ -385,15 +372,7 @@ export function isUrlLike(input: string): boolean {
   if (dotIndex <= 0 || dotIndex === text.length - 1) {
     return false
   }
-  if (!/^[\w.-]+(\:[0-9]+)?([\/?#].*)?$/.test(text)) {
-    return false
-  }
-  const slashIndex = text.search(/[\/?#]/)
-  const host = slashIndex >= 0 ? text.substring(0, slashIndex) : text
-  if (isIpAddress(host)) {
-    return true
-  }
-  return true
+  return /^[\w.-]+(\:[0-9]+)?([\/?#].*)?$/.test(text)
 }
 
 // RFC 3492 Punycode 编码（仅 encode，用于 IDN 域名标签）
@@ -538,8 +517,7 @@ export function normalizeUrl(input: string): string {
 //（lan / local / internal / *.home.arpa）补 http://，其余补 https://
 function pickScheme(host: string): string {
   const bare = host.endsWith('.') ? host.substring(0, host.length - 1) : host
-  const colonIndex = bare.indexOf(':')
-  const noPort = colonIndex >= 0 ? bare.substring(0, colonIndex) : bare
+  const noPort = beforePort(bare)
   if (isIpLiteral(noPort)) {
     return 'http://'
   }
@@ -561,62 +539,40 @@ function pickScheme(host: string): string {
   return 'https://'
 }
 
-export function hostOf(url: string): string {
-  let rest = url
-  const schemeIndex = rest.indexOf('://')
-  if (schemeIndex >= 0) {
-    rest = rest.substring(schemeIndex + 3)
+export function normalizeHostInput(input: string): string {
+  let text = input.trim()
+  if (text.indexOf('://') >= 0) {
+    text = hostOf(text)
   }
-  const slashIndex = rest.indexOf('/')
-  if (slashIndex >= 0) {
-    rest = rest.substring(0, slashIndex)
-  }
-  const atIndex = rest.lastIndexOf('@')
-  if (atIndex >= 0) {
-    rest = rest.substring(atIndex + 1)
-  }
-  const colonIndex = rest.indexOf(':')
-  if (colonIndex >= 0) {
-    rest = rest.substring(0, colonIndex)
-  }
-  return rest.toLowerCase()
+  return text.trim().toLowerCase()
 }
 
-// 取 URL 的 host（去 scheme、去路径、去端口），空串兜底
-export function hostOfUrl(url: string): string {
-  if (url === '') {
-    return ''
-  }
+// 保留大小写、用户信息和端口。只有允许裸地址时才接受缺少 :// 的输入。
+export function authorityOf(url: string, allowBare: boolean = false): string {
   const schemeIndex = url.indexOf('://')
-  if (schemeIndex < 0) {
+  if (schemeIndex < 0 && !allowBare) {
     return ''
   }
-  const start = schemeIndex + 3
-  let end = url.indexOf('/', start)
-  if (end < 0) {
-    end = url.length
-  }
-  let host = url.substring(start, end)
-  const colonIndex = host.indexOf(':')
-  if (colonIndex >= 0) {
-    host = host.substring(0, colonIndex)
-  }
-  return host
-}
-
-// 取 authority（"://" 之后到首个 "/"），
-// 含端口、保留大小写、不去 userinfo；无 "://" 返回空串
-export function authorityOf(url: string): string {
-  const schemeIndex = url.indexOf('://')
-  if (schemeIndex < 0) {
-    return ''
-  }
-  const start = schemeIndex + 3
+  const start = schemeIndex < 0 ? 0 : schemeIndex + 3
   const end = url.indexOf('/', start)
-  if (end < 0) {
-    return url.substring(start)
-  }
-  return url.substring(start, end)
+  return end < 0 ? url.substring(start) : url.substring(start, end)
+}
+
+function beforePort(host: string): string {
+  const colon = host.indexOf(':')
+  return colon < 0 ? host : host.substring(0, colon)
+}
+
+// 站点配置按小写主机名匹配，允许裸域名并去掉用户信息。
+export function hostOf(url: string): string {
+  const authority = authorityOf(url, true)
+  const at = authority.lastIndexOf('@')
+  return beforePort(at < 0 ? authority : authority.substring(at + 1)).toLowerCase()
+}
+
+// 保留大小写，按首个冒号截取。默认要求地址包含协议。
+export function hostOfUrl(url: string, allowBare: boolean = false): string {
+  return beforePort(authorityOf(url, allowBare))
 }
 
 // IP 字面量判定（含 '[' 或 ':' → true；四段纯数字 → true）
@@ -637,8 +593,7 @@ function isIpLiteral(host: string): boolean {
 }
 
 // 算「同源」比较键（注册域级别）。
-// 规则：先取 host（g），IP 字面量或不足两段点则原样返回；
-// 特例 github.io 取三段；后缀属 com/net/org/gov/co/edu 取两段；其余再取三段。
+// IP 字面量和不足两段点的主机原样返回。指定后缀取末两段，其余（含 github.io）取末三段。
 export function siteKeyOf(url: string): string {
   const host = hostOfUrl(url)
   if (host === '') {
@@ -656,28 +611,15 @@ export function siteKeyOf(url: string): string {
     return host
   }
   const tld = host.substring(lastDot + 1).toLowerCase()
-  const second = host.substring(prevDot + 1, lastDot).toLowerCase()
-  if (tld === 'io' && second === 'github') {
-    const third = prevDot > 0 ? host.lastIndexOf('.', prevDot - 1) : -1
-    if (third >= 0) {
-      return host.substring(third + 1)
-    }
-  } else {
-    const suffixes: string[] = ['com', 'net', 'org', 'gov', 'co', 'edu']
-    for (let i = 0; i < suffixes.length; i++) {
-      if (suffixes[i] === tld) {
-        return host.substring(prevDot + 1)
-      }
-    }
-    const third = prevDot > 0 ? host.lastIndexOf('.', prevDot - 1) : -1
-    if (third >= 0) {
-      return host.substring(third + 1)
-    }
+  const suffixes: string[] = ['com', 'net', 'org', 'gov', 'co', 'edu']
+  if (suffixes.indexOf(tld) >= 0) {
+    return host.substring(prevDot + 1)
   }
-  return host
+  const third = prevDot > 0 ? host.lastIndexOf('.', prevDot - 1) : -1
+  return third >= 0 ? host.substring(third + 1) : host
 }
 
-// 对齐 Java URLDecoder.decode(UTF-8)：解码失败或结果含 U+FFFD 时回退原文
+// 解码失败或结果含 U+FFFD 时回退原文。
 export function urlDecode(text: string): string {
   if (text !== '') {
     try {

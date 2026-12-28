@@ -1,4 +1,5 @@
 import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { formatTimeStamp } from '../common/DateFormat'
 import { NetworkLogEntry, TabItem } from '../common/Types'
 import { TabStore } from '../common/TabStore'
 import { buildNavSlide } from './PageTransitions'
@@ -80,14 +81,6 @@ export struct NetLogPage {
     return inverted !== matched
   }
 
-  private formatTime(timestamp: number): string {
-    const date = new Date(timestamp)
-    const hours = String(date.getHours()).padStart(2, '0')
-    const minutes = String(date.getMinutes()).padStart(2, '0')
-    const seconds = String(date.getSeconds()).padStart(2, '0')
-    return `${hours}:${minutes}:${seconds}`
-  }
-
   build() {
     NavDestination() {
       // body{max-width:100%; width:600px; margin:auto} —— 600dp 定宽且**水平居中**。
@@ -134,7 +127,7 @@ export struct NetLogPage {
                   ListItem() {
                     Column({ space: 0 }) {
                       Row({ space: 0 }) {
-                        Text(this.formatTime(entry.timestamp))
+                        Text(formatTimeStamp(new Date(entry.timestamp), ':'))
                           .fontSize(15)
                           .fontColor($r('app.color.net_log_title'))
                         Text(entry.blocked ? 'block' : 'load')
@@ -210,7 +203,6 @@ export struct NetLogPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'

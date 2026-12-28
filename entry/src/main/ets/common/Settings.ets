@@ -1,11 +1,12 @@
 import { preferences } from '@kit.ArkData'
-import { homeImageColor } from './HomeImageColor'
+import { homeImageColor, StartupWallpaper } from './HomeImageColor'
+import { hexByte } from './ColorHex'
 import { SSL_SUPPORTED_MASK } from './SslWhitelist'
 import { window } from '@kit.ArkUI'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { resourceManager, i18n } from '@kit.LocalizationKit'
 import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from './Types'
-import { builtinEngineId } from './SearchEngines'
+import { builtinEngineId, SearchEngineDef } from './SearchEngines'
 import { BrowserDb } from './Database'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
 import { skipsAdBlocking } from './SiteRules'
@@ -116,7 +117,7 @@ export function defaultEngineKeyForSystem(): string {
 
 // 一次加载只使用一份偏好快照，避免多次跨线程取值。单键读取和后续加载不共享快照。
 class SettingsFields {
-  private store: preferences.Preferences
+  readonly store: preferences.Preferences
   private values: Record<string, preferences.ValueType> | null = null
 
   constructor(store: preferences.Preferences) {
@@ -151,10 +152,30 @@ class SettingsFields {
   }
 }
 
+export const FONT_ZOOM_PREVIEW: string = '莫忧世事兼身事，须著人间比梦间。'
+
+export function sloganText(): string {
+  if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
+    return FONT_ZOOM_PREVIEW
+  }
+  return 'Less is more.'
+}
+
+export function isHostDark(getUI: () => UIContext): boolean {
+  try {
+    const ctx = getUI().getHostContext() as common.UIAbilityContext
+    return ctx.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK
+  } catch (error) {
+    return false
+  }
+}
+
 @ObservedV2
 export class AppSettings {
   private static instance: AppSettings | null = null
   private store: preferences.Preferences | null = null
+  private startupFields?: Promise<SettingsFields | undefined>
+  readonly startupWallpaper: StartupWallpaper = new StartupWallpaper()
   private appContext: common.ApplicationContext | null = null
   private systemDark: boolean = false
   private hasSystemDarkValue: boolean = false
@@ -433,6 +454,21 @@ export class AppSettings {
     return defaultValue
   }
 
+  // 只预读本地偏好，仍由首页初始化时决定是否采用更新的云端设置。
+  prepareStartup(context: Context): void {
+    if (this.store === null && !this.startupFields) {
+      this.startupFields = preferences.getPreferences(context, 'uia_settings')
+        .then(async (store: preferences.Preferences): Promise<SettingsFields> => {
+          const fields = new SettingsFields(store)
+          if (!AppStorage.get<string>('uia_launch_url') && !AppStorage.get<boolean>('uia_open_downloads')) {
+            this.startupWallpaper.prepare(fields.readString('homeBgImage', ''), context.filesDir)
+          }
+          await fields.load()
+          return fields
+        }).catch((): undefined => undefined)
+    }
+  }
+
   async init(context: Context): Promise<void> {
     if (this.store !== null) {
       return
@@ -442,13 +478,15 @@ export class AppSettings {
       this.systemDark = this.readSystemDark()
       this.hasSystemDarkValue = true
       this.abilityContext = context as common.UIAbilityContext
-      this.store = await preferences.getPreferences(context, 'uia_settings')
+      const prepared = await this.startupFields
+      this.startupFields = undefined
+      this.store = prepared?.store ?? await preferences.getPreferences(context, 'uia_settings')
       const db = BrowserDb.getInstance()
-      const remote = await this.parseRemoteSnapshot()
+      const remote = await this.parseRemoteSnapshot(prepared)
       if (remote !== null) {
         await this.applySnapshot(remote)
       }
-      await this.loadFields()
+      await this.loadFields(remote === null ? prepared : undefined)
       db.addDataChangeListener(() => {
         this.onCloudDataChange()
       })
@@ -458,13 +496,15 @@ export class AppSettings {
     }
   }
 
-  private async loadFields(): Promise<void> {
+  private async loadFields(prepared?: SettingsFields): Promise<void> {
     if (this.store === null) {
       return
     }
     try {
-      const fields = new SettingsFields(this.store)
-      await fields.load()
+      const fields = prepared ?? new SettingsFields(this.store)
+      if (!prepared) {
+        await fields.load()
+      }
       this.engineKey = fields.readString('engineKey', defaultEngineKeyForSystem())
       this.customEngineTemplate = fields.readString('customEngineTemplate', '')
       this.customEngines = this.parseCustomEngines(fields.readString('customEngines', '[]'))
@@ -774,14 +814,11 @@ export class AppSettings {
 
   private readSystemDark(): boolean {
     try {
-      if (this.appContext !== null) {
-        return this.appContext.resourceManager.getConfigurationSync().colorMode
-          === resourceManager.ColorMode.DARK
-      }
+      return this.appContext !== null && this.appContext.resourceManager.getConfigurationSync().colorMode
+        === resourceManager.ColorMode.DARK
     } catch (error) {
       return false
     }
-    return false
   }
 
   // nightmode2 为 1（手动开）或 3（跟随且系统深）时夜间生效
@@ -845,11 +882,7 @@ export class AppSettings {
     const dimAlpha = Math.round(this.homeBgOpacity * 2.55)
     const alpha = Math.max(lum >= 192 ? 128 : 64, dimAlpha) / 255
     const mix = (c: number): number => Math.round(c * (1 - alpha))
-    const to2 = (v: number): string => {
-      const h = v.toString(16)
-      return h.length === 1 ? `0${h}` : h
-    }
-    return `#${to2(mix(r))}${to2(mix(g))}${to2(mix(b))}`
+    return `#${hexByte(mix(r))}${hexByte(mix(g))}${hexByte(mix(b))}`
   }
 
   applyAppTheme(): void {
@@ -894,7 +927,7 @@ export class AppSettings {
     }
   }
 
-  private async parseRemoteSnapshot(): Promise<Record<string, Object> | null> {
+  private async parseRemoteSnapshot(prepared?: SettingsFields): Promise<Record<string, Object> | null> {
     const db = BrowserDb.getInstance()
     const raw = await db.loadSettingsSnapshot()
     if (raw === '') {
@@ -906,7 +939,7 @@ export class AppSettings {
       if (typeof ts !== 'number') {
         return null
       }
-      const localTs = await this.readNumber(SNAPSHOT_TS_KEY, 0)
+      const localTs = prepared ? prepared.readNumber(SNAPSHOT_TS_KEY, 0) : await this.readNumber(SNAPSHOT_TS_KEY, 0)
       if (ts <= localTs) {
         return null
       }
@@ -1436,6 +1469,22 @@ export class AppSettings {
     this.flushKey('searchToolbarEnabled', on)
   }
 
+  // 按配置串中 ID 的首次出现位置排序，未登记的引擎保持相对顺序。
+  orderedToolbarEngines(engines: SearchEngineDef[]): SearchEngineDef[] {
+    const all = engines.slice()
+    for (let i = 0; i < this.customEngines.length; i++) {
+      const entry = this.customEngines[i]
+      all.push(new SearchEngineDef(`custom:${entry.id}`, entry.name, entry.template, entry.id))
+    }
+    const order = this.searchToolbarOrder
+    const rank = (engine: SearchEngineDef): number => {
+      const idx = order.indexOf(String(engine.id))
+      return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER
+    }
+    all.sort((a: SearchEngineDef, b: SearchEngineDef): number => rank(a) - rank(b))
+    return all
+  }
+
   setSearchToolbarOrder(order: string): void {
     this.searchToolbarOrder = order
     this.flushKey('searchToolbarOrder', order)
@@ -1492,6 +1541,33 @@ export class AppSettings {
   setToolbarColorAdapt(on: boolean): void {
     this.toolbarColorAdapt = on
     this.flushKey('toolbarColorAdapt', on)
+  }
+
+  // 工具栏和设置页分别以 tabs 和 tab 标识标签按钮。
+  toolbarButtonAction(target: string, tabId: string = 'tab'): number | undefined {
+    if (target === 'back') {
+      return this.keyback
+    }
+    if (target === 'forward') {
+      return this.keyforward
+    }
+    if (target === 'home') {
+      return this.keyhome
+    }
+    if (target === tabId) {
+      return this.keytab
+    }
+    return target === 'menu' ? this.keymenu : undefined
+  }
+
+  toolbarGestureAction(target: string): number | undefined {
+    if (target === 'swipe0') {
+      return this.gesturetoolbarleft
+    }
+    if (target === 'swipe1') {
+      return this.gesturetoolbarright
+    }
+    return this.toolbarButtonAction(target)
   }
 
   // 工具栏按钮长按动作写入
@@ -1554,6 +1630,35 @@ export class AppSettings {
   setCustomUa(ua: string): void {
     this.customUa = ua
     this.flushKey('customUa', ua)
+  }
+
+  clipboardPolicyLabel(): string {
+    if (this.clipboardState === 3) {
+      return '优先询问'
+    }
+    return this.clipboardState === 2 ? '已禁止' : '允许'
+  }
+
+  openAppPolicyLabel(): string {
+    if (this.openAppState === 3) {
+      return '优先询问'
+    }
+    return this.openAppState === 2 ? '已禁止' : '允许'
+  }
+
+  imagePolicyLabel(): string {
+    if (this.wifiOnlyImages) {
+      return '仅在 Wi-Fi 连接时允许'
+    }
+    return this.noImage ? '已禁止' : '允许'
+  }
+
+  uaLabel(): string {
+    if (this.uaKey === 'custom') {
+      return '自定义'
+    }
+    const def = uaByKey(this.uaKey)
+    return def !== null ? def.label : '默认'
   }
 
   setUaKey(key: string): void {
@@ -2519,9 +2624,20 @@ export class AppSettings {
     this.flushKey('siteSettings', JSON.stringify(payload))
   }
 
-  // 所有网站列表按域名排序
-  sortedSiteHosts(): string[] {
-    const hosts = this.siteSettings.map((item: SiteSetting): string => item.host)
+  // 全部网站和各项例外列表都按域名升序排列，不改变配置顺序。
+  sortedSiteHosts(matches?: (site: SiteSetting) => boolean): string[] {
+    let hosts: string[]
+    if (matches === undefined) {
+      hosts = this.siteSettings.map((item: SiteSetting): string => item.host)
+    } else {
+      hosts = []
+      for (let i = 0; i < this.siteSettings.length; i++) {
+        const site = this.siteSettings[i]
+        if (matches(site)) {
+          hosts.push(site.host)
+        }
+      }
+    }
     hosts.sort((a: string, b: string): number => {
       if (a === b) {
         return 0

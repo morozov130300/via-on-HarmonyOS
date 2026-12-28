@@ -182,7 +182,7 @@ export function menuSkinIconName(id: string): string {
   }
 }
 
-// 状态开启时的替换图标（media/uia_menu_*.png，96×96，从 7.6.1 原版矢量数据渲染）
+// 状态开启时的替换图标（media/uia_menu_*.png，96×96）
 export function menuStateIcon(id: string): Resource {
   switch (id) {
     case 'night_mode':

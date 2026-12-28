@@ -127,28 +127,35 @@ export function scriptIdOf(script: UserScriptRec): string {
   return md5Hex(hostOf(script.downloadUrl) + script.name)
 }
 
-// @resource JSON 对象串 → 资源地址列表
+// 按声明顺序处理非空资源地址，解析错误由调用方按各自的回退策略处理。
+export function forEachResourceUrl(resourcesJson: string, visit: (url: string) => void): void {
+  const parsed = JSON.parse(resourcesJson) as Object
+  if (!(parsed instanceof Object) || parsed instanceof Array) {
+    return
+  }
+  const obj = parsed as Record<string, Object>
+  const keys = Object.keys(obj)
+  for (let i = 0; i < keys.length; i++) {
+    const value = obj[keys[i]]
+    if (typeof value === 'string' && value !== '') {
+      visit(value)
+    }
+  }
+}
+
 function resourceUrlValues(resourcesJson: string): string[] {
   if (resourcesJson === '') {
     return []
   }
   try {
-    const parsed = JSON.parse(resourcesJson) as Object
-    if (parsed instanceof Object && !(parsed instanceof Array)) {
-      const obj = parsed as Record<string, Object>
-      const keys = Object.keys(obj)
-      const result: string[] = []
-      for (let i = 0; i < keys.length; i++) {
-        const value = obj[keys[i]]
-        if (typeof value === 'string' && (value as string) !== '') {
-          result.push(value as string)
-        }
-      }
-      return result
-    }
+    const result: string[] = []
+    forEachResourceUrl(resourcesJson, (url: string): void => {
+      result.push(url)
+    })
+    return result
   } catch (error) {
+    return []
   }
-  return []
 }
 
 // 资源名 → 资源地址（resources 为空或名称不存在返回 null）

@@ -5,6 +5,7 @@ import { common, Want } from '@kit.AbilityKit'
 import { ReadAloudController, ReadAloudTask, ReadAloudListener } from '../common/ReadAloud'
 import { ReadAloudEngine } from '../common/Tts'
 import { AppSettings } from '../common/Settings'
+import { iconTintMatrix } from '../common/ColorHex'
 import { dialogTransition } from '../common/Transitions'
 
 // 朗读面板：
@@ -261,10 +262,7 @@ export struct ReadAloudPanel {
     const context = this.getUIContext().getHostContext()
     const color: number = refresh < 0 || context === undefined ? 0xFFFFFFFF :
       context.resourceManager.getColorSync($r('app.color.search_toolbar_text').id)
-    const red: number = ((color >>> 16) & 0xFF) / 255
-    const green: number = ((color >>> 8) & 0xFF) / 255
-    const blue: number = (color & 0xFF) / 255
-    return [0, 0, 0, 0, red, 0, 0, 0, 0, green, 0, 0, 0, 0, blue, 0, 0, 0, 1, 0]
+    return iconTintMatrix(color)
   }
 
   private copySentence(sentence: string): void {

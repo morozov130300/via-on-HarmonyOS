@@ -5,7 +5,7 @@
 // - AiThread（会话）
 // - AiMsg（消息，字段序 toString：id/threadId/content/reasoning/role/flags/createdAt/updatedAt）
 // - AiSuggestion（提示词）
-// - SQLiteOpenHelper（DB 名 copilot，版本 4，四表 SQL 逐字照抄）
+// - copilot 数据库，版本 4，共四张表。
 // - 门面（DB CRUD + 内存 url→threadId Map）
 // - 预设服务商、密钥链接、系统提示词、占位符解析、flags
 // - 消息工厂
@@ -16,6 +16,7 @@ import { relationalStore, preferences } from '@kit.ArkData'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
 import { AppSettings } from './Settings'
+import { hostOfUrl } from './SearchEngines'
 
 // ----- 角色（role 列为 TEXT：system / user / assistant）-----
 
@@ -191,25 +192,12 @@ export function presetBackend(key: string): AiBackend | null {
   }
 }
 
-// p9/s.a()：服务商 URL → API 密钥管理页；未知 host 返回 null
-// host 提取复刻 i0.f()（去 scheme、路径、端口）
+// 从服务商地址查找密钥管理页，支持裸域名并保留大小写。
 export function getKeyLink(addr: string): string | null {
   if (addr === null || addr === '') {
     return null
   }
-  let host = addr
-  const schemeIndex = host.indexOf('://')
-  if (schemeIndex >= 0) {
-    host = host.substring(schemeIndex + 3)
-  }
-  const slashIndex = host.indexOf('/')
-  if (slashIndex >= 0) {
-    host = host.substring(0, slashIndex)
-  }
-  const colonIndex = host.indexOf(':')
-  if (colonIndex >= 0) {
-    host = host.substring(0, colonIndex)
-  }
+  const host = hostOfUrl(addr, true)
   if (host === '') {
     return null
   }
@@ -240,9 +228,9 @@ export function getKeyLink(addr: string): string | null {
   return null
 }
 
-// ----- 系统提示词（p9/s.b/h 原文）-----
+// ----- 系统提示词-----
 
-// p9/s.b(z)：带网页上下文的系统提示词（{{user_language}} 由引擎替换）
+// 带网页上下文的系统提示词，语言占位符由引擎替换。
 export function webpageSystemPrompt(att: AiAttachment): string {
   let out = ''
   out += 'You\'re a proficient AI assistant skilled in concise, on-point responses. ' +
@@ -270,7 +258,7 @@ export function webpageSystemPrompt(att: AiAttachment): string {
   return out
 }
 
-// p9/s.h()：默认系统提示词（无工具分支原文）
+// 不使用工具时的默认系统提示词。
 export function defaultSystemPrompt(): string {
   return 'Act as an Expert Answerer. Follow these rules:\n\n' +
     '1. Concisely answer the core question within 3 sentences. Prioritize clarity.\n' +
@@ -280,9 +268,9 @@ export function defaultSystemPrompt(): string {
     'Stay strictly on-task.'
 }
 
-// ----- 消息工厂（p9/n.j/a/s/u）-----
+// ----- 消息工厂-----
 
-// p9/n.j()：通用工厂（id=UUID、updatedAt=createdAt=now）
+// 新消息使用 UUID，创建和更新时间取同一时刻。
 export function makeMsg(content: string, role: string, threadId: string): AiMsg {
   const m = new AiMsg()
   m.id = util.generateRandomUUID(false)
@@ -294,22 +282,22 @@ export function makeMsg(content: string, role: string, threadId: string): AiMsg 
   return m
 }
 
-// p9/n.a()：assistant 消息
+// assistant 消息
 export function assistantMsg(content: string, threadId: string): AiMsg {
   return makeMsg(content, ROLE_ASSISTANT, threadId)
 }
 
-// p9/n.s()：system 消息
+// system 消息
 export function systemMsg(content: string, threadId: string): AiMsg {
   return makeMsg(content, ROLE_SYSTEM, threadId)
 }
 
-// p9/n.u()：user 消息
+// user 消息
 export function userMsg(content: string, threadId: string): AiMsg {
   return makeMsg(content, ROLE_USER, threadId)
 }
 
-// ----- 行转换（p9/w 各 mapValues）-----
+// ----- 行转换-----
 
 function backendRow(b: AiBackend, withId: boolean): relationalStore.ValuesBucket {
   const row: relationalStore.ValuesBucket = {}
@@ -369,6 +357,10 @@ function suggestionRow(s: AiSuggestion, withId: boolean): relationalStore.Values
   return row
 }
 
+function readNumberOrZero(rs: relationalStore.ResultSet, column: string): number {
+  return rs.isColumnNull(rs.getColumnIndex(column)) ? 0 : rs.getLong(rs.getColumnIndex(column))
+}
+
 function readBackend(rs: relationalStore.ResultSet): AiBackend {
   const b = new AiBackend()
   b.id = rs.getString(rs.getColumnIndex('id'))
@@ -377,11 +369,7 @@ function readBackend(rs: relationalStore.ResultSet): AiBackend {
   b.token = rs.getString(rs.getColumnIndex('token'))
   const models = rs.getString(rs.getColumnIndex('models'))
   b.models = models === null || models === '' ? [] : models.split(',')
-  if (rs.isColumnNull(rs.getColumnIndex('flags'))) {
-    b.flags = 0
-  } else {
-    b.flags = rs.getLong(rs.getColumnIndex('flags'))
-  }
+  b.flags = readNumberOrZero(rs, 'flags')
   b.updatedAt = rs.getLong(rs.getColumnIndex('updated_at'))
   b.createdAt = rs.getLong(rs.getColumnIndex('created_at'))
   return b
@@ -392,11 +380,7 @@ function readThread(rs: relationalStore.ResultSet): AiThread {
   t.id = rs.getString(rs.getColumnIndex('id'))
   t.name = rs.getString(rs.getColumnIndex('name'))
   t.preview = rs.getString(rs.getColumnIndex('preview'))
-  if (rs.isColumnNull(rs.getColumnIndex('flags'))) {
-    t.flags = 0
-  } else {
-    t.flags = rs.getLong(rs.getColumnIndex('flags'))
-  }
+  t.flags = readNumberOrZero(rs, 'flags')
   t.updatedAt = rs.getLong(rs.getColumnIndex('updated_at'))
   t.createdAt = rs.getLong(rs.getColumnIndex('created_at'))
   return t
@@ -413,11 +397,7 @@ function readMsg(rs: relationalStore.ResultSet): AiMsg {
     m.reasoning = rs.getString(rs.getColumnIndex('reasoning'))
   }
   m.role = rs.getString(rs.getColumnIndex('role'))
-  if (rs.isColumnNull(rs.getColumnIndex('flags'))) {
-    m.flags = 0
-  } else {
-    m.flags = rs.getLong(rs.getColumnIndex('flags'))
-  }
+  m.flags = readNumberOrZero(rs, 'flags')
   m.updatedAt = rs.getLong(rs.getColumnIndex('updated_at'))
   return m
 }
@@ -429,22 +409,14 @@ function readSuggestion(rs: relationalStore.ResultSet): AiSuggestion {
   s.content = rs.getString(rs.getColumnIndex('content'))
   const required = rs.getString(rs.getColumnIndex('required'))
   s.required = required === null || required === '' ? [] : required.split(',')
-  if (rs.isColumnNull(rs.getColumnIndex('type'))) {
-    s.type = 0
-  } else {
-    s.type = rs.getLong(rs.getColumnIndex('type'))
-  }
-  if (rs.isColumnNull(rs.getColumnIndex('flags'))) {
-    s.flags = 0
-  } else {
-    s.flags = rs.getLong(rs.getColumnIndex('flags'))
-  }
+  s.type = readNumberOrZero(rs, 'type')
+  s.flags = readNumberOrZero(rs, 'flags')
   s.updatedAt = rs.getLong(rs.getColumnIndex('updated_at'))
   s.createdAt = rs.getLong(rs.getColumnIndex('created_at'))
   return s
 }
 
-// ----- 提示词工厂（p9/q.j/k 构造 + p9/s.g flags）-----
+// ----- 提示词工厂-----
 
 export function newSuggestion(name: string, content: string, type: number): AiSuggestion {
   const s = new AiSuggestion()
@@ -487,7 +459,7 @@ function legacyProviderUrl(provider: string): string {
   return ''
 }
 
-// ----- 存储门面（p9/w + p9/v）-----
+// ----- 存储门面-----
 
 export class CopilotStore {
   private static instance: CopilotStore | null = null
@@ -501,10 +473,9 @@ export class CopilotStore {
 
   private rdb: relationalStore.RdbStore | null = null
   private initing: Promise<void> | null = null
-  // p9/v.f11080c：内存 url→threadId 映射（y/z，进程内有效）
+  // URL 与会话 ID 的映射仅在当前进程有效。
   private urlToThreadId: Map<string, string> = new Map()
 
-  // 初始化（对应 w 构造 + onCreate；SQL 逐字照抄 p9/w.onCreate）
   async init(context: Context): Promise<void> {
     if (this.rdb !== null) {
       return
@@ -650,9 +621,9 @@ export class CopilotStore {
     }
   }
 
-  // ----- url→threadId 映射（p9/v.y/z）-----
+  // ----- url→threadId 映射-----
 
-  // p9/v.y()：threadId 绑定 url
+  // threadId 绑定 url
   bindUrl(threadId: string, url: string): void {
     if (threadId === '' || url === '') {
       return
@@ -660,7 +631,7 @@ export class CopilotStore {
     this.urlToThreadId.set(url, threadId)
   }
 
-  // p9/v.z()：url → threadId（无则 null）
+  // url → threadId（无则 null）
   threadIdOfUrl(url: string): string | null {
     if (url === '') {
       return null
@@ -668,9 +639,9 @@ export class CopilotStore {
     return this.urlToThreadId.get(url) ?? null
   }
 
-  // ----- backends（p9/w：p/b/o/d/k）-----
+  // ----- backends-----
 
-  // p9/w.p()：全部服务商（created_at ASC）
+  // 全部服务商（created_at ASC）
   async backends(): Promise<AiBackend[]> {
     const out: AiBackend[] = []
     if (this.rdb === null) {
@@ -686,7 +657,7 @@ export class CopilotStore {
     return out
   }
 
-  // p9/w.b()：单个服务商
+  // 单个服务商
   async backend(id: string): Promise<AiBackend | null> {
     if (this.rdb === null || id === '') {
       return null
@@ -702,7 +673,7 @@ export class CopilotStore {
     return result
   }
 
-  // p9/w.o()：插入
+  // 插入
   async insertBackend(backend: AiBackend): Promise<void> {
     if (this.rdb === null) {
       return
@@ -710,7 +681,7 @@ export class CopilotStore {
     await this.rdb.insert('backends', backendRow(backend, true))
   }
 
-  // p9/w.d()：更新
+  // 更新
   async updateBackend(id: string, backend: AiBackend): Promise<void> {
     if (this.rdb === null) {
       return
@@ -720,7 +691,7 @@ export class CopilotStore {
     await this.rdb.update(backendRow(backend, false), predicates)
   }
 
-  // p9/w.k()：删除
+  // 删除
   async deleteBackend(id: string): Promise<void> {
     if (this.rdb === null) {
       return
@@ -730,9 +701,9 @@ export class CopilotStore {
     await this.rdb.delete(predicates)
   }
 
-  // ----- threads（p9/w：l/n/w/q/h）-----
+  // ----- threads-----
 
-  // p9/w.l()：全部会话（updated_at DESC）
+  // 全部会话（updated_at DESC）
   async threads(): Promise<AiThread[]> {
     const out: AiThread[] = []
     if (this.rdb === null) {
@@ -748,7 +719,7 @@ export class CopilotStore {
     return out
   }
 
-  // p9/w.n()：单个会话
+  // 单个会话
   async thread(id: string): Promise<AiThread | null> {
     if (this.rdb === null || id === '') {
       return null
@@ -764,7 +735,7 @@ export class CopilotStore {
     return result
   }
 
-  // p9/w.w()：插入
+  // 插入
   async insertThread(thread: AiThread): Promise<void> {
     if (this.rdb === null) {
       return
@@ -772,7 +743,7 @@ export class CopilotStore {
     await this.rdb.insert('threads', threadRow(thread, true))
   }
 
-  // p9/w.q()：更新
+  // 更新
   async updateThread(id: string, thread: AiThread): Promise<void> {
     if (this.rdb === null) {
       return
@@ -782,7 +753,7 @@ export class CopilotStore {
     await this.rdb.update(threadRow(thread, false), predicates)
   }
 
-  // p9/w.h()：级联删除会话 + 其消息
+  // 级联删除会话 + 其消息
   async deleteThreads(ids: string[]): Promise<void> {
     if (this.rdb === null || ids.length === 0) {
       return
@@ -805,9 +776,9 @@ export class CopilotStore {
     }
   }
 
-  // ----- messages（p9/w：x/m/f/i/j/a）-----
+  // ----- messages-----
 
-  // p9/w.x()：会话消息（updated_at ASC）
+  // 会话消息（updated_at ASC）
   async messages(threadId: string): Promise<AiMsg[]> {
     const out: AiMsg[] = []
     if (this.rdb === null) {
@@ -824,7 +795,7 @@ export class CopilotStore {
     return out
   }
 
-  // p9/w.m()：单条消息
+  // 单条消息
   async message(id: string): Promise<AiMsg | null> {
     if (this.rdb === null || id === '') {
       return null
@@ -840,7 +811,7 @@ export class CopilotStore {
     return result
   }
 
-  // p9/w.f()：插入
+  // 插入
   async insertMessage(msg: AiMsg): Promise<void> {
     if (this.rdb === null) {
       return
@@ -848,7 +819,7 @@ export class CopilotStore {
     await this.rdb.insert('messages', msgRow(msg, true))
   }
 
-  // p9/w.i()：更新
+  // 更新
   async updateMessage(id: string, msg: AiMsg): Promise<void> {
     if (this.rdb === null) {
       return
@@ -858,7 +829,7 @@ export class CopilotStore {
     await this.rdb.update(msgRow(msg, false), predicates)
   }
 
-  // p9/w.j()：删除单条
+  // 删除单条
   async deleteMessage(id: string): Promise<void> {
     if (this.rdb === null) {
       return
@@ -868,7 +839,7 @@ export class CopilotStore {
     await this.rdb.delete(predicates)
   }
 
-  // p9/w.a()：清空会话消息（保留 system）
+  // 清空会话消息（保留 system）
   async clearMessages(threadId: string): Promise<void> {
     if (this.rdb === null) {
       return
@@ -879,9 +850,9 @@ export class CopilotStore {
     await this.rdb.delete(predicates)
   }
 
-  // ----- suggestions（p9/w：r/g/v/t/s/u）-----
+  // ----- suggestions-----
 
-  // p9/w.r()：全部提示词（created_at ASC）
+  // 全部提示词（created_at ASC）
   async suggestions(): Promise<AiSuggestion[]> {
     const out: AiSuggestion[] = []
     if (this.rdb === null) {
@@ -897,7 +868,7 @@ export class CopilotStore {
     return out
   }
 
-  // p9/w.g()：按 type 过滤
+  // 按 type 过滤
   async suggestionsByType(type: number): Promise<AiSuggestion[]> {
     const out: AiSuggestion[] = []
     if (this.rdb === null) {
@@ -914,7 +885,7 @@ export class CopilotStore {
     return out
   }
 
-  // p9/w.v()：单条
+  // 单条
   async suggestion(id: string): Promise<AiSuggestion | null> {
     if (this.rdb === null || id === '') {
       return null
@@ -930,7 +901,7 @@ export class CopilotStore {
     return result
   }
 
-  // p9/w.t()：插入
+  // 插入
   async insertSuggestion(s: AiSuggestion): Promise<void> {
     if (this.rdb === null) {
       return
@@ -938,7 +909,7 @@ export class CopilotStore {
     await this.rdb.insert('suggestions', suggestionRow(s, true))
   }
 
-  // p9/w.s()：更新
+  // 更新
   async updateSuggestion(id: string, s: AiSuggestion): Promise<void> {
     if (this.rdb === null) {
       return
@@ -948,7 +919,7 @@ export class CopilotStore {
     await this.rdb.update(suggestionRow(s, false), predicates)
   }
 
-  // p9/w.u()：删除
+  // 删除
   async deleteSuggestion(id: string): Promise<void> {
     if (this.rdb === null) {
       return

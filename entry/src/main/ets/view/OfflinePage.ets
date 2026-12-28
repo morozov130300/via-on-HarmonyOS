@@ -1,3 +1,5 @@
+import { formatDateStamp } from '../common/DateFormat'
+import { fileSizeText } from '../common/FileSize'
 import { showViaToastOptions } from '../components/ViaToast'
 import { RecordBackController } from './RecordTypes'
 import { UiInsets } from '../common/Immersive'
@@ -22,33 +24,6 @@ class OfflineEntry {
   size: number = 0
   mtime: number = 0
   isPdf: boolean = false
-}
-
-// ≥819.2→KB、≥838860.8→MB、≥858993459.2→GB，%.1f 单位
-function formatSize(size: number): string {
-  let v = size
-  let unit = 'B'
-  if (v >= 858993459.2) {
-    v = v / 1024 / 1024 / 1024
-    unit = 'GB'
-  } else if (v >= 838860.8) {
-    v = v / 1024 / 1024
-    unit = 'MB'
-  } else if (v >= 819.2) {
-    v = v / 1024
-    unit = 'KB'
-  }
-  return `${v.toFixed(1)} ${unit}`
-}
-
-// 日期戳 yyyyMMdd
-function formatDateStamp(date: Date): string {
-  const y = date.getFullYear().toString()
-  const m = date.getMonth() + 1
-  const d = date.getDate()
-  const mm = m < 10 ? `0${m}` : m.toString()
-  const dd = d < 10 ? `0${d}` : d.toString()
-  return `${y}${mm}${dd}`
 }
 
 @ComponentV2
@@ -608,7 +583,7 @@ export struct OfflinePage {
           .fontColor($r('app.color.fg'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(formatSize(entry.size))
+        Text(fileSizeText(entry.size))
           .fontSize(12)
           .fontColor($r('app.color.fg_secondary'))
           .maxLines(1)

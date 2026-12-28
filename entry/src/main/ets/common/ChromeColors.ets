@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { TabItem } from './Types'
 import { AppSettings } from './Settings'
 import { parseHomeCss } from './HomeCss'
+import { hex6, hexByte } from './ColorHex'
 
 // 工具栏/地址栏按背景亮度二分支，图标与文字各一套色。
 // 图片主题名称描述前景色。手动选择只改变前景，夜间蒙层仍按取样色计算。
@@ -42,7 +43,7 @@ export function homeUsesDarkInk(settings: AppSettings): boolean {
 
 export function wallpaperAlpha(settings: AppSettings): string {
   const floor = settings.isNightActive() ? (luminanceOf(settings.homeBgColor) >= 192 ? 128 : 64) : 0
-  return Math.max(floor, Math.floor(settings.homeBgOpacity * 255 / 100)).toString(16).padStart(2, '0')
+  return hexByte(Math.max(floor, Math.floor(settings.homeBgOpacity * 255 / 100)))
 }
 
 export function chromeForeground(tab: TabItem, settings: AppSettings, context: common.UIAbilityContext,
@@ -61,20 +62,18 @@ export function chromeForeground(tab: TabItem, settings: AppSettings, context: c
 
 // 把 ResourceColor（#RRGGBB 字符串 / 数字 / Resource 引用）按当前应用 colorMode 解析成 #RRGGBB。
 // Resource 在不同 colorMode 下解析结果不同：夜间关 + 系统深色时 home_bg 解析为深色，
-// 若当作浅色会算出深色图标叠深底（顶栏图标不可见）。与 Toolbar.resolveResourceHex 同口径。
+// 若当作浅色会算出深色图标叠深底（顶栏图标不可见）。
 export function resolveColorHex(color: ResourceColor, context: common.UIAbilityContext): string {
   if (typeof color === 'string') {
     return color
   }
   if (typeof color === 'number') {
-    const to2 = (v: number): string => v.toString(16).padStart(2, '0')
-    return `#${to2((color >>> 16) & 255)}${to2((color >>> 8) & 255)}${to2(color & 255)}`
+    return `#${hex6(color)}`
   }
   try {
     // FAQ faqs-arkui-354：传完整 Resource 不按深浅色限定词解析，传 res.id 才会
     const argb: number = context.resourceManager.getColorSync((color as Resource).id)
-    const to2 = (v: number): string => v.toString(16).padStart(2, '0')
-    return `#${to2((argb >>> 16) & 255)}${to2((argb >>> 8) & 255)}${to2(argb & 255)}`
+    return `#${hex6(argb)}`
   } catch (error) {
     return '#FFFFFF'
   }
@@ -129,11 +128,8 @@ export function normalizeThemeColor(raw: string): string {
   if (isNaN(r) || isNaN(g) || isNaN(b)) {
     return ''
   }
-  let hex: string = '#'
-  hex += Math.min(255, Math.max(0, r)).toString(16).padStart(2, '0')
-  hex += Math.min(255, Math.max(0, g)).toString(16).padStart(2, '0')
-  hex += Math.min(255, Math.max(0, b)).toString(16).padStart(2, '0')
-  return hex
+  const channel = (v: number): string => hexByte(Math.min(255, Math.max(0, v)))
+  return `#${channel(r)}${channel(g)}${channel(b)}`
 }
 
 // 工具栏的站点底色：网页 theme-color 自适应生效时取页面主题色，否则取默认底色。

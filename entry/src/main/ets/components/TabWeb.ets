@@ -1,3 +1,5 @@
+import { imageNameFromUrl, pdfBaseName } from '../common/FileName'
+import { formatDateStamp, formatTimeStamp } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
 import { showViaConfirm } from './ViaConfirmDialog'
@@ -6,13 +8,12 @@ import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.Ab
 import { webview, WebNetErrorList } from '@kit.ArkWeb'
 import Logger from '../common/Logger'
 import { http } from '@kit.NetworkKit'
-import { systemShare } from '@kit.ShareKit'
-import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { shareLink } from '../common/LinkShare'
 import { fileIo } from '@kit.CoreFileKit'
 import { picker } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
-import { decodeImageFile } from '../common/QrImageDecoder'
-import { QrImageGenerator } from '../common/QrImageGenerator'
+import lazy { decodeImageFile } from '../common/QrImageDecoder'
+import lazy { QrImageGenerator } from '../common/QrImageGenerator'
 import { camera, cameraPicker } from '@kit.CameraKit'
 import { TabItem, NetworkLogEntry, globMatches, parseJsonArray, SiteSetting, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
 import { computeDialogWidthVp } from './UiaDialogCard'
@@ -23,10 +24,11 @@ import { BrowserDb } from '../common/Database'
 import { ensureHomeFaviconFallback, HOME_FAVICON_UPDATED_EVENT_ID, downloadFaviconCache,
   saveFaviconCache } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
+import { startupRenderer } from '../common/StartupRenderer'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
 import { availableImageSearchEngines } from '../common/ImageSearch'
 import { RedirectControl } from '../common/RedirectControl'
-import { Reader, READER_THEME_COLORS } from '../common/Reader'
+import { Reader, READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
 import { BlobDownloader } from '../common/BlobDownloader'
 import { DOCUMENT_BRIDGE_JS, DocumentRegistry, DocumentCommandQueue, inDocument } from '../common/DocumentBridge'
@@ -48,7 +50,7 @@ import { AppIcon } from './AppIcon'
 import { SwipeNavGesture } from '../common/SwipeNavGesture'
 // 横滑指示层（TabWeb/HomePage 共用）
 import { SwipeNavIndicator } from './SwipeNavIndicator'
-import { PdfViewerView } from '../view/PdfViewerPage'
+import lazy { PdfViewerView } from '../view/PdfViewerPage'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 // SSL 证书警告忽略白名单（ignoredsslwarning 位掩码）
 import { SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
@@ -527,6 +529,7 @@ export struct TabWeb {
   @Local firstPageCommitted: boolean = false
   // 首屏 initialUrl 只加载一次（onPageEnd 与兜底计时器谁先到谁执行）
   private initialUrlLoaded: boolean = false
+  private initialSrc: string = 'about:blank'
   // 本组件持有指示层的可视载体与横滑状态机实例。
   @Local swipeIndicatorVisible: boolean = false
   @Local swipeIndicatorShift: number = 0
@@ -667,8 +670,16 @@ export struct TabWeb {
     // 主页收藏/图标变化 → 重新生成主页文档
     emitter.on({ eventId: HOME_FAVICON_UPDATED_EVENT_ID }, this.onFaviconUpdated)
     emitter.on({ eventId: HOME_DOC_REQUEST_EVENT_ID }, this.onDocRequest)
-    // 利用初始空白文档的加载时间准备收藏和文件，导航仍由 loadInitialUrl 发起。
+    // 首次创建时只消费一次已就绪的主页，避免先提交空白文档。
+    const startupHome = this.tab.startupHomeUrl
+    this.tab.startupHomeConsumed = true
+    this.tab.startupHomeUrl = ''
     if (this.needsHomeDoc() && (this.tab.initialUrl === '' || this.tab.initialUrl === 'about:blank')) {
+      if (startupHome && !HomeDocSource.getInstance().isDirty() && this.tab.pendingLoad === '') {
+        this.initialSrc = startupHome
+        this.initialUrlLoaded = true
+        this.homeDocLoaded = true
+      }
       const context = this.getUIContext().getHostContext()
       if (context !== undefined) {
         HomeDocSource.getInstance().prepare(context, this.settings).catch((error: BusinessError) => {
@@ -806,7 +817,7 @@ export struct TabWeb {
   // onPageEnd 晚于 commit，此后宿主发出的新导航不会再被空白文档 abort；
   // 排队中的 pendingLoad（冷启动窗口内 navigate/gotoHome）在此补载。
   private markInitialDoc(url: string): void {
-    if (this.initialDocSeen || url !== 'about:blank') {
+    if (this.initialDocSeen || url !== this.initialSrc) {
       return
     }
     this.initialDocSeen = true
@@ -851,7 +862,7 @@ export struct TabWeb {
           .backgroundColor($r('app.color.page_bg'))
           .hitTestBehavior(HitTestMode.None)
       }
-      Web({ src: 'about:blank', controller: this.tab.controller, incognitoMode: this.tab.incognito })
+      Web({ src: this.initialSrc, controller: this.tab.controller, incognitoMode: this.tab.incognito })
         // incognitoMode 在 WebView 实例创建时固定，隐身状态变化会重建该标签组件。
         // WebView 背景透明，主页壁纸由外壳绘制透出；普通网页自绘白底不受影响
         .backgroundColor(Color.Transparent)
@@ -1037,6 +1048,7 @@ export struct TabWeb {
           }
         })
         .onPageBegin((event: OnPageBeginEvent) => {
+          startupRenderer.release()
           this.tab.marker.stop()
           Logger.info('WebNavigation', `page begin url=${event.url} initialDocSeen=${this.initialDocSeen}`)
           // 主页文档：标签保持主页态（url 为空），只走主页相关的状态更新
@@ -1098,9 +1110,11 @@ export struct TabWeb {
           Logger.info('WebNavigation', `page end url=${event.url} title=${this.tab.title}`)
           // 组件自带 about:blank 文档落定（commit 已完成）：此后才是首屏加载时机，
           // 本回调本身不推进 UI；真实提交首次在此确认——补载排队导航、放行后续直载。
-          if (!this.initialDocSeen && event.url === 'about:blank') {
+          if (!this.initialDocSeen && event.url === this.initialSrc) {
             this.markInitialDoc(event.url)
-            return
+            if (event.url === 'about:blank') {
+              return
+            }
           }
           if (this.builtinDocAlive) {
             this.settleBuiltinDoc()
@@ -1650,22 +1664,10 @@ export struct TabWeb {
   // host 提取：非 http(s) 的 origin 直接取整串。
   // ArkWeb getOrigin() 返回 "http://host:port/" 形式，截 scheme:// 与尾部 '/'。
   private permRequestHost(origin: string): string {
-    if (origin === '') {
-      return ''
-    }
     if (!origin.startsWith('http')) {
       return origin
     }
-    const schemeIndex = origin.indexOf('://')
-    if (schemeIndex < 0) {
-      return ''
-    }
-    let rest = origin.substring(schemeIndex + 3)
-    const slashIndex = rest.indexOf('/')
-    if (slashIndex >= 0) {
-      rest = rest.substring(0, slashIndex)
-    }
-    return rest.toLowerCase()
+    return authorityOf(origin).toLowerCase()
   }
 
   // host 空 / 无站点配置 / 未启用 / 该位为 0 → 全局默认（询问?3:拒绝2）；否则站点值
@@ -2193,20 +2195,12 @@ export struct TabWeb {
       return
     }
     this.pdfPreviewPath = path
-    this.pdfPreviewName = this.pdfBaseName(path)
+    this.pdfPreviewName = pdfBaseName(path)
   }
 
   private closePdfPreview(): void {
     this.pdfPreviewPath = ''
     this.pdfPreviewName = ''
-  }
-
-  private pdfBaseName(path: string): string {
-    const index = path.lastIndexOf('/')
-    if (index >= 0 && index < path.length - 1) {
-      return path.substring(index + 1)
-    }
-    return path
   }
 
   private pageMaskRgba(): string {
@@ -2542,7 +2536,6 @@ export struct TabWeb {
       src.startsWith('data:') || src.startsWith('file://')
     const networkLink = link.startsWith('http://') || link.startsWith('https://')
     const candidates: CtxMenuEntry[] = []
-    // URLUtil.isNetworkUrl(link) → 后台打开(0)/新标签打开(1)
     if (networkLink) {
       candidates.push(new CtxMenuEntry(0, $r('app.string.open_in_background'), (): void => {
         this.tabStore.newTabAt(link, true)
@@ -2571,7 +2564,7 @@ export struct TabWeb {
         }))
         // 分享图片(33)：系统分享
         candidates.push(new CtxMenuEntry(33, $r('app.string.orig_ts'), (): void => {
-          this.shareLink(src)
+          shareLink(() => this.getUIContext(), src)
         }))
       }
       if (isStrictHttp(src) && availableImageSearchEngines(this.settings.longPressHidden).length > 0) {
@@ -2625,7 +2618,7 @@ export struct TabWeb {
         this.copyLink(link)
       }))
       candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
-        this.shareLink(link)
+        shareLink(() => this.getUIContext(), link)
       }))
       candidates.push(new CtxMenuEntry(40, $r('app.string.qr_code'), (): void => {
         this.showQrDialog(link)
@@ -2837,9 +2830,7 @@ export struct TabWeb {
       return
     }
     const now = new Date()
-    const pad = (n: number): string => n < 10 ? `0${n}` : `${n}`
-    const name = `qrcode-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
-      `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`
+    const name = `qrcode-${formatDateStamp(now)}-${formatTimeStamp(now)}.png`
     const options = new picker.DocumentSaveOptions()
     options.newFileNames = [name]
     const docPicker = new picker.DocumentViewPicker(context)
@@ -2990,23 +2981,6 @@ export struct TabWeb {
       DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa, '', this.tab.id)
   }
 
-  private shareLink(link: string): void {
-    const shareData: systemShare.SharedData = new systemShare.SharedData({
-      utd: utd.UniformDataType.HYPERLINK,
-      content: link,
-      title: link,
-      description: link
-    })
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    controller.show(context, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DETAIL
-    }).catch(() => {
-      console.error('share link failed')
-    })
-  }
-
   // 复制图片到剪贴板 →「已复制图片」toast
   private copyImage(src: string): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -3030,7 +3004,7 @@ export struct TabWeb {
       ua = this.tab.controller.getUserAgent()
     } catch (error) {
     }
-    const name = this.fileNameFromUrl(src)
+    const name = imageNameFromUrl(src)
     ensureImageVideoPermission(context).then((granted: boolean) => {
       if (!granted) {
         showViaToastOptions(this.getUIContext(), {
@@ -3044,22 +3018,6 @@ export struct TabWeb {
       })
     }).catch(() => {
     })
-  }
-
-  // 从 URL 提取文件名（复制/保存用）
-  private fileNameFromUrl(url: string): string {
-    const queryStart = url.indexOf('?')
-    const base = queryStart >= 0 ? url.substring(0, queryStart) : url
-    const slash = base.lastIndexOf('/')
-    let name = slash >= 0 ? base.substring(slash + 1) : ''
-    name = name.replace(/[\\/:*?"<>|]/g, '_')
-    if (name.length > 60) {
-      name = name.substring(name.length - 60)
-    }
-    if (name === '') {
-      return `img_${Date.now()}`
-    }
-    return name
   }
 
   // 元素隐藏 CSS（via_inject_blocker.css）
@@ -3160,8 +3118,7 @@ export struct TabWeb {
           return Reader.enterReader(this.tab, themeColor,
             this.settings.readerFontSize, this.settings.readerCustomCss).then((ok: boolean) => {
             if (ok) {
-              const effective = themeColor === 0 ? '#FFFFFF' :
-                `#${(themeColor & 0xFFFFFF).toString(16).padStart(6, '0')}`
+              const effective = readerThemeHex(themeColor)
               ThemeColorCache.getInstance().put(this.tab.url, effective)
               this.tab.themeColor = effective
               this.onPageThemeColor()
@@ -3711,7 +3668,7 @@ export struct TabWeb {
       return
     }
     if (runAt === 1 || runAt === 2) {
-      const scriptSiteHost = this.urlAuthority(from)
+      const scriptSiteHost = authorityOf(from).toLowerCase()
       if (scriptSiteHost.indexOf('greasyfork.org') >= 0 || scriptSiteHost.indexOf('userscript.zone') >= 0 ||
         scriptSiteHost.indexOf('openuserjs.org') >= 0 || scriptSiteHost.indexOf('sleazyfork.org') >= 0) {
         this.tab.controller.runJavaScript(inDocument(id, gmFakeTampermonkeyJs(gmSecret()), isTop)).catch(() => {
@@ -3776,7 +3733,7 @@ export struct TabWeb {
     }
     const output: string[] = []
     if (runAt === 1 || runAt === 2) {
-      const host = this.urlAuthority(from)
+      const host = authorityOf(from).toLowerCase()
       if (host.includes('greasyfork.org') || host.includes('userscript.zone') ||
         host.includes('openuserjs.org') || host.includes('sleazyfork.org')) {
         output.push(gmFakeTampermonkeyJs(gmSecret()))
@@ -3807,25 +3764,10 @@ export struct TabWeb {
     return output
   }
 
-  // 取 URL 的 host:port（小写），非网络 URL 返回空串
-  private urlAuthority(url: string): string {
-    const schemeIndex = url.indexOf('://')
-    if (schemeIndex < 0) {
-      return ''
-    }
-    const start = schemeIndex + 3
-    let end = url.indexOf('/', start)
-    if (end < 0) {
-      end = url.length
-    }
-    return url.substring(start, end).toLowerCase()
-  }
-
   private blockPageText(key: string): string {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      const id = context.resourceManager.getStringByNameSync(key)
-      return id
+      return context.resourceManager.getStringByNameSync(key)
     } catch (error) {
       return key
     }

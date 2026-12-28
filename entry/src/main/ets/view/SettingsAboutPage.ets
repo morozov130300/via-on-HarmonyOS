@@ -1,9 +1,8 @@
 import { showViaToastOptions } from '../components/ViaToast'
-import { AppSettings } from '../common/Settings'
+import { sloganText, AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { bundleManager, common, OpenLinkOptions, Want } from '@kit.AbilityKit'
-import { i18n } from '@kit.LocalizationKit'
 import { TabStore } from '../common/TabStore'
 import { UpdateChecker } from '../common/UpdateChecker'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
@@ -132,7 +131,7 @@ export struct SettingsAboutPage {
               .onClick(() => {
                 showViaConfirm(this.getUIContext(), {
                   title: this.getLocalVersionName(),
-                  message: this.sloganText(),
+                  message: sloganText(),
                   confirm: {
                     value: $r('app.string.confirm'),
                     action: () => {
@@ -192,7 +191,6 @@ export struct SettingsAboutPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -238,14 +236,6 @@ export struct SettingsAboutPage {
     } catch (error) {
       return ''
     }
-  }
-
-  // CN 地区（Locale country）显示中文 slogan，否则 Less is more.
-  private sloganText(): string {
-    if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
-      return '莫忧世事兼身事，须著人间比梦间。'
-    }
-    return 'Less is more.'
   }
 
   @Builder

@@ -1,4 +1,5 @@
 import { TabItem } from './Types'
+import { hex6 } from './ColorHex'
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
 
@@ -30,6 +31,10 @@ export const READER_STATE_IN_READER: number = 3
 
 // 主题色：0(默认白)/黄/绿/蓝灰/深灰，ARGB int
 export const READER_THEME_COLORS: number[] = [0, -462365, -4133433, -11908531, -15592942]
+
+export function readerThemeHex(themeColor: number): string {
+  return themeColor === 0 ? '#FFFFFF' : `#${hex6(themeColor)}`
+}
 
 export class Reader {
   private static readabilityScript: string | null = null
@@ -146,10 +151,10 @@ export class Reader {
     const textColor = Reader.isLightColor(color) ? -16777216 : -1
     const darkBg = Reader.darkenColor(color, -16777216, 0.3)
     const darkText = Reader.isLightColor(darkBg) ? -16777216 : -1
-    const bg = Reader.hex6(color)
-    const darkBgHex = Reader.hex6(darkBg)
-    const text = Reader.hex6(textColor)
-    const darkTextHex = Reader.hex6(darkText)
+    const bg = hex6(color)
+    const darkBgHex = hex6(darkBg)
+    const text = hex6(textColor)
+    const darkTextHex = hex6(darkText)
     let cssCustom = ''
     if (customCss !== '') {
       cssCustom = customCss.replace(/\n/g, '\\n')
@@ -174,35 +179,14 @@ export class Reader {
     if (url === '') {
       return true
     }
-    const fileType = Reader.fileTypeOf(url)
-    if (fileType === 'js') {
-      return false
-    }
-    if (url.includes('.baidu.com/') && url.includes('/s?')) {
-      return false
-    }
-    if (url.includes('.bing.com/') && url.includes('/search?')) {
-      return false
-    }
-    if (url.includes('.sogou.com/') && url.includes('/sl?')) {
-      return false
-    }
-    if (url.includes('.so.com/') && url.includes('/s?')) {
-      return false
-    }
-    if (url.includes('.google.com/') && url.includes('/search?')) {
-      return false
-    }
-    if (url.includes('.metaso.cn/') && url.includes('/search/')) {
-      return false
-    }
-    if (url.includes('://tool.lu/')) {
-      return false
-    }
-    if (url.endsWith('.user.js')) {
-      return false
-    }
-    return true
+    return !(Reader.fileTypeOf(url) === 'js' ||
+      (url.includes('.baidu.com/') && url.includes('/s?')) ||
+      (url.includes('.bing.com/') && url.includes('/search?')) ||
+      (url.includes('.sogou.com/') && url.includes('/sl?')) ||
+      (url.includes('.so.com/') && url.includes('/s?')) ||
+      (url.includes('.google.com/') && url.includes('/search?')) ||
+      (url.includes('.metaso.cn/') && url.includes('/search/')) ||
+      url.includes('://tool.lu/') || url.endsWith('.user.js'))
   }
 
   // 按扩展名判定文件类型
@@ -247,11 +231,6 @@ export class Reader {
     const g = Math.round(((argb >> 8) & 0xFF) + (((target >> 8) & 0xFF) - ((argb >> 8) & 0xFF)) * ratio)
     const b = Math.round((argb & 0xFF) + ((target & 0xFF) - (argb & 0xFF)) * ratio)
     return 0xFF000000 | (r << 16) | (g << 8) | b
-  }
-
-  private static hex6(argb: number): string {
-    const value = (argb & 0xFFFFFF).toString(16)
-    return value.length >= 6 ? value : '0'.repeat(6 - value.length) + value
   }
 
   private static async loadScript(name: string,

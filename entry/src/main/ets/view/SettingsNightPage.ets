@@ -1,7 +1,7 @@
 import { showViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { i18n } from '@kit.LocalizationKit'
-import { AppSettings } from '../common/Settings'
+import { sloganText, AppSettings } from '../common/Settings'
+import { hexByte } from '../common/ColorHex'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { UiaDialogCard, computeDialogWidthVp } from '../components/UiaDialogCard'
@@ -30,14 +30,6 @@ export struct SettingsNightPage {
         this.navPathStack.pop()
       }
     }, this)
-  }
-
-  // CN 地区显示中文文案，否则 Less is more.
-  private previewText(): string {
-    if (i18n.System.getSystemRegion().toUpperCase() === 'CN') {
-      return '莫忧世事兼身事，须著人间比梦间。'
-    }
-    return 'Less is more.'
   }
 
   // 弹「网页蒙版滤镜」预览 + 滑杆
@@ -225,7 +217,7 @@ export struct SettingsNightPage {
       // overlay 百分比在该约束下解析为 0（蒙版不渲染，真机已踩坑）。故改背景涂抹：
       // 容器背景 = 蒙版色 + 18dp 圆角，文字 RGB 乘 (1−a) 叠加其上 —— 逐像素等价、无独立图层。
       Column({ space: 0 }) {
-        Text(this.previewText())
+        Text(sloganText())
           .fontSize(14)
           .fontColor(this.previewDimmedColor())
           .textAlign(TextAlign.Center)
@@ -277,10 +269,7 @@ export struct SettingsNightPage {
     const baseAlpha = isNight ? 0xbe : 0xde
     const baseRgb = isNight ? [0xef, 0xef, 0xef] : [0x00, 0x00, 0x00]
     const a = Math.max(0, Math.min(255, this.filterDraft)) / 255
-    const to2 = (v: number): string => {
-      const h = Math.round(v).toString(16)
-      return h.length === 1 ? `0${h}` : h
-    }
+    const to2 = (v: number): string => hexByte(Math.round(v))
     return `#${to2(baseAlpha)}${to2(baseRgb[0] * (1 - a))}` +
       `${to2(baseRgb[1] * (1 - a))}${to2(baseRgb[2] * (1 - a))}`
   }

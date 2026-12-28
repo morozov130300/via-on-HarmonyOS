@@ -66,31 +66,11 @@ export struct SearchToolbar {
   private tabStore: TabStore = TabStore.getInstance()
   private scroller: Scroller = new Scroller()
 
-  private allEngines(): SearchEngineDef[] {
+  private enginesInOrder(): SearchEngineDef[] {
     const locale = i18n.System.getSystemLanguage()
     const isChina = i18n.System.getSystemRegion().toUpperCase() === 'CN'
     const engines = getSearchToolbarEngines(isChina, locale.startsWith('ru'), this.settings.siteDesktopEnabled(hostOf(this.tab.url)))
-    const all: SearchEngineDef[] = []
-    for (let i = 0; i < engines.length; i++) {
-      all.push(engines[i])
-    }
-    for (let i = 0; i < this.settings.customEngines.length; i++) {
-      const entry = this.settings.customEngines[i]
-      all.push(new SearchEngineDef(`custom:${entry.id}`, entry.name, entry.template, entry.id))
-    }
-    return all
-  }
-
-  // searchToolbarOrder（int id 逗号串）登记过的按登记序，未登记的按原相对序排后
-  private enginesInOrder(): SearchEngineDef[] {
-    const all = this.allEngines()
-    const order = this.settings.searchToolbarOrder
-    const rank = (engine: SearchEngineDef): number => {
-      const idx = order.indexOf(String(engine.id))
-      return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER
-    }
-    all.sort((a: SearchEngineDef, b: SearchEngineDef): number => rank(a) - rank(b))
-    return all
+    return this.settings.orderedToolbarEngines(engines)
   }
 
   // 禁用表(searchToolbarDisabled，int id 逗号串)内引擎不显示，但当前搜索引擎始终保留
@@ -109,7 +89,7 @@ export struct SearchToolbar {
     return result
   }
 
-  // 原版按可见引擎顺序逐个使用该引擎的 URL 模板匹配，首个非空搜索词为当前引擎。
+  // 按可见引擎顺序匹配 URL 模板，采用首个搜索词非空的引擎。
   private matchedEngineIndex(url: string): number {
     const engines = this.visibleEngines
     for (let i = 0; i < engines.length; i++) {

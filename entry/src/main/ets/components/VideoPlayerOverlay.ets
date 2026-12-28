@@ -1,3 +1,4 @@
+import { pad2 } from '../common/DateFormat'
 import { webview } from '@kit.ArkWeb'
 import { window, display } from '@kit.ArkUI'
 import { audio } from '@kit.AudioKit'
@@ -38,10 +39,6 @@ function formatSpeed(v: number): string {
     return `${v}.0`
   }
   return `${v}`
-}
-
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : `${n}`
 }
 
 // youku/youtube/v.qq/film.qq/mgtv/iqiyi/douyin 禁速度/进度手势

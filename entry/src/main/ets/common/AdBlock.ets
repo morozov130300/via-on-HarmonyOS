@@ -50,10 +50,7 @@ function foldHost(host: string): string {
 
 // 第三方判定（host 与 pageHost 不同域）
 function isThirdParty(host: string, pageHost: string): boolean {
-  if (host === '' || pageHost === '' || host === pageHost || host.includes(foldHost(pageHost))) {
-    return false
-  }
-  return true
+  return host !== '' && pageHost !== '' && host !== pageHost && !host.includes(foldHost(pageHost))
 }
 
 // URL 主体是否含 ≥5 连续普通字符（复杂规则判定用）
@@ -144,16 +141,8 @@ function isSeparatorChar(c: string): boolean {
 
 // ^ 可匹配字符判定
 function isWildcardStopChar(c: string): boolean {
-  if (c >= '0' && c <= '9') {
-    return false
-  }
-  if (c >= 'A' && c <= 'Z') {
-    return false
-  }
-  if ((c >= 'a' && c <= 'z') || c === '_' || c === '-' || c === '.' || c === '%') {
-    return false
-  }
-  return true
+  return !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+    c === '_' || c === '-' || c === '.' || c === '%')
 }
 
 // 规则首尾补 *

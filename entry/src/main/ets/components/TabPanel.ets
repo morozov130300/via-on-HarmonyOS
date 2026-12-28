@@ -1,3 +1,4 @@
+import { menuWidthVp } from '../common/MenuMetrics'
 import { curves, display } from '@kit.ArkUI'
 import { TabItem } from '../common/Types'
 import { TabStore } from '../common/TabStore'
@@ -139,13 +140,6 @@ export struct TabPanel {
   // AppStorage 'uia_menu_layout' 提供，与 MenuSheet 同一接线。
   private menuLayoutTop(): boolean {
     return (AppStorage.get<number>('uia_menu_layout') ?? 0) === 1
-  }
-
-  // 面板内容布局参数 (width=N8(), height=WRAP, gravity)。
-  // N8() 与菜单同源——由 Index 经 AppStorage 'uia_menu_size_vp' 提供。
-  private panelWidthVp(): number {
-    const size: number = AppStorage.get<number>('uia_menu_size_vp') ?? 0
-    return size > 0 ? size : 0
   }
 
   private targetPanelHeight(): number {
@@ -427,7 +421,7 @@ export struct TabPanel {
       // 圆角：18dp；贴底只圆上两角，贴顶只圆下两角。
       // 底色：浅色 #EBFFFFFF、深色 #CC000000（半透明），不是不透明的 menu_bg。
       // 内边距：上下各 8dp。
-      .width(this.panelWidthVp() > 0 ? this.panelWidthVp() : '100%')
+      .width(menuWidthVp() > 0 ? menuWidthVp() : '100%')
       .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
       .onAreaChange((_old: Area, newArea: Area) => {
         this.panelWidth = Number(newArea.width)

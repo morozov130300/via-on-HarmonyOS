@@ -1,3 +1,4 @@
+import { canUseSystemScanner } from './ScanCapability'
 import { detectBarcode, scanBarcode } from '@kit.ScanKit'
 import { image } from '@kit.ImageKit'
 import { decodeQrPixels } from './QrZxingCodec'
@@ -12,10 +13,6 @@ import taskpool from '@ohos.taskpool'
 // 旧实现只调 detectBarcode，在这种设备上直接静默失败。
 //
 // 解码在 taskpool 里跑：纯 ArkTS 的 QR 检测是纯计算，放主线程会卡 UI。
-
-function systemDecodeAvailable(): boolean {
-  return canIUse('SystemCapability.Multimedia.Scan.ScanBarcode')
-}
 
 // 超过这个宽度先缩放：4K 截图逐像素跑 HybridBinarizer 太慢，且对识别率无增益
 const MAX_DECODE_WIDTH: number = 1600
@@ -84,7 +81,7 @@ export async function decodeFileWithLib(path: string): Promise<string> {
 
 // 识别一个沙箱图片文件：系统优先，缺失时用库兜底
 export async function decodeImageFile(path: string): Promise<string> {
-  if (systemDecodeAvailable()) {
+  if (canUseSystemScanner()) {
     try {
       const results: Array<scanBarcode.ScanResult> = await detectBarcode.decode({ uri: `file://${path}` })
       if (results.length > 0 && results[0].originalValue !== '') {

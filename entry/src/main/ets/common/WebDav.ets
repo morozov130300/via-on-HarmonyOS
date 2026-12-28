@@ -71,6 +71,17 @@ export interface RemoteFile {
   mtime: number
 }
 
+function applyExtraHeaders(headers: Record<string, string>, extraHeaders?: Record<string, string>): void {
+  if (extraHeaders === undefined) {
+    return
+  }
+  const names = Object.keys(extraHeaders)
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i]
+    headers[name] = extraHeaders[name]
+  }
+}
+
 function readResponseHeader(response: http.HttpResponse, name: string): string {
   const header = response.header as Record<string, string>
   const lower = name.toLowerCase()
@@ -146,13 +157,7 @@ export class WebDavClient {
       if (!settings.webdavDigestAuth) {
         header['Authorization'] = this.authHeader()
       }
-      if (extraHeaders !== undefined) {
-        const names = Object.keys(extraHeaders)
-        for (let i = 0; i < names.length; i++) {
-          const name = names[i]
-          header[name] = extraHeaders[name]
-        }
-      }
+      applyExtraHeaders(header, extraHeaders)
       if (data !== undefined && header['Content-Type'] === undefined) {
         header['Content-Type'] = 'text/xml; charset=utf-8'
       }
@@ -268,12 +273,7 @@ export class WebDavClient {
     }
     const actualMethod = customMethod === undefined ? method.toString() : customMethod
     const headers: Record<string, string> = { 'Authorization': await this.digestAuthorization(path, actualMethod, challenge) }
-    if (extraHeaders !== undefined) {
-      const names = Object.keys(extraHeaders)
-      for (let i = 0; i < names.length; i++) {
-        headers[names[i]] = extraHeaders[names[i]]
-      }
-    }
+    applyExtraHeaders(headers, extraHeaders)
     const retried = await this.request(path, method, data, customMethod, headers)
     if (retried.responseCode === 401) {
       throw new WebDavError(customMethod ?? method.toString(), 401)
@@ -406,12 +406,7 @@ export class WebDavClient {
   async putRemoteFile(path: string, body: string, mime: string,
     extraHeaders?: Record<string, string>): Promise<void> {
     const headers: Record<string, string> = { 'Content-Type': `${mime}; charset=utf-8` }
-    if (extraHeaders !== undefined) {
-      const names = Object.keys(extraHeaders)
-      for (let i = 0; i < names.length; i++) {
-        headers[names[i]] = extraHeaders[names[i]]
-      }
-    }
+    applyExtraHeaders(headers, extraHeaders)
     const response = await this.authenticatedRequest(path, http.RequestMethod.PUT, body, 'PUT', headers)
     if (response.responseCode < 200 || response.responseCode >= 300) {
       throw new WebDavError('PUT', response.responseCode)

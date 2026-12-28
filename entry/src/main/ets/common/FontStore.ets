@@ -39,7 +39,7 @@ export class FontStore {
     }
   }
 
-  // 列表只收录小写扩展名（与原版一致）
+  // 列表只收录小写扩展名
   private isFontName(name: string): boolean {
     return name.endsWith('.ttf') || name.endsWith('.otf') || name.endsWith('.woff') || name.endsWith('.woff2')
   }

@@ -1,3 +1,4 @@
+import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { BookmarkRec, BookmarkFolderRec, HomeFavRec } from '../common/Types'
@@ -6,6 +7,7 @@ import { dialogTransition, dimTransition } from '../common/Transitions'
 import { BrowserDb } from '../common/Database'
 import { notifyHomeFavsChanged } from '../common/HomePageDoc'
 import { TabStore } from '../common/TabStore'
+import { faviconUrl, hostOf } from '../common/RecordUrl'
 import { BackupManager } from '../common/Backup'
 import { parseBookmarksHtml } from '../common/BookmarkHtml'
 import { UiaIcon } from '../components/UiaIcon'
@@ -15,8 +17,7 @@ import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
 import { fileIo, picker } from '@kit.CoreFileKit'
-import { systemShare } from '@kit.ShareKit'
-import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { shareTextUrl } from '../common/LinkShare'
 import { preferences } from '@kit.ArkData'
 import { RecordBackController } from './RecordTypes'
 
@@ -298,7 +299,7 @@ export struct BookmarkPage {
           UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
             iconName: 'ic_bookmark', syncSkin: true })
         } else {
-          Image(this.faviconUrl(item.url))
+          Image(faviconUrl(item.url))
             .width(22)
             .height(22)
             .objectFit(ImageFit.Contain)
@@ -315,7 +316,7 @@ export struct BookmarkPage {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.detailMode) {
-          Text(this.hostOf(item.url))
+          Text(hostOf(item.url))
             .fontSize(12)
             .fontColor($r('app.color.fg_secondary'))
             .maxLines(1)
@@ -384,8 +385,8 @@ export struct BookmarkPage {
           // 快照初始选中态 → 翻转锚点行 → 进入拖选态
           this.dragSnapshot = this.snapshotSelection()
           this.dragAnchorIndex = index
-          this.toggleSelect(this.rowAt(index))
-          this.dragTargetSelected = this.isSelected(this.rowAt(index))
+          this.toggleSelect(this.rowKeyAt(index))
+          this.dragTargetSelected = this.isSelected(this.rowKeyAt(index))
         })
         .onActionUpdate((event: GestureEvent) => {
           if (!this.selecting || this.dragAnchorIndex < 0) {
@@ -671,7 +672,7 @@ export struct BookmarkPage {
         this.copyLink(item.url)
       })
       this.RowMenuItem('分享', (): void => {
-        this.shareUrl(item.url)
+        shareTextUrl(item.url, this.getUIContext(), 'share bookmark url failed')
       })
     }
     .width(200)
@@ -763,25 +764,6 @@ export struct BookmarkPage {
     }
   }
 
-  // 分享（系统分享面板）
-  private shareUrl(url: string): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    const shareData: systemShare.SharedData = new systemShare.SharedData({
-      utd: utd.UniformDataType.PLAIN_TEXT,
-      content: url
-    })
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
-    controller.show(context as common.UIAbilityContext, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DETAIL
-    }).catch(() => {
-      console.error('share bookmark url failed')
-    })
-  }
-
   // 删除确认（「这将删除 %1$s。」，单按钮「删除」）
   private confirmDeleteBookmark(item: BookmarkRec): void {
     const shown = item.title !== '' ? item.title : item.url
@@ -861,10 +843,6 @@ export struct BookmarkPage {
     const bookmarks = this.visibleBookmarks()
     const idx = index - folders.length
     return idx >= 0 && idx < bookmarks.length ? `b${bookmarks[idx].id}` : ''
-  }
-
-  private rowAt(index: number): string {
-    return this.rowKeyAt(index)
   }
 
   private rowIndexOf(key: string): number {
@@ -1271,15 +1249,6 @@ export struct BookmarkPage {
   // ===== 数据 =====
 
   private visibleFolders(): BookmarkFolderRec[] {
-    const list = this.sortedFolders()
-    return list
-  }
-
-  private visibleBookmarks(): BookmarkRec[] {
-    return this.filteredSortedItems()
-  }
-
-  private sortedFolders(): BookmarkFolderRec[] {
     const result: BookmarkFolderRec[] = []
     for (let i = 0; i < this.folders.length; i++) {
       result.push(this.folders[i])
@@ -1295,7 +1264,7 @@ export struct BookmarkPage {
   }
 
   // 排序：0=ordering 正序（最旧的优先）1=ordering 倒序（最新的优先）2=标题（名称顺序）
-  private filteredSortedItems(): BookmarkRec[] {
+  private visibleBookmarks(): BookmarkRec[] {
     const keyword = this.query.trim().toLowerCase()
     let list: BookmarkRec[] = []
     if (keyword === '') {
@@ -1322,20 +1291,6 @@ export struct BookmarkPage {
 
   private folderChildCount(folderId: number): number {
     return this.folderItemCounts.get(folderId) ?? 0
-  }
-
-  private hostOf(url: string): string {
-    const withoutScheme = url.replace(/^https?:\/\//, '')
-    const slash = withoutScheme.indexOf('/')
-    return slash < 0 ? withoutScheme : withoutScheme.substring(0, slash)
-  }
-
-  private faviconUrl(url: string): string {
-    const host = this.hostOf(url)
-    if (host === '') {
-      return ''
-    }
-    return `https://${host}/favicon.ico`
   }
 
   private toastMsg(message: string): void {
@@ -1450,16 +1405,6 @@ export struct BookmarkPage {
       console.error(`list folder counts failed: ${error.message}`)
     })
   }
-}
-
-// 日期戳（yyyyMMdd）
-function formatDateStamp(date: Date): string {
-  const y = date.getFullYear().toString()
-  const m = date.getMonth() + 1
-  const d = date.getDate()
-  const mm = m < 10 ? `0${m}` : m.toString()
-  const dd = d < 10 ? `0${d}` : d.toString()
-  return `${y}${mm}${dd}`
 }
 
 // 书签编辑/新建弹层（新建：bookmark.id === -1 时入库到 folderId）

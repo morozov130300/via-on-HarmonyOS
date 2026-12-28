@@ -188,23 +188,6 @@ export struct Toolbar {
     }
   }
 
-
-  private keyOf(button: string): number {
-    if (button === 'back') {
-      return this.settings.keyback
-    }
-    if (button === 'forward') {
-      return this.settings.keyforward
-    }
-    if (button === 'home') {
-      return this.settings.keyhome
-    }
-    if (button === 'tabs') {
-      return this.settings.keytab
-    }
-    return this.settings.keymenu
-  }
-
   build() {
     Row() {
       if (this.embedAddress) {
@@ -283,7 +266,7 @@ export struct Toolbar {
           }
         })
                 .gesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
-                  this.longPressAction(this.keyOf('tabs'))
+                  this.longPressAction(this.settings.keytab)
                 }))
       }
       if (!this.hidden('menu')) {
@@ -357,7 +340,7 @@ export struct Toolbar {
     .alignItems(HorizontalAlign.Center)
     // 图标无禁用态灰化，不可后退时仍为 accent 原色（点击分支自行判断）
     .gesture(LongPressGesture({ repeat: false, duration: 400 }).onAction(() => {
-      this.longPressAction(this.keyOf(id))
+      this.longPressAction(this.settings.toolbarButtonAction(id, 'tabs') ?? this.settings.keymenu)
     }))
     .onClick(() => {
       if (enabled && !this.onTryCloseTabPanel()) {

@@ -21,6 +21,18 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 const SCRIPT_UPDATE_DAYS: number[] = [0, 1, 3, 7, 15]
 const SCRIPT_INTERVAL_LABELS: string[] = ['从不', '每天', '每 3 天', '每周', '每 15 天']
 
+// 保存扩展字段并同步刷新 last_updated_at，避免下个更新周期立即重拉。
+function persistScriptMeta(context: Context | undefined, script: UserScriptRec): void {
+  if (context === undefined) {
+    return
+  }
+  preferences.getPreferences(context, META_STORE_NAME).then((store: preferences.Preferences) => {
+    metaStoreSaveScript(store, script)
+  }).catch((error: BusinessError) => {
+    console.error(`save script meta failed: ${error.message}`)
+  })
+}
+
 // 添加菜单 [添加脚本 / 下载脚本 / 导入脚本]
 @ComponentV2
 export struct UserScriptsPage {
@@ -679,25 +691,11 @@ export struct UserScriptsPage {
       parsed.enabled = true
     }
     this.settings.saveScript(parsed)
-    this.persistScriptMeta(parsed)
+    persistScriptMeta(this.getUIContext().getHostContext(), parsed)
     fetchScriptRequires(parsed)
     // @resource 依赖预取（缺失/过期即下载）
     prefetchScriptResources(parsed)
     this.toast(`安装 "${parsed.name}" 成功！`)
-  }
-
-  // p5 scripts 表扩展列（icon_url/support_url/resources/script_id/last_updated_at）旁路持久化，
-  // metaStoreSaveScript 同步刷新 last_updated_at（避免下个自动更新周期立即重拉）
-  private persistScriptMeta(script: UserScriptRec): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    preferences.getPreferences(context, META_STORE_NAME).then((store: preferences.Preferences) => {
-      metaStoreSaveScript(store, script)
-    }).catch((error: BusinessError) => {
-      console.error(`save script meta failed: ${error.message}`)
-    })
   }
 
   // 更新全部（toast 开始更新… → 脚本更新完成。）
@@ -765,7 +763,7 @@ export struct UserScriptsPage {
             parsed.id = script.id
             parsed.enabled = script.enabled
             this.settings.saveScript(parsed)
-            this.persistScriptMeta(parsed)
+            persistScriptMeta(this.getUIContext().getHostContext(), parsed)
             fetchScriptRequires(parsed)
             prefetchScriptResources(parsed)
           }
@@ -1054,26 +1052,13 @@ export struct ScriptEditOverlay {
       parsed.enabled = true
     }
     this.settings.saveScript(parsed)
-    this.persistScriptMeta(parsed)
+    persistScriptMeta(this.getUIContext().getHostContext(), parsed)
     fetchScriptRequires(parsed)
     // @resource 依赖预取
     prefetchScriptResources(parsed)
     this.initialCode = this.code
     this.onDirtyChange(false)
     this.onSaved()
-  }
-
-  // p5 scripts 表扩展列旁路持久化（metaStoreSaveScript 同步刷新 last_updated_at）
-  private persistScriptMeta(script: UserScriptRec): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    preferences.getPreferences(context, META_STORE_NAME).then((store: preferences.Preferences) => {
-      metaStoreSaveScript(store, script)
-    }).catch((error: BusinessError) => {
-      console.error(`save script meta failed: ${error.message}`)
-    })
   }
 }
 

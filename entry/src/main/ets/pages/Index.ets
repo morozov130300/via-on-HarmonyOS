@@ -1,3 +1,4 @@
+import { freshWebCookie } from '../common/WebCookie'
 import { showViaToastOptions } from '../components/ViaToast'
 import { TabItem, BookmarkFolderRec } from '../common/Types'
 import { maybeAutoWebDavSync } from '../common/BookmarkSync'
@@ -13,45 +14,47 @@ import { RuleSubManager } from '../common/RuleSubscriptions'
 import { BrowserDb } from '../common/Database'
 import { TabStore, OPEN_BOOKMARKS_EVENT_ID, PRELOAD_TAB_EVENT_ID } from '../common/TabStore'
 import { DownloadCoordinator, DOWNLOAD_CONFIRM_EVENT_ID } from '../common/Downloads'
-import { guessFileName, extOfMime, freshWebCookie, headerValue, parseLong, sniffDataUrlMime, dataUrlSizeEstimate, dataUrlRandomName } from '../common/DownloadEngine'
-import { dlSizeText } from '../common/DownloadNotifier'
+import { guessFileName, extOfMime, headerValue, parseLong, sniffDataUrlMime, dataUrlSizeEstimate, dataUrlRandomName } from '../common/DownloadEngine'
+import { fileSizeText } from '../common/FileSize'
 import { http } from '@kit.NetworkKit'
 import { BlobDownloader, blobToastText, BLOB_TOAST_EVENT_ID } from '../common/BlobDownloader'
 import { RedirectControl } from '../common/RedirectControl'
-import { TabWeb } from '../components/TabWeb'
-import { HomeFavHost } from '../components/HomeFavHost'
+import lazy { TabWeb } from '../components/TabWeb'
+import lazy { HomeFavHost } from '../components/HomeFavHost'
+import { HomeDocSource } from '../common/HomePageDoc'
+import { startupRenderer } from '../common/StartupRenderer'
 import { ContextMenuPopup, ContextMenuState } from '../components/ContextMenuPopup'
 import { parseHomeCss } from '../common/HomeCss'
 import { AddressBar } from '../components/AddressBar'
 import { Toolbar, toolbarBackgroundColor } from '../components/Toolbar'
-import { SearchOverlay } from '../components/SearchOverlay'
-import { SearchToolbar } from '../components/SearchToolbar'
-import { TabPanel } from '../components/TabPanel'
+import lazy { SearchOverlay } from '../components/SearchOverlay'
+import lazy { SearchToolbar } from '../components/SearchToolbar'
+import lazy { TabPanel } from '../components/TabPanel'
 import { AppBarHeader } from '../components/AppBar'
-import { MenuSheet } from '../components/MenuSheet'
+import lazy { MenuSheet } from '../components/MenuSheet'
 import { showViaToast } from '../components/ViaToast'
 import { UiaIcon } from '../components/UiaIcon'
-import { OpenHarmonyQrScanner } from '../components/OpenHarmonyQrScanner'
+import lazy { OpenHarmonyQrScanner } from '../components/OpenHarmonyQrScanner'
 import { TranslateMenuDialog } from '../components/TranslateMenu'
 import { buildAutoPageTranslateJs } from '../common/TranslateInject'
-import { FindBar } from '../components/FindBar'
-import { BookmarkPickerDialog } from '../components/BookmarkPickerDialog'
-import { Reader, READER_THEME_COLORS } from '../common/Reader'
-import { ViewSource } from '../common/ViewSource'
+import lazy { FindBar } from '../components/FindBar'
+import lazy { BookmarkPickerDialog } from '../components/BookmarkPickerDialog'
+import { Reader, READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
+import lazy { ViewSource } from '../common/ViewSource'
 import { ReadAloudController, ReadAloudTask, ReadAloudListener, sentencesFromJson } from '../common/ReadAloud'
 import { ReadAloudEngine } from '../common/Tts'
-import { ReadAloudPanel } from '../components/ReadAloudPanel'
-import { ReadAloudFloat } from '../components/ReadAloudFloat'
+import lazy { ReadAloudPanel } from '../components/ReadAloudPanel'
+import lazy { ReadAloudFloat } from '../components/ReadAloudFloat'
 import { TranslatePanel, TranslateState } from '../components/TranslatePanel'
 import { FreeSelectPanel } from '../components/FreeSelectPanel'
-import { MarkerPanel } from '../components/MarkerPanel'
+import lazy { MarkerPanel } from '../components/MarkerPanel'
 import { freeSelectArmJs } from '../common/FreeSelect'
-import { AiPanel } from '../components/AiPanel'
+import lazy { AiPanel } from '../components/AiPanel'
 import { CopilotStore, AiAttachment } from '../common/CopilotStore'
-import { MediaListPage } from '../components/MediaListPage'
+import lazy { MediaListPage } from '../components/MediaListPage'
 import { VideoPlayerOverlay, VideoOverlayState } from '../components/VideoPlayerOverlay'
-import { systemShare } from '@kit.ShareKit'
-import { uniformTypeDescriptor as utd, preferences } from '@kit.ArkData'
+import { shareHyperlink } from '../common/LinkShare'
+import { preferences } from '@kit.ArkData'
 import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
 import { window, mediaquery, display } from '@kit.ArkUI'
@@ -60,7 +63,7 @@ import { BusinessError, emitter, pasteboard } from '@kit.BasicServicesKit'
 import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit'
 import { util } from '@kit.ArkTS'
 import { hostOf, buildSearchUrl, isUrlLike, extractUrlsFromText } from '../common/SearchEngines'
-import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
+import lazy { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
@@ -459,6 +462,9 @@ struct Index {
 
   aboutToAppear(): void {
     this.bootstrap()
+    if (!AppStorage.get<string>('uia_launch_url') && !AppStorage.get<boolean>('uia_open_downloads')) {
+      startupRenderer.schedule(this.getUIContext())
+    }
     // 主页内容转场钩子：打开设置、书签等二级页时，主页随旧页向左让位 30%，
     // 返回时 -30%→0，根设置页手势期间由 SettingsSwipeRevealState 控制揭示。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
@@ -715,6 +721,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    startupRenderer.release()
+    this.settings.startupWallpaper.clear()
     this.settingsSwipeReveal.pop(0)
     this.loadBar.reset()
     this.cancelToolbarAnimator()
@@ -1041,6 +1049,8 @@ struct Index {
     this.db.init(context).catch((error: BusinessError) => {
       console.error(`database initialization failed: ${error.message}`)
     })
+    const startupHome = this.settings.homepageMode === 0 && !AppStorage.get<string>('uia_launch_url') ?
+      HomeDocSource.getInstance().ensure(context, this.settings).catch((): string => '') : undefined
     CopilotStore.getInstance().init(context).catch((error: BusinessError) => {
       console.error(`copilot initialization failed: ${error.message}`)
     })
@@ -1048,6 +1058,18 @@ struct Index {
     // blob: 下载分片接收通道
     BlobDownloader.getInstance().register(context as common.UIAbilityContext)
     await this.tabStore.init(this.settings)
+    const firstTab = this.tabStore.current()
+    if (startupHome && firstTab && firstTab.isHomePage() && !firstTab.pendingWindow) {
+      startupHome.then((url: string) => {
+        if (!firstTab.startupHomeConsumed) {
+          firstTab.startupHomeUrl = url
+        }
+      })
+      // 先让已排队的 ArkWeb 预热任务执行，渲染进程启动期间再解析本地规则。
+      if (startupRenderer.isWarming()) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      }
+    }
     // 恢复标签只准备数据，首次创建 Web 前装好全部本地规则。
     const adBlocker = AdBlocker.getInstance()
     const builtin = await builtinRules
@@ -1063,6 +1085,11 @@ struct Index {
     if (AppStorage.get<boolean>('uia_open_downloads') === true) {
       AppStorage.setOrCreate('uia_open_downloads', false)
       this.openPage('downloads')
+    }
+    startupRenderer.cancelPending()
+    if (!homeWallpaperThrough(this.tabStore.current(), this.settings) ||
+      !this.settings.startupWallpaper.current(this.settings.homeBgImage)) {
+      this.settings.startupWallpaper.clear()
     }
     this.ready = true
     maybeAutoWebDavSync()
@@ -1151,7 +1178,7 @@ struct Index {
       sheets.push({
         title: url,
         action: (): void => {
-          this.openIncomingUrlInNewTab(url, true)
+          this.tabStore.newTabAt(url, true)
         }
       })
     }
@@ -1159,7 +1186,7 @@ struct Index {
       title: $r('app.string.orig_oy'),
       action: (): void => {
         for (let i = 0; i < urls.length; i++) {
-          this.openIncomingUrlInNewTab(urls[i], i < urls.length - 1)
+          this.tabStore.newTabAt(urls[i], i < urls.length - 1)
         }
       }
     })
@@ -1168,11 +1195,6 @@ struct Index {
       message: text,
       sheets: sheets
     })
-  }
-
-  // 新标签打开；background=true 时不切前台（用户可继续在弹窗里挑下一条）
-  private openIncomingUrlInNewTab(url: string, background: boolean): void {
-    this.tabStore.newTabAt(url, background)
   }
 
   // 后台标签预构建：按标签 id 定位（事件发出到处理之间索引可能因关闭/插入漂移）。
@@ -2093,13 +2115,8 @@ struct Index {
     if (mode !== 1 && !(mode === 2 && this.toolbarAnim.progress < 1)) {
       return false
     }
-    if (this.settings.gameMode || this.videoOverlay.active) {
-      return false
-    }
-    if (this.showSearch || this.showMenu || this.showTabPanel || this.showAi || this.showFindBar) {
-      return false
-    }
-    return true
+    return !this.settings.gameMode && !this.videoOverlay.active && !this.showSearch && !this.showMenu &&
+      !this.showTabPanel && !this.showAi && !this.showFindBar
   }
 
   // 拖动开始：取消进行中的结算动画，其后进度完全由手指驱动
@@ -3136,7 +3153,9 @@ struct Index {
           .hitTestBehavior(HitTestMode.None)
       }
       if (!this.isSettingsStackActive() && homeWallpaperThrough(this.tabStore.current(), this.settings)) {
-        Image(this.homeBackgroundImageUrl())
+        Image(this.settings.startupWallpaper.current(this.settings.homeBgImage) ?? this.homeBackgroundImageUrl())
+          .syncLoad(this.settings.startupWallpaper.current(this.settings.homeBgImage) !== undefined)
+          .onDisAppear(() => this.settings.startupWallpaper.clear())
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
@@ -3790,8 +3809,7 @@ struct Index {
           tab.readerActive = true
           // 注入主题 + 写主题色缓存 + 刷新系统栏/工具栏配色
           // ARGB 0 → 白
-          const effective = themeColor === 0 ? '#FFFFFF' :
-            `#${(themeColor & 0xFFFFFF).toString(16).padStart(6, '0')}`
+          const effective = readerThemeHex(themeColor)
           ThemeColorCache.getInstance().put(tab.url, effective)
           tab.themeColor = effective
           this.syncSystemBarContentColor()
@@ -4066,18 +4084,7 @@ struct Index {
   private shareCurrentPage(): void {
     const tab = this.tabStore.current()
     const title = tab.title.trim() !== '' ? tab.title : tab.url
-    const shareData: systemShare.SharedData = new systemShare.SharedData({
-      utd: utd.UniformDataType.HYPERLINK,
-      content: tab.url,
-      title: title,
-      description: tab.url
-    })
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    controller.show(context, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DETAIL
-    }).catch((error: BusinessError) => {
+    shareHyperlink(() => this.getUIContext(), tab.url, title, tab.url).catch((error: BusinessError) => {
       console.error(`share failed: ${error.code} ${error.message}`)
     })
   }
@@ -4336,7 +4343,7 @@ class PendingDownloadUi {
 // - 复制链接位于按钮行最左，样式与取消、确定一致，点击复制并提示「已复制链接」。
 //   blob 隐藏；HEAD 探得 >64198568 隐藏，
 //   data: 估算大小超过 1019904 字节时隐藏。
-// - 大小行恒显，使用 dlSizeText 格式化。
+// - 大小行恒显，按字节数选择单位。
 // - 网络源大小未知时在弹层内发 HEAD 请求，200 响应提供
 //   大小(-1 未知)/Content-Type(去';')/Content-Disposition/覆盖文件名(guessFileName+.apk 修)，
 //   失败时不提示，data: 源采样估算大小。
@@ -4390,7 +4397,7 @@ struct DownloadConfirmOverlay {
     }
     this.fileName = name
     // 大小未知时，网络源发 HEAD 请求，data: 源采样估算。
-    if (this.isNetworkUrl(this.info.url)) {
+    if (isStrictHttp(this.info.url)) {
       if (this.fileSize <= 0) {
         this.probeHead()
       }
@@ -4452,7 +4459,7 @@ struct DownloadConfirmOverlay {
         }
         .width('100%')
         .padding({ left: 16, right: 16 })
-        Text($r('app.string.file_size_label', dlSizeText(this.fileSize)))
+        Text($r('app.string.file_size_label', fileSizeText(this.fileSize)))
           .fontSize(14)
           .fontColor($r('app.color.fg'))
           .width('100%')
@@ -4498,14 +4505,6 @@ struct DownloadConfirmOverlay {
     .alignItems(HorizontalAlign.Center)
     .backgroundColor('rgba(0,0,0,0.4)')
     // 点遮罩不关闭
-  }
-
-  // URLUtil.isNetworkUrl：http(s):// 前缀（忽略大小写）
-  private isNetworkUrl(url: string): boolean {
-    if (url.length > 6 && url.substring(0, 7).toLowerCase() === 'http://') {
-      return true
-    }
-    return url.length > 7 && url.substring(0, 8).toLowerCase() === 'https://'
   }
 
   // 聚焦选择，无扩展名或扩展名至少 7 字符则全选，否则选到扩展名前。

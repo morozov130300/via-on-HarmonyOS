@@ -1,7 +1,7 @@
 // 下载完成落盘路径统一：用户设置目录（downloadDir）存在时把沙箱中转文件导出到该目录，
 // 删除沙箱副本并返回目标路径；否则维持沙箱路径。引擎与 blob 下载共用。
 import { fileIo, fileShare, fileUri } from '@kit.CoreFileKit'
-import { decodedName } from './DownloadNotifier'
+import { decodedName } from './FileName'
 import { AppSettings } from './Settings'
 
 const USER_DIRECTORY_URI_PREFIX: string = 'file://docs/'
@@ -31,11 +31,6 @@ export class DownloadPaths {
 
   static isUserFileUri(path: string): boolean {
     return path.startsWith(USER_DIRECTORY_URI_PREFIX)
-  }
-
-  // 解码路径末段文件名
-  static decodedName(path: string): string {
-    return decodedName(path)
   }
 
   // 激活用户下载目录的持久化读写授权；未设置用户目录时无需处理

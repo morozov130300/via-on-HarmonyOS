@@ -103,6 +103,8 @@ export class TabItem {
   // 立刻搜索无响应；未提交期间 TabStore.navigate/gotoHome 先把目标记入 pendingLoad 排队，
   // 由 TabWeb 在初始文档提交完成（onPageEnd(about:blank)）时补载。
   initialDocCommitted: boolean = false
+  startupHomeUrl: string = ''
+  startupHomeConsumed: boolean = false
   pendingLoad: string = ''
   prepareNavigation: ((url: string) => void) | undefined = undefined
   prepareBackNavigation: ((url: string) => void) | undefined = undefined

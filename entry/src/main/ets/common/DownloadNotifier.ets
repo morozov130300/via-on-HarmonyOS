@@ -2,54 +2,16 @@ import { notificationManager } from '@kit.NotificationKit'
 import { wantAgent, WantAgent, common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { DownloadRec } from './Types'
+import { decodedName } from './FileName'
+import { fileSizeText } from './FileSize'
+import { stateIsCompleted, stateIsFailed, stateIsPaused, stateIsWaiting, stateIsActive } from './DownloadState'
 
 // ===== 下载通知栏 =====
-// 状态码判定（避免与 DownloadEngine 循环依赖，此处复制）
-export const DL_STATE_PAUSED: number = 80
-export const DL_STATE_WAIT_NET: number = 95
-
-function stateIsCompleted(state: number): boolean {
-  return state >= 100 && state < 200
-}
-
-function stateIsFailed(state: number): boolean {
-  return state >= 200 && state < 300
-}
-
-function stateIsPaused(state: number): boolean {
-  return state === DL_STATE_PAUSED
-}
-
-function stateIsWaiting(state: number): boolean {
-  return state === DL_STATE_WAIT_NET
-}
-
-function stateIsActive(state: number): boolean {
-  return state > 0 && state < 100 && !stateIsPaused(state)
-}
-
 // 通知按钮公共事件（PAUSE/RESUME）
 export const DL_ACTION_PAUSE: string = 'uia.download.action.pause'
 export const DL_ACTION_RESUME: string = 'uia.download.action.resume'
 
-// 字节数格式化（B/KB/MB/GB，%.1f）
-export function dlSizeText(bytes: number): string {
-  let value = bytes
-  let unit = 'B'
-  if (value >= 858993459.2) {
-    value = value / 1024 / 1024 / 1024
-    unit = 'GB'
-  } else if (value >= 838860.8) {
-    value = value / 1024 / 1024
-    unit = 'MB'
-  } else if (value >= 819.2) {
-    value = value / 1024
-    unit = 'KB'
-  }
-  return `${value.toFixed(1)} ${unit}`
-}
-
-// DownloadTaskViewDelegate.r()：剩余时间（秒→分→时，超界 "-"）
+// 剩余时间（秒→分→时，超界 "-"）
 export function dlRemainingText(rec: DownloadRec): string {
   if (rec.size <= 0 || rec.speed <= 0) {
     return '-'
@@ -69,25 +31,10 @@ export function dlRemainingText(rec: DownloadRec): string {
   return '-'
 }
 
-// DownloadTaskViewDelegate.B()：条目标题（文件名为空回退 URL）
+// 条目标题（文件名为空回退 URL）
 export function dlTitleOf(rec: DownloadRec): string {
-  const name = baseNameOf(rec.path)
+  const name = decodedName(rec.path)
   return name !== '' ? name : rec.url
-}
-
-// 解码路径末段文件名（用户目录路径的文件名段以 URI 编码存储，解码失败回退原文）
-export function decodedName(path: string): string {
-  const slash = path.lastIndexOf('/')
-  const name = slash >= 0 ? path.substring(slash + 1) : path
-  try {
-    return decodeURIComponent(name)
-  } catch (error) {
-    return name
-  }
-}
-
-export function baseNameOf(path: string): string {
-  return decodedName(path)
 }
 
 // 条目状态行
@@ -95,7 +42,7 @@ export function dlStatusText(rec: DownloadRec): ResourceStr {
   const state = rec.state
   if (!stateIsActive(state) && !stateIsPaused(state)) {
     if (stateIsCompleted(state)) {
-      return dlSizeText(Math.max(rec.received, rec.size))
+      return fileSizeText(Math.max(rec.received, rec.size))
     }
     if (stateIsFailed(state)) {
       return rec.errorMessage !== '' ?
@@ -104,22 +51,22 @@ export function dlStatusText(rec: DownloadRec): ResourceStr {
     return ''
   }
   const base = rec.size <= 0 ?
-    $r('app.string.size_only', dlSizeText(rec.received)) :
-    $r('app.string.size_progress', dlSizeText(rec.received), dlSizeText(rec.size))
+    $r('app.string.size_only', fileSizeText(rec.received)) :
+    $r('app.string.size_progress', fileSizeText(rec.received), fileSizeText(rec.size))
   if (stateIsPaused(state)) {
     return $r('app.string.pair_text', base, $r('app.string.download_paused'))
   }
   if (stateIsWaiting(state)) {
     return $r('app.string.pair_text', base, $r('app.string.waiting_for_network'))
   }
-  const speed = rec.speed < 0 ? $r('app.string.na_text') : `${dlSizeText(rec.speed)}/s`
+  const speed = rec.speed < 0 ? $r('app.string.na_text') : `${fileSizeText(rec.speed)}/s`
   if (rec.size > 0) {
     return $r('app.string.triple_text', base, speed, dlRemainingText(rec))
   }
   return $r('app.string.pair_text', base, speed)
 }
 
-// d.f()：节流分类（1 完成 / 2 失败 / 3 等待网络 / 4 下载中 / 5 已暂停 / 0 其它）
+// 节流分类（1 完成 / 2 失败 / 3 等待网络 / 4 下载中 / 5 已暂停 / 0 其它）
 export function dlCategoryOfState(state: number): number {
   if (stateIsCompleted(state)) {
     return 1
@@ -186,7 +133,7 @@ export class DownloadNotifier {
     })
   }
 
-  // d.b(j10)：取消通知
+  // 取消通知
   cancel(id: number): void {
     notificationManager.cancel(id).catch((error: BusinessError) => {
       console.error(`cancel download notification failed: ${error.message}`)
@@ -194,7 +141,7 @@ export class DownloadNotifier {
     this.throttle.delete(id)
   }
 
-  // d.h(cVar)：发布/刷新下载通知（1s 节流，分类变化立即刷新）
+  // 发布/刷新下载通知（1s 节流，分类变化立即刷新）
   notify(rec: DownloadRec): void {
     if (this.appContext === null || !this.enabled) {
       return
@@ -242,15 +189,15 @@ export class DownloadNotifier {
     } else {
       // 未知大小（无 content-length）：文本进度「已下载 xx」+「大小未知」
       const base = rec.size <= 0 ?
-        $r('app.string.pair_text', $r('app.string.downloaded_size', dlSizeText(rec.received)),
+        $r('app.string.pair_text', $r('app.string.downloaded_size', fileSizeText(rec.received)),
           $r('app.string.download_size_unknown')) :
-        $r('app.string.size_progress', dlSizeText(rec.received), dlSizeText(rec.size))
+        $r('app.string.size_progress', fileSizeText(rec.received), fileSizeText(rec.size))
       if (paused) {
         text = $r('app.string.pair_text', base, $r('app.string.download_paused'))
       } else if (waiting) {
         text = $r('app.string.pair_text', base, $r('app.string.waiting_for_network'))
       } else {
-        const speed = rec.speed <= 0 ? $r('app.string.na_text') : `${dlSizeText(rec.speed)}/s`
+        const speed = rec.speed <= 0 ? $r('app.string.na_text') : `${fileSizeText(rec.speed)}/s`
         if (rec.size > 0) {
           text = $r('app.string.triple_text', base, speed, dlRemainingText(rec))
         } else {

@@ -48,22 +48,7 @@ export struct SettingsSearchToolbarPage {
     const locale = i18n.System.getSystemLanguage()
     const isChina = i18n.System.getSystemRegion().toUpperCase() === 'CN'
     const engines = getBuiltinEngines(isChina, locale.startsWith('ru'))
-    const all: SearchEngineDef[] = []
-    for (let i = 0; i < engines.length; i++) {
-      all.push(engines[i])
-    }
-    for (let i = 0; i < this.settings.customEngines.length; i++) {
-      const entry = this.settings.customEngines[i]
-      all.push(new SearchEngineDef(`custom:${entry.id}`, entry.name, entry.template, entry.id))
-    }
-    // 按 searchToolbarOrder（int id 逗号串）中的位置排序，未登记的排最后（保持原相对序）
-    const order = this.settings.searchToolbarOrder
-    const rank = (engine: SearchEngineDef): number => {
-      const idx = order.indexOf(String(engine.id))
-      return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER
-    }
-    all.sort((a: SearchEngineDef, b: SearchEngineDef): number => rank(a) - rank(b))
-    return all
+    return this.settings.orderedToolbarEngines(engines)
   }
 
   private reload(): void {
@@ -163,7 +148,7 @@ export struct SettingsSearchToolbarPage {
       Column() {
         AppBarSpacer()
         // 单一列表，[0]=开关行 [1]=「搜索引擎」分组头 [2..]=引擎行；
-        // ItemTouchHelper 长按拖拽仅对 index≥2 生效，落下后 v3() 把顺序写入 e2 键（searchToolbarOrder）
+        // 仅索引不小于 2 的引擎行可拖拽，落下后保存顺序。
         List() {
           ListItem() {
             SettingCheckRow({
@@ -270,7 +255,6 @@ export struct SettingsSearchToolbarPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'

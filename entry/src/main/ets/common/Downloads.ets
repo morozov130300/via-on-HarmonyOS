@@ -4,6 +4,7 @@ import { emitter, BusinessError } from '@kit.BasicServicesKit'
 import { BrowserDb } from './Database'
 import { DownloadRec } from './Types'
 import { DownloadEngine } from './DownloadEngine'
+import { downloadNameFromUrl } from './FileName'
 import { DownloadNotifier } from './DownloadNotifier'
 import { BlobDownloader } from './BlobDownloader'
 
@@ -83,25 +84,6 @@ export class DownloadCoordinator {
       console.info(`web download failed: ${downloadItem.getGuid()} (handled by DownloadEngine)`)
     })
     webview.WebDownloadManager.setDownloadDelegate(delegate)
-  }
-
-  private fileNameFromUrl(url: string): string {
-    const queryStart = url.indexOf('?')
-    const base = queryStart >= 0 ? url.substring(0, queryStart) : url
-    const slash = base.lastIndexOf('/')
-    let name = slash >= 0 ? base.substring(slash + 1) : ''
-    try {
-      name = decodeURIComponent(name)
-    } catch (error) {
-    }
-    name = name.replace(/[\\/:*?"<>|]/g, '_')
-    if (name.length > 100) {
-      name = name.substring(name.length - 100)
-    }
-    if (name === '') {
-      return `download_${Date.now()}`
-    }
-    return name
   }
 
   private emitConfirm(data: Record<string, Object>): void {
@@ -285,7 +267,7 @@ export class DownloadCoordinator {
     if (this.appContext === null) {
       return
     }
-    const name = this.fileNameFromUrl(rec.url)
+    const name = downloadNameFromUrl(rec.url)
     DownloadEngine.getInstance().createTask(rec.url, name, '', '')
       .catch((error: BusinessError) => {
         console.error(`restart download failed: ${error.message}`)

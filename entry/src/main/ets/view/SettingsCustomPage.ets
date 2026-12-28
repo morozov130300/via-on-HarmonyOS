@@ -156,10 +156,6 @@ export struct SettingsCustomPage {
     $r('app.string.orig_a4'), $r('app.string.orig_tl')
   ]
 
-  private dialogWidth(): number {
-    return computeDialogWidthVp()
-  }
-
   private homeImageUrl(): string {
     const path = this.settings.homeBgImage
     return path.startsWith('file://') ? path : `file://${path}`
@@ -278,7 +274,6 @@ export struct SettingsCustomPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -1123,7 +1118,7 @@ export struct SettingsCustomPage {
           })
         }, (_label: Resource, index: number) => index.toString())
       }
-      .width(this.dialogWidth())
+      .width(computeDialogWidthVp())
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
       .backgroundColor($r('app.color.dialog_bg'))
@@ -1186,7 +1181,7 @@ export struct SettingsCustomPage {
         .width('100%')
         .margin({ left: 16, right: 16, top: 12 })
       }
-      .width(this.dialogWidth())
+      .width(computeDialogWidthVp())
       .padding({ top: 12, bottom: 12 })
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })
@@ -1247,7 +1242,7 @@ export struct SettingsCustomPage {
         .width('100%')
         .margin({ left: 16, right: 16, top: 12 })
       }
-      .width(this.dialogWidth())
+      .width(computeDialogWidthVp())
       .padding({ top: 12, bottom: 12 })
       .borderRadius(18)
       .border({ width: 1, color: $r('app.color.dialog_border') })

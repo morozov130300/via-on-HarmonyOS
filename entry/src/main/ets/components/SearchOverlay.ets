@@ -4,6 +4,7 @@ import { display } from '@kit.ArkUI'
 import { AppSettings, CustomEngineRec } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { BrowserDb } from '../common/Database'
+import { BookmarkRec, HistoryRec, HomeFavRec } from '../common/Types'
 import {
   SearchEngineDef,
   getBuiltinEngines,
@@ -40,7 +41,7 @@ const SUGGEST_CACHE_SIZE: number = 128
 // 网络建议仅当输入长度 ≤ 200
 const SUGGEST_MAX_INPUT: number = 200
 
-// 建议行类型：0 URL、1 标签页、2 书签、8 历史、16 网络、64 计算器
+// 建议行类型：0 URL、1 收藏、2 书签、4 标签页、8 历史、16 网络、64 计算器
 class SuggestRow {
   type: number = 0
   text: string = ''
@@ -338,7 +339,7 @@ class Calculator {
   }
 }
 
-// 书签/历史轻量匹配项
+// 收藏、书签、历史记录仅保留参与匹配和展示的字段。
 class LinkItem {
   title: string = ''
   url: string = ''
@@ -347,6 +348,14 @@ class LinkItem {
     this.title = title
     this.url = url
   }
+}
+
+function linkItems(items: BookmarkRec[] | HistoryRec[] | HomeFavRec[]): LinkItem[] {
+  const list: LinkItem[] = []
+  for (const item of items) {
+    list.push(new LinkItem(item.title, item.url))
+  }
+  return list
 }
 
 // 默认引擎快捷词表条目（负 id 内置，≥1 自定义主键）
@@ -529,25 +538,13 @@ export struct SearchOverlay {
     this.inputText = this.initialText
     this.applyShortcutQualification(this.inputText)
     this.db.listBookmarks().then((items) => {
-      const list: LinkItem[] = []
-      for (const item of items) {
-        list.push(new LinkItem(item.title, item.url))
-      }
-      this.bookmarks = list
+      this.bookmarks = linkItems(items)
     })
     this.db.listHistory().then((items) => {
-      const list: LinkItem[] = []
-      for (const item of items) {
-        list.push(new LinkItem(item.title, item.url))
-      }
-      this.histories = list
+      this.histories = linkItems(items)
     })
     this.db.listHomeFavs().then((items) => {
-      const list: LinkItem[] = []
-      for (const item of items) {
-        list.push(new LinkItem(item.title, item.url))
-      }
-      this.favorites = list
+      this.favorites = linkItems(items)
     })
   }
 
@@ -1221,7 +1218,7 @@ export struct SearchOverlay {
       rows.push(new SuggestRow(0, query, normalizeUrl(query)))
     }
     // 位表 收藏1/书签2/标签页4/历史8，行序 = 标签页(4)→收藏(1)→书签(2)→历史(8)，
-    // 各源 limit 5，按 url 去重；bit16 走网络建议；bit32 搜索历史仅在空输入时展示
+    // 本地来源共用 5 个匹配名额，重复 URL 不再显示但仍计数。
     const flags = this.settings.searchSuggestion
     const seen = new Set<string>()
     const pushCandidate = (title: string, url: string, type: number): void => {
@@ -1241,38 +1238,25 @@ export struct SearchOverlay {
         }
       }
     }
-    if ((flags & 1) !== 0) {
-      for (const item of this.favorites) {
+    const appendMatches = (items: LinkItem[], type: number): void => {
+      for (const item of items) {
         if (count >= SUGGEST_LIMIT) {
           break
         }
         if (item.title.toLowerCase().indexOf(lower) >= 0 || item.url.toLowerCase().indexOf(lower) >= 0) {
-          pushCandidate(item.title, item.url, 1)
+          pushCandidate(item.title, item.url, type)
           count++
         }
       }
+    }
+    if ((flags & 1) !== 0) {
+      appendMatches(this.favorites, 1)
     }
     if ((flags & 2) !== 0) {
-      for (const item of this.bookmarks) {
-        if (count >= SUGGEST_LIMIT) {
-          break
-        }
-        if (item.title.toLowerCase().indexOf(lower) >= 0 || item.url.toLowerCase().indexOf(lower) >= 0) {
-          pushCandidate(item.title, item.url, 2)
-          count++
-        }
-      }
+      appendMatches(this.bookmarks, 2)
     }
     if ((flags & 8) !== 0) {
-      for (const item of this.histories) {
-        if (count >= SUGGEST_LIMIT) {
-          break
-        }
-        if (item.title.toLowerCase().indexOf(lower) >= 0 || item.url.toLowerCase().indexOf(lower) >= 0) {
-          pushCandidate(item.title, item.url, 8)
-          count++
-        }
-      }
+      appendMatches(this.histories, 8)
     }
     return rows
   }

@@ -5,7 +5,7 @@ import { common } from '@kit.AbilityKit'
 import { HomeFavRec } from '../common/Types'
 import { BrowserDb } from '../common/Database'
 import { AppSettings } from '../common/Settings'
-import { HOME_FAV_ICON_STYLES, HOME_FAV_SHADOWS, homeFavColor } from '../common/HomeStyle'
+import { HOME_FAV_ICON_STYLES, HOME_FAV_SHADOWS, firstCodePoint, homeFavColor } from '../common/HomeStyle'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 import { resolveScanTarget } from '../common/ScanLauncher'
 import { deleteFaviconCache, probeFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
@@ -688,8 +688,8 @@ struct FavManageCell {
         } else {
           // 首字母（j0：p.a 标题首码点），透明 → 字色 attr ad=fg；非透明 → 白字多彩底
           Stack() {
-            if (this.letter() !== '') {
-              Text(this.letter())
+            if (this.item.title !== '') {
+              Text(firstCodePoint(this.item.title))
                 .fontSize('15fp')
                 .fontColor(this.transparentBg ? $r('app.color.fg') : Color.White)
                 .maxLines(1)
@@ -741,14 +741,5 @@ struct FavManageCell {
     .onClick(() => {
       this.onTap()
     })
-  }
-
-  private letter(): string {
-    const title = this.item.title
-    if (title === '') {
-      return ''
-    }
-    const cp: number = title.codePointAt(0) ?? 0
-    return cp > 0xFFFF ? title.substring(0, 2) : title.substring(0, 1)
   }
 }

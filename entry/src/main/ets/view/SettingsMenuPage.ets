@@ -288,11 +288,7 @@ export struct SettingsMenuPage {
     if (order.indexOf('settings') < 0) {
       order.push('settings')
     }
-    await this.persistCurrentLayout(order, hidden)
-  }
-
-  private persistCurrentLayout(order: string[], hidden: string[]): Promise<void> {
-    return this.settings.setMenuLayout(order, hidden)
+    await this.settings.setMenuLayout(order, hidden)
   }
 
   private resetToDefault(): void {
@@ -301,13 +297,13 @@ export struct SettingsMenuPage {
     this.settings.menuOrder = defaultOrder
     this.settings.menuHidden = defaultHidden
     this.settings.menuOrderInitialized = true
-    this.persistCurrentLayout(defaultOrder, defaultHidden).catch((error: Error) => {
+    this.settings.setMenuLayout(defaultOrder, defaultHidden).catch((error: Error) => {
       console.error(`reset menu layout failed: ${error.message}`)
     })
     this.loadFromSettings()
   }
 
-  // 右上「重置」→ 确认框（yv0：正文「这将重置为默认菜单。」(rr)、单按钮「重置」(at)、可点外部取消）
+  // 重置菜单前显示确认框，点击外部可取消。
   private confirmReset(): void {
     showViaConfirm(this.getUIContext(), {
       message: $r('app.string.reset_menu_msg'),
@@ -492,7 +488,6 @@ export struct SettingsMenuPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'

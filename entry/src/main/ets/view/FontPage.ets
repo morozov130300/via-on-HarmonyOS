@@ -291,7 +291,6 @@ export struct FontPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -339,9 +338,13 @@ struct FontRenameOverlay {
   @Local text: string = ''
   private store: FontStore = FontStore.getInstance()
 
-  aboutToAppear(): void {
+  private baseName(): string {
     const dot = this.entry.name.lastIndexOf('.')
-    this.text = dot > 0 ? this.entry.name.substring(0, dot) : this.entry.name
+    return dot > 0 ? this.entry.name.substring(0, dot) : this.entry.name
+  }
+
+  aboutToAppear(): void {
+    this.text = this.baseName()
   }
 
   build() {
@@ -399,9 +402,8 @@ struct FontRenameOverlay {
       return
     }
     const context = this.getUIContext().getHostContext() as common.Context
-    const dot = this.entry.name.lastIndexOf('.')
-    const base = dot > 0 ? this.entry.name.substring(0, dot) : this.entry.name
-    // 与原版一致：输入与去扩展名文件名忽略大小写相同则不做改动
+    const base = this.baseName()
+    // 忽略大小写后名称未变时，跳过重命名。
     if (name.toLowerCase() === base.toLowerCase()) {
       this.onClose()
       return

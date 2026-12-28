@@ -1,5 +1,5 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { AppSettings } from '../common/Settings'
+import { AppSettings, FONT_ZOOM_PREVIEW } from '../common/Settings'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
@@ -12,14 +12,11 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { ZoomSlider } from '../components/ZoomSlider'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UA_TABLE, uaByKey } from '../common/UaTable'
-import { hostOf } from '../common/SearchEngines'
+import { normalizeHostInput } from '../common/SearchEngines'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 
 // 站点级页面：单站点设定、电脑模式、浏览器标识例外、图像、JavaScript。
 // 所有站点级例外统一写入 siteSettings，空站点条目随删。
-
-// 字体缩放预览诗
-const FONT_ZOOM_PREVIEW: string = '莫忧世事兼身事，须著人间比梦间。'
 
 // 网站设定页各值行标识：@Builder 只收稳定标识，标签/值一律在 Builder 内经 this 读取，
 // 否则按值传参的状态变化不会刷新 UI（官方 arkts-builder「按值传递参数」）
@@ -38,28 +35,9 @@ const SITE_ROW_REDIRECT: string = 'redirect'
 const SITE_ROW_GEO: string = 'geo'
 const SITE_ROW_BACK_RELOAD: string = 'backReload'
 
-// 输入归一化：含 "://" 截 host，再 trim + 小写
-function normalizeHostInput(input: string): string {
-  let text = input.trim()
-  if (text.indexOf('://') >= 0) {
-    text = hostOf(text)
-  }
-  return text.trim().toLowerCase()
-}
-
 // 「（默认）」后缀
 function withDefaultSuffix(label: string): string {
   return `${label}（默认）`
-}
-
-// 域名升序
-function sortHosts(hosts: string[]): void {
-  hosts.sort((a: string, b: string): number => {
-    if (a === b) {
-      return 0
-    }
-    return a < b ? -1 : 1
-  })
 }
 
 // 单站点页。首页行开关「启用 "%1$s" 的网站设定」+ 内容/基本/权限/高级四大区 +
@@ -89,10 +67,10 @@ export struct SiteConfDetailPage {
   @Local geoMode: number = SITE_MODE_DEFAULT
   @Local cameraMode: number = SITE_MODE_DEFAULT
   @Local micMode: number = SITE_MODE_DEFAULT
-  // d4() 字体缩放弹窗
+  // 字体缩放弹窗
   @Local zoomDialogId: number = -1
   @Local zoomValue: number = 100
-  // e4() 浏览器标识弹窗 / J3() 自定义 UA 输入
+  // 浏览器标识选择与自定义输入
   @Local pickDialogId: number = -1
   @Local pickTitle: string = ''
   @Local pickOptions: string[] = []
@@ -208,7 +186,7 @@ export struct SiteConfDetailPage {
                 })
             })
             this.ValueRow(SITE_ROW_IMAGE, () => {
-              this.openTriDialog('图像', this.globalImageLabel(), ['允许', '禁止'], this.imageMode, (mode: number): void => {
+              this.openTriDialog('图像', this.settings.imagePolicyLabel(), ['允许', '禁止'], this.imageMode, (mode: number): void => {
                 this.imageMode = mode
                 this.persist()
               })
@@ -251,13 +229,13 @@ export struct SiteConfDetailPage {
                 })
             })
             this.ValueRow(SITE_ROW_CLIPBOARD, () => {
-              this.openPermDialog('剪贴板', this.globalClipboardLabel(), this.clipboardMode, (mode: number): void => {
+              this.openPermDialog('剪贴板', this.settings.clipboardPolicyLabel(), this.clipboardMode, (mode: number): void => {
                 this.clipboardMode = mode
                 this.persist()
               })
             })
             this.ValueRow(SITE_ROW_OPEN_APP, () => {
-              this.openPermDialog('打开应用', this.globalOpenAppLabel(), this.openAppMode, (mode: number): void => {
+              this.openPermDialog('打开应用', this.settings.openAppPolicyLabel(), this.openAppMode, (mode: number): void => {
                 this.openAppMode = mode
                 this.persist()
               })
@@ -314,7 +292,6 @@ export struct SiteConfDetailPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -419,7 +396,6 @@ export struct SiteConfDetailPage {
 
   @Builder
   SectionHeader(label: string) {
-    // a6.m：12sp 粗体 accent，padH16 T12 B4
     Text(label)
       .fontSize(12)
       .fontWeight(FontWeight.Bold)
@@ -428,7 +404,7 @@ export struct SiteConfDetailPage {
       .padding({ left: 16, right: 16, top: 12, bottom: 4 })
   }
 
-  // a6.q 值行（G3 全部 !zS 禁用态：未启用网站设定时置灰且不可点）。
+  // 未启用网站设定时，所有值行置灰且不可点击。
   // 标签与值随状态变化，必须在 Builder 内经 this 读取：@Builder 按值传参不刷新（官方 arkts-builder）。
   @Builder
   ValueRow(row: string, onTap: () => void) {
@@ -493,14 +469,13 @@ export struct SiteConfDetailPage {
   private rowValue(row: string): string {
     switch (row) {
       case SITE_ROW_FONT_SIZE:
-        // i(F0)/i(0) + fc
         return this.fontZoom > 0 ? `${this.fontZoom}%` : withDefaultSuffix(`${this.settings.textZoom}%`)
       case SITE_ROW_UA:
         return this.uaValue()
       case SITE_ROW_DESKTOP:
         return this.triValueOf(this.desktopMode, '打开', '关闭', this.settings.desktopAllSites === 1 ? '打开' : '关闭')
       case SITE_ROW_IMAGE:
-        return this.triValueOf(this.imageMode, '允许', '已禁止', this.globalImageLabel())
+        return this.triValueOf(this.imageMode, '允许', '已禁止', this.settings.imagePolicyLabel())
       case SITE_ROW_JS:
         return this.triValueOf(this.jsMode, '允许', '已禁止', this.settings.jsEnabled ? '允许' : '已禁止')
       case SITE_ROW_AD_BLOCK:
@@ -512,9 +487,9 @@ export struct SiteConfDetailPage {
       case SITE_ROW_CAMERA:
         return this.permValueOf(this.cameraMode, this.settings.cameraAskFirst ? '优先询问' : '已禁止')
       case SITE_ROW_CLIPBOARD:
-        return this.permValueOf(this.clipboardMode, this.globalClipboardLabel())
+        return this.permValueOf(this.clipboardMode, this.settings.clipboardPolicyLabel())
       case SITE_ROW_OPEN_APP:
-        return this.permValueOf(this.openAppMode, this.globalOpenAppLabel())
+        return this.permValueOf(this.openAppMode, this.settings.openAppPolicyLabel())
       case SITE_ROW_REDIRECT:
         return this.triValueOf(this.redirectMode, '允许', '重定向到非同源页面前先询问',
           this.settings.redirectAskFirst ? '重定向到非同源页面前先询问' : '允许')
@@ -550,45 +525,16 @@ export struct SiteConfDetailPage {
     return withDefaultSuffix(globalLabel)
   }
 
-  private globalImageLabel(): string {
-    if (this.settings.wifiOnlyImages) {
-      return '仅在 Wi-Fi 连接时允许'
-    }
-    return this.settings.noImage ? '已禁止' : '允许'
-  }
-
-  private globalClipboardLabel(): string {
-    if (this.settings.clipboardState === 3) {
-      return '优先询问'
-    }
-    return this.settings.clipboardState === 2 ? '已禁止' : '允许'
-  }
-
-  private globalOpenAppLabel(): string {
-    if (this.settings.openAppState === 3) {
-      return '优先询问'
-    }
-    return this.settings.openAppState === 2 ? '已禁止' : '允许'
-  }
-
   // UA 值文案：'' → 全局 UA 名（默认）；custom → 自定义；其余 → 表内名
   private uaValue(): string {
     if (this.uaMode === 'custom') {
       return '自定义'
     }
     if (this.uaMode === '') {
-      return withDefaultSuffix(this.globalUaLabel())
+      return withDefaultSuffix(this.settings.uaLabel())
     }
     const def = uaByKey(this.uaMode)
     return def !== null ? def.label : this.uaMode
-  }
-
-  private globalUaLabel(): string {
-    if (this.settings.uaKey === 'custom') {
-      return '自定义'
-    }
-    const def = uaByKey(this.settings.uaKey)
-    return def !== null ? def.label : '默认'
   }
 
   // ---- 弹窗 ----
@@ -616,7 +562,7 @@ export struct SiteConfDetailPage {
   @Builder
   ZoomDialog() {
     Column() {
-      // k5.k3：预览诗固定高 76dp
+      // 预览区固定高 76vp。
       Text(FONT_ZOOM_PREVIEW)
         .fontSize(14 * this.zoomValue / 100)
         .fontColor($r('app.color.fg'))
@@ -691,7 +637,7 @@ export struct SiteConfDetailPage {
     this.zoomDialogId = -1
   }
 
-  // 三态弹窗（K3/P3/R3/F3/Q3/O3/b4）：[f4 全局（默认）= 跟随, 阳性, 阴性]
+  // 三态选择依次为跟随全局、开启、关闭。
   private openTriDialog(title: string, globalLabel: string, pair: string[], mode: number, onPick: (mode: number) => void): void {
     const options: string[] = [withDefaultSuffix(globalLabel), pair[0], pair[1]]
     this.openPickDialog(title, options, mode, false, '', (index: number): void => {
@@ -700,7 +646,7 @@ export struct SiteConfDetailPage {
     })
   }
 
-  // 四态弹窗（U3/H3/I3/a4/T3）：[f4 全局（默认）, c2 允许, cr 禁止, ch 优先询问]
+  // 四态选择依次为跟随全局、允许、禁止、优先询问。
   private openPermDialog(title: string, globalLabel: string, mode: number, onPick: (mode: number) => void): void {
     const options: string[] = [withDefaultSuffix(globalLabel), '允许', '禁止', '优先询问']
     this.openPickDialog(title, options, mode, false, '', (index: number): void => {
@@ -711,7 +657,7 @@ export struct SiteConfDetailPage {
 
   // 浏览器标识弹窗 [全局 UA 名, ...内置+自定义 UA, 自定义]
   private openUaDialog(): void {
-    const options: string[] = [withDefaultSuffix(this.globalUaLabel())]
+    const options: string[] = [withDefaultSuffix(this.settings.uaLabel())]
     for (let i = 0; i < UA_TABLE.length; i++) {
       options.push(UA_TABLE[i].label)
     }
@@ -741,7 +687,7 @@ export struct SiteConfDetailPage {
     }
     this.openPickDialog('浏览器标识', options, checked, false, '', (index: number): void => {
       if (index <= 0) {
-        // -1000 → e0(-1000) 跟随全局
+        // -1000 表示跟随全局。
         this.uaMode = ''
         this.customUa = ''
         this.persist()
@@ -749,7 +695,7 @@ export struct SiteConfDetailPage {
       }
       const uaIndex = index - 1
       if (uaIndex < UA_TABLE.length) {
-        // 内置 UA → e0(id)
+        // 内置标识只保存编号。
         this.uaMode = UA_TABLE[uaIndex].key
         this.customUa = ''
         this.persist()
@@ -757,13 +703,13 @@ export struct SiteConfDetailPage {
       }
       const customIndex = uaIndex - UA_TABLE.length
       if (customIndex < this.settings.customUaList.length) {
-        // 自定义 UA 记录 → e0(id) + Q(ua)
+        // 自定义记录同时保存编号和标识字符串。
         this.uaMode = 'custom'
         this.customUa = this.settings.customUaList[customIndex].ua
         this.persist()
         return
       }
-      // -999 → J3 自定义 UA 输入弹窗
+      // -999 表示手动输入。
       this.openCustomUaInput()
     }, (_host: string): void => {
     })
@@ -782,7 +728,7 @@ export struct SiteConfDetailPage {
     })
   }
 
-  // 站点设定重置确认（v83.x3：正文「这将重置 %1$s 的站点设定。」(ng)、单按钮「重置」(at)）
+  // 重置前显示站点名称并要求确认。
   private openResetDialog(): void {
     showViaConfirm(this.getUIContext(), {
       message: $r('app.string.reset_site_conf_msg', this.host),
@@ -1108,7 +1054,6 @@ export struct DesktopModePage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // n(1, aj 电脑模式, m())
             SettingCheckRow({
               rowLabel: $r('app.string.pc_mode'), searchId: 'ssi_r0_1',
               isChecked: this.settings.desktopAllSites === 1,
@@ -1116,7 +1061,6 @@ export struct DesktopModePage {
                 this.settings.setDesktopAllSites(isOn ? 1 : 0)
               }
             })
-            // a6.e 添加例外网站
             Row({ space: 18 }) {
               UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
                 iconName: 'ic_add' })
@@ -1163,7 +1107,6 @@ export struct DesktopModePage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -1211,7 +1154,7 @@ export struct DesktopModePage {
 
   @Builder
   GroupHosts() {
-    // 第一组：Y8 关闭（desktopMode=2）
+    // 第一组列出关闭电脑模式的站点。
     if (this.hostsOf(SITE_MODE_OFF).length > 0) {
       Text($r('app.string.close_btn'))
         .fontSize(12)
@@ -1256,15 +1199,7 @@ export struct DesktopModePage {
   }
 
   private hostsOf(mode: number): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
-      if (site.enabled && site.desktopMode === mode) {
-        result.push(site.host)
-      }
-    }
-    sortHosts(result)
-    return result
+    return this.settings.sortedSiteHosts((site: SiteSetting): boolean => site.enabled && site.desktopMode === mode)
   }
 
   // 置启用位后写模式位；mode 0 跟随全局（空条目随删）
@@ -1279,7 +1214,6 @@ export struct DesktopModePage {
     }
   }
 
-  // r0.o3：d0(bc).J(zM ? g1 : g2).i(...).V(m3: l(host, !zM)).N(cancel)
   private openAddDialog(): void {
     this.addHostInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -1310,7 +1244,6 @@ export struct DesktopModePage {
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
-      // g1 为特定网站关闭电脑模式。/ g2 为特定网站打开电脑模式。
       Text(this.globalOn() ? $r('app.string.orig_g1') : $r('app.string.orig_g2'))
         .fontSize(14)
         .fontColor($r('app.color.fg_secondary'))
@@ -1351,7 +1284,7 @@ export struct DesktopModePage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // m3：l(host, !zM)——全局开 → 站点关(2)；全局关 → 站点开(1)
+            // 新站点使用与全局相反的电脑模式。
             const host = normalizeHostInput(this.addHostInput)
             if (host !== '') {
               this.setSiteMode(host, this.globalOn() ? SITE_MODE_OFF : SITE_MODE_ON)
@@ -1471,7 +1404,7 @@ export struct DesktopModePage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // v3：0→G() 跟随、1→R(true) 打开、2→R(false) 关闭
+            // 索引 0、1、2 分别表示跟随全局、打开、关闭。
             this.setSiteMode(this.siteDialogHost, this.pickChecked === 0 ? SITE_MODE_ON : SITE_MODE_OFF)
             this.closeSiteDialog()
           })
@@ -1591,7 +1524,7 @@ export struct UaExceptionPage {
                 .fontSize(15)
                 .fontColor($r('app.color.fg'))
                 .maxLines(1)
-              Text(this.globalUaLabel())
+              Text(this.settings.uaLabel())
                 .fontSize(13)
                 .fontColor($r('app.color.fg_secondary'))
                 .maxLines(1)
@@ -1605,7 +1538,6 @@ export struct UaExceptionPage {
             .onClick(() => {
               this.navPathStack.pushPathByName('uaPage', '', true)
             })
-            // a6.e 添加例外网站（message bi）
             Row({ space: 18 }) {
               UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
                 iconName: 'ic_add' })
@@ -1682,7 +1614,6 @@ export struct UaExceptionPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -1720,25 +1651,9 @@ export struct UaExceptionPage {
     })
   }
 
-  private globalUaLabel(): string {
-    if (this.settings.uaKey === 'custom') {
-      return '自定义'
-    }
-    const def = uaByKey(this.settings.uaKey)
-    return def !== null ? def.label : '默认'
-  }
-
-  // w5.t：站点 uaChoice != -1000 的条目
+  // 仅列出单独设置了浏览器标识的站点。
   private exceptionHosts(): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
-      if (site.enabled && site.uaMode !== '') {
-        result.push(site.host)
-      }
-    }
-    sortHosts(result)
-    return result
+    return this.settings.sortedSiteHosts((site: SiteSetting): boolean => site.enabled && site.uaMode !== '')
   }
 
   // 内置 → UA 名；custom → 自定义 UA 串
@@ -1754,7 +1669,7 @@ export struct UaExceptionPage {
     return def !== null ? def.label : site.uaMode
   }
 
-  // w5.l(str, cVar)：S(true) 置启用位 → e0(uaMode) + Q(customUa)
+  // 先启用站点设置，再写入标识模式和自定义值。
   private setSiteUa(host: string, key: string, ua: string): void {
     const site = this.settings.obtainSiteSetting(host)
     site.enabled = true
@@ -1838,7 +1753,7 @@ export struct UaExceptionPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // l3 → r3(normalize)：确认后直接打开该站点的 UA 选择弹窗
+            // 确认域名后直接打开该站点的标识选择弹窗。
             const host = normalizeHostInput(this.addHostInput)
             if (host !== '') {
               this.closeAddDialog()
@@ -1979,7 +1894,7 @@ export struct UaExceptionPage {
             const index = this.pickChecked
             if (index >= 0) {
               if (index === this.pickOptions.length - 1) {
-                // -999 → q3 自定义输入弹窗
+                // -999 表示手动输入。
                 this.closeSiteUaDialog()
                 this.openCustomInput()
               } else if (index < UA_TABLE.length) {
@@ -2213,7 +2128,6 @@ export struct ImageSettingPage {
             .onClick(() => {
               this.openGlobalDialog()
             })
-            // a6.e 添加例外网站
             Row({ space: 18 }) {
               UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
                 iconName: 'ic_add' })
@@ -2229,7 +2143,7 @@ export struct ImageSettingPage {
             .onClick(() => {
               this.openAddDialog()
             })
-            // 第一组：cx 已禁止（imageMode=2）
+            // 第一组列出已禁止图像的站点。
             if (this.hostsOfMode(SITE_MODE_OFF).length > 0) {
               Text($r('app.string.orig_cx'))
                 .fontSize(12)
@@ -2301,7 +2215,6 @@ export struct ImageSettingPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -2339,7 +2252,7 @@ export struct ImageSettingPage {
     })
   }
 
-  // n1.r3(q, r)：r → kx 仅在 Wi-Fi 连接时允许网页显示图像；q → kw 允许网站显示图像；否则 cx
+  // 仅限 Wi-Fi 的文案优先于允许和禁止。
   private globalValue(): string {
     if (this.settings.wifiOnlyImages) {
       return '仅在 Wi-Fi 连接时允许网页显示图像'
@@ -2352,15 +2265,7 @@ export struct ImageSettingPage {
   }
 
   private hostsOfMode(mode: number): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
-      if (site.enabled && site.imageMode === mode) {
-        result.push(site.host)
-      }
-    }
-    sortHosts(result)
-    return result
+    return this.settings.sortedSiteHosts((site: SiteSetting): boolean => site.enabled && site.imageMode === mode)
   }
 
   private setSiteMode(host: string, mode: number): void {
@@ -2420,7 +2325,7 @@ export struct ImageSettingPage {
         .width('100%')
         .padding({ left: 16, right: 16, top: 12, bottom: 12 })
         .onClick(() => {
-          // n1.g3：u(i11 == 2, i11 != 1)——有图(0)/无图(1)/仅 Wi-Fi(2)
+          // 索引 0、1、2 分别表示有图、无图、仅 Wi-Fi 有图。
           this.settings.setNoImage(index === 1)
           this.settings.setWifiOnlyImages(index === 2)
           this.closeGlobalDialog()
@@ -2443,7 +2348,6 @@ export struct ImageSettingPage {
     this.globalDialogId = -1
   }
 
-  // n1.o3：d0(bc).J(q ? kv : ku).i(...).V(n3: l(host, !q)).N(cancel)
   private openAddDialog(): void {
     this.addHostInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -2474,7 +2378,6 @@ export struct ImageSettingPage {
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
-      // kv 禁止特定网站加载图像。/ ku 允许特定网站显示图像。
       Text(this.globalShown() ? $r('app.string.orig_kv') : $r('app.string.orig_ku'))
         .fontSize(14)
         .fontColor($r('app.color.fg_secondary'))
@@ -2515,7 +2418,7 @@ export struct ImageSettingPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // n3：l(host, !q)——有图 → 站点禁止(2)；无图/仅WiFi → 站点允许(1)
+            // 全局允许图片时默认禁止该站点载图，否则默认允许。
             const host = normalizeHostInput(this.addHostInput)
             if (host !== '') {
               this.setSiteMode(host, this.globalShown() ? SITE_MODE_OFF : SITE_MODE_ON)
@@ -2634,7 +2537,6 @@ export struct ImageSettingPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // h3：0→J() 跟随、1→X(true) 允许、2→X(false) 禁止
             this.setSiteMode(this.siteDialogHost, this.pickChecked === 0 ? SITE_MODE_ON : SITE_MODE_OFF)
             this.closeSiteDialog()
           })
@@ -2752,7 +2654,6 @@ export struct JavaScriptSettingPage {
                 this.settings.setJsEnabled(isOn)
               }
             })
-            // a6.e 添加例外网站
             Row({ space: 18 }) {
               UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
                 iconName: 'ic_add' })
@@ -2768,7 +2669,7 @@ export struct JavaScriptSettingPage {
             .onClick(() => {
               this.openAddDialog()
             })
-            // 第一组：cx 已禁止（javaScriptMode=2）
+            // 第一组列出已禁止 JavaScript 的站点。
             if (this.hostsOfMode(SITE_MODE_OFF).length > 0) {
               Text($r('app.string.orig_cx'))
                 .fontSize(12)
@@ -2840,7 +2741,6 @@ export struct JavaScriptSettingPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -2879,15 +2779,7 @@ export struct JavaScriptSettingPage {
   }
 
   private hostsOfMode(mode: number): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
-      if (site.enabled && site.javaScriptMode === mode) {
-        result.push(site.host)
-      }
-    }
-    sortHosts(result)
-    return result
+    return this.settings.sortedSiteHosts((site: SiteSetting): boolean => site.enabled && site.javaScriptMode === mode)
   }
 
   private setSiteMode(host: string, mode: number): void {
@@ -2901,7 +2793,6 @@ export struct JavaScriptSettingPage {
     }
   }
 
-  // y1.o3：d0(bc).J(zP ? lz : ly).i(...).V(k3: l(host, !zP)).N(cancel)
   private openAddDialog(): void {
     this.addHostInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -2932,7 +2823,6 @@ export struct JavaScriptSettingPage {
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
-      // lz 禁止特定网站运行 JavaScript。/ ly 允许特定网站运行 JavaScript。
       Text(this.settings.jsEnabled ? $r('app.string.orig_lz') : $r('app.string.orig_ly'))
         .fontSize(14)
         .fontColor($r('app.color.fg_secondary'))
@@ -2973,7 +2863,7 @@ export struct JavaScriptSettingPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // k3：l(host, !zP)——全局允许 → 站点禁止(2)；全局禁止 → 站点允许(1)
+            // 新站点使用与全局相反的 JavaScript 策略。
             const host = normalizeHostInput(this.addHostInput)
             if (host !== '') {
               this.setSiteMode(host, this.settings.jsEnabled ? SITE_MODE_OFF : SITE_MODE_ON)
@@ -3092,7 +2982,6 @@ export struct JavaScriptSettingPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // E3：0→跟随、1→Z(true) 允许、2→Z(false) 禁止
             this.setSiteMode(this.siteDialogHost, this.pickChecked === 0 ? SITE_MODE_ON : SITE_MODE_OFF)
             this.closeSiteDialog()
           })

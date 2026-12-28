@@ -57,7 +57,10 @@ export function removeDirRecursive(path: string): boolean {
 // 清空应用 cacheDir（含 ArkWeb cache/web、preload_caches、blobShader、ddkShader、rawheap），
 // 保留 filesDir/__arkweb 中的 Cookie/IndexedDB（「不删 Default 目录」语义）。
 // 注意：调用方应确保 WebviewController.removeAllCache(true) 已先执行（清 ArkWeb 内存+磁盘缓存）。
-export function clearAllCache(context: Context): void {
+export function clearAllCache(context: Context | undefined): void {
+  if (context === undefined) {
+    return
+  }
   try {
     removeDirRecursive(context.cacheDir)
     // 重建空 cacheDir，避免系统组件后续写入失败

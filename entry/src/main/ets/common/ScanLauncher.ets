@@ -1,3 +1,4 @@
+import { canUseSystemScanner } from './ScanCapability'
 import { scanBarcode } from '@kit.ScanKit'
 import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -26,11 +27,6 @@ export enum ScanOutcome {
 export interface ScanAttempt {
   outcome: ScanOutcome
   text: string
-}
-
-// SystemCapability 缺失（OpenHarmony 设备/部分 2in1）时直接判定不可用
-export function canUseSystemScanner(): boolean {
-  return canIUse('SystemCapability.Multimedia.Scan.ScanBarcode')
 }
 
 // 扫码文本 → 可导航目标：网址直开，其余走当前搜索引擎。空串表示无有效内容。

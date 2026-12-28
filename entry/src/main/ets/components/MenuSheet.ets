@@ -1,3 +1,4 @@
+import { menuWidthVp } from '../common/MenuMetrics'
 import { showViaToastOptions } from './ViaToast'
 import { i18n } from '@kit.LocalizationKit'
 import { showViaConfirm } from './ViaConfirmDialog'
@@ -17,6 +18,7 @@ import { BrowserDb } from '../common/Database'
 import { BookmarkFolderRec, BookmarkRec, HomeFavRec, md5Hex } from '../common/Types'
 import { probePageIconCache } from '../common/FavIcons'
 import { notifyHomeFavsChanged } from '../common/HomePageDoc'
+import { firstCodePoint } from '../common/HomeStyle'
 import { hostOf } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { skipsMediaDetection, skipsUserScripts, skipsAdBlocking } from '../common/SiteRules'
@@ -221,13 +223,6 @@ export struct MenuSheet {
     return AppStorage.get<number>('uia_menu_layout') ?? 0
   }
 
-  // 菜单宽 = min(容器宽,容器高)；大屏非布局0 时
-  //   min(短边-96dp, 384dp)。由 Index 经 AppStorage 'uia_menu_size_vp' 提供（含 384dp 宽限）。
-  private menuWidthVp(): number {
-    const size: number = AppStorage.get<number>('uia_menu_size_vp') ?? 0
-    return size > 0 ? size : 0
-  }
-
   // 菜单横向**永远贴右缘**（TOP|END / BOTTOM|END）。
   // 手机竖屏菜单宽=短边=全宽看不出差异；
   // 横屏（窗口宽>>菜单宽）时必须贴右，纵向对齐按布局贴顶/贴底，居中渲染是移植偏差。
@@ -260,7 +255,7 @@ export struct MenuSheet {
       //   width('100%')，百分比相对父宽、父宽又由内容决定 → 循环依赖，Column 塌成最小内容宽
       //   （表现为菜单变一条窄条、Grid 5 列挤成 1 列、文案被裁）。
       // 窗口宽度取全量、贴右缘，无左右 margin。
-      .width(this.menuWidthVp() > 0 ? this.menuWidthVp() : '92%')
+      .width(menuWidthVp() > 0 ? menuWidthVp() : '92%')
       // 悬浮菜单不侵入系统栏：贴顶时顶 = 状态栏底、贴底时底 = 导航条顶，
       // 无额外 +8/16 偏移；横屏贴右同理贴边。
       .margin({
@@ -1988,7 +1983,7 @@ export struct MenuSheet {
       } catch (error) {
         console.error('clear web cache failed')
       }
-      this.clearAppCache()
+      clearAllCache(this.getUIContext().getHostContext())
       const ctx = this.getUIContext().getHostContext()
       if (ctx !== undefined) {
         pruneScriptCaches(ctx)
@@ -2021,7 +2016,7 @@ export struct MenuSheet {
     }
     // 应用缓存
     if (selected[5]) {
-      this.clearAppCache()
+      clearAllCache(this.getUIContext().getHostContext())
     }
     // 确认后持久化本次勾选（cleardata2）；
     // 「表单数据」位2已从 UI 移除，保留原存储值以保证与安卓端备份互操作
@@ -2033,14 +2028,6 @@ export struct MenuSheet {
     }
     this.settings.setClearData2(flags)
     showViaToastOptions(this.getUIContext(), { message: $r('app.string.cleared')})
-  }
-
-  private clearAppCache(): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    clearAllCache(context)
   }
 
   private menuAction(id: string): void {
@@ -2416,7 +2403,7 @@ export struct MenuSheet {
   }
 
   // AGC 校验 → 系统确认弹窗 → 添加结果 toast（toast 参数为网址 host，空取前 32 字符）；
-  // 快捷方式已存在时先移除再重建（对应原版更新路径），toast 用「已更新」
+  // 快捷方式已存在时先移除再重建，提示「已更新」
   private requestDesktopShortcut(context: common.UIAbilityContext, url: string, label: string,
     iconPath: string): Promise<void> {
     const shortcutId = `sc_${md5Hex(url)}`
@@ -2662,11 +2649,10 @@ export struct MenuSheet {
     canvas.attachBrush(bgBrush)
     canvas.drawRect(0, 0, size, size)
     canvas.detachBrush()
-    const cp = title.codePointAt(0)
-    if (cp !== undefined) {
+    const text = firstCodePoint(title)
+    if (text !== '') {
       const font = new drawing.Font()
       font.setSize(size / 4)
-      const text = String.fromCodePoint(cp)
       const textWidth = font.measureText(text, drawing.TextEncoding.TEXT_ENCODING_UTF8)
       const blob = drawing.TextBlob.makeFromString(text, font)
       if (blob !== undefined) {

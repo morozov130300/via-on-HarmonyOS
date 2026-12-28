@@ -106,7 +106,7 @@ export function isJavaScriptUrl(url: string): boolean {
   return url.substring(0, 11).toLowerCase() === 'javascript:'
 }
 
-// v0.i：URL 解码（失败回退原文）
+// URL 解码失败时保留原文。
 function urlDecode(text: string): string {
   try {
     return decodeURIComponent(text)
@@ -141,9 +141,8 @@ function extractQuery(text: string): string {
   return ''
 }
 
-// v://bookmarks 的 ?folder= 值（不解码，原样保留）
-function extractFolder(text: string): string {
-  const marker: string = '?folder='
+// 书签链接按指定分隔符匹配，只解码文件夹名称。
+function bookmarkParam(text: string, marker: string, decode: boolean): string {
   const idx: number = text.indexOf(marker)
   if (idx < 0) {
     return ''
@@ -153,22 +152,8 @@ function extractFolder(text: string): string {
   if (end < 0) {
     end = text.length
   }
-  return text.substring(start, end)
-}
-
-// &folderName= 值（解码）
-function extractFolderName(text: string): string {
-  const marker: string = '&folderName='
-  const idx: number = text.indexOf(marker)
-  if (idx < 0) {
-    return ''
-  }
-  const start: number = idx + marker.length
-  let end: number = text.indexOf('&', start)
-  if (end < 0) {
-    end = text.length
-  }
-  return urlDecode(text.substring(start, end))
+  const value = text.substring(start, end)
+  return decode ? urlDecode(value) : value
 }
 
 // 取 URL 扩展名（忽略大小写）。
@@ -341,8 +326,8 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
   }
   if (hasPrefixSep(text, 'v://bookmarks')) {
     result.kind = UiaCmdKind.BOOKMARKS
-    result.folder = extractFolder(text)
-    result.folderName = extractFolderName(text)
+    result.folder = bookmarkParam(text, '?folder=', false)
+    result.folderName = bookmarkParam(text, '&folderName=', true)
     return result
   }
   if (hasPrefix(text, 'v://translator/translate?text=')) {
@@ -444,13 +429,11 @@ function parseIntentUri(url: string): AppLaunchTarget | null {
       pkg = seg.substring('package='.length)
     }
   }
-  const target: AppLaunchTarget = new AppLaunchTarget()
   if (scheme !== '') {
-    target.kind = AppLaunchKind.GENERIC
-    target.link = scheme + '://' + hostPath
-    return target
+    return linkTarget(scheme + '://' + hostPath)
   }
   if (pkg !== '') {
+    const target = new AppLaunchTarget()
     target.kind = AppLaunchKind.BUNDLE
     target.bundleName = pkg
     return target
@@ -467,61 +450,43 @@ const GENERIC_EXCLUDED: string[] = [
   'v', 'uia', 'folder', 'history', 'about', 'blob', 'asset', 'resource', 'inline', 'content', 'ws', 'wss'
 ]
 
-// 逐段判定哪些链接要交给系统拉起外部应用。
-// 顺序固定：mailto → tel/sms → intent:// → magnet: → tg: → 含 :// → 裸 scheme。
-export function parseAppLaunch(raw: string): AppLaunchTarget | null {
-  const url: string = raw
+function linkTarget(link: string, kind: AppLaunchKind = AppLaunchKind.GENERIC): AppLaunchTarget {
+  const target = new AppLaunchTarget()
+  target.kind = kind
+  target.link = link
+  return target
+}
+
+// 优先识别专用协议，再按排除表判断普通链接。
+export function parseAppLaunch(url: string): AppLaunchTarget | null {
   if (url.startsWith('mailto:')) {
-    const target: AppLaunchTarget = new AppLaunchTarget()
-    target.kind = AppLaunchKind.MAIL
-    target.link = url
-    return target
+    return linkTarget(url, AppLaunchKind.MAIL)
   }
   if (url.startsWith('tel:')) {
-    const target: AppLaunchTarget = new AppLaunchTarget()
+    const target = new AppLaunchTarget()
     target.kind = AppLaunchKind.DIAL
     target.phone = url.substring('tel:'.length)
     return target
   }
   if (url.startsWith('sms:')) {
-    const target: AppLaunchTarget = new AppLaunchTarget()
-    target.kind = AppLaunchKind.SMS
-    target.link = url
-    return target
+    return linkTarget(url, AppLaunchKind.SMS)
   }
   if (url.startsWith('intent://')) {
     return parseIntentUri(url)
   }
   if (url.startsWith('magnet:')) {
-    const target: AppLaunchTarget = new AppLaunchTarget()
-    target.kind = AppLaunchKind.GENERIC
-    target.link = url
-    return target
+    return linkTarget(url)
   }
   if (url.startsWith('tg:')) {
-    const target: AppLaunchTarget = new AppLaunchTarget()
-    target.kind = AppLaunchKind.GENERIC
-    target.link = url.startsWith('tg://') ? url : 'tg://' + url.substring(url.indexOf('tg:') + 'tg:'.length)
-    return target
+    return linkTarget(url.startsWith('tg://') ? url : 'tg://' + url.substring('tg:'.length))
   }
   const schemeIdx: number = url.indexOf('://')
   if (schemeIdx > 0) {
     const scheme: string = url.substring(0, schemeIdx).toLowerCase()
-    if (GENERIC_EXCLUDED.indexOf(scheme) >= 0) {
-      return null
-    }
-    const target: AppLaunchTarget = new AppLaunchTarget()
-    target.kind = AppLaunchKind.GENERIC
-    target.link = url
-    return target
+    return GENERIC_EXCLUDED.indexOf(scheme) >= 0 ? null : linkTarget(url)
   }
-  // 裸 scheme：str.indexOf(':') > 0 且非 data:/javascript:/about: → 外部拉起
-  const colonIdx: number = url.indexOf(':')
-  if (colonIdx > 0 && !url.startsWith('data:') && !url.startsWith('javascript:') && !url.startsWith('about:')) {
-    const target: AppLaunchTarget = new AppLaunchTarget()
-    target.kind = AppLaunchKind.GENERIC
-    target.link = url
-    return target
+  if (url.indexOf(':') > 0 && !url.startsWith('data:') && !url.startsWith('javascript:') && !url.startsWith('about:')) {
+    return linkTarget(url)
   }
   return null
 }

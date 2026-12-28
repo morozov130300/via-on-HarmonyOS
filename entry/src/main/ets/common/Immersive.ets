@@ -1,5 +1,6 @@
 import { window } from '@kit.ArkUI'
 import { settings } from '@kit.BasicServicesKit'
+import { hex6 } from './ColorHex'
 
 /**
  * 全局沉浸式内边距（vp）。窗口全屏布局后，页面内容会铺到状态栏与导航条下方，
@@ -117,8 +118,7 @@ export function applyWindowBackgroundColor(win: window.Window): void {
     }
     // 资源按当前 colorMode 解析：dark 目录在夜间态返回 #000000，浅色态返回 #FFFFFF
     const color = ctx.resourceManager.getColorSync($r('app.color.page_bg').id)
-    const to2 = (v: number): string => v.toString(16).padStart(2, '0')
-    const hex = `#${to2((color >>> 16) & 0xFF)}${to2((color >>> 8) & 0xFF)}${to2(color & 0xFF)}`
+    const hex = `#${hex6(color)}`
     try {
       win.setWindowBackgroundColor(hex)
     } catch (error) {

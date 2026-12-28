@@ -3,14 +3,11 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { DownloadRec } from '../common/Types'
 import { BrowserDb } from '../common/Database'
 import { DownloadEngine, mimeOfExt } from '../common/DownloadEngine'
-import {
-  DownloadNotifier,
-  dlStatusText,
-  dlTitleOf,
-  baseNameOf,
-  DL_STATE_PAUSED,
-  DL_STATE_WAIT_NET
-} from '../common/DownloadNotifier'
+import { DownloadNotifier, dlStatusText, dlTitleOf } from '../common/DownloadNotifier'
+import { decodedName, downloadNameFromUrl } from '../common/FileName'
+import { localDayStart, recentDayLabel, recordDateLabel } from '../common/DateFormat'
+import { iconTintMatrix } from '../common/ColorHex'
+import { stateIsCompleted, stateIsActive, DL_STATE_PAUSED, DL_STATE_WAIT_NET } from '../common/DownloadState'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { UiaIcon } from '../components/UiaIcon'
@@ -25,6 +22,7 @@ import { common, Want, wantConstant } from '@kit.AbilityKit'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { systemShare } from '@kit.ShareKit'
+import { shareLink } from '../common/LinkShare'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import { media } from '@kit.MediaKit'
 import { image } from '@kit.ImageKit'
@@ -37,22 +35,13 @@ const VIDEO_THUMB_LRU: number = 64
 // 空态：可见文本为 ¯\_(ツ)_/¯，无障碍描述 空空如也…
 const EMPTY_SHRUG: string = '¯\\_(ツ)_/¯'
 // 搜索放大镜图标 tint #232323；PNG 不吃 fillColor，用 colorFilter 矩阵置 RGB
-const SEARCH_ICON_TINT: number[] = [0, 0, 0, 0, 35 / 255,
-  0, 0, 0, 0, 35 / 255, 0, 0, 0, 0, 35 / 255, 0, 0, 0, 1, 0]
+const SEARCH_ICON_TINT: number[] = iconTintMatrix(0x232323)
 
 // tab 顺序：全部/文档/压缩包/安装包/图片/视频/音频/其它 → 分类 0/6/5/3/7/2/1/8
 const TAB_CATS: number[] = [0, 6, 5, 3, 7, 2, 1, 8]
 // 扩展名表
 const DOC_EXTS: string = ',mht,docx,doc,xml,xul,xls,xlsx,json,jsonld,epub,js,pdf,ppt,pptx,ts,azw,rtf,odp,ods,odt,sh,php,py,'
 const ZIP_EXTS: string = ',zip,rar,gz,7z,tar,gtar,bz,bz2,xz,lzma,z,arj,cab,lzh,iso,jar,ace,tgz,'
-
-function stateIsCompleted(state: number): boolean {
-  return state >= 100 && state < 200
-}
-
-function stateIsActive(state: number): boolean {
-  return state > 0 && state < 100 && state !== DL_STATE_PAUSED
-}
 
 function progressWidthOf(item: DownloadRec): string {
   if (!stateIsActive(item.state)) {
@@ -65,11 +54,15 @@ function progressWidthOf(item: DownloadRec): string {
   return `${Math.floor(ratio * 1000) / 10}%`
 }
 
+function downloadExtension(path: string): string {
+  const name = decodedName(path).toLowerCase()
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.substring(dot + 1) : ''
+}
+
 // 按扩展名 + MIME 判定分类（1 音频 2 视频 3 安装包 5 压缩包 6 文档 7 图片 8 其它）
 function categoryOf(item: DownloadRec): number {
-  const name = baseNameOf(item.path).toLowerCase()
-  const dot = name.lastIndexOf('.')
-  const ext = dot > 0 ? name.substring(dot + 1) : ''
+  const ext = downloadExtension(item.path)
   const mime = item.mime
   if (ext === '' && mime === '') {
     return 8
@@ -102,10 +95,7 @@ function categoryOf(item: DownloadRec): number {
 function categoryIconOf(item: DownloadRec): Resource {
   let mime = item.mime
   if (mime === '' || mime === 'application/octet-stream') {
-    const name = baseNameOf(item.path).toLowerCase()
-    const dot = name.lastIndexOf('.')
-    const ext = dot > 0 ? name.substring(dot + 1) : ''
-    mime = mimeOfExt(ext, mime)
+    mime = mimeOfExt(downloadExtension(item.path), mime)
   }
   if (mime.startsWith('audio/')) {
     return $r('app.media.uia_dl_audio')
@@ -126,22 +116,6 @@ function categoryIconOf(item: DownloadRec): Resource {
     return $r('app.media.uia_dl_archive')
   }
   return $r('app.media.uia_dl_other')
-}
-
-function fileNameFromUrl(url: string): string {
-  const queryStart = url.indexOf('?')
-  const base = queryStart >= 0 ? url.substring(0, queryStart) : url
-  const slash = base.lastIndexOf('/')
-  let name = slash >= 0 ? base.substring(slash + 1) : ''
-  try {
-    name = decodeURIComponent(name)
-  } catch (error) {
-  }
-  name = name.replace(/[\\/:*?"<>|]/g, '_')
-  if (name.length > 100) {
-    name = name.substring(name.length - 100)
-  }
-  return name
 }
 
 // 列表行模型（含日期分组头，按 今天/昨天/日期 分组）
@@ -173,7 +147,7 @@ export struct DownloadPage {
   @Local items: DownloadRec[] = []
   @Local rows: DlRow[] = []
   @Local tab: number = 0
-  // D0：搜索框原文（p4 可见性判据）；m4 用 trim 后文本过滤
+  // 搜索框保留原文，过滤时去掉首尾空白。
   @Local searchInput: string = ''
   private searchText: string = ''
   @Local editMode: boolean = false
@@ -275,7 +249,7 @@ export struct DownloadPage {
       if (this.tab !== 0 && categoryOf(item) !== this.tab) {
         continue
       }
-      if (this.searchText !== '' && !baseNameOf(item.path).includes(this.searchText)) {
+      if (this.searchText !== '' && !decodedName(item.path).includes(this.searchText)) {
         continue
       }
       result.push(item)
@@ -295,21 +269,9 @@ export struct DownloadPage {
   private headerTextOf(timeMs: number): string {
     const d = new Date(timeMs)
     const now = new Date()
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-    if (dayStart === todayStart) {
-      return '今天'
-    }
-    if (dayStart === todayStart - 86400000) {
-      return '昨天'
-    }
-    const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(d)
-    if (d.getFullYear() === now.getFullYear()) {
-      const month = `${d.getMonth() + 1}`
-      const day = `${d.getDate()}`
-      return `${month}月${day}日 ${weekday}`
-    }
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${weekday}`
+    const todayStart = localDayStart(now)
+    const dayStart = localDayStart(d)
+    return recentDayLabel(dayStart, todayStart) ?? recordDateLabel(d, now)
   }
 
   private refreshRows(): void {
@@ -320,7 +282,7 @@ export struct DownloadPage {
       const item = visible[i]
       const created = item.created > 0 ? item.created : 0
       const cd = new Date(created)
-      const start = new Date(cd.getFullYear(), cd.getMonth(), cd.getDate()).getTime()
+      const start = localDayStart(cd)
       if (start !== lastDayStart) {
         lastDayStart = start
         rows.push(new DlRow(true, this.headerTextOf(created), null, `h_${item.id}`))
@@ -505,10 +467,7 @@ export struct DownloadPage {
     }
     let name = this.newName.trim()
     if (name === '') {
-      name = fileNameFromUrl(url)
-    }
-    if (name === '') {
-      name = `download_${Date.now()}`
+      name = downloadNameFromUrl(url)
     }
     // state 90、8 线程入队
     this.engine.createTask(url, name, '', '', 8).then(() => {
@@ -622,10 +581,10 @@ export struct DownloadPage {
 
   // ===== 重新下载 =====
 
-  // a.java:918（qn0.g）：正文「这将删除已有文件并重新下载 %1$s。」(nd)、单按钮「重新下载」(as)
+  // 重新下载前提示会删除已有文件。
   private confirmRedownload(item: DownloadRec): void {
     showViaConfirm(this.getUIContext(), {
-      message: $r('app.string.redownload_confirm_msg', baseNameOf(item.path)),
+      message: $r('app.string.redownload_confirm_msg', decodedName(item.path)),
       confirm: {
         value: $r('app.string.retry_download'),
         action: () => {
@@ -705,7 +664,7 @@ export struct DownloadPage {
 
   private openPreview(context: common.UIAbilityContext, uri: string, item: DownloadRec): void {
     const info: filePreview.PreviewInfo = {
-      title: baseNameOf(item.path),
+      title: decodedName(item.path),
       uri: uri,
       mimeType: item.mime
     }
@@ -725,7 +684,7 @@ export struct DownloadPage {
       const shareData: systemShare.SharedData = new systemShare.SharedData({
         utd: utd.UniformDataType.FILE,
         uri: DownloadPaths.fileUri(item.path),
-        title: baseNameOf(item.path)
+        title: decodedName(item.path)
       })
       const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -740,24 +699,7 @@ export struct DownloadPage {
     if (item.url === '') {
       return
     }
-    this.shareUrl(item.url)
-  }
-
-  private shareUrl(url: string): void {
-    const shareData: systemShare.SharedData = new systemShare.SharedData({
-      utd: utd.UniformDataType.HYPERLINK,
-      content: url,
-      title: url,
-      description: url
-    })
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData)
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    controller.show(context, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DETAIL
-    }).catch(() => {
-      console.error('share failed')
-    })
+    shareLink(() => this.getUIContext(), item.url, 'share failed')
   }
 
   // 重命名（改名 + 扩展名变化时更新 MIME）
@@ -768,7 +710,7 @@ export struct DownloadPage {
       return
     }
     const newName = this.renameText.trim()
-    const oldName = baseNameOf(rec.path)
+    const oldName = decodedName(rec.path)
     // 忽略大小写相同则跳过
     if (newName === '' || newName.toLowerCase() === oldName.toLowerCase()) {
       return
@@ -1068,7 +1010,7 @@ export struct DownloadPage {
       }))
       menus.push(new MenuItemInfo(1, $r('app.string.rename_download'), (): void => {
         this.renameRec = item
-        this.renameText = baseNameOf(item.path)
+        this.renameText = decodedName(item.path)
         this.showRename = true
       }))
     }
@@ -1523,7 +1465,6 @@ export struct DownloadPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'

@@ -1,5 +1,7 @@
 import { http, connection } from '@kit.NetworkKit'
-import { webview } from '@kit.ArkWeb'
+import { freshWebCookie } from './WebCookie'
+import { decodedName } from './FileName'
+import { stateIsCompleted, stateIsFailed, stateIsPaused, DL_STATE_PAUSED, DL_STATE_WAIT_NET } from './DownloadState'
 import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -14,33 +16,18 @@ import { DownloadPaths } from './DownloadPaths'
 export const ENGINE_STATE_QUEUED: number = 90
 export const ENGINE_STATE_PROBING: number = 91
 export const ENGINE_STATE_DOWNLOADING: number = 92
-export const ENGINE_STATE_WAIT_RETRY: number = 95
-export const ENGINE_STATE_PAUSED: number = 80
 export const ENGINE_STATE_COMPLETED: number = 100
 export const ENGINE_STATE_FAILED: number = 200
 
-// 状态判定
-export function engineStateIsCompleted(state: number): boolean {
-  return state >= 100 && state < 200
-}
-
-export function engineStateIsFailed(state: number): boolean {
-  return state >= 200 && state < 300
-}
-
-export function engineStateIsPaused(state: number): boolean {
-  return state === ENGINE_STATE_PAUSED
-}
-
 // 状态→旧 downloads.status 列映射（页面兼容显示）
 function statusOfState(state: number): DownloadStatus {
-  if (engineStateIsCompleted(state)) {
+  if (stateIsCompleted(state)) {
     return DownloadStatus.Completed
   }
-  if (engineStateIsFailed(state)) {
+  if (stateIsFailed(state)) {
     return DownloadStatus.Failed
   }
-  if (engineStateIsPaused(state)) {
+  if (stateIsPaused(state)) {
     return DownloadStatus.Paused
   }
   return DownloadStatus.Running
@@ -713,13 +700,14 @@ function sleep(ms: number): Promise<void> {
   })
 }
 
-// 每次请求实时取网页 Cookie，读取失败或为空时回退到任务快照
-export function freshWebCookie(url: string): string {
-  try {
-    return webview.WebCookieManager.fetchCookieSync(url)
-  } catch (error) {
-    return ''
+function mapHttpError(error: BusinessError): DownloadErr {
+  if (error.code === 2300028) {
+    return DownloadErr.make(23)
   }
+  if (error.code === 2300006) {
+    return DownloadErr.make(21)
+  }
+  return DownloadErr.make(20)
 }
 
 // 分块下载器
@@ -851,7 +839,7 @@ class ChunkDownloader {
           finish(DownloadErr.make(1))
           return
         }
-        finish(this.mapHttpError(error))
+        finish(mapHttpError(error))
       })
     })
     const err = await finished
@@ -937,18 +925,6 @@ class ChunkDownloader {
     this.persistLastBytes = bytes
     this.persistLastTime = now
     this.runner.onChunkProgress(this.chunk, final)
-  }
-
-  // IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
-  // 使用错误码对应的文案，不带异常消息
-  private mapHttpError(error: BusinessError): DownloadErr {
-    if (error.code === 2300028) {
-      return DownloadErr.make(23)
-    }
-    if (error.code === 2300006) {
-      return DownloadErr.make(21)
-    }
-    return DownloadErr.make(20)
   }
 }
 
@@ -1055,7 +1031,7 @@ class TaskRunner {
   async run(): Promise<void> {
     const task = this.task
     let err: DownloadErr | null = null
-    if (engineStateIsCompleted(task.rec.state) || engineStateIsFailed(task.rec.state)) {
+    if (stateIsCompleted(task.rec.state) || stateIsFailed(task.rec.state)) {
       // 已完成/失败任务重复调度静默返回，不触发持久化/监听/通知
       return
     }
@@ -1096,9 +1072,9 @@ class TaskRunner {
       return
     }
     if (err.code === 1) {
-      this.engine.setTaskState(task, ENGINE_STATE_PAUSED)
+      this.engine.setTaskState(task, DL_STATE_PAUSED)
     } else if (err.code === 32) {
-      this.engine.setTaskState(task, ENGINE_STATE_WAIT_RETRY)
+      this.engine.setTaskState(task, DL_STATE_WAIT_NET)
     } else {
       task.rec.errorMessage = err.message
       this.engine.setTaskState(task, ENGINE_STATE_FAILED)
@@ -1262,7 +1238,7 @@ class TaskRunner {
           if (this.cancelled) {
             return DownloadErr.make(1)
           }
-          return this.mapProbeError(error as BusinessError)
+          return mapHttpError(error as BusinessError)
         }
       }
       const location = headerValue(responseHeaders, 'Location')
@@ -1312,21 +1288,10 @@ class TaskRunner {
         if (this.cancelled) {
           return DownloadErr.make(1)
         }
-        return this.mapProbeError(error as BusinessError)
+        return mapHttpError(error as BusinessError)
       }
     }
     return DownloadErr.make(25)
-  }
-
-  // IOException 映射——SocketTimeout→23、Interrupted(取消)→1、UnknownHost→21、其余→20
-  private mapProbeError(error: BusinessError): DownloadErr {
-    if (error.code === 2300028) {
-      return DownloadErr.make(23)
-    }
-    if (error.code === 2300006) {
-      return DownloadErr.make(21)
-    }
-    return DownloadErr.make(20)
   }
 
   // 应用探测结果（修正 MIME/文件名/总长/续传判定/ETag/线程数）；false=类型与任务不匹配
@@ -1404,7 +1369,7 @@ class TaskRunner {
   }
 
   private baseName(): string {
-    return DownloadPaths.decodedName(this.task.rec.path)
+    return decodedName(this.task.rec.path)
   }
 
   // 准备目标文件和分块
@@ -1679,11 +1644,11 @@ export class DownloadEngine {
         return
       }
       const latest = await this.db.getDownloadById(rec.id)
-      if (latest === null || engineStateIsCompleted(latest.state)) {
+      if (latest === null || stateIsCompleted(latest.state)) {
         return
       }
       const task = new EngineTask(latest)
-      if (latest.state !== ENGINE_STATE_QUEUED && latest.state !== ENGINE_STATE_WAIT_RETRY) {
+      if (latest.state !== ENGINE_STATE_QUEUED && latest.state !== DL_STATE_WAIT_NET) {
         task.rec.state = ENGINE_STATE_QUEUED
         task.rec.status = statusOfState(ENGINE_STATE_QUEUED)
         task.rec.updatedAt = Date.now()
@@ -1734,11 +1699,11 @@ export class DownloadEngine {
         return
       }
       const latest = await this.db.getDownloadById(rec.id)
-      if (latest !== null && latest.state > 0 && !engineStateIsCompleted(latest.state) &&
-        !engineStateIsPaused(latest.state)) {
+      if (latest !== null && latest.state > 0 && !stateIsCompleted(latest.state) &&
+        !stateIsPaused(latest.state)) {
         const task = new EngineTask(latest)
-        task.rec.state = ENGINE_STATE_PAUSED
-        task.rec.status = statusOfState(ENGINE_STATE_PAUSED)
+        task.rec.state = DL_STATE_PAUSED
+        task.rec.status = statusOfState(DL_STATE_PAUSED)
         task.rec.updatedAt = Date.now()
         await this.db.updateEngineTask(task.rec)
         this.notifyTaskChanged(task)
@@ -1749,15 +1714,15 @@ export class DownloadEngine {
 
   // 暂停全部
   async pauseAll(): Promise<void> {
-    const states = [ENGINE_STATE_QUEUED, ENGINE_STATE_PROBING, ENGINE_STATE_DOWNLOADING, ENGINE_STATE_WAIT_RETRY]
+    const states = [ENGINE_STATE_QUEUED, ENGINE_STATE_PROBING, ENGINE_STATE_DOWNLOADING, DL_STATE_WAIT_NET]
     const tasks = await this.db.listDownloadsByState(states)
     for (let i = 0; i < tasks.length; i++) {
       const runner = this.runners.get(tasks[i].id)
       if (runner !== undefined) {
         runner.cancel()
       } else {
-        tasks[i].state = ENGINE_STATE_PAUSED
-        tasks[i].status = statusOfState(ENGINE_STATE_PAUSED)
+        tasks[i].state = DL_STATE_PAUSED
+        tasks[i].status = statusOfState(DL_STATE_PAUSED)
         await this.db.updateEngineTask(tasks[i])
       }
     }
@@ -1788,7 +1753,7 @@ export class DownloadEngine {
   async resumeById(id: number): Promise<void> {
     const rec = await this.db.getDownloadById(id)
     if (rec !== null) {
-      if (engineStateIsFailed(rec.state)) {
+      if (stateIsFailed(rec.state)) {
         await this.restartTask(rec)
         return
       }
@@ -1813,7 +1778,7 @@ export class DownloadEngine {
     if (this.appContext === null || !this.databaseReady || !this.networkAvailable || this.runners.size >= 3) {
       return
     }
-    const states = [ENGINE_STATE_WAIT_RETRY, ENGINE_STATE_QUEUED]
+    const states = [DL_STATE_WAIT_NET, ENGINE_STATE_QUEUED]
     const tasks = await this.db.listDownloadsByState(states)
     // 比较器 b：state 升序（90 优先），created 降序
     tasks.sort((a: DownloadRec, b: DownloadRec): number => {

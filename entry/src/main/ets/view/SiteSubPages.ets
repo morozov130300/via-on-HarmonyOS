@@ -1,6 +1,6 @@
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { AppSettings } from '../common/Settings'
+import { AppSettings, FONT_ZOOM_PREVIEW } from '../common/Settings'
 import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
@@ -13,24 +13,12 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { ZoomSlider } from '../components/ZoomSlider'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
-import { hostOf } from '../common/SearchEngines'
-
-// 字体缩放预览诗
-const FONT_ZOOM_PREVIEW: string = '莫忧世事兼身事，须著人间比梦间。'
+import { normalizeHostInput } from '../common/SearchEngines'
 
 // 网站设定子页：
 // SiteAllPage = 所有网站；FontSizePage = 字体大小；
 // PermissionPage = 权限类八种；
 // CookiesSettingPage = Cookies；PopupSettingPage = 弹出式窗口；AdBlockExceptionPage = 广告拦截例外
-
-// 输入归一化：含 "://" 时截取 host，再 trim + 小写
-function normalizeHostInput(input: string): string {
-  let text = input.trim()
-  if (text.indexOf('://') >= 0) {
-    text = hostOf(text)
-  }
-  return text.trim().toLowerCase()
-}
 
 @ComponentV2
 export struct SiteAllPage {
@@ -131,7 +119,7 @@ export struct SiteAllPage {
         } else {
           Scroll(this.scroller) {
             Column() {
-              // w6.r3：k8.p 域名序纯域名列表，点击进 jb/u4，长按 [编辑, 删除]
+              // 按域名排序，点击进入站点详情，长按可编辑或删除。
               ForEach(this.settings.sortedSiteHosts(), (host: string) => {
                 Text(host)
                   .fontSize(15)
@@ -178,7 +166,6 @@ export struct SiteAllPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -279,7 +266,7 @@ export struct SiteAllPage {
     this.menuDialogId = -1
   }
 
-  // w6.n3：w5.k.l().d0(ac 新建).u(false).i('', 'www.example.com', 1).V(ok).N(cancel)
+  // 新建时输入框为空。
   private openAddDialog(): void {
     this.addHostInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -299,7 +286,7 @@ export struct SiteAllPage {
     })
   }
 
-  // w6.q3：w5.k.l().d0(D 编辑).u(false).i(现值, 'www.example.com', 1).V(k3).N(cancel)
+  // 编辑时预填当前域名。
   private openRenameDialog(host: string): void {
     this.renameFrom = host
     this.renameInput = host
@@ -322,7 +309,7 @@ export struct SiteAllPage {
 
   @Builder
   HostInputRow(placeholder: string, input: string, onChange: (value: string) => void) {
-    // w5.k.g type1 单行输入：margin start16/top8/bottom12，底边线
+    // 单行输入框仅显示底边线。
     Row() {
       TextInput({ placeholder: placeholder, text: input })
         .fontSize(14)
@@ -386,7 +373,7 @@ export struct SiteAllPage {
       this.DialogActions(() => {
         this.closeAddDialog()
       }, () => {
-        // w6.m3：归一化后直接进 jb/u4（空输入不动作）
+        // 非空域名归一化后进入站点详情。
         const host = normalizeHostInput(this.addHostInput)
         if (host === '') {
           return
@@ -428,7 +415,7 @@ export struct SiteAllPage {
       this.DialogActions(() => {
         this.closeRenameDialog()
       }, () => {
-        // w6.k3：空/同名不动作；重名 toast Kc「%1$s 的网站设定已存在。」
+        // 跳过空输入和未修改的名称，重名时提示。
         const host = normalizeHostInput(this.renameInput)
         if (host === '' || host === this.renameFrom) {
           return
@@ -468,12 +455,12 @@ export struct FontSizePage {
   private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
   // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
-  // ib.x 拖动实时值（z.a 实时改 % 值与预览字号），抬手提交（z.a onStopTrackingTouch → l5.s）
+  // 拖动时实时更新百分比和预览字号，松手后保存。
   @Local pageZoom: number = 100
-  // r3() 添加例外输入弹窗
+  // 添加例外网站
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
-  // v3() 站点缩放滑条弹窗
+  // 站点缩放
   @Local siteDialogId: number = -1
   @Local siteDialogHost: string = ''
   @Local siteDialogZoom: number = 100
@@ -553,7 +540,7 @@ export struct FontSizePage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // ib.a0 滑条行：pad 16/20，标题+值同行（14sp，值 fg_secondary minWidth32 居中），
+            // 标题与百分比同行，数值区域至少宽 32vp。
             // 全宽滑条（max 30、步进 5），预览诗（14sp×zoom/100、minHeight 36、maxLines 3）
             Column() {
               Row() {
@@ -600,7 +587,6 @@ export struct FontSizePage {
             .padding({ left: 16, right: 16, top: 20, bottom: 20 })
             .id('ssi_k5_1')
 
-            // a6.e 添加例外网站（a6.f：18dp 图标 + drawablePadding 18 + 14sp 文字，pad 16/20）
             Row({ space: 18 }) {
               UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
                 iconName: 'ic_add' })
@@ -617,7 +603,6 @@ export struct FontSizePage {
               this.openAddHostDialog()
             })
 
-            // a6.l 例外表头（a6.m：12sp 粗体 accent，padH16 T12 B4）+ a6.q 站点行（a6.r）
             if (this.settings.siteFontZoomHosts().length > 0) {
               Text($r('app.string.orig_i4'))
                 .fontSize(12)
@@ -678,7 +663,6 @@ export struct FontSizePage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -839,7 +823,7 @@ export struct FontSizePage {
   @Builder
   SiteZoomDialog() {
     Column() {
-      // k5.k3 + class a：预览诗，固定高 76dp，14sp×zoom/100，居中
+      // 预览文字居中，高度固定为 76vp。
       Text(FONT_ZOOM_PREVIEW)
         .fontSize(14 * this.siteDialogZoom / 100)
         .fontColor($r('app.color.fg'))
@@ -847,7 +831,7 @@ export struct FontSizePage {
         .height(76)
         .textAlign(TextAlign.Center)
         .margin({ left: 12, right: 12, top: 16 })
-      // k5.h3：max 30、progress=(zoom-50)/5、highlight=(全局-50)/5、步进 5
+      // 滑块每步对应 5%，高亮位置表示全局缩放。
       ZoomSlider({
         zoom: this.siteDialogZoom,
         highlightZoom: this.settings.textZoom,
@@ -862,7 +846,7 @@ export struct FontSizePage {
         .margin({ left: 16, right: 16, bottom: 16 })
       Row() {
         if (this.siteDialogEditing) {
-          // w5.k.R(x 删除) → l5.r(host)
+          // 删除该站点的缩放设置。
           Text($r('app.string.delete'))
             .fontSize(14)
             .fontColor($r('app.color.dialog_action'))
@@ -884,7 +868,7 @@ export struct FontSizePage {
           .onClick(() => {
             this.closeSiteZoomDialog()
           })
-        // w5.k.V(ok) → o3：l5.l(host, progress*5+50)
+        // 确认时保存换算后的缩放比例。
         Text($r('app.string.confirm'))
           .fontSize(14)
           .fontColor($r('app.color.dialog_action'))
@@ -916,17 +900,17 @@ export struct FontSizePage {
   }
 }
 
-// 权限类子页形状（jb/e0 同构族）
-// 0 = tri：全局三态行（剪贴板 e0 / 打开应用 f3）
-// 1 = ask：全局复选行 已禁止↔优先询问（位置信息 j2 / 摄像头 t / 麦克风 u2）
-// 2 = toggle+分组（页面重定向 q3 / 返回不重载 c1）
-// 3 = 单开关（振动 z5）
+// 权限页按全局控件与例外列表的组合区分。
+// 0 为剪贴板、打开应用的三态选择。
+// 1 为位置、摄像头、麦克风的询问复选框。
+// 2 为带例外列表的页面重定向、返回不重载开关。
+// 3 为独立振动开关。
 const PERM_SHAPE_TRI: number = 0
 const PERM_SHAPE_ASK: number = 1
 const PERM_SHAPE_TOGGLE: number = 2
 const PERM_SHAPE_SINGLE: number = 3
 
-// Cookies 页（jb/i0）两行标识：只作稳定选择符传参，状态始终经 this 读取
+// Cookies 的两行只传固定标识，状态由组件读取。
 const COOKIE_ROW_MAIN: string = 'cookies'
 const COOKIE_ROW_THIRD_PARTY: string = 'cookies_3rd'
 
@@ -942,11 +926,10 @@ export struct PermissionPage {
   // 左右推入转场：本页横向偏移由转场 delegate 驱动
   @Local slideOffset: string = '0'
   @Local pageKind: string = 'clipboard'
-  // e0.o3/f3.o3/j2.o3/t.o3/u2.o3/q3.o3/c1.o3：添加例外弹窗
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
   @Local addAskCheck: boolean = false
-  // e0.q3 站点三态弹窗宿主（e0.u3 全局弹窗与站点弹窗共用通用单选弹窗）
+  // 全局与站点设置共用单选弹窗。
   @Local siteDialogHost: string = ''
 
   private bindAppBar(): void {
@@ -1020,7 +1003,6 @@ export struct PermissionPage {
         Scroll(this.scroller) {
           Column() {
             if (this.permShape(this.pageKind) === PERM_SHAPE_TRI) {
-              // e0.p3 / f3.p3：q(1, 名称, 状态整句) 全局三态行
               SettingNavRow({
                 rowLabel: this.permTitle(this.pageKind),
                 rowValue: this.globalValueText(),
@@ -1030,7 +1012,7 @@ export struct PermissionPage {
                 }
               })
             } else if (this.permShape(this.pageKind) === PERM_SHAPE_ASK) {
-              // j2.p3 / t.p3 / u2.p3：a6.g 复选行（选中 = 优先询问，否则已禁用/已禁止）
+              // 选中时优先询问，未选中时禁止。
               SettingCheckRow({
                 rowLabel: this.permTitle(this.pageKind),
                 rowDesc: this.globalValueText(),
@@ -1041,11 +1023,10 @@ export struct PermissionPage {
                 }
               })
             } else {
-              // q3.p3 / c1.p3：a6.n 开关行（含动态值）；z5：单开关行（无例外分组）
+              // 振动开关不显示例外分组。
               this.GlobalToggleRow()
             }
             if (this.permShape(this.pageKind) !== PERM_SHAPE_SINGLE) {
-              // a6.e 添加例外网站（lb.b + Rd 加号图标）
               Row({ space: 18 }) {
                 UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
                   iconName: 'ic_add' })
@@ -1093,7 +1074,6 @@ export struct PermissionPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -1148,7 +1128,6 @@ export struct PermissionPage {
     }
   }
 
-  // ---- jb/e0 同构族的每 kind 常量（文案来源见 values-zh-rCN strings.xml 资源名注释）----
 
   // ---- 搜索定位 id（SettingsSearchLocator：目标页按 id 测量行矩形后高亮）----
   // 页面首行的定位 id；无索引的 kind 返回空串。
@@ -1234,7 +1213,6 @@ export struct PermissionPage {
     return '返回不重载'
   }
 
-  // 全局态整句值：e0 e0/e1/e2、f3 p2/p3/p4、j2 mk、t d9、u2 nq、q3 q8/q9、z5 a1g/gf、c1 无
   private globalValueText(): string {
     const kind = this.pageKind
     if (kind === 'clipboard') {
@@ -1275,7 +1253,7 @@ export struct PermissionPage {
   }
 
   private setGlobalAsk(on: boolean): void {
-    // j2/t/u2：t(i ? 2 : 3)——选中 = 优先询问，取消 = 已禁用
+    // 勾选时优先询问，取消勾选时禁止。
     if (this.pageKind === 'geo') {
       this.settings.setGeoAskFirst(on)
     } else if (this.pageKind === 'camera') {
@@ -1285,7 +1263,6 @@ export struct PermissionPage {
     }
   }
 
-  // 全局开关态：q3 p() = k() = 允许；c1 = bit512；z5 = bit1073741824
   private globalToggleState(): boolean {
     if (this.pageKind === 'redirect') {
       return !this.settings.redirectAskFirst
@@ -1295,14 +1272,14 @@ export struct PermissionPage {
 
   private setGlobalToggle(on: boolean): void {
     if (this.pageKind === 'redirect') {
-      // q3：t(z) → N(z) = c(134217728, !z)
+      // 重定向开关与禁止标志位取反。
       this.settings.setRedirectAskFirst(!on)
     } else {
       this.settings.setBackReloadEnabled(on)
     }
   }
 
-  // ---- 站点字段读写（对应 SiteConf 各权限位）----
+  // 站点权限读写
 
   private sitePermMode(site: SiteSetting | null): number {
     if (site === null) {
@@ -1332,21 +1309,14 @@ export struct PermissionPage {
     return 0
   }
 
-  // u4 H3/I3/a4/T3 首项（fc %1$s（默认））用的全局短标签：c8 允许 / cx 已禁止 / ch 优先询问 /
-  // os 打开 / oo 关闭 / q_ 重定向到非同源页面前先询问
+  // 站点选项的默认项使用全局短标签。
   private globalShortValue(): string {
     const kind = this.pageKind
     if (kind === 'clipboard') {
-      if (this.settings.clipboardState === 3) {
-        return '优先询问'
-      }
-      return this.settings.clipboardState === 2 ? '已禁止' : '允许'
+      return this.settings.clipboardPolicyLabel()
     }
     if (kind === 'openapp') {
-      if (this.settings.openAppState === 3) {
-        return '优先询问'
-      }
-      return this.settings.openAppState === 2 ? '已禁止' : '允许'
+      return this.settings.openAppPolicyLabel()
     }
     if (kind === 'geo') {
       return this.settings.geoAskFirst ? '优先询问' : '已禁止'
@@ -1393,45 +1363,18 @@ export struct PermissionPage {
     }
   }
 
-  // ---- 分组列表（kb.d / kb.a 语义）----
-
   private groupDeniedHosts(): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
-      if (site.enabled && this.sitePermMode(site) === 2) {
-        result.push(site.host)
-      }
-    }
-    result.sort((a: string, b: string): number => {
-      if (a === b) {
-        return 0
-      }
-      return a < b ? -1 : 1
-    })
-    return result
+    return this.settings.sortedSiteHosts((site: SiteSetting): boolean => site.enabled && this.sitePermMode(site) === 2)
   }
 
   private groupAllowedHosts(): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
+    return this.settings.sortedSiteHosts((site: SiteSetting): boolean => {
       const mode = this.sitePermMode(site)
-      if (site.enabled && (mode === 1 || mode === SITE_PERM_ASK)) {
-        result.push(site.host)
-      }
-    }
-    result.sort((a: string, b: string): number => {
-      if (a === b) {
-        return 0
-      }
-      return a < b ? -1 : 1
+      return site.enabled && (mode === 1 || mode === SITE_PERM_ASK)
     })
-    return result
   }
 
-  // 第二组表头：全局 != 禁止 → c8 允许，否则 i4 例外（e0.p3/f3.p3/j2.p3/t.p3/u2.p3）；
-  // q3/c1 两态页为 允许|打开 : 例外
+  // 全局禁止时第二组显示例外，否则显示允许或打开。
   private groupAllowedHeader(): string {
     if (this.pageKind === 'redirect') {
       return this.globalToggleState() ? '允许' : '例外'
@@ -1454,10 +1397,9 @@ export struct PermissionPage {
     return this.settings.micAskFirst ? '例外' : '允许'
   }
 
-  // a6.m 分组标题。只传稳定选择符，文案在 Builder 内按当前状态取（传字符串会按值丢失刷新）
+  // 分组标题只传固定标识，文案在 Builder 内按当前状态读取。
   @Builder
   GroupHeader(which: string) {
-    // a6.m：12sp 粗体 accent，padH16 T12 B4
     Text(this.groupHeaderText(which))
       .fontSize(12)
       .fontWeight(FontWeight.Bold)
@@ -1470,7 +1412,7 @@ export struct PermissionPage {
     return which === GROUP_DENIED ? '已禁止' : this.groupAllowedHeader()
   }
 
-  // a6.q 站点行。副标签随站点权限态变化，必须在 Builder 内读取
+  // 站点副标题随权限变化，必须在 Builder 内读取。
   @Builder
   SiteRow(host: string) {
     Column() {
@@ -1503,7 +1445,6 @@ export struct PermissionPage {
 
   @Builder
   ExceptionGroups() {
-    // 第一组：cx 已禁止（state2）
     if (this.groupDeniedHosts().length > 0) {
       this.GroupHeader(GROUP_DENIED)
       ForEach(this.groupDeniedHosts(), (host: string) => {
@@ -1519,7 +1460,7 @@ export struct PermissionPage {
     }
   }
 
-  // 全局开关行：q3（页面重定向）/ c1（返回不重载）/ z5（振动）。
+  // 页面重定向、返回不重载和振动共用全局开关行。
   // 状态与文案一律在 Builder 内经 this 读取——@Builder 按值传参会丢失刷新，
   // 多个参数时也不刷新（官方 arkts-builder「按值传递参数」/「两个或两个以上参数」），
   // 故不得把 isOn/value 当参数传入。
@@ -1553,15 +1494,13 @@ export struct PermissionPage {
     .id(this.permGlobalSearchId())
   }
 
-  // ---- 弹窗（w5.k 复刻）----
 
-  // e0.u3：全局三态弹窗 d0(名称).b0([允许, 禁止, 优先询问]).f0()（无按钮，点击即生效并关闭）
+  // 全局单选点击后立即生效并关闭。
   private openGlobalTriState(): void {
     const state = this.pageKind === 'clipboard' ? this.settings.clipboardState : this.settings.openAppState
     const checked = state === 2 ? 1 : (state === 3 ? 2 : 0)
     this.openPickDialog(this.permTitle(this.pageKind), ['允许', '禁止', '优先询问'], checked, false, '',
       (index: number): void => {
-        // e0.s3：idx2→3 优先询问、idx1→2 禁止、idx0→1 允许
         const mode = index === 2 ? 3 : (index === 1 ? 2 : 1)
         if (this.pageKind === 'clipboard') {
           this.settings.setClipboardState(mode)
@@ -1572,21 +1511,16 @@ export struct PermissionPage {
       })
   }
 
-  // e0.q3 / f3.q3 / j2.q3 / t.q3 / u2.q3 / q3.q3 / c1.q3：
-  // 站点弹窗 e0(host).b0([fc 全局值（默认）, 允许, 禁止, (优先询问)]).V(ok).R(删除)
   // 首项 = 跟随全局（mode 0），点击即改选项、确认提交
   private openSiteDialog(host: string): void {
     const mode = this.sitePermMode(this.settings.getSiteSetting(host))
     const isToggleShape = this.permShape(this.pageKind) === PERM_SHAPE_TOGGLE
     let options: string[] = []
     if (this.pageKind === 'redirect') {
-      // q3.b4：[f4 全局（默认）, 允许, q_]
       options = [`${this.globalShortValue()}（默认）`, '允许', '重定向到非同源页面前先询问']
     } else if (isToggleShape) {
-      // c1.O3：[f4 全局（默认）, 打开, 关闭]
       options = [`${this.globalShortValue()}（默认）`, '打开', '关闭']
     } else {
-      // e0.I3 等：[f4 全局（默认）, c2 允许, cr 禁止, ch 优先询问]
       options = [`${this.globalShortValue()}（默认）`, '允许', '禁止', '优先询问']
     }
     this.siteDialogHost = host
@@ -1596,18 +1530,16 @@ export struct PermissionPage {
         if (isToggleShape || this.pageKind === 'redirect') {
           mode2 = index <= 0 ? SITE_MODE_DEFAULT : (index === 1 ? 1 : 2)
         } else {
-          // u3/t3/C3/p3/r3：0→0（跟随）、3→3（优先询问）、1→1、2→2
           mode2 = index <= 0 ? SITE_MODE_DEFAULT : index
         }
         this.setSitePermMode(this.siteDialogHost, mode2)
       }, (_host: string): void => {
-        // R(x 删除) → f0.s：清覆盖，空站点条目随删
+        // 清除权限覆盖，若站点没有其他设置则一并删除。
         this.setSitePermMode(this.siteDialogHost, SITE_MODE_DEFAULT)
       })
   }
 
-  // e0.o3：添加弹窗 e0(bc 添加例外网站).J(随全局态的 message).i(...).V(ok).N(cancel)
-  // 全局为禁止时追加 w(ch 优先询问) 复选框
+  // 全局禁止时可勾选优先询问。
   private openAddDialog(): void {
     this.addHostInput = ''
     this.addAskCheck = false
@@ -1628,8 +1560,7 @@ export struct PermissionPage {
     })
   }
 
-  // e0.i3：l(host, 复选 ? 3 : (全局==2 ? 1 : 2))；j2.m3：l(host, 复选 ? 3 : (m()==2 ? 1 : 2))；
-  // q3.j3 / c1：l(host, !zP)
+  // 添加例外时，优先采用询问选项，否则取与全局相反的值。
   private addException(): void {
     const host = normalizeHostInput(this.addHostInput)
     if (host === '') {
@@ -1651,39 +1582,31 @@ export struct PermissionPage {
     this.setSitePermMode(host, mode)
   }
 
-  // e0.o3：message 随全局态取反义文案（各 kind 对应资源名见注释）
+  // 提示文案描述此次例外将启用的行为。
   private addDialogMessage(): string {
     const kind = this.pageKind
     if (kind === 'clipboard') {
-      // dz / dy
       return this.settings.clipboardState !== 2 ? '禁止特定网站使用剪贴板。' : '允许特定网站使用剪贴板。'
     }
     if (kind === 'openapp') {
-      // p1 / p0
       return this.settings.openAppState !== 2 ? '禁止特定网站打开应用。' : '允许特定网站打开应用。'
     }
     if (kind === 'geo') {
-      // mj / mi
       return this.settings.geoAskFirst ? '允许特定网站使用位置信息。' : '禁止特定网站使用位置信息。'
     }
     if (kind === 'camera') {
-      // d8 / d7
       return this.settings.cameraAskFirst ? '允许特定网站使用摄像头。' : '禁止特定网站使用摄像头。'
     }
     if (kind === 'mic') {
-      // np / no
       return this.settings.micAskFirst ? '允许特定网站使用麦克风。' : '禁止特定网站使用麦克风。'
     }
     if (kind === 'redirect') {
-      // q7 / q6
       return this.settings.redirectAskFirst ? '允许特定网站重定向到任何页面。' : '在特定网站重定向到非同源页面前先询问。'
     }
-    // c1：r5 / r6
     return this.settings.backReloadEnabled ? '为特定网站关闭返回不重载。' : '为特定网站打开返回不重载。'
   }
 
   private addDialogShowAskCheck(): boolean {
-    // e0.o3：仅全局为禁止（==2）时显示 优先询问 复选框
     if (this.pageKind === 'clipboard') {
       return this.settings.clipboardState === 2
     }
@@ -1704,7 +1627,6 @@ export struct PermissionPage {
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
-      // w5.k.J(message)
       Text(this.addDialogMessage())
         .fontSize(14)
         .fontColor($r('app.color.fg_secondary'))
@@ -1728,7 +1650,6 @@ export struct PermissionPage {
       .margin({ left: 16, right: 12, top: 8, bottom: 12 })
       .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
       if (this.addDialogShowAskCheck()) {
-        // w5.k.w(ch 优先询问)：16dp 圆形复选框 + drawablePadding 24
         Row({ space: 24 }) {
           Circle({ width: 16, height: 16 })
             .fill(this.addAskCheck ? $r('app.color.accent') : Color.Transparent)
@@ -1786,7 +1707,7 @@ export struct PermissionPage {
     this.addDialogId = -1
   }
 
-  // w5.k.b0 单选列表弹窗（layout u.xml 卡片 + v.xml 单选项；showOk = 有 V(ok)/R(负按钮)）
+  // 单选列表按 showOk 决定是否展示确认和取消按钮。
   @Local pickDialogTitle: string = ''
   @Local pickDialogOptions: string[] = []
   @Local pickDialogChecked: number = -1
@@ -1999,9 +1920,8 @@ export struct CookiesSettingPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // n(1, eg Cookies, h3(zI3)=eh 允许网站保存和读取 Cookie 数据 / cx, zI3)
             this.CookieRow(COOKIE_ROW_MAIN)
-            // n(2, cs 拦截第三方 Cookies, checked=j3()=!C()，!zI3 时禁用)
+            // 关闭 Cookies 后，拦截第三方 Cookies 的开关不可用。
             this.CookieRow(COOKIE_ROW_THIRD_PARTY)
           }
           .width('100%')
@@ -2033,7 +1953,6 @@ export struct CookiesSettingPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -2071,7 +1990,7 @@ export struct CookiesSettingPage {
     })
   }
 
-  // n(1)/n(2)：Cookies 两行开关。状态/文案/禁用位一律经 this 读取（@Builder 按值传参不刷新）。
+  // 两行开关的状态、文案和禁用位均在 Builder 内直接读取。
   @Builder
   CookieRow(which: string) {
     Row({ space: 12 }) {
@@ -2201,7 +2120,6 @@ export struct PopupSettingPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // n(1, qw 弹出式窗口, h3=z10 ? c8 允许 : qx，z10 = !h())
             SettingCheckRow({
               rowLabel: $r('app.string.orig_qw'), searchId: 'ssi_u3_1',
               rowDesc: this.settings.popupAskFirst ? $r('app.string.orig_qx') : $r('app.string.perm_allow'),
@@ -2240,7 +2158,6 @@ export struct PopupSettingPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -2365,7 +2282,6 @@ export struct AdBlockExceptionPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // n(1, ct, z10 = 全局广告拦截)
             SettingCheckRow({
               rowLabel: $r('app.string.ad_block'), searchId: 'ssi_i_1',
               isChecked: this.settings.adBlockOn,
@@ -2373,7 +2289,6 @@ export struct AdBlockExceptionPage {
                 this.settings.setAdBlockOn(isOn)
               }
             })
-            // a6.e 添加例外网站
             Row({ space: 18 }) {
               UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
                 iconName: 'ic_add' })
@@ -2389,15 +2304,15 @@ export struct AdBlockExceptionPage {
             .onClick(() => {
               this.openAddDialog()
             })
-            // 第一组：Y8 关闭（站点不拦截）
-            if (this.groupOffHosts().length > 0) {
+            // 第一组列出不拦截广告的网站。
+            if (this.adBlockHosts(SITE_MODE_OFF).length > 0) {
               Text($r('app.string.close_btn'))
                 .fontSize(12)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.accent'))
                 .width('100%')
                 .padding({ left: 16, right: 16, top: 12, bottom: 4 })
-              ForEach(this.groupOffHosts(), (host: string) => {
+              ForEach(this.adBlockHosts(SITE_MODE_OFF), (host: string) => {
                 Text(host)
                   .fontSize(14)
                   .fontColor($r('app.color.fg'))
@@ -2410,15 +2325,15 @@ export struct AdBlockExceptionPage {
                   })
               }, (host: string) => `off-${host}`)
             }
-            // 第二组：z10 ? os 打开 : i4 例外
-            if (this.groupOnHosts().length > 0) {
+            // 全局拦截开启时显示打开，否则显示例外。
+            if (this.adBlockHosts(SITE_MODE_ON).length > 0) {
               Text(this.settings.adBlockOn ? $r('app.string.open_action') : $r('app.string.orig_i4'))
                 .fontSize(12)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.accent'))
                 .width('100%')
                 .padding({ left: 16, right: 16, top: 12, bottom: 4 })
-              ForEach(this.groupOnHosts(), (host: string) => {
+              ForEach(this.adBlockHosts(SITE_MODE_ON), (host: string) => {
                 Text(host)
                   .fontSize(14)
                   .fontColor($r('app.color.fg'))
@@ -2461,7 +2376,6 @@ export struct AdBlockExceptionPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -2499,42 +2413,10 @@ export struct AdBlockExceptionPage {
     })
   }
 
-  // kb.a 分组：组0 = M(true) 站点拦截广告，组1 = M(false) 站点放行
-  private groupOnHosts(): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
-      if (site.enabled && site.adBlockMode === SITE_MODE_ON) {
-        result.push(site.host)
-      }
-    }
-    result.sort((a: string, b: string): number => {
-      if (a === b) {
-        return 0
-      }
-      return a < b ? -1 : 1
-    })
-    return result
+  private adBlockHosts(mode: number): string[] {
+    return this.settings.sortedSiteHosts((site: SiteSetting): boolean => site.enabled && site.adBlockMode === mode)
   }
 
-  private groupOffHosts(): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.settings.siteSettings.length; i++) {
-      const site = this.settings.siteSettings[i]
-      if (site.enabled && site.adBlockMode === SITE_MODE_OFF) {
-        result.push(site.host)
-      }
-    }
-    result.sort((a: string, b: string): number => {
-      if (a === b) {
-        return 0
-      }
-      return a < b ? -1 : 1
-    })
-    return result
-  }
-
-  // i.q3：站点弹窗 e0(host).b0([f4 全局（默认）, 打开, 关闭], m()?…:0).V(ok).R(删除)
   // 首项 = 跟随全局（mode 0）
   private openSiteDialog(host: string): void {
     const site = this.settings.getSiteSetting(host)
@@ -2558,7 +2440,7 @@ export struct AdBlockExceptionPage {
     })
   }
 
-  // i.q3 listener / j.l(str, z)：S(true) → M(z) → bit16；mode 0 = 跟随全局（清覆盖，空条目随删）
+  // 模式 0 清除站点覆盖，空配置随之删除。
   private setSiteAdblockMode(host: string, mode: number): void {
     const site = this.settings.obtainSiteSetting(host)
     site.enabled = true
@@ -2581,7 +2463,6 @@ export struct AdBlockExceptionPage {
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
-      // 首项：f4 全局值（默认）→ mode 0（跟随全局）
       Row({ space: 24 }) {
         Circle({ width: 16, height: 16 })
           .fill(this.pickDialogChecked === 0 ? $r('app.color.accent') : Color.Transparent)
@@ -2638,7 +2519,7 @@ export struct AdBlockExceptionPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // R(x 删除) → j.s：D() 清覆盖（mode 0），空站点条目随删
+            // 删除后恢复全局设置。
             this.setSiteAdblockMode(this.siteDialogHost, SITE_MODE_DEFAULT)
             this.closeSiteDialog()
           })
@@ -2659,7 +2540,6 @@ export struct AdBlockExceptionPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // A3：0→D() 跟随、1→W(true) 打开、2→W(false) 关闭
             this.setSiteAdblockMode(this.siteDialogHost, this.pickDialogChecked)
             this.closeSiteDialog()
           })
@@ -2683,7 +2563,6 @@ export struct AdBlockExceptionPage {
     this.siteDialogId = -1
   }
 
-  // i.o3：d0(bc).J(zP ? o0 b4 : p0 b5).i(...).V(j3: l(host, !zP)).N(cancel)
   private openAddDialog(): void {
     this.addHostInput = ''
     this.getUIContext().getPromptAction().openCustomDialog({
@@ -2714,7 +2593,6 @@ export struct AdBlockExceptionPage {
         .width('100%')
         .padding({ top: 8, bottom: 8 })
         .margin({ left: 16, right: 16, bottom: 6 })
-      // b4 为特定网站关闭广告拦截。/ b5 为特定网站打开广告拦截。
       Text(this.settings.adBlockOn ? $r('app.string.orig_b4') : $r('app.string.orig_b5'))
         .fontSize(14)
         .fontColor($r('app.color.fg_secondary'))
@@ -2755,7 +2633,7 @@ export struct AdBlockExceptionPage {
           .constraintSize({ minWidth: 56 })
           .padding(16)
           .onClick(() => {
-            // j3：l(host, !zP)——S(true) 置启用位；全局开 → 站点放行(2)；全局关 → 站点拦截(1)
+            // 新增站点使用与全局相反的拦截策略。
             const host = normalizeHostInput(this.addHostInput)
             if (host !== '') {
               const site = this.settings.obtainSiteSetting(host)

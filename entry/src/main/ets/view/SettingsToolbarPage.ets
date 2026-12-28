@@ -283,7 +283,6 @@ export struct SettingsToolbarPage {
           this.navPathStack.pop()
           return
         }
-        // 未提交：按 b0/d 的结算时长与五次方曲线回弹
         const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
         this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
           this.slideOffset = '0'
@@ -468,26 +467,9 @@ export struct SettingsToolbarPage {
   }
 
   private actionValueOf(target: string): number {
-    if (target === 'back') {
-      return this.settings.keyback
-    }
-    if (target === 'forward') {
-      return this.settings.keyforward
-    }
-    if (target === 'home') {
-      return this.settings.keyhome
-    }
-    if (target === 'tab') {
-      return this.settings.keytab
-    }
-    if (target === 'menu') {
-      return this.settings.keymenu
-    }
-    if (target === 'swipe0') {
-      return this.settings.gesturetoolbarleft
-    }
-    if (target === 'swipe1') {
-      return this.settings.gesturetoolbarright
+    const action = this.settings.toolbarGestureAction(target)
+    if (action !== undefined) {
+      return action
     }
     // 悬浮球四向动作键
     if (target === 'fab0') {

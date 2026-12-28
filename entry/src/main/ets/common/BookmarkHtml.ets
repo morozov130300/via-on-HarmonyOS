@@ -16,25 +16,9 @@ function replaceAllStr(s: string, from: string, to: string): string {
 
 // Character.isWhitespace 近似
 function isJavaWhitespace(code: number): boolean {
-  if (code === 0x09 || code === 0x0A || code === 0x0B || code === 0x0C || code === 0x0D) {
-    return true
-  }
-  if (code >= 0x1C && code <= 0x1F) {
-    return true
-  }
-  if (code === 0x20 || code === 0x85) {
-    return true
-  }
-  if (code === 0x1680) {
-    return true
-  }
-  if (code >= 0x2000 && code <= 0x200A) {
-    return true
-  }
-  if (code === 0x2028 || code === 0x2029 || code === 0x205F || code === 0x3000) {
-    return true
-  }
-  return false
+  return code === 0x09 || code === 0x0A || code === 0x0B || code === 0x0C || code === 0x0D ||
+    (code >= 0x1C && code <= 0x1F) || code === 0x20 || code === 0x85 || code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200A) || code === 0x2028 || code === 0x2029 || code === 0x205F || code === 0x3000
 }
 
 // 两端去 Java 空白
@@ -308,6 +292,25 @@ export class ParsedBookmarkItem {
   }
 }
 
+function readBookmarkDates(tok: BookmarkHtmlTokenizer, item: ParsedBookmarkItem | ParsedBookmarkFolder): void {
+  const addDate = tok.attr('add_date')
+  const created = addDate === null ? null : parseLongSafe(addDate)
+  if (created !== null) {
+    item.created = created
+  }
+  const lastModified = tok.attr('last_modified')
+  const updated = lastModified === null ? null : parseLongSafe(lastModified)
+  if (updated !== null) {
+    item.updatedAt = updated
+  }
+  if (item.created === 0) {
+    item.created = Math.floor(Date.now() / 1000)
+  }
+  if (item.updatedAt === 0) {
+    item.updatedAt = item.created
+  }
+}
+
 export class ParsedBookmarkTree {
   folders: ParsedBookmarkFolder[] = []
   bookmarks: ParsedBookmarkItem[] = []
@@ -352,26 +355,7 @@ export function parseBookmarksHtml(html: string): ParsedBookmarkTree {
             curBookmark = null
           } else {
             bm.parent = stack.length === 0 ? '' : stack[stack.length - 1].id
-            const addDate = tok.attr('add_date')
-            if (addDate !== null) {
-              const v = parseLongSafe(addDate)
-              if (v !== null) {
-                bm.created = v
-              }
-            }
-            const lastModified = tok.attr('last_modified')
-            if (lastModified !== null) {
-              const v2 = parseLongSafe(lastModified)
-              if (v2 !== null) {
-                bm.updatedAt = v2
-              }
-            }
-            if (bm.created === 0) {
-              bm.created = Math.floor(Date.now() / 1000)
-            }
-            if (bm.updatedAt === 0) {
-              bm.updatedAt = bm.created
-            }
+            readBookmarkDates(tok, bm)
             bookmarkOrder++
             bm.ordering = bookmarkOrder
             curBookmark = bm
@@ -379,26 +363,7 @@ export function parseBookmarksHtml(html: string): ParsedBookmarkTree {
         } else if (token.startsWith('<H3') || token.startsWith('<h3')) {
           folderSeq++
           const folder = new ParsedBookmarkFolder('f' + folderSeq, '', folderSeq, 0, 0)
-          const addDate = tok.attr('add_date')
-          if (addDate !== null) {
-            const v = parseLongSafe(addDate)
-            if (v !== null) {
-              folder.created = v
-            }
-          }
-          const lastModified = tok.attr('last_modified')
-          if (lastModified !== null) {
-            const v2 = parseLongSafe(lastModified)
-            if (v2 !== null) {
-              folder.updatedAt = v2
-            }
-          }
-          if (folder.created === 0) {
-            folder.created = Math.floor(Date.now() / 1000)
-          }
-          if (folder.updatedAt === 0) {
-            folder.updatedAt = folder.created
-          }
+          readBookmarkDates(tok, folder)
           if (stack.length > 0) {
             folder.parent = stack[stack.length - 1].id
           }
@@ -482,18 +447,16 @@ function writeFolderLevel(folders: BookmarkFolderRec[], bookmarks: BookmarkRec[]
   return out
 }
 
-// 完整 HTML（目录数 >0 即含 bookmarks.html 条目；书签数为 0 时不产出该条目）
+const BOOKMARK_HTML_HEADER: string = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<!-- This is an automatically generated file.\n' +
+  '     It will be read and overwritten.\n     DO NOT EDIT! -->\n' +
+  '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n' +
+  '<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n'
+
 export function buildBookmarksHtml(folders: BookmarkFolderRec[], bookmarks: BookmarkRec[]): string {
-  let out = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<!-- This is an automatically generated file.\n' +
-    '     It will be read and overwritten.\n     DO NOT EDIT! -->\n' +
-    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n' +
-    '<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n'
   // folders、bookmarks 各按 ordering 升序
   const sortedFolders = folders.slice().sort((a: BookmarkFolderRec, b: BookmarkFolderRec) => a.ordering - b.ordering)
   const sortedBookmarks = bookmarks.slice().sort((a: BookmarkRec, b: BookmarkRec) => a.ordering - b.ordering)
-  out += writeFolderLevel(sortedFolders, sortedBookmarks, 0, 1)
-  out += '</DL><p>\n'
-  return out
+  return BOOKMARK_HTML_HEADER + writeFolderLevel(sortedFolders, sortedBookmarks, 0, 1) + '</DL><p>\n'
 }
 
 // ===== 合并重映射（导入时按 标题+父目录 匹配既有目录）=====
@@ -671,33 +634,20 @@ export function parseBookmarksHtmlSync(html: string): ParsedSyncDoc {
         if (m !== null) {
           doc.highestId = Number(m[1])
         }
-      } else if (token.startsWith('<A ') || token.startsWith('<a ')) {
-        openTag = 'a'
+      } else if (token.startsWith('<A ') || token.startsWith('<a ') ||
+        token.startsWith('<H3') || token.startsWith('<h3')) {
+        openTag = token[1] === 'A' || token[1] === 'a' ? 'a' : 'h3'
         textToken = ''
-        openId = ''
-        openTags = ''
-        const rawHref = tok.attr('href')
-        let url: string | null = rawHref === null ? null : decodeAttrQuotes(rawHref)
-        if (url !== null && url.length > 0) {
-          url = url.trim()
+        if (openTag === 'a') {
+          const rawHref = tok.attr('href')
+          let url: string | null = rawHref === null ? null : decodeAttrQuotes(rawHref)
+          if (url !== null && url.length > 0) {
+            url = url.trim()
+          }
+          openUrl = url !== null && url.length > 0 && url.length <= 1048576 ? url : null
+        } else {
+          openUrl = null
         }
-        openUrl = url !== null && url.length > 0 && url.length <= 1048576 ? url : null
-        const rawId = tok.attr('id')
-        openId = rawId === null ? '' : decodeAttrQuotes(rawId)
-        const rawTags = tok.attr('tags')
-        openTags = rawTags === null ? '' : decodeAttrQuotes(rawTags)
-        const addDate = tok.attr('add_date')
-        const v = addDate === null ? null : parseLongSafe(addDate)
-        openCreated = v !== null && v !== 0 ? v : Math.floor(Date.now() / 1000)
-        const lastModified = tok.attr('last_modified')
-        const v2 = lastModified === null ? null : parseLongSafe(lastModified)
-        openUpdated = v2 !== null && v2 > 0 ? v2 : openCreated
-      } else if (token.startsWith('<H3') || token.startsWith('<h3')) {
-        openTag = 'h3'
-        textToken = ''
-        openId = ''
-        openTags = ''
-        openUrl = null
         const rawId = tok.attr('id')
         openId = rawId === null ? '' : decodeAttrQuotes(rawId)
         const rawTags = tok.attr('tags')
@@ -770,10 +720,7 @@ export function writeBookmarksHtmlSync(entries: RawSyncEntry[], highestId: numbe
     }
     list.push(e)
   }
-  let out = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<!-- This is an automatically generated file.\n' +
-    '     It will be read and overwritten.\n     DO NOT EDIT! -->\n' +
-    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n' +
-    '<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n'
+  let out = BOOKMARK_HTML_HEADER
   out += `<!--- highestId : ${highestId}: for Floccus bookmark sync browser extension -->\n`
   // 深度优先：栈帧为 parent uuid
   const stack: string[] = ['']

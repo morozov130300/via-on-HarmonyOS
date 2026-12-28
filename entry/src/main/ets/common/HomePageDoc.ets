@@ -4,7 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { AppSettings } from './Settings'
 import { HomeFavRec } from './Types'
 import { HOME_FAV_SHADOWS, HOME_LOGO_STYLES, HOME_LOGO_TYPES, HOME_PILL_STYLES,
-  homeFavColor } from './HomeStyle'
+  firstCodePoint, homeFavColor } from './HomeStyle'
 import { BrowserDb } from './Database'
 import { favIconBaseName, favIconRelativePathForBase, HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconByBase } from './FavIcons'
 import { homeUsesDarkInk } from './ChromeColors'
@@ -330,11 +330,6 @@ export function buildHomeHtml(s: AppSettings, items: HomeDocFavs, bookmarksTitle
   html += HOME_DISABLE_DRAG_SCRIPT + HOME_SEARCH_SCRIPT + HOME_SUGGESTION_SCRIPT
   html += '</div></body></html>'
   return html
-}
-
-function firstCodePoint(title: string): string {
-  const cp: number = title.codePointAt(0) ?? 0
-  return cp > 0xFFFF ? title.substring(0, 2) : title.substring(0, 1)
 }
 
 // 主页内禁止默认拖拽，避免长按收藏触发链接拖放而吞掉上下文菜单
