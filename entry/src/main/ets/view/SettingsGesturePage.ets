@@ -324,11 +324,11 @@ export struct SettingsGesturePage {
     }))
   }
 
-  // 资源名 → 当前语言文案（表内是资源键，绝非中文）
   private actionValueOf(target: string): number {
     return this.settings.toolbarGestureAction(target) ?? this.settings.gesturetoolbarright
   }
 
+  // 按资源键获取当前语言的动作名称。
   private actionText(action: number): string {
     const key = TOOLBAR_ACTION_NAMES[action]
     if (key === undefined) {

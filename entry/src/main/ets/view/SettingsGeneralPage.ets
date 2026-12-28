@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo, fileShare, picker } from '@kit.CoreFileKit'
 import { webview } from '@kit.ArkWeb'
 import { AppSettings, applyOrientationSetting } from '../common/Settings'
+import { baseNameOrPath, decodeUriPart } from '../common/FileName'
 import { common, Want } from '@kit.AbilityKit'
 import { BrowserDb } from '../common/Database'
 import { BackupManager } from '../common/Backup'
@@ -297,14 +298,7 @@ export struct SettingsGeneralPage {
     if (this.settings.downloadDir === '') {
       return '应用下载目录'
     }
-    const dir = this.settings.downloadDir
-    const slash = dir.lastIndexOf('/')
-    const encodedName = slash >= 0 && slash < dir.length - 1 ? dir.substring(slash + 1) : dir
-    try {
-      return decodeURIComponent(encodedName)
-    } catch (error) {
-      return encodedName
-    }
+    return decodeUriPart(baseNameOrPath(this.settings.downloadDir))
   }
 
   // 屏幕方向单选弹窗，回调取 idx+1

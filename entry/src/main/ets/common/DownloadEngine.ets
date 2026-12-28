@@ -1,6 +1,6 @@
 import { http, connection } from '@kit.NetworkKit'
 import { freshWebCookie } from './WebCookie'
-import { decodedName } from './FileName'
+import { decodedName, decodeUriPart } from './FileName'
 import { stateIsCompleted, stateIsFailed, stateIsPaused, DL_STATE_PAUSED, DL_STATE_WAIT_NET } from './DownloadState'
 import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
@@ -236,15 +236,7 @@ function fileNameFromDisposition(disposition: string): string | null {
   if (result === '') {
     return null
   }
-  // 解码失败回退原文
-  if (result.indexOf('%') > 0) {
-    try {
-      return decodeURIComponent(result)
-    } catch (error) {
-      return result
-    }
-  }
-  return result
+  return result.indexOf('%') > 0 ? decodeUriPart(result) : result
 }
 
 // URL/Disposition/MIME 综合猜文件名（source 跟踪来源，'/'→'_'，
@@ -272,10 +264,7 @@ export function guessFileName(url: string, disposition: string, mime: string): s
   }
   if (base !== null) {
     if (base.indexOf('%') >= 0) {
-      try {
-        base = decodeURIComponent(base)
-      } catch (error) {
-      }
+      base = decodeUriPart(base)
     }
     base = base.split('/').join('_')
   }

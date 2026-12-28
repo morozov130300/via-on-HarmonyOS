@@ -1,6 +1,7 @@
 import { fileIo } from '@kit.CoreFileKit'
 import { common } from '@kit.AbilityKit'
 import { AppSettings } from './Settings'
+import { decodedName } from './FileName'
 
 // 字体条目：name = 文件名（默认项为空字符串），path = 绝对路径
 export class FontEntry {
@@ -76,12 +77,7 @@ export class FontStore {
 
   // 导入字体。返回错误码 0=成功 1=扩展名不支持 2=超过 50MB 3=同名删除失败 4=复制失败 5=入库失败
   importFromFile(context: common.Context, uri: string): number {
-    let name = uri.substring(uri.lastIndexOf('/') + 1)
-    try {
-      name = decodeURIComponent(name)
-    } catch (error) {
-      // 保留原样
-    }
+    const name = decodedName(uri)
     if (!this.isImportableName(name)) {
       return 1
     }

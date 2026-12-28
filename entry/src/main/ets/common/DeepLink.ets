@@ -1,4 +1,5 @@
 import { util } from '@kit.ArkTS'
+import { decodeUriPart } from './FileName'
 
 // uia://(v://) 深链内部命令协议解析。
 // 入口链路：鸿蒙侧 EntryAbility.extractEntryUrl（uia scheme want）→ AppStorage/emitter → Index.handleInternalCmd。
@@ -106,15 +107,6 @@ export function isJavaScriptUrl(url: string): boolean {
   return url.substring(0, 11).toLowerCase() === 'javascript:'
 }
 
-// URL 解码失败时保留原文。
-function urlDecode(text: string): string {
-  try {
-    return decodeURIComponent(text)
-  } catch (error) {
-    return text
-  }
-}
-
 // 取 q 参数值并解码
 function extractQuery(text: string): string {
   const marker: string = 'q='
@@ -134,7 +126,7 @@ function extractQuery(text: string): string {
       if (start >= end) {
         return ''
       }
-      return urlDecode(text.substring(start, end))
+      return decodeUriPart(text.substring(start, end))
     }
     idx = text.indexOf(marker, idx + 1)
   }
@@ -153,7 +145,7 @@ function bookmarkParam(text: string, marker: string, decode: boolean): string {
     end = text.length
   }
   const value = text.substring(start, end)
-  return decode ? urlDecode(value) : value
+  return decode ? decodeUriPart(value) : value
 }
 
 // 取 URL 扩展名（忽略大小写）。
@@ -278,7 +270,7 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
   //  · error/jump：取 url 后要求非空且非 javascript: 才打开，
   //    即明确阻止 error/jump 打开 javascript: URL（安全约束）。
   if (hasPrefix(text, 'v://blocker/jump?url=')) {
-    const jump: string = urlDecode(text.substring(21))
+    const jump: string = decodeUriPart(text.substring(21))
     if (isStrictHttp(jump)) {
       result.kind = UiaCmdKind.BLOCKER_JUMP
       result.url = jump
@@ -292,7 +284,7 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
     if (end < 0) {
       end = text.length
     }
-    const jump: string = urlDecode(text.substring(19, end))
+    const jump: string = decodeUriPart(text.substring(19, end))
     if (jump !== '' && !isJavaScriptUrl(jump)) {
       result.kind = UiaCmdKind.ERROR_JUMP
       result.url = jump
@@ -336,7 +328,7 @@ export function parseUiaDeepLink(raw: string): UiaDeepLink | null {
     if (end < 0) {
       end = text.length
     }
-    result.text = urlDecode(text.substring(30, end))
+    result.text = decodeUriPart(text.substring(30, end))
     return result
   }
   if (hasPrefix(text, 'v://tabs')) {

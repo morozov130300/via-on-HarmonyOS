@@ -1,4 +1,4 @@
-import { imageNameFromUrl, pdfBaseName } from '../common/FileName'
+import { baseNameOrPath, decodedName, fileUriPath, imageNameFromUrl } from '../common/FileName'
 import { formatDateStamp, formatTimeStamp } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
@@ -2186,16 +2186,12 @@ export struct TabWeb {
 
   // file:// uri 解析为沙箱路径后进查看器
   private openPdfPreview(url: string): void {
-    let path = url.substring('file://'.length)
-    try {
-      path = decodeURIComponent(path)
-    } catch (error) {
-    }
+    const path = fileUriPath(url)
     if (path === '') {
       return
     }
     this.pdfPreviewPath = path
-    this.pdfPreviewName = pdfBaseName(path)
+    this.pdfPreviewName = baseNameOrPath(path)
   }
 
   private closePdfPreview(): void {
@@ -3064,14 +3060,7 @@ export struct TabWeb {
     }
     const queryIndex = requestUrl.indexOf('?')
     const path = queryIndex >= 0 ? requestUrl.substring(0, queryIndex) : requestUrl
-    const slash = path.lastIndexOf('/')
-    let lastName = slash >= 0 ? path.substring(slash + 1) : path
-    try {
-      lastName = decodeURIComponent(lastName)
-    } catch (error) {
-      // 保持原样比较
-    }
-    if (lastName !== fontName) {
+    if (decodedName(path) !== fontName) {
       return null
     }
     const context = this.getUIContext().getHostContext()

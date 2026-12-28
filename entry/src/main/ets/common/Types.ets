@@ -1,6 +1,7 @@
 import { webview } from '@kit.ArkWeb'
 import { PageTextCollector } from './DocumentBridge'
 import { MarkerState } from './MarkerState'
+import { decodeUriPart } from './FileName'
 import { image } from '@kit.ImageKit'
 import { i18n } from '@kit.LocalizationKit'
 import { util } from '@kit.ArkTS'
@@ -990,12 +991,7 @@ export function parseUserScriptMeta(code: string, sourceUrl: string): UserScript
   if (sourceUrl !== null && sourceUrl !== '') {
     const lastSlash = sourceUrl.lastIndexOf('/') + 1
     if (lastSlash !== 0 && lastSlash !== sourceUrl.length) {
-      let baseName = sourceUrl.substring(lastSlash).replace('.user.js', '')
-      try {
-        baseName = decodeURIComponent(baseName)
-      } catch (error) {
-      }
-      fileName = baseName
+      fileName = decodeUriPart(sourceUrl.substring(lastSlash).replace('.user.js', ''))
     }
     const schemeIdx = sourceUrl.indexOf('://')
     if (schemeIdx !== -1) {

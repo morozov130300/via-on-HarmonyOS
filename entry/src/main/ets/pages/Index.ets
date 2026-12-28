@@ -1,6 +1,7 @@
 import { freshWebCookie } from '../common/WebCookie'
 import { showViaToastOptions } from '../components/ViaToast'
 import { TabItem, BookmarkFolderRec } from '../common/Types'
+import { decodeUriPart, fileUriPath } from '../common/FileName'
 import { maybeAutoWebDavSync } from '../common/BookmarkSync'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -887,13 +888,7 @@ struct Index {
         break
       // folder://X：按名称定位书签文件夹后进入（找不到落根目录）
       case UiaCmdKind.FOLDER: {
-        let folderId = 0
-        let folderTitle = ''
-        try {
-          folderTitle = decodeURIComponent(cmd.url)
-        } catch (error) {
-          folderTitle = cmd.url
-        }
+        const folderTitle = decodeUriPart(cmd.url)
         if (folderTitle !== '') {
           BrowserDb.getInstance().listAllBookmarkFolders().then((folders: BookmarkFolderRec[]) => {
             for (let i = 0; i < folders.length; i++) {
@@ -965,21 +960,9 @@ struct Index {
       // thunder/qqdl/flashget 解出空直链时同样已消费
       case UiaCmdKind.SCHEME_IGNORED:
         break
-      // file:// 且扩展名 pdf → 内置 PDF 查看器
-      // PdfViewerPage 的 param 是沙箱文件路径（同 TabWeb.openPdfPreview 的
-      // 「去 file:// 前缀 + decodeURIComponent」换算），不是 URI
-      case UiaCmdKind.SCHEME_PDF: {
-        let pdfPath: string = cmd.url.substring('file://'.length)
-        try {
-          pdfPath = decodeURIComponent(pdfPath)
-        } catch (error) {
-          pdfPath = cmd.url.substring('file://'.length)
-        }
-        if (pdfPath !== '') {
-          this.mainNavStack.pushPathByName('pdfViewer', pdfPath, true)
-        }
+      case UiaCmdKind.SCHEME_PDF:
+        this.openPdfViewer(cmd.url)
         break
-      }
       default:
         break
     }
@@ -1274,14 +1257,9 @@ struct Index {
   }
 
   // file:// 且扩展名 pdf → 内置 PDF 查看器。
-  // PdfViewerPage 的 param 是沙箱文件路径（与 TabWeb.openPdfPreview 同口径换算），不是 URI。
+  // PDF 查看器接收沙箱文件路径。
   private openPdfViewer(fileUri: string): void {
-    let pdfPath: string = fileUri.substring('file://'.length)
-    try {
-      pdfPath = decodeURIComponent(pdfPath)
-    } catch (error) {
-      pdfPath = fileUri.substring('file://'.length)
-    }
+    const pdfPath = fileUriPath(fileUri)
     if (pdfPath !== '') {
       this.mainNavStack.pushPathByName('pdfViewer', pdfPath, true)
     }

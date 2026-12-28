@@ -1,4 +1,4 @@
-import { pdfBaseName } from '../common/FileName'
+import { baseNameOrPath } from '../common/FileName'
 import { pdfService, pdfViewManager, PdfView } from '@kit.PDFKit'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
@@ -220,7 +220,7 @@ export struct PdfViewerPage {
       const param: Object | undefined = ctx.pathInfo.param === undefined ? undefined : ctx.pathInfo.param as Object
       if (typeof param === 'string') {
         this.pdfPath = param
-        this.pdfTitle = pdfBaseName(param)
+        this.pdfTitle = baseNameOrPath(param)
       }
       this.bindAppBar()
     })

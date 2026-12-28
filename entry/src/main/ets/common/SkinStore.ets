@@ -3,6 +3,7 @@ import { common, Want } from '@kit.AbilityKit'
 import { zlib } from '@kit.BasicServicesKit'
 import { image } from '@kit.ImageKit'
 import { util } from '@kit.ArkTS'
+import { decodedName } from './FileName'
 
 // 皮肤条目：name = 皮肤目录名（默认项为空字符串），mtime = 目录最后修改时间
 export class SkinEntry {
@@ -219,12 +220,7 @@ export class SkinStore {
   importFromUri(context: common.Context, uri: string): Promise<string | null> {
     return new Promise<string | null>((resolve) => {
       const cleanUri = uri.split('?')[0].split('#')[0]
-      let name = cleanUri.substring(cleanUri.lastIndexOf('/') + 1)
-      try {
-        name = decodeURIComponent(name)
-      } catch (error) {
-        // 保留原样
-      }
+      let name = decodedName(cleanUri)
       // 取显示名，扩展名在末 5 字符内则去掉
       const dot = name.lastIndexOf('.')
       if (dot >= 0 && dot >= name.length - 5) {
