@@ -1,1 +1,103 @@
-(function(){function e(){if("undefined"!=typeof Readability&&document.body&&!(document.getElementsByClassName("uia-reader-body").length>0)){localStorage.__uia_reader_enabled__=null;var e="uia-reader-data",t=document.cloneNode(!0),a=new Readability(t,{classesToPreserve:["caption","emoji","hidden","invisible","sr-only","visually-hidden","visuallyhidden","wp-caption","wp-caption-text","wp-smiley"],keepIds:!1}).parse();a.pageDownHref=function(){for(var e=document.getElementsByTagName("a"),t=/下一章|下一篇|下一页|navigation-next/,a=0;a<e.length;a++){var r=e[a].outerHTML,n=e[a].attributes.href&&e[a].attributes.href.value||e[a].dataset&&e[a].dataset.url;if(r&&t.test(r.trim())&&n&&"#"!=n&&0!==n.indexOf("javascript:"))return n}}();a.pageUpHref=function(){for(var e=document.getElementsByTagName("a"),t=/上一章|上一篇|上一页|navigation-prev/,a=0;a<e.length;a++){var r=e[a].outerHTML,n=e[a].attributes.href&&e[a].attributes.href.value||e[a].dataset&&e[a].dataset.url;if(r&&t.test(r.trim())&&n&&"#"!=n&&0!==n.indexOf("javascript:"))return n}}();a.pageIndexHref=function(){for(var e=document.getElementsByTagName("a"),t=/目录/,a=0;a<e.length;a++){var r=e[a].innerText,n=e[a].attributes.href&&e[a].attributes.href.value;if(r&&r.length<=10&&t.test(r.trim())&&n&&"#"!=n&&0!==n.indexOf("javascript:"))return n}}();var r=document.body;r.insertAdjacentHTML("afterbegin",function(e){var t=(e=e||{}).title||"",a=e.content||"",r=e.pageDownHref||"",n=e.pageUpHref||"",i=e.pageIndexHref||"",o="";r&&(o=' | <a href="#" _href="'+r+'">下一页</a>');var d="";n&&(d=' | <a href="#" _href="'+n+'">上一页</a>');var l="";i&&(l=' | <a href="'+i+'">目录</a>');var s,v=l+d+o,c="";v.length>2&&(c='<p style="text-align:center">'+v.substring(2)+"</p>");return'<div class="uia-reader-body"><div><div class="uia-reader-header"><h1>'+((s=t)?s.replace(/\&/g,"&amp;").replace(/\</g,"&lt;").replace(/\>/g,"&gt;").replace(/\"/g,"&quot;").replace(/\'/g,"&#039;"):"")+"</h1><div>"+(window.location&&window.location.host?window.location.host:"")+v+'</div></div><div class="uia-reader-content">'+a+c+"<br/></div></div></div>"}(a));var n=document.getElementsByClassName("uia-reader-body")[0];if(n){n.addEventListener("touchmove",function(e){e.stopPropagation()});for(var i=n.querySelectorAll("a[_href]"),o=0;o<i.length;o++)i[o].addEventListener("click",function(e){e.preventDefault();var t=e.target.getAttribute("_href");if(t){localStorage.__uia_reader_enabled__="2";location.href=t}})}if(!r.hasAttribute(e)){r.setAttribute(e,r.style.overflow);r.style.overflow="hidden"}var d=document.getElementsByName("viewport")[0];if(d&&!d.hasAttribute(e)){d.setAttribute(e,d.getAttribute("content"));d.setAttribute("content","width=device-width")}}}"loading"===document.readyState?document.addEventListener("DOMContentLoaded",function(){e()}):e()})();
+(function () {
+  if (!document.body || !document.head || document.readyState === 'loading' || typeof Readability !== 'function') {
+    return false
+  }
+  if (document.querySelector('.uia-reader-body')) {
+    return true
+  }
+
+  try {
+    localStorage.removeItem('__uia_reader_enabled__')
+  } catch (error) {
+    // Storage can be unavailable for the current document.
+  }
+
+  const article = new Readability(document.cloneNode(true), {
+    classesToPreserve: ['caption', 'emoji', 'hidden', 'invisible', 'sr-only', 'visually-hidden',
+      'visuallyhidden', 'wp-caption', 'wp-caption-text', 'wp-smiley'],
+    keepIds: false
+  }).parse()
+  if (!article || !article.content) {
+    return false
+  }
+
+  const links = Array.from(document.links)
+  const chapterLinks = Array.from(document.querySelectorAll('a[href], a[data-url]'))
+  function findLink(candidates, matches, allowDataUrl) {
+    return candidates.find(link => {
+      const url = link.getAttribute('href') || (allowDataUrl && link.dataset.url)
+      return url && url !== '#' && !/^javascript:/i.test(url) && matches(link)
+    })
+  }
+  const previous = findLink(chapterLinks, link => /上一章|上一篇|上一页|navigation-prev/.test(link.outerHTML), true)
+  const next = findLink(chapterLinks, link => /下一章|下一篇|下一页|navigation-next/.test(link.outerHTML), true)
+  const contents = findLink(links, link => {
+    const label = link.innerText.trim()
+    return label.length <= 10 && label.includes('目录')
+  }, false)
+
+  function addLink(container, label, link, continueReading) {
+    if (!link) {
+      return
+    }
+    if (container.childNodes.length > 0) {
+      container.append(' | ')
+    }
+    const action = document.createElement('a')
+    action.href = link.getAttribute('href') || link.dataset.url
+    action.textContent = label
+    if (continueReading) {
+      action.addEventListener('click', () => {
+        try {
+          localStorage.setItem('__uia_reader_enabled__', '2')
+        } catch (error) {
+          // Navigation still works when storage is unavailable.
+        }
+      })
+    }
+    container.append(action)
+  }
+
+  const overlay = document.createElement('div')
+  overlay.className = 'uia-reader-body'
+  const page = document.createElement('div')
+  const header = document.createElement('div')
+  header.className = 'uia-reader-header'
+  const title = document.createElement('h1')
+  title.textContent = article.title || ''
+  const metadata = document.createElement('div')
+  metadata.textContent = location.host
+  header.append(title, metadata)
+
+  const content = document.createElement('div')
+  content.className = 'uia-reader-content'
+  content.innerHTML = article.content
+  for (const container of [metadata, document.createElement('p')]) {
+    addLink(container, '目录', contents, false)
+    addLink(container, '上一页', previous, true)
+    addLink(container, '下一页', next, true)
+    if (container !== metadata && container.childNodes.length > 0) {
+      container.style.textAlign = 'center'
+      content.append(container)
+    }
+  }
+  content.append(document.createElement('br'))
+  page.append(header, content)
+  overlay.append(page)
+  overlay.addEventListener('touchmove', event => event.stopPropagation())
+  document.body.prepend(overlay)
+
+  const saved = 'uia-reader-data'
+  document.body.setAttribute(saved, document.body.style.overflow)
+  document.body.style.overflow = 'hidden'
+  const viewport = document.querySelector('meta[name="viewport"]')
+  if (viewport) {
+    if (viewport.hasAttribute('content')) {
+      viewport.setAttribute(saved, viewport.getAttribute('content'))
+    } else {
+      viewport.setAttribute('data-uia-reader-viewport', '')
+    }
+    viewport.setAttribute('content', 'width=device-width')
+  }
+  return true
+})()

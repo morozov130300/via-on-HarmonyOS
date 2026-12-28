@@ -1,21 +1,7 @@
-// AiEngine.ets —— 聊天引擎
-//
-// 结构：
-// - URL 拼接（不以 /chat/completions 结尾则追加，末尾 / 处理）
-// - Invalid backend 判定（URL 空/空白、token 空或含控制字符/非 ASCII）
-// - 非流式请求（POST → 200 解析 ChatResponse）
-// - 流式 SSE 请求（launchdarkly eventsource → 鸿蒙 http.requestInStream）
-// - SSE 解析（[DONE] 结束、delta.content/reasoning_content 累积、50ms 节流）
-// - stop（连接中断开）
-// - 请求体 {model, stream, temperature:0.5, messages:[{content, role}]}
-// - 消息序列化（content + role）
-// - 结果状态（status 1=完成、0=中间、100=错误；门面另加 101/102/104）
-//
-// 鸿蒙映射：okhttp+launchdarkly → @ohos.net.http requestInStream（connect 30s / read 60s）。
-
 import { http } from '@kit.NetworkKit'
 import { util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { resourceManager } from '@kit.LocalizationKit'
 import { AiBackend } from './CopilotStore'
 
 // 请求消息（序列化形态：content + role）
@@ -37,11 +23,9 @@ export class AiChatResult {
   reasoning: string = ''
   role: string = ''
   finishReason: string | null = null
-  // HTTP 状态码（hw 文案用），0 表示非 HTTP 错误
+  // HTTP 状态码，0 表示非 HTTP 错误
   httpCode: number = 0
-  // HTTP 响应体（hw 文案用）
   httpBody: string = ''
-  // 原始错误信息（hz 文案用）
   error: string = ''
 
   static done(content: string, reasoning: string, role: string, finishReason: string | null): AiChatResult {
@@ -70,6 +54,19 @@ export class AiChatResult {
     r.httpCode = httpCode
     r.httpBody = httpBody
     return r
+  }
+}
+
+export function aiErrorText(rm: resourceManager.ResourceManager, result: AiChatResult): string {
+  if (result.httpCode > 0) {
+    return rm.getStringByNameSync('ai_http_error', result.httpCode, result.httpBody || 'Empty')
+  }
+  switch (result.error) {
+    case 'Invalid backend': return rm.getStringByNameSync('ai_provider_misconfigured')
+    case 'No provider': return rm.getStringByNameSync('ai_no_provider')
+    case 'Empty messages': return rm.getStringByNameSync('ai_no_messages')
+    case 'Request incomplete': return rm.getStringByNameSync('ai_request_incomplete')
+    default: return rm.getStringByNameSync('ai_unknown_error', result.error || 'Unknown error')
   }
 }
 
@@ -127,14 +124,13 @@ export function chatUrl(backend: AiBackend): string {
 export function buildChatBody(model: string, messages: ChatMsgIn[], stream: boolean): string {
   const parts: string[] = []
   for (let i = 0; i < messages.length; i++) {
-    // e.k()：{"content":..., "role:...}（content/role 依 k() 键序）
     parts.push(`{"content":${JSON.stringify(messages[i].content)},"role":${JSON.stringify(messages[i].role)}}`)
   }
   return `{"model":${JSON.stringify(model)},"stream":${stream},` +
     `"temperature":0.5,"messages":[${parts.join(',')}]}`
 }
 
-// SSE 行解析后的一个 chunk（d/b/e）
+// 最先返回的候选增量。
 class DeltaChunk {
   role: string | null = null
   content: string | null = null
@@ -148,34 +144,29 @@ function parseDeltaChunk(raw: string): DeltaChunk | null {
   try {
     obj = JSON.parse(raw) as Record<string, Object>
   } catch (error) {
+    throw new Error('Invalid response data')
+  }
+  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+    throw new Error('Invalid response data')
+  }
+  const choices = obj['choices'] as Object[]
+  if (!Array.isArray(choices) || choices.length === 0) {
     return null
   }
-  if (obj === null) {
-    return null
+  const choice = choices[0] as Record<string, Object>
+  if (choice === null || typeof choice !== 'object') {
+    throw new Error('Invalid response choice')
   }
   const out = new DeltaChunk()
-  const choices = obj['choices'] as Object[]
-  if (choices !== null && choices !== undefined && choices.length > 0) {
-    const choice = choices[0] as Record<string, Object>
-    const finish = choice['finish_reason']
-    if (typeof finish === 'string') {
-      out.finishReason = finish
-    }
-    const delta = choice['delta'] as Record<string, Object>
-    if (delta !== null && delta !== undefined) {
-      const role = delta['role']
-      if (typeof role === 'string') {
-        out.role = role
-      }
-      const content = delta['content']
-      if (typeof content === 'string') {
-        out.content = content
-      }
-      const reasoning = delta['reasoning_content']
-      if (typeof reasoning === 'string') {
-        out.reasoning = reasoning
-      }
-    }
+  const finish = choice['finish_reason']
+  const delta = choice['delta'] as Record<string, Object> | undefined
+  if (typeof finish === 'string') {
+    out.finishReason = finish
+  }
+  if (delta !== undefined && delta !== null) {
+    out.role = typeof delta['role'] === 'string' ? delta['role'] as string : null
+    out.content = typeof delta['content'] === 'string' ? delta['content'] as string : null
+    out.reasoning = typeof delta['reasoning_content'] === 'string' ? delta['reasoning_content'] as string : null
   }
   return out
 }
@@ -231,18 +222,10 @@ function parseFullResponse(raw: string): AiChatResult {
 // ----- 引擎 -----
 
 export class AiEngine {
-  private session: http.HttpRequest | null = null
-  private streaming: boolean = false
+  private cancelStream: (() => void) | null = null
 
-  // 停止；返回停止时是否正在连接/流式传输中
-  stop(): boolean {
-    const was = this.streaming
-    this.streaming = false
-    if (this.session !== null) {
-      this.session.destroy()
-      this.session = null
-    }
-    return was
+  stop(): void {
+    this.cancelStream?.()
   }
 
   // 非流式完成（标题摘要等用）
@@ -251,7 +234,6 @@ export class AiEngine {
       return AiChatResult.failed('Invalid backend')
     }
     const session = http.createHttp()
-    this.session = session
     try {
       const response = await session.request(chatUrl(backend), {
         method: http.RequestMethod.POST,
@@ -274,25 +256,19 @@ export class AiEngine {
       return AiChatResult.failed(err.message ?? 'Request failed')
     } finally {
       session.destroy()
-      if (this.session === session) {
-        this.session = null
-        this.streaming = false
-      }
     }
   }
 
-  // 流式 SSE
   async stream(backend: AiBackend, model: string, messages: ChatMsgIn[],
     onResult: (result: AiChatResult) => void): Promise<void> {
+    this.stop()
     if (invalidBackend(backend)) {
-      // v.A/j 路径：104 = Invalid backend → hv 文案
       onResult(AiChatResult.failed('Invalid backend'))
       return
     }
-    const session = http.createHttp()
-    this.session = session
-    this.streaming = true
 
+    const session = http.createHttp()
+    const decoder = util.TextDecoder.create('utf-8')
     let content = ''
     let reasoning = ''
     let role = ''
@@ -300,104 +276,52 @@ export class AiEngine {
     let finished = false
     let lastEmit = 0
     let buffer = ''
+    let rawBody = ''
     let eventData: string[] = []
-    let httpCode = 0
-    let httpBody = ''
-    const decoder = util.TextDecoder.create('utf-8')
+    let acceptsSse = false
+    let terminal: AiChatResult | null = null
 
-    const finishWith = (result: AiChatResult): void => {
+    const finish = (result: AiChatResult): void => {
       if (finished) {
         return
       }
-      if (result.status === 100) {
-        result.content = content
-        result.reasoning = reasoning
-        result.role = role
-        result.finishReason = finishReason
-      }
       finished = true
-      this.streaming = false
-      if (this.session === session) {
-        this.session = null
-      }
+      this.cancelStream = null
+      result.content = content
+      result.reasoning = reasoning
+      result.role = role
+      result.finishReason = finishReason
       session.destroy()
       onResult(result)
     }
 
-    session.on('headersReceive', (header: Object) => {
-      const h = header as Record<string, Object>
-      const code = h['responseCode']
-      if (typeof code === 'number') {
-        httpCode = code
-      }
-    })
-
-    session.on('dataReceive', (data: ArrayBuffer) => {
-      if (finished) {
-        return
-      }
-      const text = decoder.decodeToString(new Uint8Array(data))
-      if (httpCode !== 200 && httpCode !== 0) {
-        // 非 200：累积错误响应体（UnsuccessfulResponseException 等价）
-        httpBody += text
-        return
-      }
-      buffer += text
-      // SSE：按行切分，保留不完整尾行
-      let newlineIndex = buffer.indexOf('\n')
-      while (newlineIndex >= 0) {
-        let line = buffer.substring(0, newlineIndex)
-        buffer = buffer.substring(newlineIndex + 1)
-        if (line.endsWith('\r')) {
-          line = line.substring(0, line.length - 1)
-        }
-        processLine(line)
-        if (finished) {
-          return
-        }
-        newlineIndex = buffer.indexOf('\n')
-      }
-    })
-
-    const processLine = (line: string): void => {
-      if (line === '') {
-        if (eventData.length > 0) {
-          processEvent(eventData.join('\n'))
-          eventData = []
-        }
-        return
-      }
-      if (line.startsWith(':')) {
-        return
-      }
-      const colon = line.indexOf(':')
-      const field = colon < 0 ? line : line.substring(0, colon)
-      if (field !== 'data') {
-        return
-      }
-      let data = colon < 0 ? '' : line.substring(colon + 1)
-      if (data.startsWith(' ')) {
-        data = data.substring(1)
-      }
-      eventData.push(data)
-    }
+    this.cancelStream = (): void => finish(AiChatResult.failed('Request incomplete'))
 
     const processEvent = (data: string): void => {
-      // [DONE] → 完成
       if (data === '[DONE]') {
-        finishWith(AiChatResult.done(content, reasoning, role, finishReason))
+        terminal = AiChatResult.done(content, reasoning, role, finishReason)
+        if (acceptsSse) {
+          finish(terminal)
+        }
         return
       }
       if (data === '') {
         return
       }
-      const chunk = parseDeltaChunk(data)
-      if (chunk === null) {
-        // 解析异常 → status 100
-        finishWith(AiChatResult.failed('Parse error', httpCode, httpBody))
+      let chunk: DeltaChunk | null
+      try {
+        chunk = parseDeltaChunk(data)
+      } catch (error) {
+        terminal = AiChatResult.failed((error as Error).message)
+        if (acceptsSse) {
+          finish(terminal)
+        }
         return
       }
-      if (chunk.finishReason !== null && chunk.finishReason !== '') {
+      if (chunk === null) {
+        return
+      }
+      if (chunk.finishReason) {
         finishReason = chunk.finishReason
       }
       if (chunk.role !== null) {
@@ -409,7 +333,6 @@ export class AiEngine {
       if (chunk.reasoning !== null) {
         reasoning += chunk.reasoning
       }
-      // 50ms 节流
       const now = Date.now()
       if (now - lastEmit > 50) {
         lastEmit = now
@@ -417,31 +340,63 @@ export class AiEngine {
       }
     }
 
-    session.on('dataEnd', () => {
-      if (finished) {
+    const processLine = (line: string): void => {
+      if (line === '') {
+        if (eventData.length > 0) {
+          const data = eventData.join('\n')
+          eventData = []
+          processEvent(data)
+        }
+      } else if (line === 'data') {
+        eventData.push('')
+      } else if (line.startsWith('data:')) {
+        const data = line.substring(5)
+        eventData.push(data.startsWith(' ') ? data.substring(1) : data)
+      }
+    }
+
+    const consume = (text: string, eof: boolean): void => {
+      rawBody += text
+      if (finished || terminal !== null) {
         return
       }
-      if (httpCode !== 200 && httpCode !== 0) {
-        finishWith(AiChatResult.failed(`HTTP ${httpCode}`, httpCode, httpBody))
-        return
+      buffer += text
+      let i = buffer.search(/[\r\n]/)
+      while (i >= 0) {
+        const cr = buffer[i] === '\r'
+        if (cr && i === buffer.length - 1 && !eof) {
+          break
+        }
+        const line = buffer.substring(0, i)
+        buffer = buffer.substring(i + (cr && buffer[i + 1] === '\n' ? 2 : 1))
+        processLine(line)
+        if (finished || terminal !== null) {
+          return
+        }
+        i = buffer.search(/[\r\n]/)
       }
-      // 流正常结束但未收到 [DONE]（未完成 → status 100「请求未完成」，
-      // 仅 :65-70 收到字面 [DONE] 才算完成——断流时半截回答不当完整回答落库）
-      if (buffer !== '') {
-        processLine(buffer)
-        buffer = ''
+      if (eof && (buffer !== '' || eventData.length > 0)) {
+        if (buffer !== '') {
+          processLine(buffer)
+        }
+        processLine('')
       }
-      if (eventData.length > 0) {
-        processEvent(eventData.join('\n'))
-        eventData = []
-      }
-      if (!finished) {
-        finishWith(AiChatResult.failed('请求未完成（流中断，未收到结束标记）'))
-      }
-    })
+    }
 
     try {
-      await session.requestInStream(chatUrl(backend), {
+      session.on('headersReceive', (header: Object) => {
+        const headers = header as Record<string, Object>
+        const key = Object.keys(headers).find((name: string): boolean => name.toLowerCase() === 'content-type')
+        const type = key === undefined ? undefined : headers[key]
+        acceptsSse = typeof type === 'string' && type.split(';')[0].trim().toLowerCase() === 'text/event-stream'
+      })
+      session.on('dataReceive', (data: ArrayBuffer) => {
+        if (!finished) {
+          consume(decoder.decodeToString(new Uint8Array(data), { stream: true }), false)
+        }
+      })
+
+      const code = await session.requestInStream(chatUrl(backend), {
         method: http.RequestMethod.POST,
         header: {
           'Authorization': `Bearer ${backend.token}`,
@@ -451,19 +406,23 @@ export class AiEngine {
         },
         extraData: buildChatBody(model, messages, true),
         connectTimeout: 30000,
-        readTimeout: 60000
+        readTimeout: 60000,
+        usingCache: false
       })
-    } catch (error) {
-      // onError：错误或用户 stop
-      const err = error as BusinessError
-      if (!finished) {
-        if (this.session !== session) {
-          // 已被 stop() 置空 → 视为中断（hy 请求未完成）
-          finishWith(AiChatResult.failed('Stopped'))
-        } else {
-          finishWith(AiChatResult.failed(err.message ?? 'Request failed'))
-        }
+      if (finished) {
+        return
       }
+      if (code < 200 || code >= 300) {
+        rawBody += decoder.decodeToString(new Uint8Array(0))
+        content = ''
+        reasoning = ''
+        finish(AiChatResult.failed(`HTTP ${code}`, code, rawBody))
+        return
+      }
+      consume(decoder.decodeToString(new Uint8Array(0)), true)
+      finish(terminal ?? AiChatResult.failed('Request incomplete'))
+    } catch (error) {
+      finish(AiChatResult.failed((error as BusinessError).message ?? 'Request failed'))
     }
   }
 }

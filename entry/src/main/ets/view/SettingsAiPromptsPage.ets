@@ -9,7 +9,7 @@ import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
 
 // AI 提示词列表页
-// q3()：分组「系统提示词」(type1)/「消息模板」(type2)，组非空才显示组头
+// 系统提示词和消息模板各自分组，空组隐藏。
 // 新建：AppBar 加号 → [系统提示词/消息模板] 选择 → 编辑页
 // 长按行 → [编辑/删除] 对话框；点击行 → 编辑页
 @ComponentV2
@@ -177,7 +177,7 @@ export struct SettingsAiPromptsPage {
       }))
     .translate({ x: this.slideOffset })
     // 转场动画：页面推入自右滑入、返回自左滑出，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
+    // 使用 NavDestination 的 220ms 转场。
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {

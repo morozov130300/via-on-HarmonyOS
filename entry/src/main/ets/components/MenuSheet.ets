@@ -130,6 +130,7 @@ export struct MenuSheet {
   @Event onOpenMedia: (urls: string[]) => void = (_urls: string[]) => {}
   @Event onOpenAi: () => void = () => {}
   @Event onOpenReader: () => void = () => {}
+  @Event onToggleGameMode: () => void = () => {}
 
   @Event onReadAloud: () => void = () => {}
   private settings: AppSettings = AppSettings.getInstance()
@@ -2177,7 +2178,8 @@ export struct MenuSheet {
         break
       // 游戏模式（隐藏工具栏，双击返回退出）
       case 'game_mode':
-        this.toggleGameMode()
+        this.onClose()
+        this.onToggleGameMode()
         break
       // 读取正文朗读
       case 'read_aloud':
@@ -3415,15 +3417,6 @@ export struct MenuSheet {
       showViaToastOptions(this.getUIContext(), {
         message: $r('app.string.open_with_failed')})
     })
-  }
-
-  private toggleGameMode(): void {
-    const next = !this.settings.gameMode
-    this.settings.setGameMode(next)
-    showViaToast(this.getUIContext(),
-      next ? $r('app.string.game_mode_toast_on') : $r('app.string.game_mode_toast_off'),
-      $r('app.media.uia_menu_game_mode'))
-    this.onClose()
   }
 
   // 朗读网页：交由主页处理（抽取正文 → 朗读管线）

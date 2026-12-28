@@ -26,7 +26,7 @@ import { pasteboard } from '@kit.BasicServicesKit'
 import { fileIo as fs, picker } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { AppSettings } from '../common/Settings'
-import { AiEngine, AiChatResult, ChatMsgIn } from '../common/AiEngine'
+import { AiEngine, AiChatResult, ChatMsgIn, aiErrorText } from '../common/AiEngine'
 import { CopilotStore, AiThread, AiMsg, AiBackend, AiAttachment, AiSuggestion,
   userMsg, assistantMsg, systemMsg, ROLE_SYSTEM, ROLE_USER,
   defaultSystemPrompt, webpageSystemPrompt } from '../common/CopilotStore'
@@ -36,10 +36,11 @@ import { AiMarkdownPreview } from './AiMarkdownPreview'
 
 // ----- 展示模型 -----
 
+@ObservedV2
 class MsgDisplay {
   id: string = ''
   isUser: boolean = false
-  text: string = ''
+  @Trace text: string = ''
 }
 
 class ChipDisplay {
@@ -53,7 +54,6 @@ class ThreadDisplay {
   title: string = ''
   time: string = ''
   preview: string = ''
-  selected: boolean = false
 }
 
 // 截断
@@ -80,6 +80,7 @@ function formatVarTime(): string {
 export struct AiPanel {
   @Event onClose: () => void = () => {}
   @Event onOpenSettings: () => void = () => {}
+  @Event onOpenWebLink: (url: string) => void = () => {}
   @Event registerBack: (handler: () => boolean) => void = () => {}
   // 入口参数（网页附件 + 已绑定线程）
   @Param initAttachment: AiAttachment | null = null
@@ -100,26 +101,28 @@ export struct AiPanel {
   @Local chips: ChipDisplay[] = []
   @Local threadRows: ThreadDisplay[] = []
   @Local multiSelect: boolean = false
+  @Local selectedIds: string[] = []
   @Local previewVisible: boolean = false
   @Local previewText: string = ''
   @Local previewMarkdown: boolean = false
   @Local inputFocused: boolean = false
   @Local sendVisible: boolean = false
   @Local modelSheetVisible: boolean = false
+  @Local attachment: AiAttachment | null = null
+  @Local backend: AiBackend | null = null
 
-  // ----- ViewModel 私有状态（e0 字段）-----
+  private ready: boolean = false
+  private openingThread: boolean = false
+  private stopRequested: boolean = false
+  private pendingTurn: Promise<void> | null = null
   private gen: number = 0
   private thread: AiThread | null = null
   private sysPrompt: string = ''
   private ctx: ChatMsgIn[] = []
   private ctxIds: string[] = []
-  private backend: AiBackend | null = null
-  private attachment: AiAttachment | null = null
   private lastPersist: number = 0
-  private selectedIds: Set<string> = new Set()
   private chipSugs: AiSuggestion[] = []
   private selectedChipId: string = 'default'
-  private models: string[] = []
   private inputController: TextInputController = new TextInputController()
 
   aboutToAppear(): void {
@@ -128,12 +131,7 @@ export struct AiPanel {
     if (this.initAttachment !== null || this.initThreadId !== '') {
       this.page = 1
     }
-    this.s0()
-    this.w0()
-    this.v0()
-    if (this.initThreadId !== '') {
-      this.t0(this.initThreadId)
-    }
+    this.initialize()
   }
 
   aboutToDisappear(): void {
@@ -141,14 +139,30 @@ export struct AiPanel {
     this.engine.stop()
   }
 
-  // ----- 加载当前服务商 -----
-  private async s0(): Promise<void> {
-    this.backend = await this.store.backend(this.settings.aiBackend)
-    this.models = this.backend === null ? [] : this.backend.models
+  private async initialize(): Promise<void> {
+    const generation = this.gen
+    try {
+      await this.store.init(this.context())
+      this.backend = await this.store.backend(this.settings.aiBackend)
+      if (this.gen !== generation) {
+        return
+      }
+      this.ready = true
+      this.refreshThreads()
+      if (this.initThreadId !== '') {
+        await this.openThread(this.initThreadId)
+      } else {
+        await this.refreshChips()
+      }
+    } catch (error) {
+      if (this.gen === generation) {
+        this.toast(this.str('operation_failed'))
+      }
+    }
   }
 
   // ----- 刷新主题列表 -----
-  private async w0(): Promise<void> {
+  private async refreshThreads(): Promise<void> {
     const list = await this.store.threads()
     const rows: ThreadDisplay[] = []
     const justNow = this.str('ai_just_now')
@@ -159,22 +173,27 @@ export struct AiPanel {
       row.title = t.name === '' ? this.str('ai_no_title') : t.name
       row.time = relativeTimeLabel(t.updatedAt, Date.now(), justNow, true)
       row.preview = t.preview === '' ? this.str('ai_no_messages') : t.preview
-      row.selected = this.selectedIds.has(t.id)
       rows.push(row)
     }
     this.threadRows = rows
   }
 
   // ----- 构建 chips -----
-  private async v0(): Promise<void> {
-    const noThread = this.thread === null
-    const hasAtt = noThread && this.attachment !== null
+  private async refreshChips(): Promise<void> {
+    const threadId = this.thread?.id
+    const attachment = this.attachment
+    const noThread = threadId === undefined
+    const hasAtt = noThread && attachment !== null
     const sugs = await this.store.suggestionsByType(noThread ? 1 : 2)
+    if (threadId !== this.thread?.id || attachment !== this.attachment) {
+      return
+    }
+    this.selectedChipId = 'default'
     const picked: AiSuggestion[] = []
     for (let i = 0; i < sugs.length; i++) {
       const s = sugs[i]
       const webVar = (s.flags & 1) === 1
-      if (hasAtt !== (!webVar)) {
+      if (hasAtt === webVar) {
         continue
       }
       picked.push(s)
@@ -215,7 +234,7 @@ export struct AiPanel {
     return null
   }
 
-  // e0.C0()：切换选中 chip
+  // 切换当前提示词。
   private selectChip(id: string): void {
     if (this.selectedChipId === id) {
       return
@@ -231,7 +250,7 @@ export struct AiPanel {
     this.chips = next
   }
 
-  // ----- e0.Y()：消息模板套用 -----
+  // 对后续消息应用选中的模板。
   private applyTemplate(input: string): string {
     const sug = this.selectedSug()
     if (sug === null || sug.id === 'default') {
@@ -283,7 +302,7 @@ export struct AiPanel {
     return null
   }
 
-  // ----- e0.X()：消息展示文本 -----
+  // 以引用标记展示服务商返回的思考内容。
   private displayText(m: AiMsg): string {
     if (m.reasoning === '') {
       return m.content
@@ -295,7 +314,7 @@ export struct AiPanel {
     return prefix
   }
 
-  // ----- e0.H()：上下文缓存（cap 18）-----
+  // 保留最近的有效消息作为请求上下文。
   private pushCtx(m: AiMsg): void {
     if ((m.flags & 1) === 1 || m.content === '') {
       return
@@ -308,347 +327,320 @@ export struct AiPanel {
     this.ctxIds.push(m.id)
   }
 
-  // ----- e0.U()：当前模型 -----
   private currentModel(): string {
     if (this.backend === null || this.backend.models.length === 0) {
-      return this.settings.aiModel
+      return ''
     }
     const want = this.settings.aiModel
     return this.backend.models.indexOf(want) >= 0 ? want : this.backend.models[0]
   }
 
-  // e0.S()：模型列表
   private modelList(): string[] {
-    return this.models
+    return this.backend?.models ?? []
   }
 
-  // ----- 发送 -----
   private async send(): Promise<void> {
-    const raw = this.input
-    if (raw === '') {
+    const input = this.input
+    if (input === '' || this.busy || !this.ready || this.openingThread) {
       return
     }
-    this.gen++
-    const requestGen = this.gen
+    const generation = ++this.gen
     this.busy = true
-    let t = this.thread
-    let text = raw
-    if (t === null) {
-      this.input = ''
-      this.inputController.caretPosition(0)
-      t = await this.createThread(raw)
-      this.v0()
-    } else {
-      text = this.applyTemplate(raw)
-    }
-    const reqs: ChatMsgIn[] = []
-    if (this.sysPrompt !== '') {
-      reqs.push(new ChatMsgIn(ROLE_SYSTEM, this.sysPrompt))
-    }
-    const requestThread = t
-    this.input = ''
-    this.inputController.caretPosition(0)
-    const um = userMsg(text, t.id)
-    await this.store.insertMessage(um)
-    if (this.gen !== requestGen) {
-      return
-    }
-    this.pushCtx(um)
-    for (let i = 0; i < this.ctx.length; i++) {
-      reqs.push(this.ctx[i])
-    }
-    const am = assistantMsg('', t.id)
-    await this.store.insertMessage(am)
-    const du = new MsgDisplay()
-    du.id = um.id
-    du.isUser = true
-    du.text = um.content
-    const da = new MsgDisplay()
-    da.id = am.id
-    da.isUser = false
-    da.text = ''
-    const next: MsgDisplay[] = []
-    for (let i = 0; i < this.msgs.length; i++) {
-      next.push(this.msgs[i])
-    }
-    next.push(du)
-    next.push(da)
-    this.msgs = next
-    this.scrollToBottom()
-    this.streamChat(requestThread, am, reqs)
-  }
-
-  // 取服务商并流式请求
-  private async streamChat(t: AiThread, am: AiMsg, reqs: ChatMsgIn[]): Promise<void> {
-    const requestGen = this.gen
-    if (reqs.length === 0) {
-      this.onStreamResult(t, am, AiChatResult.failed(this.str('ai_no_messages')))
-      return
-    }
-    if (this.backend === null) {
-      this.onStreamResult(t, am, AiChatResult.failed(this.str('ai_no_provider')))
-      return
-    }
+    this.stopRequested = false
     const backend = this.backend
     const model = this.currentModel()
-    await this.engine.stream(backend, model, reqs, (r: AiChatResult) => {
-      if (this.gen === requestGen) {
-        this.onStreamResult(t, am, r)
-      } else if (r.status === 100 && (r.content !== '' || r.reasoning !== '')) {
-        am.content = r.content
-        am.reasoning = r.reasoning
-        am.updatedAt = Date.now()
-        this.store.updateMessage(am.id, am)
+    const existingThread = this.thread
+    const attachment = this.attachment
+    const thread = existingThread ?? this.newThread(input)
+    const prompt = existingThread === null ? this.buildSystemPrompt(attachment) : this.sysPrompt
+    const user = userMsg(existingThread === null ? input : this.applyTemplate(input), thread.id)
+    const reply = assistantMsg('', thread.id)
+    const records = existingThread === null ? [systemMsg(prompt, thread.id), user, reply] : [user, reply]
+    const save = this.store.insertTurn(existingThread === null ? thread : null, records)
+    this.pendingTurn = save
+    try {
+      await save
+    } catch (error) {
+      if (this.gen === generation) {
+        this.busy = false
+        this.toast(this.str('operation_failed'))
       }
+      return
+    } finally {
+      if (this.pendingTurn === save) {
+        this.pendingTurn = null
+      }
+    }
+    if (existingThread === null && attachment !== null) {
+      this.store.bindUrl(thread.id, attachment.url)
+    }
+    if (this.gen !== generation) {
+      return
+    }
+    this.input = ''
+    this.inputController.caretPosition(0)
+    if (existingThread === null) {
+      this.thread = thread
+      this.titleText = this.str('ai_new_topic')
+      this.sysPrompt = prompt
+      this.genTitle(thread, input, attachment, backend, model)
+      this.refreshChips()
+    }
+
+    this.pushCtx(user)
+    const messages: ChatMsgIn[] = []
+    if (prompt !== '') {
+      messages.push(new ChatMsgIn(ROLE_SYSTEM, prompt))
+    }
+    messages.push(...this.ctx)
+
+    const userRow = new MsgDisplay()
+    userRow.id = user.id
+    userRow.isUser = true
+    userRow.text = user.content
+    const replyRow = new MsgDisplay()
+    replyRow.id = reply.id
+    this.msgs = this.msgs.concat([userRow, replyRow])
+    this.scrollToBottom()
+
+    this.lastPersist = 0
+    if (this.stopRequested) {
+      this.onStreamResult(thread, reply, AiChatResult.failed('Request incomplete'))
+    } else if (messages.length === 0) {
+      this.onStreamResult(thread, reply, AiChatResult.failed('Empty messages'))
+    } else if (backend === null) {
+      this.onStreamResult(thread, reply, AiChatResult.failed('No provider'))
+    } else {
+      await this.engine.stream(backend, model, messages, (result: AiChatResult) => {
+        if (this.gen === generation) {
+          this.onStreamResult(thread, reply, result)
+        } else if (result.status === 100 && (result.content !== '' || result.reasoning !== '')) {
+          reply.content = result.content
+          reply.reasoning = result.reasoning
+          reply.updatedAt = Date.now()
+          this.saveReply(reply)
+        }
+      })
+    }
+  }
+
+  private stopChat(): void {
+    this.stopRequested = true
+    this.engine.stop()
+  }
+
+  private onStreamResult(thread: AiThread, reply: AiMsg, result: AiChatResult): void {
+    if (result.status !== 100 || result.content !== '' || result.reasoning !== '') {
+      reply.content = result.content
+      reply.reasoning = result.reasoning
+      reply.updatedAt = Date.now()
+    }
+    const done = result.status === 1 || result.status === 100
+    const hasContent = result.status === 1 || reply.content !== '' || reply.reasoning !== ''
+    if (done && !hasContent) {
+      reply.flags |= 1
+      reply.content = `❗${aiErrorText(this.context().resourceManager, result)}`
+    }
+    this.updateMsgDisplay(reply)
+    const now = Date.now()
+    if (done || now - this.lastPersist > 2000) {
+      this.lastPersist = now
+      this.saveReply(reply)
+    }
+    if (done) {
+      thread.updatedAt = now
+      thread.preview = truncate(this.displayText(reply), 200) || ' '
+      this.store.updateThreadPreview(thread.id, thread.preview, now).then(() => {
+        this.refreshThreads()
+      }).catch(() => {
+        this.toast(this.str('operation_failed'))
+      })
+      if (hasContent) {
+        this.pushCtx(reply)
+      }
+      this.busy = false
+    }
+    this.scrollToBottom()
+  }
+
+  private saveReply(reply: AiMsg): void {
+    this.store.updateMessage(reply.id, reply).catch(() => {
+      console.error('Failed to save AI reply')
     })
   }
 
-  // 流回调
-  private onStreamResult(t: AiThread, am: AiMsg, r: AiChatResult): void {
-    if (r.status === 0 || r.status === 1 || r.content !== '' || r.reasoning !== '') {
-      am.content = r.content
-      am.reasoning = r.reasoning
-      am.updatedAt = Date.now()
+  private updateMsgDisplay(reply: AiMsg): void {
+    const row = this.msgs.find((item: MsgDisplay): boolean => item.id === reply.id)
+    if (row !== undefined) {
+      row.text = this.displayText(reply)
     }
-    const done = r.status === 1 || r.status === 100
-    const hasContent = r.status === 1 || am.content !== '' || am.reasoning !== ''
-    if (done && !hasContent) {
-      am.flags |= 1
-      am.content = `❗${this.errorText(r)}`
-    }
-    this.updateMsgDisplay(am)
-    const now = Date.now()
-    if (done || now - this.lastPersist > 2000) {
-      this.store.updateMessage(am.id, am)
-      this.lastPersist = now
-    }
-    if (done) {
-      t.updatedAt = Date.now()
-      t.preview = truncate(this.displayText(am), 200) || ' '
-      this.w0()
-      if (hasContent) {
-        this.pushCtx(am)
-      }
-      this.store.updateThread(t.id, t)
-      this.busy = false
-      if (this.thread !== null && this.thread.id === t.id) {
-        this.titleText = t.name
-      }
-    }
-    this.scrollToBottom()
-  }
-
-  // 错误文案
-  private errorText(r: AiChatResult): string {
-    const rm = this.context().resourceManager
-    if (r.httpCode > 0) {
-      return rm.getStringByNameSync('ai_http_error', r.httpCode, r.httpBody)
-    }
-    if (r.error === 'Invalid backend') {
-      return rm.getStringByNameSync('ai_provider_misconfigured')
-    }
-    if (r.error === 'Stopped') {
-      return rm.getStringByNameSync('ai_unknown_error', 'Unknow error')
-    }
-    return rm.getStringByNameSync('ai_unknown_error', r.error)
-  }
-
-  private updateMsgDisplay(am: AiMsg): void {
-    const next: MsgDisplay[] = []
-    for (let i = 0; i < this.msgs.length; i++) {
-      next.push(this.msgs[i])
-    }
-    for (let i = 0; i < next.length; i++) {
-      if (next[i].id === am.id) {
-        next[i].text = this.displayText(am)
-        break
-      }
-    }
-    this.msgs = next
   }
 
   private scrollToBottom(): void {
     this.scroller.scrollToIndex(this.msgs.length - 1, false, ScrollAlign.END)
   }
 
-  // ----- 新建主题 -----
-  private async createThread(input: string): Promise<AiThread> {
-    const t = new AiThread()
-    t.id = util.generateRandomUUID(false)
-    t.createdAt = Date.now()
-    t.updatedAt = t.createdAt
-    t.name = ''
-    t.preview = truncate(input, 200) || ' '
-    this.thread = t
-    this.titleText = this.str('ai_new_topic')
-    this.sysPrompt = this.buildSystemPrompt(this.attachment)
-    await this.store.insertThread(t)
-    await this.store.insertMessage(systemMsg(this.sysPrompt, t.id))
-    this.genTitle(input)
-    if (this.attachment !== null) {
-      this.store.bindUrl(t.id, this.attachment.url)
-    }
-    this.w0()
-    return t
+  private newThread(input: string): AiThread {
+    const thread = new AiThread()
+    thread.id = util.generateRandomUUID(false)
+    thread.createdAt = Date.now()
+    thread.updatedAt = thread.createdAt
+    thread.preview = truncate(input, 200) || ' '
+    return thread
   }
 
-  // 标题摘要
-  private async genTitle(input: string): Promise<void> {
-    const t = this.thread
-    if (t === null) {
-      return
-    }
-    const myGen = this.gen
-    const reqs: ChatMsgIn[] = [new ChatMsgIn(ROLE_SYSTEM,
+  private async genTitle(thread: AiThread, input: string, attachment: AiAttachment | null,
+    backend: AiBackend | null, model: string): Promise<void> {
+    const messages: ChatMsgIn[] = [new ChatMsgIn(ROLE_SYSTEM,
       'Act as an Expert Title Summarizer. Generate a concise summary title (max 10 words, one sentence) ' +
       'in the same language as the input text. If the input contains proper terms (e.g., \'Java/Python\'), ' +
       'prioritize the user\'s language context over term language. Avoid markdown formatting.')]
-    if (this.attachment !== null) {
-      reqs.push(new ChatMsgIn(ROLE_USER, this.attachment.title))
+    if (attachment !== null) {
+      messages.push(new ChatMsgIn(ROLE_USER, attachment.title))
     }
-    reqs.push(new ChatMsgIn(ROLE_USER, input))
+    messages.push(new ChatMsgIn(ROLE_USER, input))
     let name = truncate(input, 20)
-    const titleBackend = this.backend
-    const titleModel = this.currentModel()
-    if (titleBackend !== null) {
-      const r = await new AiEngine().complete(titleBackend, titleModel, reqs)
-      if (r.status === 1 && r.content !== '') {
-        name = r.content.trim()
+    try {
+      if (backend !== null) {
+        const result = await this.engine.complete(backend, model, messages)
+        if (result.status === 1 && result.content !== '') {
+          name = result.content.trim()
+        }
       }
+      await this.store.updateThreadName(thread.id, name)
+      const active = this.thread
+      if (active !== null && active.id === thread.id) {
+        active.name = name
+        this.titleText = name
+      }
+      this.refreshThreads()
+    } catch (error) {
+      console.error('Failed to save AI conversation title')
     }
-    t.name = name
-    await this.store.updateThread(t.id, t)
-    if (this.gen === myGen && this.thread !== null && this.thread.id === t.id) {
-      this.titleText = name
-    }
-    this.w0()
   }
 
-  // ----- 打开/重置会话 -----
-  private async t0(id: string): Promise<void> {
-    const cur = this.thread
-    if (id === '') {
-      if (cur === null) {
+  private async openThread(id: string): Promise<void> {
+    if (!this.ready || (id !== '' && this.thread?.id === id && !this.openingThread)) {
+      return
+    }
+    const generation = ++this.gen
+    this.engine.stop()
+    this.openingThread = true
+    this.busy = false
+    try {
+      await this.pendingTurn?.catch(() => {})
+      const thread = await this.store.thread(id)
+      const list = thread === null ? [] : await this.store.messages(id)
+      if (generation !== this.gen) {
         return
       }
-    } else if (cur !== null && id === cur.id) {
-      return
-    }
-    this.gen++
-    this.engine.stop()
-    if (id !== '') {
-      const t = await this.store.thread(id)
-      const list = await this.store.messages(id)
-      this.thread = t
+      this.thread = thread
       this.ctx = []
       this.ctxIds = []
-      this.sysPrompt = ''
-      let sysIdx = -1
-      for (let i = 0; i < list.length; i++) {
-        if (this.sysPrompt === '' && list[i].role === ROLE_SYSTEM) {
-          this.sysPrompt = list[i].content
-          sysIdx = i
-          break
-        }
-      }
-      const start = sysIdx + 1
-      const cap = Math.max(start, list.length - 18)
-      const msgs: MsgDisplay[] = []
+      const systemIndex = list.findIndex((message: AiMsg): boolean => message.role === ROLE_SYSTEM)
+      this.sysPrompt = systemIndex >= 0 ? list[systemIndex].content : ''
+      const start = systemIndex + 1
+      const contextStart = Math.max(start, list.length - 18)
+      const rows: MsgDisplay[] = []
       for (let i = start; i < list.length; i++) {
-        const m = list[i]
-        const d = new MsgDisplay()
-        d.id = m.id
-        d.isUser = m.role === ROLE_USER
-        d.text = m.role === ROLE_USER ? m.content : this.displayText(m)
-        msgs.push(d)
-        if (i >= cap && (m.flags & 1) === 0 && m.content !== '') {
-          this.ctx.push(new ChatMsgIn(m.role, m.content))
-          this.ctxIds.push(m.id)
+        const message = list[i]
+        const row = new MsgDisplay()
+        row.id = message.id
+        row.isUser = message.role === ROLE_USER
+        row.text = row.isUser ? message.content : this.displayText(message)
+        rows.push(row)
+        if (i >= contextStart) {
+          this.pushCtx(message)
         }
       }
-      this.msgs = msgs
-      this.busy = false
-      this.titleText = t !== null ? (t.name === '' ? this.str('ai_new_topic') : t.name) : this.str('ai_new_topic')
-    } else {
-      this.sysPrompt = ''
-      this.ctx = []
-      this.ctxIds = []
-      this.thread = null
-      const empty: MsgDisplay[] = []
-      this.msgs = empty
-      this.busy = false
-      this.titleText = this.str('ai_new_topic')
+      this.msgs = rows
+      this.titleText = thread?.name || this.str('ai_new_topic')
+      await this.refreshChips()
+      if (rows.length > 0 && generation === this.gen) {
+        this.scrollToBottom()
+      }
+    } catch (error) {
+      if (generation === this.gen) {
+        this.toast(this.str('operation_failed'))
+      }
+    } finally {
+      if (generation === this.gen) {
+        this.openingThread = false
+      }
     }
-    this.v0()
   }
 
-  // ----- e0.M()：清空消息 -----
   private async clearMessages(): Promise<void> {
     const t = this.thread
-    if (t === null) {
+    if (t === null || this.openingThread) {
       return
     }
-    await this.store.clearMessages(t.id)
-    t.preview = ''
-    t.updatedAt = Date.now()
-    await this.store.updateThread(t.id, t)
-    this.msgs = []
-    this.ctx = []
-    this.ctxIds = []
-    this.w0()
+    const generation = ++this.gen
+    this.engine.stop()
+    this.openingThread = true
+    this.busy = false
+    try {
+      await this.pendingTurn?.catch(() => {})
+      await this.store.clearMessages(t.id)
+      this.refreshThreads()
+      if (generation === this.gen) {
+        this.msgs = []
+        this.ctx = []
+        this.ctxIds = []
+      }
+    } catch (error) {
+      if (generation === this.gen) {
+        this.toast(this.str('operation_failed'))
+      }
+    } finally {
+      if (generation === this.gen) {
+        this.openingThread = false
+      }
+    }
   }
 
-  // ----- e0.N()：删除单条消息 -----
   private async deleteMessage(id: string): Promise<void> {
-    await this.store.deleteMessage(id)
-    const idx = this.ctxIds.indexOf(id)
-    if (idx >= 0) {
-      this.ctxIds.splice(idx, 1)
-      this.ctx.splice(idx, 1)
+    const thread = this.thread
+    if (thread === null || this.openingThread) {
+      return
     }
-    const next: MsgDisplay[] = []
-    let removedLast = false
-    for (let i = 0; i < this.msgs.length; i++) {
-      if (this.msgs[i].id === id) {
-        removedLast = i === this.msgs.length - 1
-        continue
-      }
-      next.push(this.msgs[i])
+    const last = this.msgs[this.msgs.length - 1]
+    if (last?.id === id && this.busy) {
+      this.stopChat()
     }
-    this.msgs = next
-    if (removedLast) {
-      const t = this.thread
-      if (t !== null) {
-        if (next.length === 0) {
-          t.preview = ''
-        } else {
-          const last = await this.store.message(next[next.length - 1].id)
-          t.preview = truncate(last === null ? '' : last.content, 200) || ' '
-        }
-        await this.store.updateThread(t.id, t)
-        this.w0()
+    try {
+      await this.store.deleteMessage(id)
+      if (this.thread?.id !== thread.id) {
+        return
       }
+      const idx = this.ctxIds.indexOf(id)
+      if (idx >= 0) {
+        this.ctxIds.splice(idx, 1)
+        this.ctx.splice(idx, 1)
+      }
+      this.msgs = this.msgs.filter((row: MsgDisplay): boolean => row.id !== id)
+      if (last?.id === id) {
+        const lastRow = this.msgs[this.msgs.length - 1]
+        const preview = lastRow === undefined ? '' : truncate(lastRow.text, 200) || ' '
+        await this.store.updateThreadPreview(thread.id, preview)
+        this.refreshThreads()
+      }
+    } catch (error) {
+      this.toast(this.str('operation_failed'))
     }
   }
 
-  // ----- e0.O()/w()：批量删除主题 -----
   private async deleteThreads(ids: string[]): Promise<void> {
-    const currentGeneration = this.gen
-    await this.store.deleteThreads(ids)
-    if (currentGeneration !== this.gen) {
-      return
-    }
-    const cur = this.thread
-    let hitCurrent = false
-    for (let i = 0; i < ids.length; i++) {
-      if (cur !== null && ids[i] === cur.id) {
-        hitCurrent = true
-        break
+    try {
+      await this.pendingTurn?.catch(() => {})
+      await this.store.deleteThreads(ids)
+      const current = this.thread
+      if (current !== null && ids.includes(current.id)) {
+        await this.openThread('')
       }
-    }
-    this.w0()
-    if (hitCurrent) {
-      this.t0('')
+      this.refreshThreads()
+    } catch (error) {
+      this.toast(this.str('operation_failed'))
     }
   }
 
@@ -677,7 +669,6 @@ export struct AiPanel {
     return sb
   }
 
-  // a2.J3()/K3()/l3()：导出聊天
   private async exportChat(): Promise<void> {
     const t = this.thread
     if (t === null) {
@@ -696,22 +687,23 @@ export struct AiPanel {
       options.fileSuffixChoices = ['.txt']
       const uris = await docPicker.save(options)
       if (uris === undefined || uris === null || uris.length === 0) {
-        this.toast(this.str('ai_export_ok'))
         return
       }
       const file = fs.openSync(uris[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
-      fs.writeSync(file.fd, content)
-      fs.closeSync(file)
+      try {
+        fs.writeSync(file.fd, content)
+      } finally {
+        fs.closeSync(file)
+      }
       this.toast(this.context().resourceManager.getStringByNameSync('ai_exported_to', uris[0]))
     } catch (error) {
-      this.toast(this.str('ai_export_ok'))
+      this.toast(this.str('operation_failed'))
     }
   }
 
-  // a2.H3()：复制全文
   private async copyFull(id: string): Promise<void> {
     const m = await this.store.message(id)
-    if (m === null || m.content === '') {
+    if (m === null || (m.content === '' && m.reasoning === '')) {
       return
     }
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.displayText(m))
@@ -719,10 +711,9 @@ export struct AiPanel {
     this.toast(this.str('ai_copied'))
   }
 
-  // a2.M3()：预览
   private async openPreview(id: string): Promise<void> {
     const m = await this.store.message(id)
-    if (m === null || m.content === '') {
+    if (m === null || (m.content === '' && m.reasoning === '')) {
       return
     }
     let text = ''
@@ -742,7 +733,30 @@ export struct AiPanel {
     this.swipeEnabled = true
   }
 
-  // a2.O3()/x3()：选择模型
+  private confirmOpenLink(url: string): void {
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.open_action'),
+      message: url,
+      primaryButton: {
+        value: $r('app.string.copy_link'),
+        action: () => {
+          const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, url)
+          pasteboard.getSystemPasteboard().setData(data).then(() => {
+            this.toast(this.str('ai_copied'))
+          }).catch(() => {
+            this.toast(this.str('operation_failed'))
+          })
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.confirm'),
+        action: () => {
+          this.onOpenWebLink(url)
+        }
+      }
+    })
+  }
+
   private openModelSelect(): void {
     const list = this.modelList()
     if (list === null || list.length === 0) {
@@ -757,39 +771,36 @@ export struct AiPanel {
 
   private pickModel(model: string): void {
     this.modelSheetVisible = false
+    if (model === this.currentModel()) {
+      return
+    }
     this.settings.setAiModel(model)
     this.toast(model)
   }
 
-  // ----- r2：多选 -----
+  // 会话多选。
   private enterMultiSelect(id: string): void {
     this.multiSelect = true
-    this.selectedIds = new Set<string>()
-    this.selectedIds.add(id)
-    this.w0()
+    this.selectedIds = [id]
   }
 
   private exitMultiSelect(): void {
     this.multiSelect = false
-    this.selectedIds = new Set<string>()
-    this.w0()
+    this.selectedIds = []
   }
 
   private toggleSelected(id: string): void {
-    if (this.selectedIds.has(id)) {
-      this.selectedIds.delete(id)
-    } else {
-      this.selectedIds.add(id)
-    }
-    if (this.selectedIds.size === 0) {
+    this.selectedIds = this.selectedIds.includes(id)
+      ? this.selectedIds.filter((selected: string): boolean => selected !== id)
+      : this.selectedIds.concat([id])
+    if (this.selectedIds.length === 0) {
       this.multiSelect = false
     }
-    this.w0()
   }
 
   private rowClick(t: AiThread): void {
     if (!this.multiSelect) {
-      this.t0(t.id)
+      this.openThread(t.id)
       this.page = 1
       return
     }
@@ -798,10 +809,7 @@ export struct AiPanel {
 
   // 删除确认
   private confirmDeleteSelected(): void {
-    const ids: string[] = []
-    this.selectedIds.forEach((id: string) => {
-      ids.push(id)
-    })
+    const ids = this.selectedIds.slice()
     if (ids.length === 0) {
       return
     }
@@ -820,8 +828,7 @@ export struct AiPanel {
         value: this.str('ai_ok'),
         action: (): void => {
           this.deleteThreads(ids)
-          this.multiSelect = false
-          this.selectedIds = new Set<string>()
+          this.exitMultiSelect()
         }
       }
     })
@@ -836,7 +843,6 @@ export struct AiPanel {
     return ''
   }
 
-  // a2.G3()：清空消息确认
   private confirmClear(): void {
     showViaConfirm(this.getUIContext(), {
       title: this.str('ai_clear_messages'),
@@ -854,7 +860,6 @@ export struct AiPanel {
     })
   }
 
-  // a2.I3()：删除单条确认
   private confirmDeleteMsg(id: string, preview: string): void {
     const rm = this.context().resourceManager
     showViaConfirm(this.getUIContext(), {
@@ -873,8 +878,11 @@ export struct AiPanel {
     })
   }
 
-  // ----- 返回路由（g.onBackPressed → C0.J(page)）-----
   private panelBack(): boolean {
+    if (this.modelSheetVisible) {
+      this.modelSheetVisible = false
+      return true
+    }
     if (this.page === 1) {
       if (this.previewVisible) {
         this.closePreview()
@@ -911,7 +919,7 @@ export struct AiPanel {
   @Builder
   pageThreads() {
     Column() {
-      // 工具栏（r2.C1 linearLayout2）
+      // 会话列表工具栏。
       Row() {
         if (this.multiSelect) {
           Row() {
@@ -925,7 +933,7 @@ export struct AiPanel {
           .height(40)
           .justifyContent(FlexAlign.Center)
         }
-        Text(this.multiSelect ? `${this.selectedIds.size}` : this.str('ai_all_topics'))
+        Text(this.multiSelect ? `${this.selectedIds.length}` : this.str('ai_all_topics'))
           .fontSize('16fp')
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.fg'))
@@ -958,7 +966,7 @@ export struct AiPanel {
               iconName: 'ic_add' })
               .accessibilityText($r('app.string.ai_new_topic'))
               .onClick(() => {
-                this.t0('')
+                this.openThread('')
                 this.page = 1
               })
           }
@@ -1008,17 +1016,19 @@ export struct AiPanel {
               .width('100%')
               .padding({ left: 12, right: 16, top: 10, bottom: 10 })
               .alignItems(VerticalAlign.Center)
-              .backgroundColor(row.selected ? $r('app.color.divider') : Color.Transparent)
+              .backgroundColor(this.selectedIds.includes(row.thread.id) ? $r('app.color.divider') : Color.Transparent)
               .onClick(() => {
                 this.rowClick(row.thread)
               })
               .gesture(LongPressGesture().onAction(() => {
-                if (!this.multiSelect) {
+                if (this.multiSelect) {
+                  this.toggleSelected(row.thread.id)
+                } else {
                   this.enterMultiSelect(row.thread.id)
                 }
               }))
             }
-          }, (row: ThreadDisplay) => `${row.thread.id}_${row.selected}_${row.time}`)
+          }, (row: ThreadDisplay) => `${row.thread.id}_${row.title}_${row.preview}_${row.time}`)
         }
         .width('100%')
         .layoutWeight(1)
@@ -1042,7 +1052,7 @@ export struct AiPanel {
   @Builder
   pageChat() {
     Column() {
-      // 工具栏（a2.C1 linearLayout）
+      // 对话工具栏。
       Row() {
         Row() {
           UiaIcon({ icon: $r('app.media.uia_skin_ic_threads'), iconSize: 24, iconColor: $r('app.color.fg'),
@@ -1094,6 +1104,7 @@ export struct AiPanel {
                 .width('100%')
                 .padding({ left: 16, right: 16, top: 8, bottom: 8 })
                 .alignItems(HorizontalAlign.End)
+                .bindContextMenu(this.msgMenu(m), ResponseType.LongPress)
               } else {
                 // 助手气泡
                 Column() {
@@ -1102,9 +1113,11 @@ export struct AiPanel {
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.dialog_hint'))
                     .margin({ bottom: 4 })
-                  Text(m.text)
-                    .fontSize('14fp')
-                    .fontColor($r('app.color.fg'))
+                  AiMarkdownPreview({
+                    value: m.text,
+                    compact: true,
+                    onOpenLink: (url: string): void => this.confirmOpenLink(url)
+                  })
                     .padding(8)
                     .backgroundColor('#15808080')
                     .borderRadius(18)
@@ -1116,7 +1129,7 @@ export struct AiPanel {
                 .bindContextMenu(this.msgMenu(m), ResponseType.LongPress)
               }
             }
-          }, (m: MsgDisplay) => `${m.id}_${m.text.length}`)
+          }, (m: MsgDisplay) => m.id)
         }
         .width('100%')
         .layoutWeight(1)
@@ -1163,7 +1176,7 @@ export struct AiPanel {
       }
 
       // 附件 chip
-      if (this.attachment !== null) {
+      if (this.attachment !== null && this.msgs.length === 0) {
         Scroll() {
           Row() {
             Row({ space: 4 }) {
@@ -1179,7 +1192,7 @@ export struct AiPanel {
                 iconName: 'ic_close' })
                 .onClick(() => {
                   this.attachment = null
-                  this.v0()
+                  this.refreshChips()
                 })
             }
             .padding({ left: 8, right: 8, top: 6, bottom: 6 })
@@ -1234,7 +1247,7 @@ export struct AiPanel {
             .margin({ left: 6, right: 6, top: 4, bottom: 4 })
             .accessibilityText($r('app.string.ai_stop_label'))
             .onClick(() => {
-              this.engine.stop()
+              this.stopChat()
             })
           } else {
             // 发送（描述「发送」）
@@ -1266,13 +1279,12 @@ export struct AiPanel {
     .height('100%')
   }
 
-  // a2.N3()：溢出菜单
   @Builder
   overflowMenu() {
     Menu() {
       if (this.msgs.length > 0) {
         MenuItem({
-          content: this.msgs.length > 0 ? this.currentModel() : this.str('ai_select_model')
+          content: this.currentModel() || this.str('ai_select_model')
         })
           .contentFont({ size: 14 })
           .onClick(() => {
@@ -1298,7 +1310,6 @@ export struct AiPanel {
     }
   }
 
-  // a2.P3()：消息长按菜单
   @Builder
   msgMenu(m: MsgDisplay) {
     Menu() {
@@ -1320,7 +1331,6 @@ export struct AiPanel {
     }
   }
 
-  // q0：消息预览覆盖层
   @Builder
   previewLayer() {
     Column() {
@@ -1367,7 +1377,10 @@ export struct AiPanel {
       .alignItems(VerticalAlign.Center)
       Scroll() {
         if (this.previewMarkdown) {
-          AiMarkdownPreview({ value: this.previewText })
+          AiMarkdownPreview({
+            value: this.previewText,
+            onOpenLink: (url: string): void => this.confirmOpenLink(url)
+          })
             .padding(16)
         } else {
           Text(this.previewText)
@@ -1401,12 +1414,10 @@ export struct AiPanel {
       .width('100%')
       .height('100%')
 
-      // q0 预览覆盖层
       if (this.previewVisible) {
         this.previewLayer()
       }
 
-      // a2.O3()：选择模型（单选列表对话框）
       if (this.modelSheetVisible) {
         Column() {
           // 遮罩
@@ -1433,8 +1444,8 @@ export struct AiPanel {
           ForEach(this.modelList(), (model: string) => {
             Row({ space: 24 }) {
               Circle({ width: 16, height: 16 })
-                .fill(model === this.settings.aiModel ? $r('app.color.accent') : Color.Transparent)
-                .stroke(model === this.settings.aiModel ? Color.Transparent : $r('app.color.dialog_border'))
+                .fill(model === this.currentModel() ? $r('app.color.accent') : Color.Transparent)
+                .stroke(model === this.currentModel() ? Color.Transparent : $r('app.color.dialog_border'))
                 .strokeWidth(2)
               Text(model)
                 .fontSize('14fp')

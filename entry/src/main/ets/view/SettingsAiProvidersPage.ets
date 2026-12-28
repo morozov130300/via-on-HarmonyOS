@@ -10,10 +10,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
 
-// AI 服务商列表页
-// q3()：顶部「无」行 + 各服务商单选行（选中 = aibackend）
-// s3(null)：右上「新建」→ 预设服务商选择（自定义 + 预设清单）→ 编辑页
-// k3()：长按非「无」行 → [编辑, 删除]
+// 单选当前服务商，支持新建和长按管理。
 @ComponentV2
 export struct SettingsAiProvidersPage {
   private settings: AppSettings = AppSettings.getInstance()
@@ -39,7 +36,6 @@ export struct SettingsAiProvidersPage {
     }, this)
   }
 
-  // k.t3()/n3()：加载服务商列表
   private async reload(): Promise<void> {
     const list = await this.store.backends()
     const current = this.settings.aiBackend
@@ -55,7 +51,7 @@ export struct SettingsAiProvidersPage {
     this.noneSelected = none
   }
 
-  // k.s3(null)：新建 → 预设选择（p9.s.d() 中文序；presetBackend 空则「自定义」）
+  // 从预设或自定义配置新建服务商。
   private pickNew(): void {
     const keys = AI_PRESET_ORDER_ZH
     if (keys.length === 0) {
@@ -72,7 +68,6 @@ export struct SettingsAiProvidersPage {
     this.menuOnSelect = (index: number): void => {
       this.closeMenuDialog()
       if (index >= 0 && index < keys.length) {
-        // k.h3()：g6.i.g(r0, G3(strArrD[i10]))
         this.navPathStack.pushPathByName('aiProviderEdit', JSON.stringify({ preset: keys[index] }), true)
       }
     }
@@ -122,7 +117,6 @@ export struct SettingsAiProvidersPage {
     this.menuDialogId = -1
   }
 
-  // k.u3()：选择服务商（相同则忽略；「无」= 置空）
   private async pick(id: string): Promise<void> {
     const current = this.settings.aiBackend
     const same = id === '' ? current === '' : id === current
@@ -133,7 +127,6 @@ export struct SettingsAiProvidersPage {
     this.reload()
   }
 
-  // k.r3()：删除服务商（删除当前项 → u3(null) 置空，否则刷新）
   private async remove(id: string): Promise<void> {
     await this.store.deleteBackend(id)
     if (id === this.settings.aiBackend) {
@@ -204,7 +197,6 @@ export struct SettingsAiProvidersPage {
         AppBarSpacer()
         Scroll(this.scroller) {
           Column() {
-            // q3()：首行「无」
             SettingRadioRow({
               rowLabel: $r('app.string.ai_none_label'), searchId: 'ssi_o_1',
               isSelected: this.noneSelected,

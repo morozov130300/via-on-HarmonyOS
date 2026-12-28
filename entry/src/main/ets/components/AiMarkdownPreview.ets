@@ -4,6 +4,7 @@ export class AiMarkdownRun {
   italic: boolean = false
   strike: boolean = false
   code: boolean = false
+  url: string = ''
 }
 
 export class AiMarkdownBlock {
@@ -11,6 +12,7 @@ export class AiMarkdownBlock {
   level: number = 0
   text: string = ''
   runs: AiMarkdownRun[] = []
+  rows: AiMarkdownBlock[][] = []
 }
 
 function run(text: string): AiMarkdownRun {
@@ -69,7 +71,12 @@ function parseInline(text: string): AiMarkdownRun[] {
       if (close > i + 1 && openUrl === close + 1 && closeUrl > openUrl + 1) {
         appendRun(runs, plain, false, false, false, false)
         plain = ''
-        appendRun(runs, text.substring(i + 1, close), false, false, false, false)
+        const link = run(text.substring(i + 1, close))
+        const url = text.substring(openUrl + 1, closeUrl).trim()
+        if (/^https?:\/\/[^\s]+$/i.test(url)) {
+          link.url = url
+        }
+        runs.push(link)
         i = closeUrl + 1
         continue
       }
@@ -110,6 +117,25 @@ function orderedContent(value: AiMarkdownBlock): AiMarkdownBlock {
   return block('paragraph', value.text.substring(separator + 1), 0)
 }
 
+function tableCells(line: string): string[] {
+  const cells = line.trim().split(/(?<!\\)\|/)
+  if (cells[0] === '') {
+    cells.shift()
+  }
+  if (cells[cells.length - 1] === '') {
+    cells.pop()
+  }
+  return cells.map((cell: string): string => cell.trim().replace(/\\\|/g, '|'))
+}
+
+function tableRow(cells: string[], width: number): AiMarkdownBlock[] {
+  const row: AiMarkdownBlock[] = []
+  for (let i = 0; i < width; i++) {
+    row.push(block('paragraph', cells[i] ?? '', 0))
+  }
+  return row
+}
+
 export function parseAiMarkdown(value: string): AiMarkdownBlock[] {
   const result: AiMarkdownBlock[] = []
   const lines = value.split('\n')
@@ -141,6 +167,23 @@ export function parseAiMarkdown(value: string): AiMarkdownBlock[] {
       flush()
       continue
     }
+    if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|')) {
+      const headers = tableCells(line)
+      const separators = tableCells(lines[i + 1])
+      if (headers.length > 0 && headers.length === separators.length &&
+        separators.every((cell: string): boolean => /^:?-+:?$/.test(cell))) {
+        flush()
+        const table = block('table', '', 0)
+        table.rows.push(tableRow(headers, headers.length))
+        i++
+        while (i + 1 < lines.length && lines[i + 1].includes('|')) {
+          i++
+          table.rows.push(tableRow(tableCells(lines[i]), headers.length))
+        }
+        result.push(table)
+        continue
+      }
+    }
     const trimmedLine = line.trim()
     if (trimmedLine === '---' || trimmedLine === '***' || trimmedLine === '___') {
       flush()
@@ -156,9 +199,9 @@ export function parseAiMarkdown(value: string): AiMarkdownBlock[] {
       result.push(block('heading', line.substring(headingLevel + 1), headingLevel))
       continue
     }
-    const quote = line.indexOf('> ') === 0 ? line.substring(2) : ''
-    if (quote !== '') {
+    if (line.startsWith('>')) {
       flush()
+      const quote = line.startsWith('> ') ? line.substring(2) : line.substring(1)
       result.push(block('quote', quote, 0))
       continue
     }
@@ -192,22 +235,58 @@ export function parseAiMarkdown(value: string): AiMarkdownBlock[] {
 @ComponentV2
 export struct AiMarkdownPreview {
   @Param value: string = ''
+  @Param compact: boolean = false
+  @Event onOpenLink: (url: string) => void = () => {}
 
   @Builder
   private runs(blockValue: AiMarkdownBlock) {
     ForEach(blockValue.runs, (item: AiMarkdownRun) => {
       Span(item.text)
+        .fontColor(item.url === '' ? $r('app.color.fg') : $r('app.color.accent'))
         .fontWeight(item.bold ? FontWeight.Bold : FontWeight.Regular)
         .fontStyle(item.italic ? FontStyle.Italic : FontStyle.Normal)
-        .decoration({ type: item.strike ? TextDecorationType.LineThrough : TextDecorationType.None })
+        .decoration({ type: item.url !== '' ? TextDecorationType.Underline :
+          (item.strike ? TextDecorationType.LineThrough : TextDecorationType.None) })
         .backgroundColor(item.code ? '#18000000' : Color.Transparent)
+        .onClick(item.url === '' ? undefined : (): void => {
+          this.onOpenLink(item.url)
+        })
     })
+  }
+
+  @Builder
+  private table(table: AiMarkdownBlock) {
+    Scroll() {
+      Column() {
+        ForEach(table.rows, (cells: AiMarkdownBlock[], index: number) => {
+          Row() {
+            ForEach(cells, (cell: AiMarkdownBlock) => {
+              Text() {
+                this.runs(cell)
+              }
+              .fontSize(14)
+              .width(120)
+              .padding(8)
+              .backgroundColor(index % 2 === 0 ? $r('app.color.surface') : Color.Transparent)
+              .border({ width: 1, color: $r('app.color.divider') })
+              .textSelectable(this.compact ? TextSelectableMode.UNSELECTABLE : TextSelectableMode.SELECTABLE_FOCUSABLE)
+            })
+          }
+          .alignItems(VerticalAlign.Top)
+        })
+      }
+    }
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Auto)
+    .margin({ bottom: 8 })
   }
 
   build() {
     Column() {
       ForEach(parseAiMarkdown(this.value), (item: AiMarkdownBlock) => {
-        if (item.kind === 'heading') {
+        if (item.kind === 'table') {
+          this.table(item)
+        } else if (item.kind === 'heading') {
           Text() {
             this.runs(item)
           }
@@ -215,7 +294,8 @@ export struct AiMarkdownPreview {
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.fg'))
             .width('100%')
-            .margin({ top: 8, bottom: 4 })
+            .textSelectable(this.compact ? TextSelectableMode.UNSELECTABLE : TextSelectableMode.SELECTABLE_FOCUSABLE)
+            .margin({ top: this.compact ? 2 : 8, bottom: 4 })
         } else if (item.kind === 'quote') {
           Text() {
             Span('│ ').fontColor($r('app.color.accent'))
@@ -224,8 +304,9 @@ export struct AiMarkdownPreview {
             .fontSize(14)
             .fontColor($r('app.color.fg'))
             .width('100%')
+            .textSelectable(this.compact ? TextSelectableMode.UNSELECTABLE : TextSelectableMode.SELECTABLE_FOCUSABLE)
             .padding({ left: 8 })
-            .margin({ bottom: 8 })
+            .margin({ bottom: this.compact ? 2 : 8 })
         } else if (item.kind === 'list') {
           Text() {
             Span('• ').fontColor($r('app.color.accent'))
@@ -234,6 +315,7 @@ export struct AiMarkdownPreview {
             .fontSize(14)
             .fontColor($r('app.color.fg'))
             .width('100%')
+            .textSelectable(this.compact ? TextSelectableMode.UNSELECTABLE : TextSelectableMode.SELECTABLE_FOCUSABLE)
             .margin({ bottom: 5 })
         } else if (item.kind === 'ordered') {
           Text() {
@@ -243,6 +325,7 @@ export struct AiMarkdownPreview {
             .fontSize(14)
             .fontColor($r('app.color.fg'))
             .width('100%')
+            .textSelectable(this.compact ? TextSelectableMode.UNSELECTABLE : TextSelectableMode.SELECTABLE_FOCUSABLE)
             .margin({ bottom: 5 })
         } else if (item.kind === 'rule') {
           Divider()
@@ -257,10 +340,11 @@ export struct AiMarkdownPreview {
             .fontColor($r('app.color.fg'))
             .lineHeight(21)
             .width('100%')
-            .margin({ bottom: 8 })
+            .textSelectable(this.compact ? TextSelectableMode.UNSELECTABLE : TextSelectableMode.SELECTABLE_FOCUSABLE)
+            .margin({ bottom: this.compact ? 2 : 8 })
         }
       })
     }
-    .width('100%')
+    .alignItems(HorizontalAlign.Start)
   }
 }

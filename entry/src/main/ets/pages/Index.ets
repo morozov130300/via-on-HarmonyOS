@@ -40,7 +40,8 @@ import { TranslateMenuDialog } from '../components/TranslateMenu'
 import { buildAutoPageTranslateJs } from '../common/TranslateInject'
 import lazy { FindBar } from '../components/FindBar'
 import lazy { BookmarkPickerDialog } from '../components/BookmarkPickerDialog'
-import { Reader, READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
+import { Reader, READER_STATE_AVAILABLE, READER_STATE_AUTO_ENTER, READER_STATE_IN_READER,
+  READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
 import lazy { ViewSource } from '../common/ViewSource'
 import { ReadAloudController, ReadAloudTask, ReadAloudListener, sentencesFromJson } from '../common/ReadAloud'
 import { ReadAloudEngine } from '../common/Tts'
@@ -60,7 +61,7 @@ import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
 import { window, mediaquery, display } from '@kit.ArkUI'
 import { fileIo } from '@kit.CoreFileKit'
-import { BusinessError, emitter, pasteboard } from '@kit.BasicServicesKit'
+import { BusinessError, emitter, pasteboard, systemDateTime } from '@kit.BasicServicesKit'
 import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit'
 import { util } from '@kit.ArkTS'
 import { hostOf, buildSearchUrl, isUrlLike, extractUrlsFromText } from '../common/SearchEngines'
@@ -179,18 +180,18 @@ struct Index {
   @Local findInitialText: string = ''
 
   @Local showAi: boolean = false
-  // 面板呈现参数，包括附件、绑定线程、宽高
+  // 打开 AI 面板时携带当前网页附件和已有会话。
   @Local aiAttachment: AiAttachment | null = null
   @Local aiInitThreadId: string = ''
-  @Local aiPanelHeightVp: number = 0
-  @Local aiPanelWidthVp: number = 0
   // 面板返回键处理（registerBack 注册）
   private aiBackHandler: (() => boolean) | null = null
+  private aiOpenRequest: number = 0
   @Local showMediaList: boolean = false
   @Local mediaList: string[] = []
   @Local exitHintTime: number = 0
   // 游戏模式双击返回退出计时
-  @Local gameModeBackTime: number = 0
+  private gameModeBackTime: number = -1
+  private readerActions: Map<number, number> = new Map()
   // 下载确认弹层
   @Local downloadConfirm: PendingDownloadUi | null = null
   // 保存网页弹窗：标题/输入/保存为 PDF 复选框
@@ -320,7 +321,7 @@ struct Index {
     }
   }
 
-  @Monitor('settings.volumePageFlip')
+  @Monitor('settings.volumePageFlip', 'settings.gameMode')
   onVolumePageFlipChange(): void {
     this.syncVolumeKeyConsumers()
   }
@@ -328,8 +329,23 @@ struct Index {
   // 设置变更（显示状态栏 / 全屏开关）时按当前两栏状态重算系统栏显隐
   @Monitor('settings.showStatusBar', 'settings.fullScreen')
   onSystemBarSettingChange(): void {
-    const baseVisible = this.settings.showStatusBar && !this.settings.fullScreen
-    this.applySystemBarsVisible(baseVisible && !this.systemBarsHiddenByToolbar)
+    this.syncSystemBarsForToolbar(this.systemBarsHiddenByToolbar)
+  }
+
+  @Monitor('settings.readerTheme', 'settings.readerFontSize', 'settings.readerCustomCss')
+  async onReaderAppearanceChange(): Promise<void> {
+    const tab = this.tabStore.current()
+    if (tab === undefined || !tab.readerActive) {
+      return
+    }
+    const version = tab.readerDocumentVersion
+    const url = tab.url
+    const theme = READER_THEME_COLORS[this.settings.readerTheme] ?? 0
+    const applied = await Reader.applyTheme(tab, theme, this.settings.readerFontSize, this.settings.readerCustomCss)
+    if (applied && this.isCurrentReaderDocument(tab, version, url) && tab.readerActive &&
+      theme === (READER_THEME_COLORS[this.settings.readerTheme] ?? 0)) {
+      this.updateReaderColor(tab, theme)
+    }
   }
 
   // 夜间态切换时同步系统栏内容明暗
@@ -391,6 +407,7 @@ struct Index {
     // 切标签时关闭上一个标签的触点菜单（菜单宿主在根层，不随标签容器隐藏）
     ContextMenuState.getInstance().hide()
     this.syncSystemBarContentColor()
+    this.onReaderAppearanceChange()
     // 进度条按新标签的当前加载状态重新起步
     this.loadBar.reset()
     this.onTabLoadProgress(this.tabStore.current(), this.tabStore.current().progress)
@@ -413,7 +430,8 @@ struct Index {
   }
 
   private syncVolumeKeyConsumers(): void {
-    if (this.settings.volumePageFlip && !this.volumeKeyConsumed) {
+    const pageFlipEnabled = this.settings.volumePageFlip && !this.settings.gameMode
+    if (pageFlipEnabled && !this.volumeKeyConsumed) {
       try {
         const up: inputConsumer.KeyPressedConfig = {
           key: KeyCode.KEYCODE_VOLUME_UP,
@@ -437,7 +455,7 @@ struct Index {
       } catch (error) {
         console.error('subscribe volume key failed')
       }
-    } else if (!this.settings.volumePageFlip && this.volumeKeyConsumed) {
+    } else if (!pageFlipEnabled && this.volumeKeyConsumed) {
       try {
         inputConsumer.off('keyPressed', this.volumeUpFunc)
         inputConsumer.off('keyPressed', this.volumeDownFunc)
@@ -1274,8 +1292,7 @@ struct Index {
     // 夜间切换走 settings.addNightListener 统一刷新。
     applyWindowBackgroundColor(win)
     // 基础值由设置决定；若此刻两栏已收起，则按拍板联动一并隐藏
-    const baseVisible = this.settings.showStatusBar && !this.settings.fullScreen
-    this.applySystemBarsVisible(baseVisible && !this.systemBarsHiddenByToolbar)
+    this.syncSystemBarsForToolbar(this.systemBarsHiddenByToolbar)
     // 系统栏内容明暗跟随工具栏实际背景亮度（夜间态强制白）
     this.syncSystemBarContentColor()
     this.insets.refresh(win)
@@ -1313,7 +1330,7 @@ struct Index {
   // 两栏收起联动系统状态栏：收起落定→隐藏，恢复→按状态栏设置与全屏状态显示。
   private syncSystemBarsForToolbar(hidden: boolean): void {
     this.systemBarsHiddenByToolbar = hidden
-    const visible = this.settings.showStatusBar && !this.settings.fullScreen && !hidden
+    const visible = this.settings.showStatusBar && !this.settings.fullScreen && !this.settings.gameMode && !hidden
     this.applySystemBarsVisible(visible)
   }
 
@@ -1379,13 +1396,9 @@ struct Index {
     }
     // 游戏模式：1500ms 内双击退出，首次提示「再按一次返回键退出游戏模式」，第二次关闭
     if (this.settings.gameMode) {
-      const now = Date.now()
-      if (now - this.gameModeBackTime < 1500) {
-        this.gameModeBackTime = 0
-        this.settings.setGameMode(false)
-        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.game_mode_toast_off'), duration: 1500 })
-        // 退出游戏模式时隐藏操作栏（模式2）
-        this.hideToolbarsForPage()
+      const now = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP)
+      if (this.gameModeBackTime >= 0 && now - this.gameModeBackTime <= 1500) {
+        this.setGameMode(false)
       } else {
         this.gameModeBackTime = now
         showViaToast(this.getUIContext(), $r('app.string.press_back_again_exit_game_mode'),
@@ -2211,7 +2224,7 @@ struct Index {
   }
 
   // 显示工具栏。
-  //   调用点：FAB 点击、主页动作、退出游戏模式
+  //   调用点：FAB 点击、主页动作
   showToolbarsForPage(): void {
     if (this.settings.toolbarAutoHide === 0) {
       return
@@ -2221,15 +2234,13 @@ struct Index {
     }
   }
 
-  // 隐藏工具栏。
-  //   调用点：游戏模式开启。页面加载/标题落定不触发隐藏——只做 FAB 保活。
-  hideToolbarsForPage(): void {
-    if (this.settings.toolbarAutoHide === 0) {
-      return
-    }
-    if (this.toolbarShown || this.toolbarAnim.progress < 1) {
-      this.setToolbarsShownAnimated(false)
-    }
+  private setGameMode(on: boolean): void {
+    this.gameModeBackTime = -1
+    this.autoHideGesture.reset()
+    this.settings.setGameMode(on)
+    this.setToolbarsShownImmediate(!on)
+    showViaToast(this.getUIContext(), on ? $r('app.string.game_mode_toast_on') : $r('app.string.game_mode_toast_off'),
+      $r('app.media.uia_menu_game_mode'))
   }
 
   // 隐藏落定后浮现 FAB——
@@ -2749,6 +2760,8 @@ struct Index {
           onSiteInfo: () => {
             this.openPage('siteSettings')
           },
+          onReader: (): void => { this.toggleReader() },
+          onReaderCss: (): void => { this.openPage('readerCss') },
           onScan: () => {
             this.startScan()
           },
@@ -2883,6 +2896,8 @@ struct Index {
           onSiteInfo: () => {
             this.openPage('siteSettings')
           },
+          onReader: (): void => { this.toggleReader() },
+          onReaderCss: (): void => { this.openPage('readerCss') },
           onScan: () => {
             this.startScan()
           },
@@ -2938,6 +2953,8 @@ struct Index {
       onSiteInfoLong: () => {
         this.openPage('siteSettings')
       },
+      onReaderCss: (): void => { this.openPage('readerCss') },
+      onTryClosePanels: (): boolean => this.closeTopPanelsForLeftIcon(),
       onBack: () => {
         // 可后退则后退（加载中先 stop），否则非主页 → 关当前标签。
         // 每次点击实时查询可后退态，不读页面开始/结束更新的缓存值。
@@ -3099,8 +3116,6 @@ struct Index {
         break
       case 'reader':
         this.toggleReader()
-        // 阅读模式触发地址栏左图标脉冲
-        emitter.emit({ eventId: 30001 })
         break
       case 'settings':
         this.openPage('settingsGeneral')
@@ -3174,6 +3189,7 @@ struct Index {
                     onLoadProgress: (webProgress: number): void => this.onTabLoadProgress(tab, webProgress),
                     // 网页 theme-color 落定 → 系统栏/工具栏配色刷新
                     onPageThemeColor: (): void => this.onTabThemeColorSettled(),
+                    onReaderReady: (): void => { this.onReaderReady(tab) },
                     // 长按菜单「定制菜单」等条目跳转设置页
                     onOpenPage: (page: string): void => {
                       this.openPage(page)
@@ -3459,6 +3475,7 @@ struct Index {
           onOpenReader: () => {
             this.toggleReader()
           },
+          onToggleGameMode: (): void => { this.setGameMode(!this.settings.gameMode) },
           onReadAloud: () => {
             this.startReadAloud()
           },
@@ -3514,8 +3531,6 @@ struct Index {
           .markAnchor(this.effectiveLayout() === LAYOUT_TOOLBAR_TOP ? { y: 0 } : { y: '100%' })
       }
       if (this.showAi) {
-        // AI 面板：压暗 0.2。
-        // 竖屏贴底 → 上滑进场；横屏居中 → 下落进场。
         Column()
           .width('100%')
           .height('100%')
@@ -3524,7 +3539,6 @@ struct Index {
           .onClick(() => {
             this.showAi = false
           })
-        // 竖屏：底部面板，宽 MATCH 高 max/9*5；横屏：居中面板，宽 min(440dp, max/2) 高 MATCH
         Column() {
           AiPanel({
             initAttachment: this.aiAttachment,
@@ -3536,26 +3550,28 @@ struct Index {
               this.showAi = false
               this.openPage('aiSettings')
             },
+            onOpenWebLink: (url: string) => {
+              this.showAi = false
+              this.tabStore.navigate(url)
+            },
             registerBack: (handler: () => boolean) => {
               this.aiBackHandler = handler
             }
           })
-            .width('100%')
-            .height('100%')
+            .width(this.isLandscape ? Math.min(440, this.aiWindowLongSide() / 2) : '100%')
+            .height(this.isLandscape ? '100%' : this.aiWindowLongSide() / 9 * 5)
             .backgroundColor($r('app.color.page_bg'))
-            .padding(this.isLandscape ? { top: this.effectiveInsetTop() } : { bottom: this.effectiveInsetBottom() })
+            .padding(this.isLandscape || this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
+              ? { top: this.effectiveInsetTop() } : { bottom: this.effectiveInsetBottom() })
+            .hitTestBehavior(HitTestMode.Default)
+            .transition(this.effectiveLayout() === LAYOUT_TOOLBAR_TOP
+              ? menuTransitionTop(this.getUIContext()) : menuTransition(this.getUIContext()))
         }
-        .width(this.isLandscape ? this.aiPanelWidthVp : '100%')
-        .height(this.isLandscape ? '100%' : this.aiPanelHeightVp)
-        .justifyContent(this.isLandscape ? FlexAlign.Center : FlexAlign.End)
-        .alignItems(this.isLandscape ? HorizontalAlign.Center : HorizontalAlign.Start)
-        // 同窗口动画：竖屏底部上滑进；横屏居中下落进
-        .transition(this.isLandscape
-          ? menuTransitionTop(this.getUIContext())
-          : menuTransition(this.getUIContext()))
-        .onClick(() => {
-          this.showAi = false
-        })
+        .width('100%')
+        .height('100%')
+        .justifyContent(this.effectiveLayout() === LAYOUT_TOOLBAR_TOP ? FlexAlign.Start : FlexAlign.End)
+        .alignItems(this.isLandscape ? HorizontalAlign.End : HorizontalAlign.Start)
+        .hitTestBehavior(HitTestMode.Transparent)
       }
       if (this.showMediaList) {
         MediaListPage({
@@ -3759,46 +3775,99 @@ struct Index {
     .keyboardShortcut('0', [ModifierKey.CTRL], (): void => this.pcTabDigit(0))
   }
 
-  // 阅读模式开关：注入到当前标签的 Web 组件内。
-  // 配色联动：进阅读 → 工具栏与系统栏整体切到阅读主题色并写缓存；
-  // 退出 → 清缓存 + 恢复默认配色。
-  private toggleReader(): void {
-    const tab = this.tabStore.current()
-    if (tab.isHomePage()) {
-      showViaToastOptions(this.getUIContext(), {
-        message: $r('app.string.page_failed_load')})
+  private isCurrentReaderDocument(tab: TabItem, version: number, url: string): boolean {
+    return tab === this.tabStore.current() && tab.readerDocumentVersion === version && tab.url === url
+  }
+
+  private async onReaderReady(tab: TabItem): Promise<void> {
+    const version = tab.readerDocumentVersion
+    const url = tab.url
+    if (!this.isCurrentReaderDocument(tab, version, url) || this.readerActions.get(tab.id) === version) {
       return
     }
-    Reader.isInReader(tab).then((inReader: boolean) => {
-      if (inReader) {
-        // 退出 → 清缓存 + 恢复默认配色
-        tab.readerActive = false
-        ThemeColorCache.getInstance().remove(tab.url)
-        tab.themeColor = ''
-        this.syncSystemBarContentColor()
-        return Reader.exitReader(tab)
+    const state = await Reader.checkState(tab)
+    if (!this.isCurrentReaderDocument(tab, version, url) || this.readerActions.get(tab.id) === version) {
+      return
+    }
+    if (state === READER_STATE_AVAILABLE && !tab.readerActive) {
+      emitter.emit({ eventId: 30001 }, { data: { tabId: tab.id } })
+    } else if (state === READER_STATE_AUTO_ENTER) {
+      await this.toggleReader(true)
+    } else if (state === READER_STATE_IN_READER && !tab.readerActive) {
+      tab.readerActive = true
+      await this.onReaderAppearanceChange()
+    }
+  }
+
+  private updateReaderColor(tab: TabItem, theme: number): void {
+    const effective = readerThemeHex(theme)
+    ThemeColorCache.getInstance().put(tab.url, effective)
+    tab.themeColor = effective
+    if (tab === this.tabStore.current()) {
+      this.syncSystemBarContentColor()
+    }
+  }
+
+  private async toggleReader(autoEnter: boolean = false): Promise<void> {
+    const tab = this.tabStore.current()
+    const url = tab.url
+    const version = tab.readerDocumentVersion
+    if (tab.isHomePage() || !Reader.supportsUrl(url)) {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.view_source_http_only') })
+      return
+    }
+    if (!this.settings.siteJavaScriptEnabled(hostOf(url))) {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.read_aloud_js_disabled') })
+      return
+    }
+    if (this.readerActions.get(tab.id) === version) {
+      return
+    }
+    this.readerActions.set(tab.id, version)
+    try {
+      const inReader = autoEnter ? false : await Reader.isInReader(tab)
+      if (!this.isCurrentReaderDocument(tab, version, url)) {
+        return
       }
-      const themeColor = READER_THEME_COLORS[this.settings.readerTheme]
-      return Reader.injectReaderScripts(tab).then(() => {
-        return Reader.enterReader(tab, themeColor,
-          this.settings.readerFontSize, this.settings.readerCustomCss)
-      }).then((ok: boolean) => {
-        if (ok) {
-          tab.readerActive = true
-          // 注入主题 + 写主题色缓存 + 刷新系统栏/工具栏配色
-          // ARGB 0 → 白
-          const effective = readerThemeHex(themeColor)
-          ThemeColorCache.getInstance().put(tab.url, effective)
-          tab.themeColor = effective
-          this.syncSystemBarContentColor()
-        } else {
-          showViaToastOptions(this.getUIContext(), {
-            message: $r('app.string.page_failed_load')})
+      if (inReader) {
+        if (await Reader.exitReader(tab) && tab.readerDocumentVersion === version && tab.url === url) {
+          tab.readerActive = false
+          ThemeColorCache.getInstance().remove(url)
+          tab.themeColor = ''
+          if (tab === this.tabStore.current()) {
+            this.syncSystemBarContentColor()
+            showViaToast(this.getUIContext(), $r('app.string.reader_toast_off'), $r('app.media.uia_skin_ic_reader'))
+          }
         }
-      })
-    }).catch(() => {
-      console.error('toggle reader failed')
-    })
+        return
+      }
+      if (!autoEnter) {
+        await Reader.injectReaderScripts(tab)
+        if (!this.isCurrentReaderDocument(tab, version, url)) {
+          return
+        }
+      }
+      const theme = READER_THEME_COLORS[this.settings.readerTheme] ?? 0
+      const entered = await Reader.enterReader(tab, theme, this.settings.readerFontSize, this.settings.readerCustomCss)
+      if (tab.readerDocumentVersion !== version || tab.url !== url) {
+        return
+      }
+      if (entered) {
+        tab.readerActive = true
+        this.updateReaderColor(tab, theme)
+      }
+      if (tab === this.tabStore.current()) {
+        if (entered) {
+          showViaToast(this.getUIContext(), $r('app.string.reader_toast_on'), $r('app.media.uia_skin_ic_reader'))
+        } else {
+          showViaToastOptions(this.getUIContext(), { message: $r('app.string.reader_page_not_loaded') })
+        }
+      }
+    } finally {
+      if (this.readerActions.get(tab.id) === version) {
+        this.readerActions.delete(tab.id)
+      }
+    }
   }
 
   private openPage(page: string): void {
@@ -3999,64 +4068,33 @@ struct Index {
     }, actionText === '' ? 1600 : 3500)
   }
 
-  // AI 入口 —— aibackend 空 → push AI 设置页；
-  // 否则当前标签为可脚本化网页时抽正文构造附件（带 urlThreadId 绑定）再开面板，否则无附件开面板
-  private openAi(): void {
-    if (this.settings.aiBackend === '') {
-      this.openPage('aiSettings')
-      return
-    }
+  private async openAi(): Promise<void> {
+    const request = ++this.aiOpenRequest
     const tab = this.tabStore.current()
-    this.aiBackHandler = null
-    this.aiAttachment = null
-    this.aiInitThreadId = ''
-    this.computeAiPanelSize()
-    const threadId = CopilotStore.getInstance().threadIdOfUrl(tab.url)
-    if (threadId !== null) {
-      this.aiInitThreadId = threadId
-    }
-    if (threadId !== null) {
-      this.showAi = true
-      return
-    }
-    const lowerUrl = tab.url.toLowerCase()
-    const scriptable = !tab.isHomePage() && this.settings.siteJavaScriptEnabled(hostOf(tab.url)) &&
-      (lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://'))
-    if (!scriptable) {
-      this.showAi = true
-      return
-    }
     const url = tab.url
-    const title = tab.title
-    Reader.extractAiContextText(tab).then((text: string) => {
-      if (this.tabStore.current().id !== tab.id || this.showAi) {
-        return
-      }
-      const att = new AiAttachment()
-      att.url = url
-      att.title = title
-      att.content = text
-      this.aiAttachment = att
-      this.showAi = true
-    }).catch(() => {
-      if (this.tabStore.current().id === tab.id && !this.showAi) {
-        this.showAi = true
-      }
-    })
+    const webGeneration = tab.webGeneration
+    const lowerUrl = url.toLowerCase()
+    let attachment: AiAttachment | null = null
+    if (!tab.isHomePage() && (lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://')) &&
+      this.settings.siteJavaScriptEnabled(hostOf(url))) {
+      attachment = new AiAttachment()
+      attachment.url = url
+      attachment.title = tab.title
+      attachment.content = await Reader.extractText(tab)
+    }
+    const current = this.tabStore.current()
+    if (request !== this.aiOpenRequest || this.showAi || current.id !== tab.id ||
+      current.url !== url || current.webGeneration !== webGeneration) {
+      return
+    }
+    this.aiBackHandler = null
+    this.aiAttachment = attachment
+    this.aiInitThreadId = CopilotStore.getInstance().threadIdOfUrl(url) ?? ''
+    this.showAi = true
   }
 
-  // 呈现规格：竖屏宽 MATCH 高 max(w,h)/9*5 底部；横屏宽 min(440dp, max/2) 高 MATCH 居中
-  private computeAiPanelSize(): void {
-    try {
-      const d = display.getDefaultDisplaySync()
-      const px2vpFn = this.getUIContext().px2vp
-      const maxVp = Math.max(px2vpFn(d.width), px2vpFn(d.height))
-      this.aiPanelHeightVp = maxVp / 9 * 5
-      this.aiPanelWidthVp = Math.min(440, maxVp / 2)
-    } catch (error) {
-      this.aiPanelHeightVp = 400
-      this.aiPanelWidthVp = 440
-    }
+  private aiWindowLongSide(): number {
+    return Math.max(this.windowWidthVp(), this.windowHeightVp())
   }
 
   private shareCurrentPage(): void {

@@ -7,8 +7,7 @@ import { buildNavSlide } from './PageTransitions'
 import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
 import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 
-// AI 设置页（两行：AI 服务提供商 / AI 提示词）
-// j3()：行1 = ai_provider + 当前服务商名（空则「无」）；行2 = ai_prompts（无值）
+// AI 设置页显示当前服务商，并提供提示词管理入口。
 @ComponentV2
 export struct SettingsAiPage {
   private settings: AppSettings = AppSettings.getInstance()
@@ -19,10 +18,8 @@ export struct SettingsAiPage {
   @Local slideOffset: string = '0'
   @Local providerName: string = ''
 
-  // k3()：刷新当前服务商名（l3(j3(backend))）
   private async reloadProvider(): Promise<void> {
     const backend = await this.store.backend(this.settings.aiBackend)
-    // j3：lVar == null → Z0(U8)「无」
     this.providerName = backend === null ? '' : backend.name
   }
 

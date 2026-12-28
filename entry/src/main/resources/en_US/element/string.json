@@ -185,6 +185,18 @@
       "value": "Reader mode"
     },
     {
+      "name": "reader_toast_on",
+      "value": "Reader is shown"
+    },
+    {
+      "name": "reader_toast_off",
+      "value": "Reader is hidden"
+    },
+    {
+      "name": "reader_page_not_loaded",
+      "value": "The page has not fully loaded"
+    },
+    {
       "name": "night_mode",
       "value": "Night mode"
     },
@@ -1371,6 +1383,10 @@
     {
       "name": "ai_unknown_error",
       "value": "Unknown error: %1$s"
+    },
+    {
+      "name": "ai_request_incomplete",
+      "value": "Request incomplete"
     },
     {
       "name": "ai_export_ok",

@@ -28,6 +28,8 @@ export struct Toolbar {
   @Param embedAddress: boolean = false
   @Event longPressAction: (key: number) => void = (key: number) => {}
   @Event onSiteInfoLong: () => void = () => {}
+  @Event onReaderCss: () => void = () => {}
+  @Event onTryClosePanels: () => boolean = () => false
   @Event onBack: () => void = () => {}
   @Event onForward: () => void = () => {}
   @Event onHome: () => void = () => {}
@@ -204,7 +206,10 @@ export struct Toolbar {
             },
             onReader: () => {
               this.onCommand('reader')
-            }
+            },
+            onSiteInfo: this.onSiteInfoLong,
+            onReaderCss: this.onReaderCss,
+            onTryClosePanels: this.onTryClosePanels
           })
         }
         .layoutWeight(this.addressWeight())

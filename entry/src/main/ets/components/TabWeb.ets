@@ -28,7 +28,7 @@ import { startupRenderer } from '../common/StartupRenderer'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
 import { availableImageSearchEngines } from '../common/ImageSearch'
 import { RedirectControl } from '../common/RedirectControl'
-import { Reader, READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
+import { Reader } from '../common/Reader'
 import { DownloadCoordinator } from '../common/Downloads'
 import { BlobDownloader } from '../common/BlobDownloader'
 import { DOCUMENT_BRIDGE_JS, DocumentRegistry, DocumentCommandQueue, inDocument } from '../common/DocumentBridge'
@@ -237,6 +237,7 @@ export struct TabWeb {
   @Param onLoadProgress: (webProgress: number) => void = (_webProgress: number): void => {}
   // 网页 theme-color 落定 → 宿主刷新工具栏/系统栏配色
   @Param onPageThemeColor: () => void = (): void => {}
+  @Param onReaderReady: () => void = (): void => {}
   // 定制菜单（37）等菜单条目跳转设置页，经 Index.openPage 导航
   @Param onOpenPage: (page: string) => void = (page: string): void => {}
   // 划词菜单「查找」→ 打开页内查找条并预填划词文本（经 Index.openFindBar）
@@ -424,6 +425,7 @@ export struct TabWeb {
     this.tab.sniffedMedia = []
     this.tab.liveZoom = 0
     this.tab.readerActive = false
+    this.tab.readerDocumentVersion++
     this.tabStore.snapshot(this.settings)
     this.tab.themeColor = ThemeColorCache.getInstance().get('')
     this.onPageThemeColor()
@@ -1089,8 +1091,9 @@ export struct TabWeb {
           // 故以「主文档请求到达」作为代次切换点，语义等价且不会丢记录。
           // 页面开始重新应用正式缩放，预览值失效
           this.tab.liveZoom = 0
-          // 新页面 DOM 无阅读模式覆盖层，激活标记同步清零
+          // 主文档变化时失效旧页面的阅读状态和异步操作。
           this.tab.readerActive = false
+          this.tab.readerDocumentVersion++
           this.refreshPrivacyScripts(event.url)
           this.applyAdvancedSettings()
           this.updateNavState()
@@ -3085,41 +3088,16 @@ export struct TabWeb {
     return response
   }
 
-  // 阅读模式 + 自动阅读（状态 5 时自动进入）：
-  // 页面加载完成后注入 Readability + isProbablyReaderable，自动开启场景下检查状态
-  private prepareReader(): void {
-    if (this.tab.incognito || this.tab.isHomePage() || !this.tab.url.startsWith('http')) {
+  private async prepareReader(): Promise<void> {
+    if (this.tab.isHomePage() || !Reader.supportsUrl(this.tab.url) ||
+      !this.settings.siteJavaScriptEnabled(hostOf(this.tab.url))) {
       return
     }
-    if (!Reader.isScriptableUrl(this.tab.url)) {
-      return
+    const documentVersion = this.tab.readerDocumentVersion
+    await Reader.injectReaderScripts(this.tab)
+    if (this.tab.readerDocumentVersion === documentVersion) {
+      this.onReaderReady()
     }
-    Reader.injectReaderScripts(this.tab).then(() => {
-      if (!this.settings.readerAuto) {
-        return
-      }
-      // 用户已确认自动进入（localStorage.__via_reader_enabled__）
-      return Reader.checkState(this.tab).then((state: number) => {
-        if (state === 5) {
-          // 进阅读后写配色缓存，
-          // 配色联动经 onPageThemeColor 回调宿主统一处理
-          const themeColor = READER_THEME_COLORS[this.settings.readerTheme]
-          return Reader.enterReader(this.tab, themeColor,
-            this.settings.readerFontSize, this.settings.readerCustomCss).then((ok: boolean) => {
-            if (ok) {
-              const effective = readerThemeHex(themeColor)
-              ThemeColorCache.getInstance().put(this.tab.url, effective)
-              this.tab.themeColor = effective
-              this.onPageThemeColor()
-            }
-            return ok
-          })
-        }
-        return false
-      })
-    }).catch(() => {
-      console.error('auto reader failed')
-    })
   }
 
   private expandFullText(): void {
@@ -3143,9 +3121,13 @@ export struct TabWeb {
     if (this.tab.url.substring(0, 12).toLowerCase() === 'view-source:') {
       return
     }
+    const documentVersion = this.tab.readerDocumentVersion
     const js = '(function(){var m=document.querySelector("meta[name=theme-color]");' +
       'return (m&&m.content)?m.content:"";})()'
     this.tab.controller.runJavaScript(js).then((result: string) => {
+      if (this.tab.readerActive || this.tab.readerDocumentVersion !== documentVersion) {
+        return
+      }
       const raw = typeof result === 'string' ? result.trim() : ''
       this.tab.themeColor = raw
       if (raw !== '') {
@@ -3154,6 +3136,9 @@ export struct TabWeb {
       }
       this.onPageThemeColor()
     }).catch(() => {
+      if (this.tab.readerActive || this.tab.readerDocumentVersion !== documentVersion) {
+        return
+      }
       this.tab.themeColor = ''
       this.onPageThemeColor()
     })

@@ -88,6 +88,7 @@ export class TabItem {
   @Trace liveZoom: number = 0
   // 阅读模式激活标记：进入阅读模式成功置 true，退出或页面跳转（onPageBegin）清零
   @Trace readerActive: boolean = false
+  @Trace readerDocumentVersion: number = 0
   // 标签捕获的站点图标
   @Trace icon: image.PixelMap | null
   // 网页 meta theme-color，用于工具栏/地址栏配色自适应

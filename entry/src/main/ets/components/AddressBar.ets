@@ -12,6 +12,7 @@ import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { SearchEngineDialog } from './SearchEngineDialog'
 import { ViaListDialog } from './ViaListDialog'
 import { chromeForeground } from '../common/ChromeColors'
+import { READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
 
 const BAR_HEIGHT: number = 48
 // 图标 PNG 为 88px(@4x) = 22vp
@@ -66,6 +67,7 @@ export struct AddressBar {
   @Event onScan: () => void = () => {}
   // 阅读图标显示期点击左图标 → 进阅读
   @Event onReader: () => void = () => {}
+  @Event onReaderCss: () => void = () => {}
   // 点击地址栏左图标前，若当前有面板/内部页面栈非空，
   // 先弹栈关面板并**拦截**本次点击，不再执行网站信息/阅读模式。
   // 返回 true = 已消费（已关面板），调用方不再继续。
@@ -74,6 +76,7 @@ export struct AddressBar {
   @Local settings: AppSettings = AppSettings.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   @Local showTitleMenu: boolean = false
+  @Local showReaderMenu: boolean = false
   // 左图标长按：单选弹窗（一次一个）
   private engineDialogId: number = -1
   @Local pulseScale: number = 1
@@ -81,9 +84,10 @@ export struct AddressBar {
   @Local readerHint: boolean = false
   private readerHintTimer: number = -1
   private pulseEventId: number = 30001
-  // emitter.off 必须带回调引用，否则会摘掉同事件 ID 的全部监听（Toolbar 等共用 30001）
-  private onPulse: () => void = (): void => {
-    this.playReaderPulse()
+  private onPulse: (event: emitter.EventData) => void = (event: emitter.EventData): void => {
+    if (event.data?.['tabId'] === this.tab.id && !this.tab.readerActive) {
+      this.playReaderPulse()
+    }
   }
 
   aboutToAppear(): void {
@@ -92,10 +96,18 @@ export struct AddressBar {
 
   aboutToDisappear(): void {
     emitter.off(this.pulseEventId, this.onPulse)
+    this.resetReaderMenu()
+  }
+
+  @Monitor('tab', 'tab.url', 'tab.readerDocumentVersion', 'tab.readerActive')
+  resetReaderMenu(): void {
     if (this.readerHintTimer >= 0) {
       clearTimeout(this.readerHintTimer)
       this.readerHintTimer = -1
     }
+    this.readerHint = false
+    this.showReaderMenu = false
+    this.pulseScale = 1
   }
 
   // 左图标脉冲：
@@ -188,7 +200,7 @@ export struct AddressBar {
   // 阅读提示期左图标换成阅读图标，无障碍描述「打开阅读模式」
   private leftIcon(): Resource {
     if (this.readerHint) {
-      return $r('app.media.uia_ic_reader')
+      return $r('app.media.uia_skin_ic_reader')
     }
     return this.siteIcon()
   }
@@ -475,10 +487,24 @@ export struct AddressBar {
         if (this.onTryClosePanels()) {
           return
         }
-        if (!this.readerHint || this.tab.isHomePage()) {
-          this.onSiteInfo()
-        } else {
+        if (this.tab.readerActive || (this.readerHint && this.settings.readerConfirm)) {
+          this.showReaderMenu = true
+        } else if (this.readerHint && !this.tab.isHomePage()) {
           this.onReader()
+        } else {
+          this.onSiteInfo()
+        }
+      })
+      .bindPopup(this.showReaderMenu, {
+        builder: this.ReaderMenu(),
+        placement: Placement.Bottom,
+        popupColor: Color.Transparent,
+        enableArrow: false,
+        autoCancel: true,
+        onStateChange: (event: PopupStateChangeParam): void => {
+          if (!event.isVisible) {
+            this.showReaderMenu = false
+          }
         }
       })
       // 左图标长按 → 搜索引擎单选对话框（选中写 searchengine）
@@ -561,6 +587,68 @@ export struct AddressBar {
     .onClick(() => {
       this.onAddressTap()
     })
+  }
+
+  @Builder
+  private ReaderMenu() {
+    Column({ space: 8 }) {
+      Text(this.tab.title || hostOf(this.tab.url))
+        .fontSize(16)
+        .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+      if (this.tab.readerActive) {
+        Row({ space: 8 }) {
+          ForEach(READER_THEME_COLORS, (color: number, index: number) => {
+            Button()
+              .width(32)
+              .height(32)
+              .backgroundColor(readerThemeHex(color))
+              .border({ width: 2, color: this.settings.readerTheme === index ?
+                $r('app.color.accent') : $r('app.color.dialog_border') })
+              .accessibilityText(readerThemeHex(color))
+              .onClick(() => { this.settings.setReaderTheme(index) })
+          }, (color: number): string => color.toString())
+        }
+        Row() {
+          Text(`${this.settings.readerFontSize}px`)
+            .fontColor($r('app.color.fg'))
+          Slider({ value: this.settings.readerFontSize, min: 10, max: 30, step: 1 })
+            .layoutWeight(1)
+            .accessibilityText($r('app.string.font_size'))
+            .onChange((value: number, mode: SliderChangeMode): void => {
+              const size = Math.round(value)
+              if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+                this.settings.setReaderFontSize(size)
+              } else {
+                this.settings.readerFontSize = size
+              }
+            })
+        }
+        this.ReaderMenuItem($r('app.string.custom_reader_css'), this.onReaderCss)
+      }
+      this.ReaderMenuItem(this.tab.readerActive ? $r('app.string.menu_close_reader') :
+        $r('app.string.open_reader_mode'), this.onReader)
+      this.ReaderMenuItem($r('app.string.site_settings'), this.onSiteInfo)
+    }
+    .width(260)
+    .padding(16)
+    .backgroundColor($r('app.color.menu_bg'))
+    .borderRadius(18)
+  }
+
+  @Builder
+  private ReaderMenuItem(label: ResourceStr, action: () => void) {
+    Text(label)
+      .width('100%')
+      .height(40)
+      .fontSize(14)
+      .fontColor($r('app.color.fg'))
+      .onClick(() => {
+        this.showReaderMenu = false
+        action()
+      })
   }
 
   // 标题长按弹窗：横向布局 + 每项 48vp 高、padH16、

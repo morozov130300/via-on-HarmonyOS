@@ -213,6 +213,18 @@
       "value": "阅读模式"
     },
     {
+      "name": "reader_toast_on",
+      "value": "阅读模式已打开"
+    },
+    {
+      "name": "reader_toast_off",
+      "value": "阅读模式已关闭"
+    },
+    {
+      "name": "reader_page_not_loaded",
+      "value": "该页面未完全加载"
+    },
+    {
       "name": "night_mode",
       "value": "夜间模式"
     },
@@ -1403,6 +1415,10 @@
     {
       "name": "ai_unknown_error",
       "value": "未知错误：%1$s"
+    },
+    {
+      "name": "ai_request_incomplete",
+      "value": "请求未完成"
     },
     {
       "name": "ai_export_ok",

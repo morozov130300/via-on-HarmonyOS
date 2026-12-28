@@ -4,7 +4,7 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { util } from '@kit.ArkTS'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { CopilotStore, AiBackend, presetBackend, getKeyLink } from '../common/CopilotStore'
-import { AiEngine, AiChatResult, ChatMsgIn } from '../common/AiEngine'
+import { AiEngine, AiChatResult, ChatMsgIn, aiErrorText } from '../common/AiEngine'
 import { TabStore } from '../common/TabStore'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { buildNavSlide } from './PageTransitions'
@@ -35,6 +35,7 @@ export struct SettingsAiProviderEditPage {
   private baseline: string = ''
   private modelsChanged: boolean = false
   private verifySerial: number = 0
+  private verifyEngine: AiEngine = new AiEngine()
   private editingPreset: boolean = false
 
   private bindAppBar(): void {
@@ -146,7 +147,7 @@ export struct SettingsAiProviderEditPage {
       return
     }
     this.modelsChanged = true
-    this.models.push(name)
+    this.models = this.models.concat([name])
   }
 
   private removeModel(name: string): void {
@@ -223,19 +224,16 @@ export struct SettingsAiProviderEditPage {
     }
     this.editing.updatedAt = now
     const target = this.editing
-    if (isNew) {
-      this.store.insertBackend(target).then(() => {
-        this.navPathStack.pop()
-      }).catch(() => {
-        this.isBusy = false
-      })
-    } else {
-      this.store.updateBackend(target.id, target).then(() => {
-        this.navPathStack.pop()
-      }).catch(() => {
-        this.isBusy = false
-      })
-    }
+    const saved = isNew ? this.store.insertBackend(target) : this.store.updateBackend(target.id, target)
+    saved.then(() => {
+      this.navPathStack.pop()
+    }).catch(() => {
+      this.isBusy = false
+      if (isNew) {
+        this.editing = null
+      }
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.operation_failed') })
+    })
   }
 
   // 验证使用流式请求，并在首个结果时结束验证
@@ -256,76 +254,34 @@ export struct SettingsAiProviderEditPage {
     }
     const requestSerial = this.verifySerial + 1
     this.verifySerial = requestSerial
-    const now = Date.now()
+    this.verifyEngine.stop()
     const probe = new AiBackend()
-    probe.id = util.generateRandomUUID(false)
-    probe.name = name
     probe.url = addr
     probe.token = key
-    probe.models = this.models.slice()
-    probe.createdAt = now
-    probe.updatedAt = now
     const model = this.models[0]
     showViaToastOptions(this.getUIContext(), { message: $r('app.string.ai_wait')})
-    const engine = new AiEngine()
     const messages: ChatMsgIn[] = [new ChatMsgIn('user', "Say 'test'")]
     let completed = false
-    engine.stream(probe, model, messages, (result: AiChatResult) => {
-      if (completed) {
+    const report = (result: AiChatResult): void => {
+      if (completed || requestSerial !== this.verifySerial) {
         return
       }
       completed = true
-      engine.stop()
-      if (requestSerial !== this.verifySerial) {
-        return
-      }
-      // 失败 → 标题「验证失败」+ 错误文案；成功 → 标题「验证」+「验证成功」
-      if (result.status === 100) {
-        showViaConfirm(this.getUIContext(), {
-          title: $r('app.string.ai_verify_fail'),
-          message: this.verifyErrorText(result),
-          primaryButton: {
-            value: $r('app.string.confirm'),
-            action: () => {
-            }
-          }
-        })
-      } else {
-        showViaConfirm(this.getUIContext(), {
-          title: $r('app.string.ai_verify'),
-          message: $r('app.string.ai_verify_ok'),
-          primaryButton: {
-            value: $r('app.string.confirm'),
-            action: () => {
-            }
-          }
-        })
-      }
-    }).catch(() => {
-      if (requestSerial !== this.verifySerial || completed) {
-        return
-      }
-      completed = true
-      const failedResult = AiChatResult.failed('Request failed')
+      this.verifyEngine.stop()
+      const failed = result.status === 100
       showViaConfirm(this.getUIContext(), {
-        title: $r('app.string.ai_verify_fail'),
-        message: this.verifyErrorText(failedResult),
+        title: failed ? $r('app.string.ai_verify_fail') : $r('app.string.ai_verify'),
+        message: failed ? aiErrorText(this.getUIContext().getHostContext()!.resourceManager, result)
+          : $r('app.string.ai_verify_ok'),
         primaryButton: {
           value: $r('app.string.confirm'),
           action: (): void => {}
         }
       })
-    })
-  }
-
-  // 验证失败文案（HTTP 错误带码与响应体；其余未知错误）
-  private verifyErrorText(result: AiChatResult): string {
-    if (result.httpCode !== 0) {
-      return this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.ai_http_error').id,
-        result.httpCode, result.httpBody === '' ? 'Empty' : result.httpBody)
     }
-    const err = result.error === '' ? 'Unknow error' : result.error
-    return this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.ai_unknown_error').id, err)
+    this.verifyEngine.stream(probe, model, messages, report).catch(() => {
+      report(AiChatResult.failed('Request failed'))
+    })
   }
 
   build() {
@@ -519,6 +475,8 @@ export struct SettingsAiProviderEditPage {
       this.bindAppBar()
     })
     .onWillDisappear(() => {
+      this.verifySerial++
+      this.verifyEngine.stop()
       this.keyVisible = false
       AppBar.maybeHide(this)
     })

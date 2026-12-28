@@ -1,1 +1,27 @@
-(function(){if(document.getElementsByClassName("uia-reader-body").length>0)return 3;if("undefined"==typeof isProbablyReaderable)return 0;for(var e=140,r=document.title||"",a=0,n=0,t=Math.min(r.length,50);n<t;n++){var l=r.charCodeAt(n);l>19968&&l<40869&&a++}a>0&&(e=Math.max(e/3,50));var o=isProbablyReaderable(document,{minScore:20,minContentLength:e}),i=localStorage.__uia_reader_enabled__;if(i&&"null"!=i){if(!o){localStorage.__uia_reader_enabled__="2"==i?"1":null;return 0}return 5}return o?1:0})();
+(function () {
+  if (document.querySelector('.uia-reader-body')) {
+    return 3
+  }
+  if (typeof isProbablyReaderable !== 'function') {
+    return 0
+  }
+  const title = (document.title || '').slice(0, 50)
+  const minContentLength = /[\u4e01-\u9fa4]/.test(title) ? 50 : 140
+  const readable = isProbablyReaderable(document, { minScore: 20, minContentLength })
+  try {
+    const continuation = localStorage.getItem('__uia_reader_enabled__')
+    if (continuation && continuation !== 'null') {
+      if (readable) {
+        return 5
+      }
+      if (continuation === '2') {
+        localStorage.setItem('__uia_reader_enabled__', '1')
+      } else {
+        localStorage.removeItem('__uia_reader_enabled__')
+      }
+    }
+  } catch (error) {
+    // Readability checks also work without storage.
+  }
+  return readable ? 1 : 0
+})()

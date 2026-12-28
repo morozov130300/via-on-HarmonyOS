@@ -58,7 +58,7 @@ const SYNC_KEYS: string[] = [
   'homeFavWidth', 'homeFavHeight',
   'homeBgOpacity', 'homeThemeColor', 'homeIconEpoch',
   'homeAdvEffect', 'homeAdvArea', 'homeSearchPosition',
-  'readerAuto', 'customCss', 'appLanguage', 'menuHidden', 'longPressHidden',
+  'customCss', 'appLanguage', 'menuHidden', 'longPressHidden',
   'menuOrder', 'toolbarHidden', 'scriptautoupdate', 'lastScriptUpdate', 'aibackend', 'aimodel',
   'readerConfirm', 'readerTheme', 'readerFontSize', 'readerCustomCss',
   'appLayout', 'toolbarAutoHide', 'tabBarEnabled', 'addressBarContent', 'toolbarColorAdapt',
@@ -68,7 +68,7 @@ const SYNC_KEYS: string[] = [
   'syncMode', 'orientation', 'orientationV2', 'videoPlayer', 'dlManager', 'clearOnExit',
   'volumePageFlip', 'swipeSwitchTab', 'videoGesture', 'videoorientation', 'uifont', 'undoCloseToast', 'showStatusBar',
   'skin',
-  'fullScreen', 'gameMode', 'wifiOnlyImages', 'cleardata2', 'labflag', 'fabEnabled', 'videoGestureFlags',
+  'fullScreen', 'wifiOnlyImages', 'cleardata2', 'labflag', 'fabEnabled', 'videoGestureFlags',
   'bookmarksviewmode', 'bookmarksorder',
   'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'fabmiddleaction', 'urlbarcolor',
   'jsEnabled',
@@ -292,7 +292,6 @@ export class AppSettings {
   @Trace homeAdvArea: number = 0
   // 高级「搜索位置」：0 地址栏 1 主页
   @Trace homeSearchPosition: number = 0
-  @Trace readerAuto: boolean = false
   @Trace customCss: string = ''
   @Trace readerConfirm: boolean = false
   @Trace readerTheme: number = 0
@@ -363,7 +362,7 @@ export class AppSettings {
   @Trace undoCloseToast: boolean = false
   // 全屏模式开关（菜单「全屏」）
   @Trace fullScreen: boolean = false
-  // 游戏模式开关（菜单「游戏模式」，隐藏工具栏）
+  // 游戏模式只在当前浏览器会话内生效。
   @Trace gameMode: boolean = false
   // 「仅 Wi-Fi 有图」；与 noImage 共同构成图片三态
   @Trace wifiOnlyImages: boolean = false
@@ -613,7 +612,6 @@ export class AppSettings {
       this.homeAdvEffect = fields.readNumber('homeAdvEffect', 0)
       this.homeAdvArea = fields.readNumber('homeAdvArea', 0)
       this.homeSearchPosition = fields.readNumber('homeSearchPosition', 0)
-      this.readerAuto = fields.readBoolean('readerAuto', false)
       this.customCss = fields.readString('customCss', '')
       this.readerConfirm = fields.readBoolean('readerConfirm', false)
       this.readerTheme = fields.readNumber('readerTheme', 0)
@@ -767,7 +765,6 @@ export class AppSettings {
       this.skin = fields.readString('skin', '')
       this.undoCloseToast = fields.readBoolean('undoCloseToast', false)
       this.fullScreen = fields.readBoolean('fullScreen', false)
-      this.gameMode = fields.readBoolean('gameMode', false)
       this.wifiOnlyImages = fields.readBoolean('wifiOnlyImages', false)
       this.clearData2 = fields.readNumber('cleardata2', 7)
       this.labFlag = fields.readNumber('labflag', 0)
@@ -2049,11 +2046,6 @@ export class AppSettings {
     this.flushKey('homeSearchPosition', index)
   }
 
-  setReaderAuto(on: boolean): void {
-    this.readerAuto = on
-    this.flushKey('readerAuto', on)
-  }
-
   setCustomCss(css: string): void {
     this.customCss = css
     this.flushKey('customCss', css)
@@ -2277,7 +2269,6 @@ export class AppSettings {
 
   setGameMode(on: boolean): void {
     this.gameMode = on
-    this.flushKey('gameMode', on)
   }
 
   setWifiOnlyImages(on: boolean): void {

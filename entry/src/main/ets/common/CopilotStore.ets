@@ -3,7 +3,7 @@
 // 组成：
 // - AiBackend（服务商）
 // - AiThread（会话）
-// - AiMsg（消息，字段序 toString：id/threadId/content/reasoning/role/flags/createdAt/updatedAt）
+// - AiMsg（会话消息和生成状态）
 // - AiSuggestion（提示词）
 // - copilot 数据库，版本 4，共四张表。
 // - 门面（DB CRUD + 内存 url→threadId Map）
@@ -230,7 +230,7 @@ export function getKeyLink(addr: string): string | null {
 
 // ----- 系统提示词-----
 
-// 带网页上下文的系统提示词，语言占位符由引擎替换。
+// 带网页上下文的系统提示词。
 export function webpageSystemPrompt(att: AiAttachment): string {
   let out = ''
   out += 'You\'re a proficient AI assistant skilled in concise, on-point responses. ' +
@@ -477,11 +477,11 @@ export class CopilotStore {
   private urlToThreadId: Map<string, string> = new Map()
 
   async init(context: Context): Promise<void> {
-    if (this.rdb !== null) {
-      return
-    }
     if (this.initing !== null) {
       await this.initing
+      return
+    }
+    if (this.rdb !== null) {
       return
     }
     const doInit = async (): Promise<void> => {
@@ -517,8 +517,11 @@ export class CopilotStore {
       await this.migrateLegacy(context)
     }
     this.initing = doInit()
-    await this.initing
-    this.initing = null
+    try {
+      await this.initing
+    } finally {
+      this.initing = null
+    }
   }
 
   private async migrateSchema(rdb: relationalStore.RdbStore, version: number): Promise<void> {
@@ -566,6 +569,9 @@ export class CopilotStore {
   private async migrateLegacy(context: Context): Promise<void> {
     try {
       const prefs = await preferences.getPreferences(context, 'uia_settings')
+      if (await prefs.get('aiLegacyMigrated', false) === true) {
+        return
+      }
       const existingSuggestions = await this.suggestions()
       if (existingSuggestions.length === 0) {
         const raw = await prefs.get('aiPrompts', '[]')
@@ -610,12 +616,13 @@ export class CopilotStore {
           if (modelStr !== '') {
             await prefs.put('aimodel', modelStr)
           }
-          await prefs.flush()
           const app = AppSettings.getInstance()
           app.aiBackend = b.id
           app.aiModel = modelStr
         }
       }
+      await prefs.put('aiLegacyMigrated', true)
+      await prefs.flush()
     } catch (error) {
       console.error('copilot legacy migration failed')
     }
@@ -735,22 +742,26 @@ export class CopilotStore {
     return result
   }
 
-  // 插入
-  async insertThread(thread: AiThread): Promise<void> {
-    if (this.rdb === null) {
-      return
-    }
-    await this.rdb.insert('threads', threadRow(thread, true))
-  }
-
-  // 更新
-  async updateThread(id: string, thread: AiThread): Promise<void> {
+  async updateThreadName(id: string, name: string): Promise<void> {
     if (this.rdb === null) {
       return
     }
     const predicates = new relationalStore.RdbPredicates('threads')
     predicates.equalTo('id', id)
-    await this.rdb.update(threadRow(thread, false), predicates)
+    await this.rdb.update({ name: name }, predicates)
+  }
+
+  async updateThreadPreview(id: string, preview: string, updatedAt?: number): Promise<void> {
+    if (this.rdb === null) {
+      return
+    }
+    const predicates = new relationalStore.RdbPredicates('threads')
+    predicates.equalTo('id', id)
+    const row: relationalStore.ValuesBucket = { preview: preview }
+    if (updatedAt !== undefined) {
+      row['updated_at'] = updatedAt
+    }
+    await this.rdb.update(row, predicates)
   }
 
   // 级联删除会话 + 其消息
@@ -774,6 +785,12 @@ export class CopilotStore {
       const err = error as BusinessError
       throw new Error(`delete ai threads failed: ${err.message}`)
     }
+    const deleted = new Set<string>(ids)
+    this.urlToThreadId.forEach((threadId: string, url: string) => {
+      if (deleted.has(threadId)) {
+        this.urlToThreadId.delete(url)
+      }
+    })
   }
 
   // ----- messages-----
@@ -812,11 +829,23 @@ export class CopilotStore {
   }
 
   // 插入
-  async insertMessage(msg: AiMsg): Promise<void> {
+  async insertTurn(thread: AiThread | null, messages: AiMsg[]): Promise<void> {
     if (this.rdb === null) {
-      return
+      throw new Error('AI store is not initialized')
     }
-    await this.rdb.insert('messages', msgRow(msg, true))
+    const transaction = await this.rdb.createTransaction()
+    try {
+      if (thread !== null) {
+        await transaction.insert('threads', threadRow(thread, true))
+      }
+      for (let i = 0; i < messages.length; i++) {
+        await transaction.insert('messages', msgRow(messages[i], true))
+      }
+      await transaction.commit()
+    } catch (error) {
+      await transaction.rollback()
+      throw new Error('Failed to save AI conversation')
+    }
   }
 
   // 更新
@@ -844,10 +873,20 @@ export class CopilotStore {
     if (this.rdb === null) {
       return
     }
-    const predicates = new relationalStore.RdbPredicates('messages')
-    predicates.equalTo('thread_id', threadId)
-    predicates.notEqualTo('role', ROLE_SYSTEM)
-    await this.rdb.delete(predicates)
+    const transaction = await this.rdb.createTransaction()
+    try {
+      const messages = new relationalStore.RdbPredicates('messages')
+      messages.equalTo('thread_id', threadId)
+      messages.notEqualTo('role', ROLE_SYSTEM)
+      await transaction.delete(messages)
+      const thread = new relationalStore.RdbPredicates('threads')
+      thread.equalTo('id', threadId)
+      await transaction.update({ preview: '', updated_at: Date.now() }, thread)
+      await transaction.commit()
+    } catch (error) {
+      await transaction.rollback()
+      throw new Error('Failed to clear AI conversation')
+    }
   }
 
   // ----- suggestions-----
