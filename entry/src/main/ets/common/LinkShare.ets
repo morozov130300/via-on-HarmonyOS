@@ -1,4 +1,6 @@
-import { common } from '@kit.AbilityKit'
+import { common, Want } from '@kit.AbilityKit'
+import { pasteboard } from '@kit.BasicServicesKit'
+import { showViaToastOptions } from '../components/ViaToast'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import lazy { systemShare } from '@kit.ShareKit'
 
@@ -39,4 +41,24 @@ export function shareLink(getUI: () => UIContext, link: string, errorMessage: st
   shareHyperlink(getUI, link, link).catch(() => {
     console.error(errorMessage)
   })
+}
+
+export function copyLink(ui: UIContext, link: string): void {
+  const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link)
+  pasteboard.getSystemPasteboard().setData(data).then((): void => {
+    showViaToastOptions(ui, { message: $r('app.string.link_copied') })
+  }).catch((): void => {
+    console.error('copy link failed')
+  })
+}
+
+export async function launchLink(ui: UIContext, target: string | Want, onOpened?: () => void): Promise<void> {
+  const want: Want = typeof target === 'string' ?
+    { action: 'ohos.want.action.viewData', uri: target, type: 'text/html' } : target
+  try {
+    await (ui.getHostContext() as common.UIAbilityContext).startAbility(want)
+    onOpened?.()
+  } catch {
+    showViaToastOptions(ui, { message: $r('app.string.open_with_failed') })
+  }
 }

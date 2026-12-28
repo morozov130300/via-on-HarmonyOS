@@ -508,6 +508,7 @@ function g_hb_z_i3(): SettingsIndexEntry[] {
     new SettingsIndexEntry($r('app.string.orig_jr'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_9'),
     new SettingsIndexEntry($r('app.string.auto_sniff_button'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_1'),
     new SettingsIndexEntry($r('app.string.allow_web_debug'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_3'),
+    new SettingsIndexEntry($r('app.string.disable_custom_tabs'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_7'),
     new SettingsIndexEntry($r('app.string.ignore_ssl_warning'), 'settingsAdvanced', crumbs, [] as string[], 'ssi_z_6'),
   ]
 }

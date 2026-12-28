@@ -1,10 +1,8 @@
 import { pasteboard } from '@kit.BasicServicesKit'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
 import { showViaToastOptions } from '../components/ViaToast'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { skinHelpIcon, SKIN_HELP_MENU_ICONS, SKIN_HELP_UI_GROUPS } from '../common/SkinHelp'
 
 // 「皮肤图标」帮助页：展示可被皮肤覆盖的图标文件名。
@@ -13,17 +11,17 @@ import { skinHelpIcon, SKIN_HELP_MENU_ICONS, SKIN_HELP_UI_GROUPS } from '../comm
 @ComponentV2
 export struct SkinHelpPage {
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
 
-  @Local slideOffset: string = '0'
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.skin_help_title'),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private copyName(name: string): void {
@@ -77,7 +75,7 @@ export struct SkinHelpPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll() {
           Column() {
             this.SectionLabel($r('app.string.skin_help_ui'))
@@ -104,43 +102,14 @@ export struct SkinHelpPage {
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .hideTitleBar(true)
-    .translate({ x: this.slideOffset })
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -149,8 +118,8 @@ export struct SkinHelpPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 }

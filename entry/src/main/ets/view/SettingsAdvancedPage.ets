@@ -2,33 +2,32 @@ import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchL
 import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { dialogTransition } from '../common/Transitions'
-import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { BEZIER_0202_CURVE } from '../common/Transitions'
+import { ViaStandardDialog } from '../components/ViaStandardDialog'
+import { UiaDialogButton } from '../components/UiaDialogButton'
+import { SettingNavRow, SettingCheckRow, SettingCheckControl } from '../components/SettingRows'
+import { AppBar, AppBarHeader } from '../components/AppBar'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
 @ComponentV2
 export struct SettingsAdvancedPage {
   @Local settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local sslAck: boolean = false
-  // 确认钮未勾选时的水平抖动位移（±24dp/280ms ×2 反转）
-  @Local sslConfirmShake: number = 0
+  // 未勾选知情选项时，复选框行的水平抖动位移（0→24vp→0，280ms，重复两次）
+  @Local sslAckShake: number = 0
   private sslDialogId: number = -1
 
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.advanced'),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -89,11 +88,12 @@ export struct SettingsAdvancedPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             SettingCheckRow({
               rowLabel: $r('app.string.orig_jr'), searchId: 'ssi_z_9',
+              labelFontSize: 14,
               isChecked: this.settings.forceZoom,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setForceZoom(isOn)
@@ -101,6 +101,7 @@ export struct SettingsAdvancedPage {
             })
             SettingCheckRow({
               rowLabel: $r('app.string.auto_sniff_button'), searchId: 'ssi_z_1',
+              labelFontSize: 14,
               isChecked: this.settings.autoSniffButton,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setAutoSniffButton(isOn)
@@ -108,15 +109,26 @@ export struct SettingsAdvancedPage {
             })
             SettingCheckRow({
               rowLabel: $r('app.string.allow_web_debug'), searchId: 'ssi_z_3',
+              labelFontSize: 14,
               isChecked: this.settings.allowDebugWeb,
               onCheckRow: (isOn: boolean) => {
                 this.toggleDebugWeb(isOn)
               }
             })
-            // 无已选证书错误类型时，先展示风险确认。
+            SettingCheckRow({
+              rowLabel: $r('app.string.disable_custom_tabs'), searchId: 'ssi_z_7',
+              rowDesc: $r('app.string.disable_custom_tabs_desc'),
+              labelFontSize: 14,
+              secondaryTextSpacing: 0,
+              isChecked: this.settings.disableCustomTabs,
+              onCheckRow: (isOn: boolean): void => {
+                this.settings.setDisableCustomTabs(isOn)
+              }
+            })
             SettingNavRow({
               rowLabel: $r('app.string.ignore_ssl_warning'), searchId: 'ssi_z_6',
-              rowValue: $r('app.string.orig_yx'),
+              rowDesc: $r('app.string.orig_yx'),
+              secondaryTextSpacing: 0,
               onTapRow: () => {
                 this.onSslRowTap()
               }
@@ -127,7 +139,7 @@ export struct SettingsAdvancedPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
-.id('searchScroll_SettingsAdvancedPage')
+        .id('searchScroll_SettingsAdvancedPage')
       }
       .width('100%')
       .height('100%')
@@ -135,46 +147,15 @@ export struct SettingsAdvancedPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        // 未提交：按结算时长与五次方曲线回弹
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_SettingsAdvancedPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -184,8 +165,8 @@ export struct SettingsAdvancedPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -196,11 +177,7 @@ export struct SettingsAdvancedPage {
       showViaConfirm(this.getUIContext(), {
         title: $r('app.string.allow_web_debug'),
         message: $r('app.string.orig_a1o'),
-        confirm: {
-          value: $r('app.string.confirm'),
-          action: () => {
-          }
-        }
+        confirm: { value: $r('app.string.confirm') }
       })
     }
   }
@@ -245,93 +222,67 @@ export struct SettingsAdvancedPage {
     this.sslDialogId = -1
   }
 
-  // ±24dp、280ms、×2 反转的水平抖动
-  private shakeSslConfirm(): void {
-    this.getUIContext().keyframeAnimateTo({ iterations: 2 }, [
-      { duration: 70, curve: Curve.Linear, event: () => { this.sslConfirmShake = -24 } },
-      { duration: 70, curve: Curve.Linear, event: () => { this.sslConfirmShake = 24 } },
-      { duration: 70, curve: Curve.Linear, event: () => { this.sslConfirmShake = -12 } },
-      { duration: 70, curve: Curve.Linear, event: () => { this.sslConfirmShake = 0 } }
+  // 0→24vp→0，每轮 280ms，共三轮
+  private shakeSslAcknowledgement(): void {
+    this.getUIContext().keyframeAnimateTo({ iterations: 3 }, [
+      { duration: 140, curve: BEZIER_0202_CURVE, event: () => { this.sslAckShake = 24 } },
+      { duration: 140, curve: BEZIER_0202_CURVE, event: () => { this.sslAckShake = 0 } }
     ])
   }
 
   @Builder
   SslDialog() {
-    Column() {
-      Text($r('app.string.ignore_ssl_warning'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-        .margin({ bottom: 6 })
-      Text($r('app.string.orig_n_'))
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .lineHeight(21)
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      // 复选框默认不勾
-      Row({ space: 12 }) {
-        Checkbox()
-          .select(this.sslAck)
-          .selectedColor($r('app.color.accent'))
-          .onChange((value: boolean) => {
-            this.sslAck = value
+    ViaStandardDialog({ title: $r('app.string.ignore_ssl_warning') }) {
+      Column() {
+        Scroll() {
+          Text($r('app.string.orig_n_'))
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .lineHeight(21)
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        }
+        .constraintSize({ maxHeight: '50%' })
+        Row({ space: 12 }) {
+          SettingCheckControl({
+            isChecked: this.sslAck,
+            onChange: (checked: boolean): void => { this.sslAck = checked }
           })
-        Text($r('app.string.orig_yw'))
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .layoutWeight(1)
-      }
-      .width('100%')
-      .height(48)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: 16, right: 16 })
-      .onClick(() => {
-        this.sslAck = !this.sslAck
-      })
-      Row() {
-        Blank()
-        Text($r('app.string.cancel'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeSslDialog()
+          Text($r('app.string.orig_yw'))
+            .fontSize(14)
+            .fontColor($r('app.color.fg'))
+            .layoutWeight(1)
+        }
+        .width('100%')
+        .constraintSize({ minHeight: 48 })
+        .alignItems(VerticalAlign.Center)
+        .padding({ left: 16, right: 16 })
+        .onClick((): void => {
+          this.sslAck = !this.sslAck
+        })
+        .translate({ x: this.sslAckShake })
+        Row() {
+          Blank().layoutWeight(1)
+          UiaDialogButton({
+            label: $r('app.string.cancel'),
+            onAction: (): void => this.closeSslDialog()
           })
-        Text($r('app.string.confirm'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .translate({ x: this.sslConfirmShake })
-          .onClick(() => {
-            // 未勾选复选框时确认钮只执行抖动（24dp/280ms ×2 反转），不跳页。
-            if (!this.sslAck) {
-              this.shakeSslConfirm()
-              return
+          UiaDialogButton({
+            label: $r('app.string.confirm'),
+            onAction: (): void => {
+              if (!this.sslAck) {
+                this.shakeSslAcknowledgement()
+                return
+              }
+              this.closeSslDialog()
+              this.openSslWhitelist()
             }
-            // 确认后跳 SSL 白名单页，不写任何设置值（掩码只由白名单页写入）
-            this.closeSslDialog()
-            this.openSslWhitelist()
           })
+        }
+        .width('100%')
+        .margin({ top: 12 })
       }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
     }
-    .width('100%')
-    .constraintSize({ maxWidth: 300 })
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 }
 

@@ -1,13 +1,11 @@
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { dialogTransition } from '../common/Transitions'
+import { ViaStandardDialog, dialogActions } from '../components/ViaStandardDialog'
 import { SettingCheckRow, SettingNavRow } from '../components/SettingRows'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
 const LAYOUT_TRADITIONAL: number = 0
 const LAYOUT_TOOLBAR_TOP: number = 1
@@ -109,9 +107,8 @@ const ADDRESS_CONTENT_OPTIONS: OptionItem[] = [
 export struct SettingsToolbarPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local layoutDialogId: number = -1
   @Local autoHideDialogId: number = -1
   @Local addressContentDialogId: number = -1
@@ -121,12 +118,12 @@ export struct SettingsToolbarPage {
   @Local pickerValue: number = 0
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.toolbar_settings'),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -187,7 +184,7 @@ export struct SettingsToolbarPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             // 首项：真实工具栏布局预览
@@ -267,45 +264,15 @@ export struct SettingsToolbarPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_SettingsToolbarPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -315,8 +282,8 @@ export struct SettingsToolbarPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -510,25 +477,15 @@ export struct SettingsToolbarPage {
 
   @Builder
   ActionPicker() {
-    // 弹窗卡：18dp 圆角 + 1dp 描边 + dialog_bg，
-    // 标题 16sp 粗体（「选择行为」），
-    // 分组标题（14sp bold，强调色），
-    // 选项行（14sp，上下 20dp/左右 16dp padding，按压底 #30808080）
-    Column() {
-      Text($r('app.string.toolbar_action_title'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.dialog_text'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-
+    ViaStandardDialog({
+      title: $r('app.string.toolbar_action_title'),
+      actions: dialogActions((): void => this.closeActionPicker(), (): void => this.saveActionPicker(),
+        $r('app.string.save'))
+    }) {
       Scroll(this.scroller) {
         Column() {
           this.ActionRow(0)
           ForEach(ACTION_GROUPS, (group: ActionGroup) => {
-            // a6/m 分组标题：14sp bold attr a7，margin 左16 右16 上12 下4
             Text(this.resourceText(group.titleKey, group.titleKey))
               .fontSize(14)
               .fontWeight(FontWeight.Bold)
@@ -545,39 +502,7 @@ export struct SettingsToolbarPage {
       .width('100%')
       .constraintSize({ maxHeight: 400 })
       .scrollBar(BarState.Auto)
-
-      // 底部按钮行：确认写入 + 取消。
-      // 动作选择器只有一个确认按钮（点它才写入并返回），
-      // 文案即「保存」，绝不是「重置」——重置语义会把用户已选动作直接丢弃。
-      Row() {
-        Text($r('app.string.cancel'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeActionPicker()
-          })
-        Text($r('app.string.save'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.saveActionPicker()
-          })
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.End)
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   @Builder
@@ -772,18 +697,7 @@ export struct SettingsToolbarPage {
   // 文案 始终/滑动/点击；选中高亮 accent，未选中 icon 色；点击保存并关闭
   @Builder
   AutoHidePicker() {
-    // 中心弹窗卡 + 三个手机示意图（50×90dp 圆角6dp 1dp描边），
-    // 选中 accent、未选中 icon 色；点击立即保存关闭
-    Column() {
-      Text($r('app.string.auto_hide_toolbar'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.dialog_text'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-
+    ViaStandardDialog({ title: $r('app.string.auto_hide_toolbar') }) {
       Row() {
         ForEach(AUTO_HIDE_OPTIONS, (option: OptionItem) => {
           Column() {
@@ -805,12 +719,6 @@ export struct SettingsToolbarPage {
       }
       .width('100%')
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 16 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   // 手机轮廓示意图（50×90，圆角 6，1dp 描边）
@@ -872,16 +780,7 @@ export struct SettingsToolbarPage {
     if (kind === 1) {
       this.AutoHidePicker()
     } else {
-      Column() {
-        Text(this.dialogTitle(kind))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.dialog_text'))
-          .maxLines(1)
-          .width('100%')
-          .padding({ top: 8, bottom: 8 })
-          .margin({ left: 16, right: 16, bottom: 6 })
-
+      ViaStandardDialog({ title: this.dialogTitle(kind) }) {
         if (kind === 3) {
           Text($r('app.string.tab_bar_need_layout'))
             .fontSize(14)
@@ -918,12 +817,6 @@ export struct SettingsToolbarPage {
           })
         }, (option: OptionItem) => `${kind}-${option.value}`)
       }
-      .width('100%')
-      .padding({ top: 12, bottom: 12 })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .transition(dialogTransition())
     }
   }
 

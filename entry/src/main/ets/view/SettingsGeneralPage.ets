@@ -10,15 +10,13 @@ import { BrowserDb } from '../common/Database'
 import { BackupManager } from '../common/Backup'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { dialogTransition } from '../common/Transitions'
-import { UiaDialogButton } from '../components/UiaDialogButton'
-import { ViaStandardDialog, ViaStandardDialogAction, ViaStandardDialogItem } from '../components/ViaStandardDialog'
+import { ViaStandardDialog, ViaStandardDialogAction, ViaDialogInput, dialogActions } from '../components/ViaStandardDialog'
+import { clearDataChecks, clearDataItems, clearDataMask } from '../components/ClearDataOptions'
 import { clearAllCache } from '../common/DiskCleaner'
+import { sslSession } from '../common/SslWhitelist'
 import { pruneScriptCaches } from '../common/GmRuntime'
 
 @ComponentV2
@@ -26,17 +24,16 @@ export struct SettingsGeneralPage {
   private settings: AppSettings = AppSettings.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.general'),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -94,16 +91,10 @@ export struct SettingsGeneralPage {
     consumeSearchTarget(this.getUIContext(), params, host, 'searchScroll_SettingsGeneralPage', 'searchRoot_SettingsGeneralPage')
   }
 
-  private reboundSettingsSwipe(duration: number): void {
-    this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-      this.slideOffset = '0'
-    })
-  }
-
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             SettingNavRow({ rowLabel: $r('app.string.sync'), searchId: 'ssi_b4_26', rowValue: this.syncLabel(), onTapRow: () => {
@@ -222,38 +213,15 @@ export struct SettingsGeneralPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        if (this.settingsEdgeBackTracker.onPanEnd(event)) {
-          this.navPathStack.pop()
-          return
-        }
-        this.reboundSettingsSwipe(this.settingsEdgeBackTracker.settleDuration(false, event.velocityX))
-      })
-      .onActionCancel((): void => {
-        this.reboundSettingsSwipe(this.settingsEdgeBackTracker.onPanCancel())
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_SettingsGeneralPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.bindAppBar()
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
     })
@@ -263,8 +231,8 @@ export struct SettingsGeneralPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -452,15 +420,11 @@ export struct SettingsGeneralPage {
     this.listDialogId = -1
   }
 
-  // 退出时清除数据多选，位表 [1,4,64,8,16,32]（表单数据位2已移除）
-  @Local clearOnExitChecks: boolean[] = [false, false, false, false, false, false]
+  @Local clearOnExitChecks: boolean[] = []
   private clearOnExitDialogId: number = -1
 
   private pickClearOnExit(): void {
-    const mask = this.settings.clearOnExit
-    for (let i = 0; i < CLEAR_ON_EXIT_ITEMS.length; i++) {
-      this.clearOnExitChecks[i] = (mask & CLEAR_ON_EXIT_BITS[i]) !== 0
-    }
+    this.clearOnExitChecks = clearDataChecks(this.settings.clearOnExit)
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
       builder: (): void => {
@@ -479,80 +443,16 @@ export struct SettingsGeneralPage {
   }
 
   @Builder
-  ClearOnExitItem(label: string, index: number) {
-    // 16dp 圆形复选框在左，drawablePadding 24，14sp 文字，padV 12、padH 16
-    Row({ space: 24 }) {
-      Circle({ width: 16, height: 16 })
-        .fill(this.clearOnExitChecks[index] ? $r('app.color.accent') : Color.Transparent)
-        .stroke(this.clearOnExitChecks[index] ? Color.Transparent : $r('app.color.dialog_border'))
-        .strokeWidth(2)
-      Text(label)
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .onClick(() => {
-      this.clearOnExitChecks[index] = !this.clearOnExitChecks[index]
-    })
-  }
-
-  @Builder
   ClearOnExitDialog() {
     ViaStandardDialog({
       title: $r('app.string.orig_dr'),
-      items: this.clearOnExitDialogItems(),
-      actions: this.clearOnExitDialogActions(),
-      selectable: true
-    }) {
-      Column() {}
-    }
-  }
-
-  private clearOnExitDialogItems(): ViaStandardDialogItem[] {
-    const items: ViaStandardDialogItem[] = []
-    for (let i = 0; i < CLEAR_ON_EXIT_ITEMS.length; i++) {
-      const item = new ViaStandardDialogItem()
-      item.label = CLEAR_ON_EXIT_ITEMS[i]
-      item.selected = this.clearOnExitChecks[i]
-      item.action = (): void => {
-        this.clearOnExitChecks[i] = !this.clearOnExitChecks[i]
-      }
-      items.push(item)
-    }
-    return items
-  }
-
-  private clearOnExitDialogActions(): ViaStandardDialogAction[] {
-    const actions: ViaStandardDialogAction[] = []
-    const cancel = new ViaStandardDialogAction()
-    cancel.label = $r('app.string.cancel')
-    cancel.action = (): void => {
-      this.closeClearOnExitDialog()
-    }
-    actions.push(cancel)
-    const confirm = new ViaStandardDialogAction()
-    confirm.label = $r('app.string.confirm')
-    confirm.action = (): void => {
-      this.saveClearOnExit()
-      this.closeClearOnExitDialog()
-    }
-    actions.push(confirm)
-    return actions
-  }
-
-  private saveClearOnExit(): void {
-    // 「表单数据」位2已从 UI 移除，保留原存储值以保证与安卓端备份互操作
-    let mask = this.settings.clearOnExit & 2
-    for (let i = 0; i < CLEAR_ON_EXIT_ITEMS.length; i++) {
-      if (this.clearOnExitChecks[i]) {
-        mask |= CLEAR_ON_EXIT_BITS[i]
-      }
-    }
-    this.settings.setClearOnExit(mask)
+      items: clearDataItems(this.clearOnExitChecks),
+      selectable: true,
+      actions: dialogActions((): void => this.closeClearOnExitDialog(), (): void => {
+        this.settings.setClearOnExit(clearDataMask(this.settings.clearOnExit, this.clearOnExitChecks))
+        this.closeClearOnExitDialog()
+      })
+    })
   }
 
   private closeClearOnExitDialog(): void {
@@ -926,60 +826,26 @@ export struct SettingsGeneralPage {
     return actions
   }
 
-  // 密码输入弹窗：标题「输入密码」+ 正文 + 密码输入框 + 确定/取消；
-  // 输入框：单行 14sp，容器 marginLeft16/right12/top8、底边线 1dp
   @Builder
   PasswordDialog() {
-    Column() {
-      Text($r('app.string.orig_ht'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
+    ViaStandardDialog({
+      title: $r('app.string.orig_ht'),
+      actions: dialogActions((): void => this.closePasswordDialog(), (): void => this.confirmExportPassword())
+    }) {
       Text($r('app.string.orig_hu'))
         .fontSize(14)
         .fontColor($r('app.color.fg'))
         .lineHeight(21)
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      Row() {
-        TextInput({ text: this.passwordInput, placeholder: $r('app.string.orig_ke') })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .placeholderColor($r('app.color.dialog_hint'))
-          .placeholderFont({ size: 14 })
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 0, right: 0 })
-          .height(40)
-          .layoutWeight(1)
-          .onChange((value: string) => {
-            this.passwordInput = value
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 12, top: 8 })
-      .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closePasswordDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          this.confirmExportPassword()
-        } })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
+      ViaDialogInput({
+        placeholderText: $r('app.string.orig_ke'),
+        inputText: this.passwordInput,
+        onInput: (value: string): void => {
+          this.passwordInput = value
+        }
+      })
     }
-    .width(computeDialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   private saveTextFile(fileName: string, content: string): void {
@@ -1405,14 +1271,8 @@ export struct SettingsGeneralPage {
       })
   }
 
-  // 默认选中 = 已存掩码 cleardata2，位表 {1,4,64,8,16,32}（表单数据位2已移除）
-  private static readonly CLEAR_DATA_BITS: number[] = [1, 4, 64, 8, 16, 32]
-
   private confirmClear(): void {
-    const mask = this.settings.clearData2
-    for (let i = 0; i < CLEAR_DATA_ITEMS.length; i++) {
-      this.clearDataSelection[i] = (mask & SettingsGeneralPage.CLEAR_DATA_BITS[i]) !== 0
-    }
+    this.clearDataSelection = clearDataChecks(this.settings.clearData2)
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
       builder: (): void => {
@@ -1430,66 +1290,20 @@ export struct SettingsGeneralPage {
     })
   }
 
-  @Local clearDataSelection: boolean[] = [true, true, false, false, false, false]
+  @Local clearDataSelection: boolean[] = []
   private clearDataDialogId: number = -1
 
   @Builder
-  ClearDataItem(label: string, index: number) {
-    // 16dp 圆形复选框在左，drawablePadding 24，14sp 文字，padV 12、padH 16
-    Row({ space: 24 }) {
-      Circle({ width: 16, height: 16 })
-        .fill(this.clearDataSelection[index] ? $r('app.color.accent') : Color.Transparent)
-        .stroke(this.clearDataSelection[index] ? Color.Transparent : $r('app.color.dialog_border'))
-        .strokeWidth(2)
-      Text(label)
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .onClick(() => {
-      this.clearDataSelection[index] = !this.clearDataSelection[index]
-    })
-  }
-
-  @Builder
   ClearDataDialog() {
-    // 标题「清除数据」+ 已选位多选 + 确定/取消
-    // 布局同款卡片（详见 ExportDataDialog 注释）
-    Column() {
-      Text($r('app.string.clear_data'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      ForEach(CLEAR_DATA_ITEMS, (label: string, index: number) => {
-        this.ClearDataItem(label, index)
-      }, (label: string) => label)
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closeClearDataDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          this.applyClearData()
-          this.closeClearDataDialog()
-        } })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 16, top: 12 })
-    }
-    .width(computeDialogWidthVp())
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    ViaStandardDialog({
+      title: $r('app.string.clear_data'),
+      items: clearDataItems(this.clearDataSelection),
+      selectable: true,
+      actions: dialogActions((): void => this.closeClearDataDialog(), (): void => {
+        this.applyClearData()
+        this.closeClearDataDialog()
+      })
+    })
   }
 
   private closeClearDataDialog(): void {
@@ -1516,6 +1330,7 @@ export struct SettingsGeneralPage {
     const selected = this.clearDataSelection
     // bit1：Http缓存 + 内核缓存目录 + 脚本资源白名单
     if (selected[0]) {
+      sslSession.clear()
       try {
         webview.WebviewController.removeAllCache(true)
       } catch (error) {
@@ -1551,43 +1366,13 @@ export struct SettingsGeneralPage {
     if (selected[5]) {
       clearAllCache(this.getUIContext().getHostContext())
     }
-    // 确认后保存选中掩码，有清除项时 toast「数据已清除」
-    // 「表单数据」位2已从 UI 移除，保留原存储值以保证与安卓端备份互操作
-    let mask = this.settings.clearData2 & 2
-    for (let i = 0; i < CLEAR_DATA_ITEMS.length; i++) {
-      if (selected[i]) {
-        mask |= SettingsGeneralPage.CLEAR_DATA_BITS[i]
-      }
-    }
+    const mask = clearDataMask(this.settings.clearData2, selected)
     this.settings.setClearData2(mask)
     if (mask !== 0) {
       showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_f4')})
     }
   }
 }
-
-// 项与顺序：缓存/历史/关闭的标签页/网页存储/Cookies/应用缓存
-// 鸿蒙端已移除「表单数据」（ArkWeb 无表单自动填充数据），位2仅保留存储语义
-const CLEAR_DATA_ITEMS: string[] = [
-  '缓存',
-  '历史',
-  '关闭的标签页',
-  '网页存储',
-  'Cookies (登录状态)',
-  '应用缓存'
-]
-
-// 退出时清除数据同表，位表 [1,4,64,8,16,32]（表单数据位2已移除）
-const CLEAR_ON_EXIT_ITEMS: string[] = [
-  '缓存',
-  '历史',
-  '关闭的标签页',
-  '网页存储',
-  'Cookies (登录状态)',
-  '应用缓存'
-]
-
-const CLEAR_ON_EXIT_BITS: number[] = [1, 4, 64, 8, 16, 32]
 
 @Builder
 export function SettingsGeneralPageBuilder() {

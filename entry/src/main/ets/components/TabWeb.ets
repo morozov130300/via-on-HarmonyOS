@@ -8,7 +8,7 @@ import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.Ab
 import { webview, WebNetErrorList } from '@kit.ArkWeb'
 import Logger from '../common/Logger'
 import { http } from '@kit.NetworkKit'
-import { shareLink } from '../common/LinkShare'
+import { copyLink, shareLink } from '../common/LinkShare'
 import { fileIo } from '@kit.CoreFileKit'
 import { picker } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
@@ -52,8 +52,8 @@ import { SwipeNavGesture } from '../common/SwipeNavGesture'
 import { SwipeNavIndicator } from './SwipeNavIndicator'
 import lazy { PdfViewerView } from '../view/PdfViewerPage'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
-// SSL 证书警告忽略白名单（ignoredsslwarning 位掩码）
-import { SSL_BIT_UNTRUSTED, SSL_BIT_DATE_INVALID, SSL_BIT_ID_MISMATCH, SSL_BIT_INVALID } from '../common/SslWhitelist'
+import { SslWarning, sslSession } from '../common/SslWhitelist'
+import { showSslWarning } from './SslWarningDialog'
 // 严格 http:// 或 https:// 判定（blocker/jump 守卫，与 DeepLink 共用）
 import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
 // 按档位分发拉起外部应用（openLink/makeCall/startAbility）
@@ -82,22 +82,6 @@ const DESKTOP_ZOOM_JS: string = `
   }
   apply();
   if (document.readyState !== 'complete') window.addEventListener('load', apply, { once: true });
-})();`
-
-// 文档开始时可能还没有解析到 viewport，等 DOM 就绪后再检查一次。
-const FORCE_ZOOM_JS: string = `
-;(function allowZoom() {
-  const meta = document.querySelector('meta[name=viewport]');
-  if (!meta) {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', allowZoom, { once: true });
-    }
-    return;
-  }
-  const content = meta.content.split(',').map(item => item.trim()).filter(item =>
-    item.startsWith('width') || item.startsWith('initial-scale') || item.startsWith('minimum-scale')
-  ).join(',');
-  if (meta.content !== content) meta.setAttribute('content', content);
 })();`
 
 // 媒体类资源扩展名白名单（75 项）
@@ -207,7 +191,7 @@ export struct TabWeb {
   @Local settings: AppSettings = AppSettings.getInstance()
   private adBlocker: AdBlocker = AdBlocker.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
-  private tabStore: TabStore = TabStore.getInstance()
+  @Param tabStore: TabStore = TabStore.getInstance()
   @Local privacyScripts: Array<ScriptItem> = []
   @Computed
   get activeNightMode(): boolean {
@@ -290,6 +274,7 @@ export struct TabWeb {
   }
 
   aboutToDisappear(): void {
+    sslSession.detach(this.tab.id)
     this.tab.pageText.cancel()
     this.documents.clear()
     this.documentCommands.clear()
@@ -884,7 +869,8 @@ export struct TabWeb {
         .databaseAccess(true)
         .fileAccess(true)
         .zoomAccess(true)
-        .multiWindowAccess(true)
+        .forceEnableZoom(this.settings.forceZoom && !this.tab.isHomeShown())
+        .multiWindowAccess(this.tabStore.closeCustomTab === undefined)
         .imageAccess(this.imageAllowedNow())
         // ArkWeb 自动填充由系统密码保险箱提供；管理页面保持独立实现。
         .enableAutoFill(true)
@@ -994,6 +980,7 @@ export struct TabWeb {
           // onPageEnd 的 syncThemeColor 落定（页尾读 meta）。
           if (event.data.isMainFrame() && isStrictHttp(url)) {
             Logger.info('WebNavigation', `allow main-frame navigation url=${url}`)
+            sslSession.cancelTab(this.tab.id)
             setTimeout((): void => {
               this.applyUa(url)
             }, 0)
@@ -1003,10 +990,13 @@ export struct TabWeb {
           return false
         })
         .onControllerAttached(() => {
+          sslSession.attach(this.tab.id, this.tab.controller)
           this.tab.prepareNavigation = (url: string): void => {
+            sslSession.cancelTab(this.tab.id)
             this.applyUa(url)
           }
           this.tab.prepareBackNavigation = (url: string): void => {
+            sslSession.cancelTab(this.tab.id)
             this.applyBackForwardCache(url)
           }
           this.setupSchemeHandler()
@@ -1277,16 +1267,11 @@ export struct TabWeb {
             }
           })
         })
-        // 仅接受用户明确选中的类型，无法识别的错误保持拒绝。
-        .onSslErrorEventReceive((event: OnSslErrorEventReceiveEvent) => {
-          const bits: number = this.sslBitsOf(event.error)
-          const mask: number = this.settings.sslWarningMask
-          // (mask & bits) == bits 才放行；bits 为 0（无法识别）时不放行
-          if (bits !== 0 && (mask & bits) === bits) {
-            event.handler.handleConfirm()
-            return
-          }
-          event.handler.handleCancel()
+        // 每个请求只有一个处理入口，证书解析与用户交互共享同一份待处理记录。
+        .onSslErrorEvent((event: SslErrorEvent): void => {
+          const ui = this.getUIContext()
+          sslSession.request(event, this.tab.id, (): number => this.settings.sslWarningMask,
+            (warning: SslWarning): (() => void) => showSslWarning(ui, warning))
         })
         // 站点 geoMode / 全局 geoAskFirst 分流：禁止→立即拒绝；允许→直接放行+系统定位权限；
         // 其余→弹「允许网站访问地理位置」询问框，勾选「不再询问」写入网站设定
@@ -1635,7 +1620,7 @@ export struct TabWeb {
           .backgroundColor($r('app.color.surface'))
           .fontColor($r('app.color.fg'))
           .onClick(() => {
-            TabStore.getInstance().gotoHome()
+            this.tabStore.gotoHome()
           })
       }
     }
@@ -2082,22 +2067,6 @@ export struct TabWeb {
     return [0, 0]
   }
 
-  private sslBitsOf(error: SslError): number {
-    if (error === SslError.Untrusted) {
-      return SSL_BIT_UNTRUSTED
-    }
-    if (error === SslError.DateInvalid) {
-      return SSL_BIT_DATE_INVALID
-    }
-    if (error === SslError.HostMismatch) {
-      return SSL_BIT_ID_MISMATCH
-    }
-    if (error === SslError.Invalid) {
-      return SSL_BIT_INVALID
-    }
-    return 0
-  }
-
   // 指示层复位：取消动画、alpha=1、
   // translationX=0、隐藏（复位语义已并入 SwipeNavGesture 回调与手势回调，见上）
   // 取 URL 路径扩展名（忽略查询串），判断是否 pdf
@@ -2268,10 +2237,10 @@ export struct TabWeb {
     this.tab.networkLogSequence = this.tab.networkLogSequence + 1
     this.tab.networkLogs.push(new NetworkLogEntry(this.tab.networkLogSequence, url, resourceType,
       isMedia, blocked, Date.now()))
-    // 媒体类资源同步进嗅探列表（地址栏图标/图标点击用，与日志同源）
-    if (isMedia && this.tab.sniffedMedia.indexOf(url) < 0) {
-      const next: string[] = this.tab.sniffedMedia.slice()
-      next.push(url)
+    // 地址栏和菜单共用去重列表，最近一次请求排在最前。
+    if (isMedia && this.tab.sniffedMedia[0] !== url) {
+      const next = this.tab.sniffedMedia.filter((item: string): boolean => item !== url)
+      next.unshift(url)
       this.tab.sniffedMedia = next
     }
   }
@@ -2439,7 +2408,7 @@ export struct TabWeb {
     this.db.addHistory(title, url).catch((error: BusinessError) => {
       console.error(`add history failed: ${error.message}`)
     })
-    TabStore.getInstance().snapshot(this.settings)
+    this.tabStore.snapshot(this.settings)
   }
 
   // 统一上下文菜单（普通网页分支）：
@@ -2614,7 +2583,7 @@ export struct TabWeb {
     if (link !== '') {
       // 复制链接 / 分享 / 二维码
       candidates.push(new CtxMenuEntry(3, $r('app.string.copy_link'), (): void => {
-        this.copyLink(link)
+        copyLink(this.getUIContext(), link)
       }))
       candidates.push(new CtxMenuEntry(31, $r('app.string.share'), (): void => {
         shareLink(() => this.getUIContext(), link)
@@ -2965,15 +2934,6 @@ export struct TabWeb {
     })
   }
 
-  private copyLink(link: string): void {
-    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link)
-    pasteboard.getSystemPasteboard().setData(data).then(() => {
-      showViaToastOptions(this.getUIContext(), { message: $r('app.string.link_copied')})
-    }).catch(() => {
-      console.error('copy link failed')
-    })
-  }
-
   private downloadLink(link: string): void {
     // 下载链接与网页下载同走确认弹层
     const pageUa = this.settings.uaForHost(hostOf(this.tab.url)) ?? ''
@@ -3254,18 +3214,10 @@ export struct TabWeb {
     return js
   }
 
-  @Monitor('settings.forceZoom')
-  onForceZoomChange(): void {
-    this.refreshPrivacyScripts(this.tab.url)
-  }
-
   private refreshPrivacyScripts(url: string): void {
     // 桥 JS 始终在文档开始注入，隐私脚本按需拼接；
     // 自定义字体同样在文档开始注入，首帧即按所选字体渲染
     let script = this.buildPrivacyScript(url) + DOCUMENT_BRIDGE_JS
-    if (this.settings.forceZoom) {
-      script += FORCE_ZOOM_JS
-    }
     if (this.settings.uiFont !== '') {
       script += CUSTOM_FONT_JS.replace('__PATH__', `/${encodeURIComponent(this.settings.uiFont)}`)
     }
@@ -3279,11 +3231,9 @@ export struct TabWeb {
       return
     }
     let js = this.buildPrivacyScript(url)
-    if (this.settings.forceZoom) {
-      const host = hostOf(url)
-      const desktop = host !== '' && host !== 'music.163.com' && host !== 'taobao.com' &&
-        this.settings.siteDesktopEnabled(host)
-      js += desktop ? DESKTOP_ZOOM_JS : FORCE_ZOOM_JS
+    const host = hostOf(url)
+    if (host !== '' && host !== 'music.163.com' && host !== 'taobao.com' && this.settings.siteDesktopEnabled(host)) {
+      js += DESKTOP_ZOOM_JS
     }
     if (js !== '') {
       this.tab.controller.runJavaScript(js).catch(() => {

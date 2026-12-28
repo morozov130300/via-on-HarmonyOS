@@ -1,7 +1,6 @@
 import { common, Want } from '@kit.AbilityKit'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 
 interface LicenseEntry {
   name: string
@@ -39,90 +38,73 @@ const LICENSES: LicenseEntry[] = [
 @ComponentV2
 export struct LicensePage {
   private navPathStack: NavPathStack = new NavPathStack()
-  // 滑动返回（每个页面包一层可滑容器）
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
 
   build() {
     NavDestination() {
-      Scroll() {
-        Column() {
-          ForEach(LICENSES, (entry: LicenseEntry) => {
-            Row() {
-              Text(entry.name)
-                .fontSize(15)
-                .fontColor($r('app.color.fg'))
-                .maxLines(1)
-                .layoutWeight(1)
-              Text(entry.license)
-                .fontSize(13)
-                .fontColor($r('app.color.fg_secondary'))
-                .maxLines(1)
-            }
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 13, bottom: 13 })
-            .alignItems(VerticalAlign.Center)
-            // 点击每行打开对应开源项目 URL
-            .onClick(() => {
-              // 点击每行打开对应开源项目 URL（工程内既有 Want 写法）
-              const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-              const want: Want = {
-                action: 'ohos.want.action.viewData',
-                entities: ['entity.system.browsable'],
-                uri: entry.url
-              }
-              context.startAbility(want).catch(() => {})
-            })
-          }, (entry: LicenseEntry) => entry.name)
-        }
-        .width('100%')
+      Column() {
+        AppBarHeader({ bar: this.pageBar })
+        this.Licenses()
       }
       .width('100%')
       .height('100%')
-      .align(Alignment.Top)
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .gestureModifier(this.pageMotion)
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
     })
-    .title($r('app.string.open_source_license'))
+    .onWillAppear(() => {
+      this.pageBar.apply({ title: $r('app.string.open_source_license'), onBack: () => { this.navPathStack.pop() } })
+    })
+    .onDisAppear(() => {
+      this.pageMotion.detach()
+    })
+  }
+
+  @Builder
+  Licenses() {
+    Scroll() {
+      Column() {
+        ForEach(LICENSES, (entry: LicenseEntry) => {
+          Row() {
+            Text(entry.name)
+              .fontSize(15)
+              .fontColor($r('app.color.fg'))
+              .maxLines(1)
+              .layoutWeight(1)
+            Text(entry.license)
+              .fontSize(13)
+              .fontColor($r('app.color.fg_secondary'))
+              .maxLines(1)
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+          .alignItems(VerticalAlign.Center)
+          // 点击每行打开对应开源项目 URL
+          .onClick(() => {
+            // 点击每行打开对应开源项目 URL（工程内既有 Want 写法）
+            const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+            const want: Want = {
+              action: 'ohos.want.action.viewData',
+              entities: ['entity.system.browsable'],
+              uri: entry.url
+            }
+            context.startAbility(want).catch(() => {})
+          })
+        }, (entry: LicenseEntry) => entry.name)
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .align(Alignment.Top)
   }
 }
 

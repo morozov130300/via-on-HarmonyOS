@@ -9,8 +9,70 @@ export class ViaStandardDialogItem {
 }
 
 export class ViaStandardDialogAction {
-  label: ResourceStr = ''
-  action: () => void = (): void => {}
+  label: ResourceStr
+  action: () => void
+
+  constructor(label: ResourceStr = '', action: () => void = (): void => {}) {
+    this.label = label
+    this.action = action
+  }
+}
+
+export function dialogActions(onCancel: () => void, onConfirm: () => void,
+  confirmLabel: ResourceStr = $r('app.string.confirm')): ViaStandardDialogAction[] {
+  return [
+    new ViaStandardDialogAction($r('app.string.cancel'), onCancel),
+    new ViaStandardDialogAction(confirmLabel, onConfirm)
+  ]
+}
+
+// 单选传当前下标，多选传各行的勾选状态。
+export function dialogSelectionItems(labels: ResourceStr[], selected: number | boolean[],
+  onSelect: (index: number) => void): ViaStandardDialogItem[] {
+  const items: ViaStandardDialogItem[] = []
+  for (let i = 0; i < labels.length; i++) {
+    const item = new ViaStandardDialogItem()
+    item.label = labels[i]
+    item.selected = typeof selected === 'number' ? i === selected : selected[i]
+    item.action = (): void => onSelect(i)
+    items.push(item)
+  }
+  return items
+}
+
+@ComponentV2
+export struct ViaDialogInput {
+  @Param @Require inputText: string
+  @Param @Require placeholderText: ResourceStr
+  @Param description: ResourceStr = ''
+  @Event onInput: (text: string) => void = (_text: string): void => {}
+
+  build() {
+    Column() {
+      if (this.description !== '') {
+        Text(this.description)
+          .fontSize(14)
+          .fontColor($r('app.color.fg_secondary'))
+          .width('100%')
+          .padding({ right: 4, bottom: 4 })
+      }
+      TextInput({ placeholder: this.placeholderText, text: this.inputText })
+        .fontSize(14)
+        .fontColor($r('app.color.fg'))
+        .placeholderColor($r('app.color.dialog_hint'))
+        .placeholderFont({ size: 14 })
+        .backgroundColor(Color.Transparent)
+        .padding(0)
+        .width('100%')
+        .height(40)
+        .margin({ top: 8 })
+        .borderRadius(0)
+        .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
+        .onChange((value: string): void => this.onInput(value))
+    }
+    .width('100%')
+    .padding({ left: 16, right: 12 })
+  }
 }
 
 @ComponentV2
@@ -18,12 +80,15 @@ export struct ViaStandardDialog {
   @Param title: ResourceStr = ''
   @Param items: ViaStandardDialogItem[] = []
   @Param actions: ViaStandardDialogAction[] = []
-  // ep 左槽按钮（layout/t.xml 按钮行最左侧 TextView，visibility=gone，需要时传入）
+  // 可选的左侧操作，例如删除站点例外。
   @Param leadingAction: ViaStandardDialogAction | null = null
   @Param selectable: boolean = false
   @Param message: ResourceStr = ''
   @Param maxListHeight: number = 384
-  @BuilderParam content: () => void
+  @BuilderParam content: () => void = this.emptyContent
+
+  @Builder
+  emptyContent() {}
 
   build() {
     Column() {
@@ -39,7 +104,6 @@ export struct ViaStandardDialog {
           .margin({ bottom: 6 })
       }
       if (this.message !== '') {
-        // f9：padding 16/8（t.xml），style a6 14sp
         Text(this.message)
           .fontSize(14)
           .fontColor($r('app.color.fg'))
@@ -69,7 +133,8 @@ export struct ViaStandardDialog {
               .onClick(() => {
                 entry.action()
               })
-            }, (entry: ViaStandardDialogItem) => `${entry.label}_${entry.selected ? 1 : 0}`)
+            }, (entry: ViaStandardDialogItem, index: number) =>
+              `${index}_${typeof entry.label === 'string' ? entry.label : entry.label.id}_${entry.selected ? 1 : 0}`)
           }
           .width('100%')
         }
@@ -77,8 +142,7 @@ export struct ViaStandardDialog {
         .width('100%')
       }
       this.content()
-      // 按钮行（t.xml：gravity end，ep 左槽 + Space(weight 1) + eo/eq，行本身无 margin）；
-      // 行前 Space 12 无条件存在，无任何按钮时保留为底部 12dp 留白
+      // 没有按钮时保留 12vp 底部留白。
       if (this.actions.length > 0 || this.leadingAction !== null) {
         Row() {
           if (this.leadingAction !== null) {

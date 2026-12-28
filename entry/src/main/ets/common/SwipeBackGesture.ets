@@ -1,14 +1,6 @@
-import { curves } from '@kit.ArkUI'
-import { display } from '@kit.ArkUI'
+import { curves, display } from '@kit.ArkUI'
 
-// 滑动返回容器 + ViewDragHelper 移植。
-//
-// 参数（所有页面的统一挂载点）：
-//   setEdgeSize(-2)               → 可起手区域 = 整屏宽
-//   setScrollThresholdSize(200dp) → 提交阈值 = min(200dp / 宽, 0.46)
-//   l(parent, 0.18f)              → 触摸 slop 放大 1/0.18 = 8dp / 0.18 ≈ 44dp
-//   dim 默认 64/255               → 露出区蒙层 α = 64/255 × (1 - progress)
-//   setEdgeOrientation(LTR ? 1 : 2) → 仅右滑（左边界钳制）
+// 整屏可起手，向右拖动时露出上一级，蒙层随进度减淡。
 //
 // 松手判定：
 //   progress > 阈值 → 提交；否则 vx > 300px/s 且 vx > |vy| 且 progress > 阈值 × 2/5 → 提交。
@@ -22,9 +14,7 @@ export const VIEW_DRAG_CURVE: ICurve = curves.customCurve((t: number): number =>
   return x * x * x * x * x + 1
 })
 
-// getScaledTouchSlop / 0.18（8dp → ≈44dp）
-const TOUCH_SLOP_VP: number = 44
-// setScrollThresholdSize(h(context, 200.0f))
+export const TOUCH_SLOP_VP: number = 44
 const THRESHOLD_SIZE_VP: number = 200
 // 阈值比例 = min(阈值 / 宽, 0.46)，0.46 为上限
 const THRESHOLD_MAX: number = 0.46
@@ -79,7 +69,7 @@ export class SwipeBackGesture {
     return this.prog
   }
 
-  // ViewDragHelper 在 ACTION_DOWN 只重置状态
+  // 按下只重置状态
   onDown(): void {
     this.dragging = false
     this.prog = 0

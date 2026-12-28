@@ -3,10 +3,8 @@ import { AppSettings } from '../common/Settings'
 import { IMAGE_SEARCH_ENGINES } from '../common/ImageSearch'
 import { SearchEngineDef } from '../common/SearchEngines'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { AppBar, AppBarHeader } from '../components/AppBar'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { SettingCheckRow } from '../components/SettingRows'
 import { ctxMenuIcon, ctxMenuIdOfSettings, ctxMenuSkinName } from '../components/ContextMenuPopup'
 
@@ -68,12 +66,11 @@ const LP_SEARCH_IDS: Record<string, string> = {
 export struct SettingsLongPressPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.customize_long_press_menu'),
       // AppBar 右上「重置」，弹确认框后恢复默认（仅隐藏 保存图片）
       rightText: $r('app.string.reset'),
@@ -83,7 +80,7 @@ export struct SettingsLongPressPage {
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -144,7 +141,7 @@ export struct SettingsLongPressPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
         Column() {
           ForEach(LONG_PRESS_ENTRIES, (entry: LongPressEntry) => {
@@ -187,46 +184,15 @@ export struct SettingsLongPressPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_SettingsLongPressPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场动画：页面推入自右滑入、返回自左滑出，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -236,8 +202,8 @@ export struct SettingsLongPressPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 

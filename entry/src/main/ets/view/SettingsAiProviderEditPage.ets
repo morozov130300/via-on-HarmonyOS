@@ -6,10 +6,8 @@ import { pasteboard } from '@kit.BasicServicesKit'
 import { CopilotStore, AiBackend, presetBackend, getKeyLink } from '../common/CopilotStore'
 import { AiEngine, AiChatResult, ChatMsgIn, aiErrorText } from '../common/AiEngine'
 import { TabStore } from '../common/TabStore'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { AppBar, AppBarHeader } from '../components/AppBar'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { UiaIcon } from '../components/UiaIcon'
 
 // AI 服务商编辑页
@@ -21,9 +19,8 @@ export struct SettingsAiProviderEditPage {
   private store: CopilotStore = CopilotStore.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local editing: AiBackend | null = null
   @Local nameDraft: string = ''
   @Local addrDraft: string = ''
@@ -39,7 +36,7 @@ export struct SettingsAiProviderEditPage {
   private editingPreset: boolean = false
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       // 默认标题「新建」，加载到已存服务商（有 id）时改「编辑」
        title: this.editing !== null && this.editing.id !== '' && !this.editingPreset
          ? $r('app.string.ai_edit') : $r('app.string.ai_new_label'),
@@ -54,7 +51,7 @@ export struct SettingsAiProviderEditPage {
       onBack: () => {
         this.handleBack()
       }
-    }, this)
+    })
   }
 
   // 与进入时一致视为未修改（含模型列表变动标记）
@@ -287,7 +284,7 @@ export struct SettingsAiProviderEditPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll() {
           Column() {
             // 名称
@@ -425,44 +422,14 @@ export struct SettingsAiProviderEditPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.handleBack()
-          return
-        }
-        // 未提交：按结算时长与五次方曲线回弹
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
-    .translate({ x: this.slideOffset })
-    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .gestureModifier(this.pageMotion)
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext(),
+        () => this.isBusy || !this.isUnchanged(), () => this.handleBack())
       const param: Object | undefined = ctx.pathInfo.param === undefined ? undefined : ctx.pathInfo.param as Object
       this.load(typeof param === 'string' ? param : '').then(() => {
         this.bindAppBar()
@@ -474,11 +441,11 @@ export struct SettingsAiProviderEditPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
+    .onDisAppear(() => {
       this.verifySerial++
       this.verifyEngine.stop()
       this.keyVisible = false
-      AppBar.maybeHide(this)
+      this.pageMotion.detach()
     })
   }
 

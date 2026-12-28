@@ -33,10 +33,16 @@ export class TabStore {
   // 直接覆盖即为「最后一次关闭生效」，故不引入代次。
   private lastClosedUrl: string = ''
 
-  private constructor() {
-    this.tabs.push(new TabItem(this.nextTabId, false))
-    this.nextTabId = this.nextTabId + 1
-    this.currentIndex = 0
+  readonly closeCustomTab?: (openInBrowser: boolean) => void
+
+  private constructor(initialTab?: TabItem, closeCustomTab?: (openInBrowser: boolean) => void) {
+    this.tabs.push(initialTab ?? new TabItem(this.nextTabId++, false))
+    this.closeCustomTab = closeCustomTab
+  }
+
+  // 临时页与普通标签共用 ID 分配器，独立保存导航状态，不写入恢复快照或最近关闭列表。
+  createCustomTab(url: string, onClose: (openInBrowser: boolean) => void): TabStore {
+    return new TabStore(this.createUrlTab(url), onClose)
   }
 
   static getInstance(): TabStore {
@@ -290,6 +296,10 @@ export class TabStore {
     if (tab.isHomePage()) {
       return false
     }
+    if (this.closeCustomTab) {
+      this.closeCustomTab(false)
+      return true
+    }
     let index = this.currentIndex
     for (let i = 0; i < this.tabs.length; i++) {
       if (this.tabs[i].id === tab.id) {
@@ -373,13 +383,25 @@ export class TabStore {
     return -1
   }
 
-  newTabAt(url: string, background: boolean): boolean {
-    const settings = AppSettings.getInstance()
-    const siteIncognito = this.isIncognitoForUrl(url)
-    const tab = new TabItem(this.nextTabId, siteIncognito)
-    this.nextTabId = this.nextTabId + 1
+  private createUrlTab(url: string): TabItem {
+    const tab = new TabItem(this.nextTabId++, this.isIncognitoForUrl(url))
     tab.initialUrl = url
     tab.url = url
+    return tab
+  }
+
+  newTabAt(url: string, background: boolean): boolean {
+    if (this.closeCustomTab) {
+      if (this.current().isClosed()) {
+        return false
+      }
+      const opened = TabStore.getInstance().newTabAt(url, background)
+      if (opened && !background) {
+        this.closeCustomTab(true)
+      }
+      return opened
+    }
+    const tab = this.createUrlTab(url)
     this.tabs.push(tab)
     if (!background) {
       this.currentIndex = this.tabs.length - 1
@@ -396,12 +418,7 @@ export class TabStore {
   // 目标本加载 "view-source:"+原URL；ArkWeb 未提供 view-source 协议渲染（WebView 族同
   // 限制），故正文由调用方以纯文本 HTML 生成后传入 file:// 地址。
   newTabAtAfterCurrent(url: string): boolean {
-    const settings = AppSettings.getInstance()
-    const siteIncognito = this.isIncognitoForUrl(url)
-    const tab = new TabItem(this.nextTabId, siteIncognito)
-    this.nextTabId = this.nextTabId + 1
-    tab.initialUrl = url
-    tab.url = url
+    const tab = this.createUrlTab(url)
     // 插入到当前标签之后并选中
     const insertAt = Math.min(this.currentIndex + 1, this.tabs.length)
     this.tabs.splice(insertAt, 0, tab)
@@ -650,6 +667,10 @@ export class TabStore {
   }
 
   gotoHome(): void {
+    if (this.closeCustomTab) {
+      this.closeCustomTab(false)
+      return
+    }
     const settings = AppSettings.getInstance()
     const tab = this.current()
     tab.pendingWindow = false
@@ -729,6 +750,9 @@ export class TabStore {
   }
 
   saveSnapshot(settings: AppSettings): void {
+    if (this.closeCustomTab) {
+      return
+    }
     const saved: SavedTab[] = []
     // -1 = 当前标签未入快照（主页/隐身/空白），恢复时选末位
     let activeIndex = -1

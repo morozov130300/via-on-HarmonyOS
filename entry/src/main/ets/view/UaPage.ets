@@ -2,34 +2,28 @@ import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchL
 import { AppSettings } from '../common/Settings'
 import { UA_TABLE, UaDef, uaByKey, CustomUaEntry } from '../common/UaTable'
 import { SettingNavRow, SettingRadioRow, SettingCheckRow } from '../components/SettingRows'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
-import { dialogTransition } from '../common/Transitions'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
+import { ViaStandardDialog, dialogSelectionItems } from '../components/ViaStandardDialog'
 import { ViaListDialog } from '../components/ViaListDialog'
 import { showViaToast } from '../components/ViaToast'
 
-// 浏览器标识页
-// 列表 = 内置 UA（b4.b）+ 自定义 UA 追加；点击单选；长按自定义 → 编辑/删除（m3）
-// 高级分区：电脑模式下的浏览器标识（a12，单选 {默认, Chrome(PC), IE11(PC), macOS} + 自定义，r3）
-//           简化浏览器标识（a13，描述 a14）
+// 浏览器标识列表支持单选，长按自定义标识可编辑或删除。
 @ComponentV2
 export struct UaPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   // 电脑模式下的浏览器标识居中单选弹窗（点击即生效并关闭）
   @Local desktopDialogId: number = -1
   @Local desktopOptions: string[] = []
   @Local desktopChecked: number = -1
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.browser_ua'),
       rightIcon: $r('app.media.uia_skin_ic_add'),
       rightIconName: 'ic_add',
@@ -39,7 +33,7 @@ export struct UaPage {
       onRight: () => {
         this.navPathStack.pushPathByName('uaEditPage', 'new', true)
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -100,13 +94,14 @@ export struct UaPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             ForEach(UA_TABLE, (def: UaDef) => {
               SettingRadioRow({
                 rowLabel: def.label,
                 isSelected: this.settings.uaKey === def.key,
+                compact: false,
                 onTapRow: () => {
                   this.settings.setUaKey(def.key)
                   showViaToast(this.getUIContext(), `已设置 浏览器标识 为 ${def.label}`,
@@ -119,6 +114,7 @@ export struct UaPage {
               SettingRadioRow({
                 rowLabel: entry.title,
                 isSelected: this.isCustomSelected(entry),
+                compact: false,
                 onTapRow: () => {
                   this.settings.setCustomUa(entry.ua)
                   this.settings.setUaKey('custom')
@@ -132,14 +128,16 @@ export struct UaPage {
             }, (entry: CustomUaEntry) => entry.title)
 
             Text($r('app.string.advanced'))
-              .fontSize(13)
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.fg_secondary'))
               .width('100%')
-              .padding({ left: 16, top: 16, bottom: 6 })
+              .padding({ left: 16, top: 12, right: 16, bottom: 4 })
 
             SettingNavRow({
               rowLabel: $r('app.string.orig_a12'), searchId: 'ssi_w7_1',
               rowValue: this.desktopUaLabel(),
+              secondaryTextSpacing: 0,
               onTapRow: () => {
                 this.pickDesktopUa()
               }
@@ -147,6 +145,8 @@ export struct UaPage {
             SettingCheckRow({
               rowLabel: $r('app.string.orig_a13'), searchId: 'ssi_w7_2',
               rowDesc: $r('app.string.orig_a14'),
+              labelFontSize: 14,
+              secondaryTextSpacing: 0,
               isChecked: this.settings.simplifyUa,
               onCheckRow: (isOn: boolean) => {
                 this.settings.setSimplifyUa(isOn)
@@ -165,46 +165,15 @@ export struct UaPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_UaPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场动画：页面推入自右滑入、返回自左滑出，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -214,8 +183,8 @@ export struct UaPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -223,7 +192,7 @@ export struct UaPage {
     return this.settings.uaKey === 'custom' && this.settings.customUa === entry.ua
   }
 
-  // 候选 = 默认/Chrome(PC)/IE11(PC)/macOS + 全部自定义
+  // 电脑模式可使用默认、Windows、macOS 和自定义标识。
   private desktopCandidates(): Array<UaDef | CustomUaEntry> {
     const subsetKeys: string[] = ['default', 'win_chrome', 'win_ie11', 'mac']
     const list: Array<UaDef | CustomUaEntry> = []
@@ -253,8 +222,7 @@ export struct UaPage {
     return UA_TABLE[3].label
   }
 
-  // 单选弹窗：标题「电脑模式下的浏览器标识」
-  // 候选 = d()>0（自定义）∪ {0 默认, -3 Chrome(PC), -4 IE11(PC), -5 macOS}；居中单选，点击即生效
+  // 电脑模式单选弹窗，选中后立即生效。
   private pickDesktopUa(): void {
     const candidates = this.desktopCandidates()
     const options: string[] = []
@@ -295,52 +263,23 @@ export struct UaPage {
 
   @Builder
   DesktopUaDialog() {
-    Column() {
-      Text($r('app.string.orig_a12'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      ForEach(this.desktopOptions, (label: string, index: number) => {
-        // 16dp 圆形复选框 + drawablePadding 24 + 14sp
-        Row({ space: 24 }) {
-          Circle({ width: 16, height: 16 })
-            .fill(this.desktopChecked === index ? $r('app.color.accent') : Color.Transparent)
-            .stroke(this.desktopChecked === index ? Color.Transparent : $r('app.color.dialog_border'))
-            .strokeWidth(2)
-          Text(label)
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-        .onClick(() => {
-          const candidates = this.desktopCandidates()
-          if (index >= 0 && index < candidates.length) {
-            const item = candidates[index]
-            if (item instanceof CustomUaEntry) {
-              this.settings.setDesktopUaKey('custom')
-              this.settings.setDesktopCustomUa(item.ua)
-            } else {
-              this.settings.setDesktopUaKey((item as UaDef).key)
-            }
+    ViaStandardDialog({
+      title: $r('app.string.orig_a12'),
+      selectable: true,
+      items: dialogSelectionItems(this.desktopOptions, this.desktopChecked, (index: number): void => {
+        const candidates = this.desktopCandidates()
+        if (index >= 0 && index < candidates.length) {
+          const item = candidates[index]
+          if (item instanceof CustomUaEntry) {
+            this.settings.setDesktopUaKey('custom')
+            this.settings.setDesktopCustomUa(item.ua)
+          } else {
+            this.settings.setDesktopUaKey((item as UaDef).key)
           }
-          this.closeDesktopUaDialog()
-        })
-      }, (label: string) => label)
-    }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+        }
+        this.closeDesktopUaDialog()
+      })
+    })
   }
 
   private closeDesktopUaDialog(): void {

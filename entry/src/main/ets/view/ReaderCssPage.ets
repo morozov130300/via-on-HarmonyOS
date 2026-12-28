@@ -1,9 +1,7 @@
 import { AppSettings } from '../common/Settings'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { ViaStandardDialog, ViaStandardDialogAction } from '../components/ViaStandardDialog'
 
 // 全屏 EditText 编辑页
@@ -15,16 +13,14 @@ import { ViaStandardDialog, ViaStandardDialogAction } from '../components/ViaSta
 export struct ReaderCssPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  // 滑动返回
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local cssText: string = ''
   @Local savedCss: string = ''
   private unsavedDialogId: number = -1
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.custom_reader_css'),
       rightText: $r('app.string.save'),
       onBack: () => {
@@ -33,7 +29,7 @@ export struct ReaderCssPage {
       onRight: () => {
         this.saveAndExit()
       }
-    }, this)
+    })
   }
 
   private isUnchanged(): boolean {
@@ -120,7 +116,7 @@ export struct ReaderCssPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
 
         // 多行输入框，gravity top，14sp，
         // code=true → 等宽字体，pad 16，hint = N2 文案
@@ -142,45 +138,14 @@ export struct ReaderCssPage {
       .height('100%')
     }
     .backgroundColor($r('app.color.page_bg'))
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .hideTitleBar(true)
-    .translate({ x: this.slideOffset })
-    // 转场动画：页面推入自右滑入、返回自左滑出，
-    // 时长 integer/b=220、accelerate_decelerate —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.savedCss = this.settings.readerCustomCss
       this.cssText = this.savedCss
       this.bindAppBar()
@@ -195,8 +160,8 @@ export struct ReaderCssPage {
       this.onExitRequested()
       return true
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 }

@@ -749,6 +749,70 @@
       "value": "默认"
     },
     {
+      "name": "disable_custom_tabs",
+      "value": "禁用 Custom Tabs"
+    },
+    {
+      "name": "disable_custom_tabs_desc",
+      "value": "跳过第三方应用通过 Custom Tabs 打开链接时的中转页"
+    },
+    {
+      "name": "custom_tab_open_in_uia",
+      "value": "在 Uia 中打开"
+    },
+    {
+      "name": "ssl_untrusted",
+      "value": "证书不受信任"
+    },
+    {
+      "name": "ssl_date_invalid",
+      "value": "证书日期无效"
+    },
+    {
+      "name": "ssl_expired",
+      "value": "证书已过期"
+    },
+    {
+      "name": "ssl_host_mismatch",
+      "value": "证书域名与网站域名不匹配"
+    },
+    {
+      "name": "ssl_not_yet_valid",
+      "value": "证书尚未生效"
+    },
+    {
+      "name": "ssl_invalid",
+      "value": "证书无效"
+    },
+    {
+      "name": "ssl_site_warning",
+      "value": "与 %1$s 的连接不安全。"
+    },
+    {
+      "name": "ssl_proceed",
+      "value": "是否继续？"
+    },
+    {
+      "name": "ssl_remember_session",
+      "value": "本次浏览过程中不再询问"
+    },
+    {
+      "name": "ssl_view_certificate",
+      "value": "查看证书"
+    },
+    {
+      "name": "ssl_certificate_details",
+      "value": "颁发对象\n公用名 (CN)　%1$s\n组织 (O)　%2$s\n组织单位 (OU)　%3$s\n\n颁发者\n公用名 (CN)　%4$s\n组织 (O)　%5$s\n\n有效期\n颁发日期　%6$s\n截止日期　%7$s"
+    },
+    {
+      "name": "ssl_fingerprints",
+      "value": "SHA-256 指纹\n证书\n%1$s\n公钥\n%2$s"
+    },
+    {
+      "name": "ssl_details_unavailable",
+      "value": "无法读取证书详情"
+    },
+    {
       "name": "ignore_ssl_warning",
       "value": "忽略 SSL 证书警告"
     },

@@ -721,6 +721,70 @@
       "value": "Default"
     },
     {
+      "name": "disable_custom_tabs",
+      "value": "Disable Custom Tabs"
+    },
+    {
+      "name": "disable_custom_tabs_desc",
+      "value": "Skip redirect page when third-party apps open links via Custom Tabs"
+    },
+    {
+      "name": "custom_tab_open_in_uia",
+      "value": "Open in Uia"
+    },
+    {
+      "name": "ssl_untrusted",
+      "value": "Certificate is not trusted"
+    },
+    {
+      "name": "ssl_date_invalid",
+      "value": "Date of certificate is invalid"
+    },
+    {
+      "name": "ssl_expired",
+      "value": "Certificate is expired"
+    },
+    {
+      "name": "ssl_host_mismatch",
+      "value": "Domain in certificate does not match the site domain"
+    },
+    {
+      "name": "ssl_not_yet_valid",
+      "value": "Certificate is not yet valid"
+    },
+    {
+      "name": "ssl_invalid",
+      "value": "Certificate is invalid"
+    },
+    {
+      "name": "ssl_site_warning",
+      "value": "The connection to %1$s is not secure."
+    },
+    {
+      "name": "ssl_proceed",
+      "value": "Proceed anyway?"
+    },
+    {
+      "name": "ssl_remember_session",
+      "value": "Don’t ask again for this browsing session"
+    },
+    {
+      "name": "ssl_view_certificate",
+      "value": "View certificate"
+    },
+    {
+      "name": "ssl_certificate_details",
+      "value": "Issued to\nCommon name (CN)  %1$s\nOrganization (O)  %2$s\nOrganizational unit (OU)  %3$s\n\nIssued by\nCommon name (CN)  %4$s\nOrganization (O)  %5$s\n\nValidity\nIssued on  %6$s\nExpires on  %7$s"
+    },
+    {
+      "name": "ssl_fingerprints",
+      "value": "SHA-256 fingerprints\nCertificate\n%1$s\nPublic key\n%2$s"
+    },
+    {
+      "name": "ssl_details_unavailable",
+      "value": "Certificate details are unavailable"
+    },
+    {
       "name": "ignore_ssl_warning",
       "value": "Ignore SSL certificate warnings"
     },

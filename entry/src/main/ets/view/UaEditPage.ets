@@ -2,10 +2,8 @@ import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { AppSettings } from '../common/Settings'
 import { CustomUaEntry, cleanUaInput } from '../common/UaTable'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { AppBar, AppBarHeader } from '../components/AppBar'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
 // 自定义浏览器标识 新建/编辑页
 // 标题=新建/编辑；菜单=保存；返回时未保存 → 提示「修改的内容未保存，是否保存？」[保存并退出/退出]
@@ -14,15 +12,14 @@ import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
 export struct UaEditPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local titleInput: string = ''
   @Local uaInput: string = ''
   @Local isNew: boolean = true
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: this.isNew ? $r('app.string.new_home_fav') : $r('app.string.edit'),
       rightText: $r('app.string.save'),
       onBack: () => {
@@ -31,13 +28,13 @@ export struct UaEditPage {
       onRight: () => {
         this.save()
       }
-    }, this)
+    })
   }
 
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll() {
           Column() {
             TextInput({ placeholder: $r('app.string.content_title'), text: this.titleInput })
@@ -74,43 +71,13 @@ export struct UaEditPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.confirmExit()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、accelerate_decelerate，改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .gestureModifier(this.pageMotion)
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext(), () => !this.isUnchanged(), () => this.confirmExit())
       const param: Object | undefined = ctx.pathInfo.param === undefined ? undefined : ctx.pathInfo.param as Object
       if (typeof param === 'string' && param !== '' && param !== 'new') {
         const entry = this.findEntry(param)
@@ -128,8 +95,8 @@ export struct UaEditPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -141,19 +108,18 @@ export struct UaEditPage {
     return null
   }
 
-  // 内容未变化则直接退出，否则弹确认
-  private confirmExit(): void {
+  private isUnchanged(): boolean {
     if (this.isNew) {
-      if (this.titleInput.trim() === '' && this.uaInput.trim() === '') {
-        this.navPathStack.pop()
-        return
-      }
-    } else {
-      const entry = this.findEntry(this.titleInput)
-      if (entry !== null && entry.title === this.titleInput && entry.ua === this.uaInput) {
-        this.navPathStack.pop()
-        return
-      }
+      return this.titleInput.trim() === '' && this.uaInput.trim() === ''
+    }
+    const entry = this.findEntry(this.titleInput)
+    return entry !== null && entry.title === this.titleInput && entry.ua === this.uaInput
+  }
+
+  private confirmExit(): void {
+    if (this.isUnchanged()) {
+      this.navPathStack.pop()
+      return
     }
     showViaConfirm(this.getUIContext(), {
       title: $r('app.string.ai_unsaved_title'),

@@ -199,8 +199,10 @@ export class ContextMenuState {
   }
 
   hideIfOwner(owner: string): void {
-    if (this.visible && this.owner === owner) {
+    if (this.owner === owner) {
       this.visible = false
+      this.entries = []
+      this.owner = ''
     }
   }
 }

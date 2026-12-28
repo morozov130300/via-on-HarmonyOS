@@ -6,10 +6,8 @@ import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { RuleSubManager, RuleUpdate } from '../common/RuleSubscriptions'
 import { AdBlocker } from '../common/AdBlock'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { AppBar, AppBarHeader } from '../components/AppBar'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -32,12 +30,11 @@ export function relativeUpdateTime(ts: number): string {
 export struct SettingsRuleSubPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   // ForEach 数据源必须是本页可观测状态：settings 是普通成员（非 @Param/@Local），
   // 数组整体替换不会触发本页重建。故页面持有一份镜像，所有增删改后同步回写。
   @Local subs: RuleSubEntry[] = []
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
   @Local updating: boolean = false
   @Local newUrl: string = 'https://'
   @Local editUrl: string = ''
@@ -46,7 +43,7 @@ export struct SettingsRuleSubPage {
   private editDialogId: number = -1
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.orig_jf'),
       rightIcon2: $r('app.media.uia_skin_ic_add'),
       rightIcon2Name: 'ic_add',
@@ -60,13 +57,13 @@ export struct SettingsRuleSubPage {
       onRight2: () => {
         this.pickToAdd()
       }
-    }, this)
+    })
   }
 
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll() {
           Column() {
             Column() {
@@ -148,44 +145,13 @@ export struct SettingsRuleSubPage {
     .backgroundColor(AppSettings.getInstance().isShowSettingsBackground()
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        // 未提交：按结算时长与五次方曲线回弹
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
-    .translate({ x: this.slideOffset })
-    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .gestureModifier(this.pageMotion)
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.syncFromSettings()
       this.bindAppBar()
     })
@@ -197,8 +163,8 @@ export struct SettingsRuleSubPage {
       this.syncFromSettings()
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 

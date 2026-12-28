@@ -157,6 +157,7 @@ export class BackupSettings {
     // bit5(32) 滑动前进后退 / bit3(8) 音量键翻页
     let appflag = 1250
     appflag = BackupSettings.bit(appflag, 4, s.autoSniffButton)
+    appflag = BackupSettings.bit(appflag, 262144, s.disableCustomTabs)
     appflag = BackupSettings.bit(appflag, 32, s.swipeSwitchTab)
     appflag = BackupSettings.bit(appflag, 8, s.volumePageFlip)
 
@@ -1090,6 +1091,7 @@ export class BackupSettings {
       if (typeof st['appflag'] === 'number') {
         const appflag = st['appflag'] as number
         kv['autoSniffButton'] = (appflag & 4) !== 0
+        kv['disableCustomTabs'] = (appflag & 262144) !== 0
         kv['swipeSwitchTab'] = (appflag & 32) !== 0
         kv['volumePageFlip'] = (appflag & 8) !== 0
       }

@@ -2,6 +2,7 @@ import { preferences } from '@kit.ArkData'
 import { homeImageColor, StartupWallpaper } from './HomeImageColor'
 import { hexByte } from './ColorHex'
 import { SSL_SUPPORTED_MASK } from './SslWhitelist'
+import { pendingEntryUrls } from './EntryUrl'
 import { window } from '@kit.ArkUI'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { resourceManager, i18n } from '@kit.LocalizationKit'
@@ -49,7 +50,7 @@ const SYNC_KEYS: string[] = [
   'engineKey', 'customEngineTemplate', 'customEngines', 'searchsuggestion', 'adBlockOn', 'textZoom', 'nightMode2', 'nightFilter', 'nightCss',
   'uaMode', 'customUa', 'noImage', 'homepageMode', 'homeUrl',
   'ruleSubUrl', 'scriptEnabled', 'doNotTrack', 'disableWebRtc', 'doNotSell', 'privacyProxy',
-  'autoSniffButton', 'allowDebugWeb',
+  'autoSniffButton', 'allowDebugWeb', 'disableCustomTabs',
   'homeBgColor', 'homeLogoText', 'homeLogoType', 'homeLogoSize', 'homeLogoStyle',
   'homeLogoWidth', 'homeLogoHeight', 'homeLogoCorner', 'homeBgImage',
   'homeLogoImage', 'homeLogoHtml',
@@ -251,6 +252,7 @@ export class AppSettings {
   @Trace privacyProxy: boolean = false
   @Trace autoSniffButton: boolean = false
   @Trace allowDebugWeb: boolean = false
+  @Trace disableCustomTabs: boolean = false
   @Trace sslWarningMask: number = 0
   // 实验页「开启日志」：WARN/ERROR 级日志追加写入沙箱日志文件（详细开关开启时 DEBUG/INFO 也写）
   @Trace logFileEnabled: boolean = false
@@ -459,7 +461,7 @@ export class AppSettings {
       this.startupFields = preferences.getPreferences(context, 'uia_settings')
         .then(async (store: preferences.Preferences): Promise<SettingsFields> => {
           const fields = new SettingsFields(store)
-          if (!AppStorage.get<string>('uia_launch_url') && !AppStorage.get<boolean>('uia_open_downloads')) {
+          if (pendingEntryUrls.length === 0 && !AppStorage.get<boolean>('uia_open_downloads')) {
             this.startupWallpaper.prepare(fields.readString('homeBgImage', ''), context.filesDir)
           }
           await fields.load()
@@ -565,6 +567,7 @@ export class AppSettings {
       this.privacyProxy = fields.readBoolean('privacyProxy', false)
       this.autoSniffButton = fields.readBoolean('autoSniffButton', false)
       this.allowDebugWeb = fields.readBoolean('allowDebugWeb', false)
+      this.disableCustomTabs = fields.readBoolean('disableCustomTabs', false)
       this.sslWarningMask = (fields.readNumber('ignoredsslwarning', 0)) & SSL_SUPPORTED_MASK
       this.logFileEnabled = fields.readBoolean('logFileEnabled', false)
       this.logFileVerbose = fields.readBoolean('logFileVerbose', false)
@@ -1868,6 +1871,11 @@ export class AppSettings {
   setAllowDebugWeb(on: boolean): void {
     this.allowDebugWeb = on
     this.flushKey('allowDebugWeb', on)
+  }
+
+  setDisableCustomTabs(on: boolean): void {
+    this.disableCustomTabs = on
+    this.flushKey('disableCustomTabs', on)
   }
 
   toggleSslWarning(bit: number): void {

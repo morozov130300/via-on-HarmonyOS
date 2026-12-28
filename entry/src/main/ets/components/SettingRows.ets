@@ -1,14 +1,11 @@
 import { UiaIcon } from './UiaIcon'
 
-function hasText(value: ResourceStr): boolean {
-  return typeof value === 'string' && (value as string) !== ''
-}
-
 @ComponentV2
 export struct SettingNavRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param rowValue: ResourceStr = ''
   @Param rowDesc: ResourceStr = ''
+  @Param secondaryTextSpacing: number = 2
   // 行首图标：22vp 黑色蒙版，与文字间距 12vp，经 UiaIcon 按 fg 色着色
   @Param rowIcon: Resource | null = null
   // 搜索定位行 id（与 SettingsSearchIndex 的 targetId 一致）
@@ -31,19 +28,19 @@ export struct SettingNavRow {
           .fontSize(14)
           .fontColor($r('app.color.fg'))
           .maxLines(1)
-        if (hasText(this.rowValue)) {
+        if (this.rowValue !== '') {
           Text(this.rowValue)
             .fontSize(12)
             .fontColor($r('app.color.fg_secondary'))
             .maxLines(1)
-            .margin({ top: 2 })
+            .margin({ top: this.secondaryTextSpacing })
         }
-        if (hasText(this.rowDesc)) {
+        if (this.rowDesc !== '') {
           Text(this.rowDesc)
             .fontSize(12)
             .fontColor($r('app.color.fg_secondary'))
             .maxLines(3)
-            .margin({ top: 2 })
+            .margin({ top: this.secondaryTextSpacing })
         }
       }
       .layoutWeight(1)
@@ -71,6 +68,7 @@ export struct SettingNavRow {
 export struct SettingRadioRow {
   @Param @Require rowLabel: ResourceStr = ''
   @Param @Require isSelected: boolean = false
+  @Param compact: boolean = true
   // 行文字字体族：空 = 跟随界面默认（系统字体）
   @Param rowFontFamily: string = ''
   @Param searchId: string = ''
@@ -78,8 +76,7 @@ export struct SettingRadioRow {
   @Event onLongPressRow: () => void = () => {}
 
   build() {
-    // 16dp 圆形复选框 + drawablePadding 24 + 文字 14sp；
-    // 选项上下间距 4vp；行高随文字高度自适应
+    // 标准行至少 60vp，紧凑行随文字高度自适应。
     Row({ space: 24 }) {
       Circle({ width: 16, height: 16 })
         .fill(this.isSelected ? $r('app.color.accent') : Color.Transparent)
@@ -93,7 +90,8 @@ export struct SettingRadioRow {
         .maxLines(1)
     }
     .width('100%')
-    .padding({ left: 28, right: 16, top: 4, bottom: 4 })
+    .constraintSize({ minHeight: this.compact ? 0 : 60 })
+    .padding({ left: 28, right: 16, top: this.compact ? 4 : 20, bottom: this.compact ? 4 : 20 })
     .id(this.searchId !== '' ? this.searchId : `settingRadioRow_${this.rowLabel}`)
     .onClick(() => {
       this.onTapRow()
@@ -131,6 +129,8 @@ export struct SettingCheckRow {
   @Param rowIconName: string = ''
   @Param @Require rowLabel: ResourceStr = ''
   @Param rowDesc: ResourceStr = ''
+  @Param secondaryTextSpacing: number = 2
+  @Param labelFontSize: number = 15
   // 行首图标（可选）：24vp，与文字间距 12vp，经 UiaIcon 按 fg 色着色
   @Param rowIcon: Resource | null = null
   @Param @Require isChecked: boolean = false
@@ -147,9 +147,6 @@ export struct SettingCheckRow {
   }
 
   build() {
-    // padding 左右 16 / 上下 20vp；标题 14sp；desc 12sp 最多 3 行；
-    // 复选框容器高 20dp，但图形
-    // （x8.h.d → drawable/s|r）是 16dp 圆形：未选中描边 2dp #30808080、选中实心 accent。
     Row() {
       if (this.rowIcon !== null) {
         UiaIcon({ icon: this.rowIcon, iconName: this.rowIconName, iconSize: 24, iconColor: $r('app.color.fg') })
@@ -157,15 +154,15 @@ export struct SettingCheckRow {
       }
       Column() {
         Text(this.rowLabel)
-          .fontSize(15)
+          .fontSize(this.labelFontSize)
           .fontColor(this.disabled ? $r('app.color.fg_secondary') : $r('app.color.fg'))
           .maxLines(this.labelMaxLines)
-        if (hasText(this.rowDesc)) {
+        if (this.rowDesc !== '') {
           Text(this.rowDesc)
             .fontSize(12)
             .fontColor($r('app.color.fg_secondary'))
             .maxLines(3)
-            .margin({ top: 2 })
+            .margin({ top: this.secondaryTextSpacing })
         }
       }
       .alignItems(HorizontalAlign.Start)

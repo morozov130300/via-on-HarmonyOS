@@ -8,7 +8,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import lazy { systemShare } from '@kit.ShareKit';
 import { preferences } from '@kit.ArkData';
 import { AppSettings } from '../common/Settings';
-import { UIA_CMD_EVENT_ID } from '../common/DeepLink';
+import { UIA_CMD_EVENT_ID, isStrictHttp } from '../common/DeepLink';
+import { CustomTabOptions, EntryUrl, pendingEntryUrls } from '../common/EntryUrl'
+import { sslSession } from '../common/SslWhitelist'
 import { BrowserDb } from '../common/Database';
 import { applyImmersiveWindow, applyWindowBackgroundColor } from '../common/Immersive';
 import { systemBarDarkContent } from '../common/ChromeColors';
@@ -29,11 +31,6 @@ const OPEN_DOWNLOADS_EVENT_ID = 10003;
 // 双击返回显式退出的退出清除事件：仅在显式退出路径触发，
 // onBackground（切后台/回桌面）不执行
 const EXIT_CLEAR_EVENT_ID = 10005;
-
-interface EntryUrl {
-  url: string;
-  external: boolean;
-}
 
 // NFC 标签发现 action（受理 scheme：http/https/uia，见 isNfcHandledUri）
 const NFC_TAG_FOUND_ACTION = 'ohos.nfc.tag.action.TAG_FOUND';
@@ -106,12 +103,12 @@ function isPreviewableDownloadFile(path: string): boolean {
 }
 
 // 深链解析：VIEW uri 直传 + uia:// 内部命令
-function extractEntryUrl(want: Want): EntryUrl {
+function extractEntryUrl(want: Want, ownBundle: string): EntryUrl {
   const params = want.parameters
   if (params !== undefined) {
     const uiaUrl = params['uiaUrl']
     if (typeof uiaUrl === 'string' && uiaUrl !== '') {
-      return { url: uiaUrl, external: false }
+      return { url: uiaUrl }
     }
     // 快捷操作（搜索/历史/书签/扫码）命令：
     // 鸿蒙侧由服务卡片（FormLink router）与静态快捷方式（shortcuts_config wants parameters）
@@ -119,7 +116,7 @@ function extractEntryUrl(want: Want): EntryUrl {
     const uiaCmd = params['uiaCmd']
     if (typeof uiaCmd === 'string' && uiaCmd !== '') {
       AppStorage.setOrCreate('uia_internal_cmd', uiaCmd)
-      return { url: '', external: false }
+      return { url: '' }
     }
   }
   const uri = want.uri
@@ -128,11 +125,26 @@ function extractEntryUrl(want: Want): EntryUrl {
     // via:// 深链（清单仍声明 scheme via）同样按内部命令处理，归一到 uia:// 通道。
     if (uri.startsWith('uia://') || uri.startsWith('via://')) {
       AppStorage.setOrCreate('uia_internal_cmd', uri.startsWith('via://') ? 'uia://' + uri.substring(6) : uri)
-      return { url: '', external: false }
+      return { url: '' }
     }
-    return { url: uri, external: true }
+    // 会话标记按键是否存在判定，值可以为空。内部命令和非网页地址不进入临时页。
+    if (isStrictHttp(uri) && params && Object.keys(params).includes('android.support.customtabs.extra.SESSION')) {
+      return { url: uri, customTab: new CustomTabOptions(params, ownBundle) }
+    }
+    return { url: uri }
   }
-  return { url: '', external: false }
+  return { url: '' }
+}
+
+// 冷启动与初始化期间的请求暂存至页面就绪，热启动通知页面立即消费。
+function dispatchEntryUrl(entry: EntryUrl, cold: boolean): void {
+  if (entry.url === '') {
+    return
+  }
+  pendingEntryUrls.push(entry)
+  if (!cold) {
+    emitter.emit({ eventId: EXTERNAL_LINK_EVENT_ID }, { data: {} })
+  }
 }
 
 export default class EntryAbility extends UIAbility {
@@ -168,12 +180,7 @@ export default class EntryAbility extends UIAbility {
     }
     // NFC 碰一碰打开网址（want.uri 或解析 NDEF URI 记录）
     if (!this.handleNfcWant(want, true)) {
-      const entry = extractEntryUrl(want)
-      if (entry.url !== '') {
-        AppStorage.setOrCreate('uia_launch_url', entry.url)
-        AppStorage.setOrCreate('uia_launch_external', entry.external)
-        AppStorage.setOrCreate('uia_shared_text', false)
-      }
+      dispatchEntryUrl(extractEntryUrl(want, this.context.abilityInfo.bundleName), true)
     }
     // ACTION_SEND text/plain 分享接收
     this.handleSharedText(want, true)
@@ -182,6 +189,7 @@ export default class EntryAbility extends UIAbility {
     // Index 双击返回的 emit 保留为超集：多清一次无副作用（applyClearOnExit 内
     // 缓存位带 lastcleantime 5 天兜底，重复调用不会重复清历史/存储）。
     emitter.on({ eventId: EXIT_CLEAR_EVENT_ID }, () => {
+      sslSession.clear()
       this.persistTabsAndMarkClean()
       this.applyClearOnExit();
     });
@@ -233,13 +241,7 @@ export default class EntryAbility extends UIAbility {
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     Logger.info('testTag', 'Ability onNewWant');
     if (!this.handleNfcWant(want, false)) {
-      const entry = extractEntryUrl(want)
-      if (entry.url !== '') {
-        emitter.emit(
-          { eventId: EXTERNAL_LINK_EVENT_ID },
-          { data: { 'linkUrl': entry.url, 'external': entry.external, 'sharedText': false } }
-        )
-      }
+      dispatchEntryUrl(extractEntryUrl(want, this.context.abilityInfo.bundleName), false)
     }
     // 热启动 uia:// 内部命令：通知 Index 立即消费 AppStorage 'uia_internal_cmd'
     const pendingCmd = AppStorage.get<string>('uia_internal_cmd') ?? ''
@@ -306,20 +308,14 @@ export default class EntryAbility extends UIAbility {
         return
       }
       // getSharedData 是异步的：冷启动时它可能在 Index 订阅 emitter 之前或之后完成，
-      // 两条通道都写（AppStorage 兜底 + emitter 立即消费），由 Index 侧统一「取走即清」去重。
-      AppStorage.setOrCreate('uia_launch_url', trimmed)
-      AppStorage.setOrCreate('uia_launch_external', false)
-      AppStorage.setOrCreate('uia_shared_text', true)
-      emitter.emit(
-        { eventId: EXTERNAL_LINK_EVENT_ID },
-        { data: { 'linkUrl': trimmed, 'external': false, 'sharedText': true } }
-      )
+      dispatchEntryUrl({ url: trimmed, sharedText: true }, false)
     }).catch((error: BusinessError) => {
       Logger.error('testTag', 'getSharedData failed:', JSON.stringify(error));
     })
   }
 
   onDestroy(): void {
+    pendingEntryUrls.length = 0
     Logger.info('testTag', 'Ability onDestroy');
     try {
       this.context.getApplicationContext().offSystemConfigurationUpdated(this.systemConfigurationCallback)
@@ -405,16 +401,7 @@ export default class EntryAbility extends UIAbility {
       }
       return;
     }
-    if (cold) {
-      AppStorage.setOrCreate('uia_launch_url', uri);
-      AppStorage.setOrCreate('uia_launch_external', true);
-      AppStorage.setOrCreate('uia_shared_text', false);
-    } else {
-      emitter.emit(
-        { eventId: EXTERNAL_LINK_EVENT_ID },
-        { data: { 'linkUrl': uri, 'external': true, 'sharedText': false } }
-      );
-    }
+    dispatchEntryUrl({ url: uri }, cold)
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
@@ -469,6 +456,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageDestroy(): void {
+    sslSession.destroy()
     Logger.info('testTag', 'Ability onWindowStageDestroy');
   }
 
@@ -535,9 +523,8 @@ export default class EntryAbility extends UIAbility {
           lastCleanTime = now;
         }
         if ((mask & 1) !== 0 || now - lastCleanTime >= 432000000) {
-          // 缓存位 1 清理组：Http 缓存 + 内核缓存目录
-          // + 更新时间 + 脚本资源白名单清理。移植前只调了 removeAllCache，
-          // 内核 ServiceWorker/CacheStorage、GPUCache 与脚本资源缓存长期不清 → 落盘膨胀。
+          // 缓存位 1 和定期清理共用网页缓存、证书选择、内核目录和脚本资源清理。
+          sslSession.clear()
           try {
             webview.WebviewController.removeAllCache(true);
           } catch (err) {

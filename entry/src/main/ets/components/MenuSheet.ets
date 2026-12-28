@@ -21,48 +21,28 @@ import { notifyHomeFavsChanged } from '../common/HomePageDoc'
 import { firstCodePoint } from '../common/HomeStyle'
 import { hostOf } from '../common/SearchEngines'
 import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
-import { skipsMediaDetection, skipsUserScripts, skipsAdBlocking } from '../common/SiteRules'
+import { skipsMediaDetection, skipsAdBlocking } from '../common/SiteRules'
+import { launchLink } from '../common/LinkShare'
 import { scriptPatternMatches } from '../common/ScriptMatch'
 import { isMenuId, MENU_DEFAULT_ORDER, menuIcon, menuLabel, menuSkinIconName,
   menuStateIcon, menuStateLabel, menuStateSkinIconName } from '../common/MenuItems'
-import { CustomUaEntry } from '../common/UaTable'
+import { CustomUaEntry, UA_TABLE, UaDef, uaByKey } from '../common/UaTable'
 import { UiaIcon } from './UiaIcon'
 import { ZoomSlider } from './ZoomSlider'
 import { triggerTranslateEngine } from './TranslateMenu'
 import { computeDialogWidthVp } from './UiaDialogCard'
 import { UiInsets, applyStatusBarVisible } from '../common/Immersive'
 import { UiaDialogButton } from './UiaDialogButton'
-import { ViaStandardDialog, ViaStandardDialogAction, ViaStandardDialogItem } from './ViaStandardDialog'
+import { ViaStandardDialog, ViaStandardDialogAction, dialogActions, dialogSelectionItems } from './ViaStandardDialog'
+import { clearDataChecks, clearDataItems, clearDataMask } from './ClearDataOptions'
 import { showViaToast } from './ViaToast'
 import { dialogTransition, menuTransition, menuTransitionTop, dimTransition, BEZIER_0202_CURVE } from '../common/Transitions'
 import { ViewSource } from '../common/ViewSource'
 import { TAB_BOUNCE_EVENT_ID } from './Toolbar'
 import { clearAllCache } from '../common/DiskCleaner'
+import { sslSession } from '../common/SslWhitelist'
 import { pruneScriptCaches } from '../common/GmRuntime'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
-
-// 「浏览器标识」弹窗选项文案
-class UaChoice {
-  key: string
-  label: string
-
-  constructor(key: string, label: string) {
-    this.key = key
-    this.label = label
-  }
-}
-
-const UA_CHOICES: UaChoice[] = [
-  new UaChoice('default', '默认'),
-  new UaChoice('android_phone', 'Android (手机)'),
-  new UaChoice('android_tablet', 'Android (平板)'),
-  new UaChoice('win_chrome', 'Windows (Chrome)'),
-  new UaChoice('win_ie11', 'Windows (IE 11)'),
-  new UaChoice('mac', 'macOS'),
-  new UaChoice('iphone', 'iPhone'),
-  new UaChoice('ipad', 'iPad'),
-  new UaChoice('symbian', '塞班 (Symbian)')
-]
 
 // 添加/编辑书签弹窗「选择文件夹」页列表行
 class AbFolderRow {
@@ -80,18 +60,6 @@ class AbFolderRow {
     this.expanded = expanded
   }
 }
-
-// 清除数据项（鸿蒙已移除「表单数据」）
-const CLEAR_DATA_ITEMS: string[] = [
-  '缓存',
-  '历史',
-  '关闭的标签页',
-  '网页存储',
-  'Cookies (登录状态)',
-  '应用缓存'
-]
-// 各项对应 cleardata2 位：缓存1|历史4|关闭的标签页64|网页存储8|Cookies16|应用缓存32（表单数据位2仅保留存储语义）
-const CLEAR_DATA_BITS: number[] = [1, 4, 64, 8, 16, 32]
 
 // 举报网站上报接口与鉴权
 const REPORT_ENDPOINT: string = 'https://ra.viayoo.com/report_abuse'
@@ -138,8 +106,7 @@ export struct MenuSheet {
   @Local pageIndex: number = 0
   @Local showUaDialog: boolean = false
   @Local showClearDataDialog: boolean = false
-  // 默认 cleardata2=7（缓存|历史），aboutToAppear 按 settings.clearData2 重算
-  @Local clearDataSelection: boolean[] = [true, true, false, false, false, false]
+  @Local clearDataSelection: boolean[] = []
   @Local showImageModeDialog: boolean = false
   // 下载管理选择弹窗
   @Local showDlManagerDialog: boolean = false
@@ -210,12 +177,7 @@ export struct MenuSheet {
       }
       this.homeFavUrls = urls
     })
-    // 持久化上次清除数据勾选
-    const selection: boolean[] = []
-    for (let i = 0; i < CLEAR_DATA_BITS.length; i++) {
-      selection.push((this.settings.clearData2 & CLEAR_DATA_BITS[i]) !== 0)
-    }
-    this.clearDataSelection = selection
+    this.clearDataSelection = clearDataChecks(this.settings.clearData2)
   }
 
   // 布局1=工具栏在上 → 菜单容器贴顶，其余贴底，
@@ -226,7 +188,7 @@ export struct MenuSheet {
 
   // 菜单横向**永远贴右缘**（TOP|END / BOTTOM|END）。
   // 手机竖屏菜单宽=短边=全宽看不出差异；
-  // 横屏（窗口宽>>菜单宽）时必须贴右，纵向对齐按布局贴顶/贴底，居中渲染是移植偏差。
+  // 横屏时菜单贴右，纵向按布局贴顶或贴底。
   private menuAlignEnd(): boolean {
     return true
   }
@@ -312,7 +274,7 @@ export struct MenuSheet {
   }
 
   // 有选中标识时标题显示「浏览器标识（名称）」，
-  // 自定义 UA 取条目名，预设取 UA_CHOICES 名；无匹配回退原静态标题
+  // 未找到选中标识时显示静态标题。
   private uaDialogTitle(): string | Resource {
     const key = this.settings.uaKey
     let name: string | null = null
@@ -325,12 +287,7 @@ export struct MenuSheet {
         }
       }
     } else {
-      for (let i = 0; i < UA_CHOICES.length; i++) {
-        if (UA_CHOICES[i].key === key) {
-          name = UA_CHOICES[i].label
-          break
-        }
-      }
+      name = uaByKey(key)?.label ?? null
     }
     return name !== null ? $r('app.string.ua_title_fmt', name) : $r('app.string.browser_ua')
   }
@@ -351,7 +308,7 @@ export struct MenuSheet {
           .margin({ bottom: 6 })
         Scroll() {
           Column() {
-            ForEach(UA_CHOICES, (choice: UaChoice) => {
+            ForEach(UA_TABLE, (choice: UaDef) => {
               Row({ space: 24 }) {
                 Circle({ width: 16, height: 16 })
                   .fill(this.settings.uaKey === choice.key ? $r('app.color.accent') : Color.Transparent)
@@ -369,7 +326,7 @@ export struct MenuSheet {
               .onClick(() => {
                 this.applyUaChoice(choice.key)
               })
-            }, (choice: UaChoice) => choice.key)
+            }, (choice: UaDef) => choice.key)
             // 固定 9 项后追加用户自定义 UA 列表
             ForEach(this.settings.customUaList, (entry: CustomUaEntry) => {
               Row({ space: 24 }) {
@@ -655,12 +612,7 @@ export struct MenuSheet {
       }
       return '自定义'
     }
-    for (let i = 0; i < UA_CHOICES.length; i++) {
-      if (UA_CHOICES[i].key === key) {
-        return UA_CHOICES[i].label
-      }
-    }
-    return null
+    return uaByKey(key)?.label ?? null
   }
 
   private menuUaAccessibilityText(): string {
@@ -817,14 +769,7 @@ export struct MenuSheet {
 
   // 脚本会在当前页执行判定：http(s) && 白名单豁免 && 匹配脚本
   private scriptWouldRun(): boolean {
-    const url = this.tabStore.current().url
-    if (!(url.startsWith('http://') || url.startsWith('https://'))) {
-      return false
-    }
-    if (skipsUserScripts(hostOf(url))) {
-      return false
-    }
-    return scriptPatternMatches(url, this.settings.userScripts)
+    return scriptPatternMatches(this.tabStore.current().url, this.settings.userScripts)
   }
 
   // 勾选态 = 脚本已启用 && 会在当前页执行
@@ -1026,51 +971,21 @@ export struct MenuSheet {
     })
   }
 
-  // 清除数据弹窗：条目与设置-通用-清除数据完全一致
-  private clearDataDialogItems(): ViaStandardDialogItem[] {
-    const items: ViaStandardDialogItem[] = []
-    for (let i = 0; i < CLEAR_DATA_ITEMS.length; i++) {
-      const item = new ViaStandardDialogItem()
-      item.label = CLEAR_DATA_ITEMS[i]
-      item.selected = this.clearDataSelection[i]
-      item.action = (): void => {
-        this.clearDataSelection[i] = !this.clearDataSelection[i]
-      }
-      items.push(item)
-    }
-    return items
-  }
-
-  private clearDataDialogActions(): ViaStandardDialogAction[] {
-    const actions: ViaStandardDialogAction[] = []
-    const cancel = new ViaStandardDialogAction()
-    cancel.label = $r('app.string.cancel')
-    cancel.action = (): void => {
-      this.showClearDataDialog = false
-    }
-    actions.push(cancel)
-    const confirm = new ViaStandardDialogAction()
-    confirm.label = $r('app.string.confirm')
-    confirm.action = (): void => {
-      this.applyClearData()
-      this.showClearDataDialog = false
-      this.onClose()
-    }
-    actions.push(confirm)
-    return actions
-  }
-
   @Builder
   ClearDataDialog() {
     Stack({ alignContent: Alignment.Center }) {
       ViaStandardDialog({
         title: $r('app.string.clear_data'),
-        items: this.clearDataDialogItems(),
-        actions: this.clearDataDialogActions(),
-        selectable: true
-      }) {
-        Column() {}
-      }
+        items: clearDataItems(this.clearDataSelection),
+        selectable: true,
+        actions: dialogActions((): void => {
+          this.showClearDataDialog = false
+        }, (): void => {
+          this.applyClearData()
+          this.showClearDataDialog = false
+          this.onClose()
+        })
+      })
     }
     .width('100%')
     .height('100%')
@@ -1079,21 +994,6 @@ export struct MenuSheet {
     .onClick(() => {
       this.showClearDataDialog = false
     })
-  }
-
-  private simpleSelectionItems(labels: ResourceStr[], selectedIndex: number,
-    onSelect: (index: number) => void): ViaStandardDialogItem[] {
-    const items: ViaStandardDialogItem[] = []
-    for (let i = 0; i < labels.length; i++) {
-      const item = new ViaStandardDialogItem()
-      item.label = labels[i]
-      item.selected = i === selectedIndex
-      item.action = (): void => {
-        onSelect(i)
-      }
-      items.push(item)
-    }
-    return items
   }
 
   // 图片模式三选一：初始勾选即 wifiOnly→2、无图→1、有图→0
@@ -1120,7 +1020,7 @@ export struct MenuSheet {
     Stack({ alignContent: Alignment.Center }) {
       ViaStandardDialog({
         title: $r('app.string.orig_bf'),
-        items: this.simpleSelectionItems(['内建下载器'], 0, (index: number): void => {
+        items: dialogSelectionItems(['内建下载器'], 0, (index: number): void => {
           this.settings.setDlManager('builtin')
           this.showDlManagerDialog = false
           this.onClose()
@@ -1145,7 +1045,7 @@ export struct MenuSheet {
     Stack({ alignContent: Alignment.Center }) {
       ViaStandardDialog({
         title: '图像',
-        items: this.simpleSelectionItems([
+        items: dialogSelectionItems([
           $r('app.string.image_mode'),
           $r('app.string.image_mode_block'),
           $r('app.string.image_mode_wifi')
@@ -1289,7 +1189,7 @@ export struct MenuSheet {
     Stack({ alignContent: Alignment.Center }) {
       ViaStandardDialog({
         title: $r('app.string.screen_orientation'),
-        items: this.simpleSelectionItems([
+        items: dialogSelectionItems([
           $r('app.string.orientation_system'),
           $r('app.string.orientation_auto'),
           $r('app.string.orientation_portrait'),
@@ -1979,6 +1879,7 @@ export struct MenuSheet {
     const selected = this.clearDataSelection
     // 缓存（Http 缓存 + 内核缓存目录 + 脚本资源白名单）
     if (selected[0]) {
+      sslSession.clear()
       try {
         webview.WebviewController.removeAllCache(true)
       } catch (error) {
@@ -2019,15 +1920,7 @@ export struct MenuSheet {
     if (selected[5]) {
       clearAllCache(this.getUIContext().getHostContext())
     }
-    // 确认后持久化本次勾选（cleardata2）；
-    // 「表单数据」位2已从 UI 移除，保留原存储值以保证与安卓端备份互操作
-    let flags = this.settings.clearData2 & 2
-    for (let i = 0; i < CLEAR_DATA_BITS.length; i++) {
-      if (selected[i]) {
-        flags |= CLEAR_DATA_BITS[i]
-      }
-    }
-    this.settings.setClearData2(flags)
+    this.settings.setClearData2(clearDataMask(this.settings.clearData2, selected))
     showViaToastOptions(this.getUIContext(), { message: $r('app.string.cleared')})
   }
 
@@ -3132,17 +3025,9 @@ export struct MenuSheet {
       showViaToastOptions(this.getUIContext(), { message: $r('app.string.res_sniffer_unsupported')})
       return
     }
-    const urls: string[] = []
-    // 遍历该标签全部日志取 media 类条目（不截 64，64 只是 log.html 的展示上限）
-    for (let i = tab.networkLogs.length - 1; i >= 0; i--) {
-      const entry = tab.networkLogs[i]
-      if (entry.media) {
-        urls.push(entry.url)
-      }
-    }
     this.onClose()
-    if (urls.length > 0) {
-      this.onOpenMedia(urls)
+    if (tab.sniffedMedia.length > 0) {
+      this.onOpenMedia(tab.sniffedMedia)
       return
     }
     showViaToastOptions(this.getUIContext(), { message: $r('app.string.res_sniffer_empty')})
@@ -3404,19 +3289,7 @@ export struct MenuSheet {
       this.homePageGuard()
       return
     }
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const want: Want = {
-      action: 'ohos.want.action.viewData',
-      uri: tab.url,
-      type: 'text/html'
-    }
-    context.startAbility(want).then(() => {
-      this.onClose()
-    }).catch((error: BusinessError) => {
-      console.error(`open with failed: ${error.code}`)
-      showViaToastOptions(this.getUIContext(), {
-        message: $r('app.string.open_with_failed')})
-    })
+    launchLink(this.getUIContext(), tab.url, (): void => this.onClose())
   }
 
   // 朗读网页：交由主页处理（抽取正文 → 朗读管线）

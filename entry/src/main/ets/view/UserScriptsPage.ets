@@ -9,13 +9,11 @@ import { fetchScriptText } from '../common/ScriptUpdater'
 import { META_STORE_NAME, metaStoreSaveScript, prefetchScriptResources, scriptIdOf } from '../common/ScriptResources'
 import { AppSettings } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 import { AppIcon } from '../components/AppIcon'
 import { SettingCheckControl, SettingCheckRow } from '../components/SettingRows'
 import { UiaDialogButton } from '../components/UiaDialogButton'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
 // 脚本自动更新间隔（天）
 const SCRIPT_UPDATE_DAYS: number[] = [0, 1, 3, 7, 15]
@@ -38,10 +36,8 @@ function persistScriptMeta(context: Context | undefined, script: UserScriptRec):
 export struct UserScriptsPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  // 滑动返回（每个页面统一包的滑动返回容器）
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local updating: boolean = false
   @Local editing: UserScriptRec | null = null
   @Local adding: boolean = false
@@ -77,7 +73,7 @@ export struct UserScriptsPage {
 
   private bindAppBar(): void {
     if (this.editing !== null || this.adding) {
-      AppBar.show({
+      this.pageBar.apply({
         title: this.scriptEditorTitle(),
         rightText2: $r('app.string.orig_k9'),
         rightText: $r('app.string.save'),
@@ -90,10 +86,10 @@ export struct UserScriptsPage {
         onRight: () => {
           this.saveEditor()
         }
-      }, this)
+      })
       return
     }
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.scripts'),
       rightText2: this.anyScriptWithUrl() ? $r('app.string.update_btn') : '',
       rightIcon: $r('app.media.uia_skin_ic_add'),
@@ -109,7 +105,7 @@ export struct UserScriptsPage {
       onRight: () => {
         this.showAddMenu()
       }
-    }, this)
+    })
   }
 
   private scriptEditorTitle(): ResourceStr {
@@ -172,6 +168,7 @@ export struct UserScriptsPage {
       Column() {
         if (this.editing !== null || this.adding) {
           ScriptEditOverlay({
+            pageBar: this.pageBar,
             script: this.editing,
             onClose: () => {
               this.editing = null
@@ -196,7 +193,7 @@ export struct UserScriptsPage {
             helpRequest: this.helpRequested
           })
         } else {
-          AppBarSpacer()
+          AppBarHeader({ bar: this.pageBar })
           Scroll() {
             Column() {
             SettingCheckRow({
@@ -380,45 +377,14 @@ export struct UserScriptsPage {
         })
       }
     }
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        // 未提交：按结算时长与五次方曲线回弹
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .hideTitleBar(true)
-    .translate({ x: this.slideOffset })
-    // 左右推入转场（时长 220ms、加速减速曲线）——改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.bindAppBar()
     })
     .onWillAppear(() => {
@@ -427,8 +393,8 @@ export struct UserScriptsPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
     .onBackPressed(() => {
       if (this.editing !== null || this.adding) {
@@ -899,6 +865,7 @@ function newScriptTemplate(url: string): string {
 
 @ComponentV2
 export struct ScriptEditOverlay {
+  @Require @Param pageBar: AppBar
   @Param script: UserScriptRec | null = null
   @Param initUrl: string = ''
   @Event onClose: () => void = () => {}
@@ -934,7 +901,7 @@ export struct ScriptEditOverlay {
 
   build() {
     Column() {
-      AppBarSpacer()
+      AppBarHeader({ bar: this.pageBar })
       TextArea({ text: $$this.code, placeholder: $r('app.string.orig_sl'), controller: this.codeController })
         .layoutWeight(1)
         .width('100%')

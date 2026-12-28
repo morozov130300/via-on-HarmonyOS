@@ -1,4 +1,6 @@
 import { UserScriptRec, parseJsonArray, globMatches } from './Types'
+import { hostOf } from './SearchEngines'
+import { skipsUserScripts } from './SiteRules'
 
 // 排除规则不命中且任一匹配规则命中
 export function scriptMatchesUrl(script: UserScriptRec, url: string): boolean {
@@ -19,7 +21,7 @@ export function scriptMatchesUrl(script: UserScriptRec, url: string): boolean {
 
 // 任一持久化脚本（id>=0）匹配规则命中该网址（不筛启用位）
 export function scriptPatternMatches(url: string, scripts: UserScriptRec[]): boolean {
-  if (url === '') {
+  if (!(url.startsWith('http://') || url.startsWith('https://')) || skipsUserScripts(hostOf(url))) {
     return false
   }
   for (let i = 0; i < scripts.length; i++) {

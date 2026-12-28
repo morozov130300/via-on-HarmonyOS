@@ -1,4 +1,5 @@
 import { webview } from '@kit.ArkWeb'
+import { sslSession } from './SslWhitelist'
 import { PageTextCollector } from './DocumentBridge'
 import { MarkerState } from './MarkerState'
 import { decodeUriPart } from './FileName'
@@ -146,11 +147,16 @@ export class TabItem {
     return this.isHomePage() || this.leavingHome
   }
 
+  isClosed(): boolean {
+    return this.closed
+  }
+
   close(): void {
     if (this.closed) {
       return
     }
     this.closed = true
+    sslSession.detach(this.id)
     // ArkWeb 通过移除对应 TabContent 释放 Web 节点；不可调用未提供的 controller destroy API。
     // 主动停止关闭标签仍在进行的导航，避免移除后继续消耗资源。
     try {
@@ -718,19 +724,21 @@ export function md5Hex(text: string): string {
     return ''
   }
   try {
-    const bytes = new util.TextEncoder().encodeInto(text)
-    const md = cryptoFramework.createMd('MD5')
-    const blob: cryptoFramework.DataBlob = { data: bytes }
-    md.updateSync(blob)
-    const digest = md.digestSync().data
-    let hex = ''
-    for (let i = 0; i < digest.length; i++) {
-      hex += (digest[i] < 16 ? '0' : '') + digest[i].toString(16)
-    }
-    return hex
+    return digestHex('MD5', new util.TextEncoder().encodeInto(text))
   } catch (error) {
     return ''
   }
+}
+
+export function digestHex(algorithm: string, bytes: Uint8Array): string {
+  const md = cryptoFramework.createMd(algorithm)
+  md.updateSync({ data: bytes })
+  const digest = md.digestSync().data
+  let hex = ''
+  for (let i = 0; i < digest.length; i++) {
+    hex += (digest[i] < 16 ? '0' : '') + digest[i].toString(16)
+  }
+  return hex
 }
 
 // 规则匹配（模式与网址均小写化）：

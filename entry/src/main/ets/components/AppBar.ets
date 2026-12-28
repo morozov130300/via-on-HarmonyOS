@@ -1,11 +1,13 @@
 import { UiaIcon } from './UiaIcon'
 import { AppIcon } from './AppIcon'
 import { UiInsets } from '../common/Immersive'
+import { AppSettings } from '../common/Settings'
 
-// 全局唯一标题栏：页面不再各自叠加头部，只在 onReady/onWillAppear 时改写
-// 单例 AppBar 的标题与右侧动作；标题栏实体由 Index 根 Stack 渲染一次。
+// 设置页面各自持有标题栏，前后两页在交互转场中可以同时显示和移动。
 export interface AppBarSlots {
   title: ResourceStr
+  closeButton?: boolean
+  colorMode?: ThemeColorMode
   rightText?: ResourceStr
   rightIcon?: Resource | null
   // 右侧动作图标的皮肤文件名（如 ic_add）；空串走默认资源
@@ -17,7 +19,7 @@ export interface AppBarSlots {
   rightIconDesc?: Resource
   rightIcon2Desc?: Resource
   onBack?: () => void
-  onRight?: () => void
+  onRight?: (event: ClickEvent) => void
   onRight2?: () => void
   onTitle?: () => void
   // 深色标题栏：底色 #222222、文字与图标白色、无分割线
@@ -41,6 +43,8 @@ export class AppBar {
   private static instance: AppBar | null = null
   @Trace visible: boolean = false
   @Trace title: ResourceStr = ''
+  @Trace closeButton: boolean = false
+  @Trace colorMode: ThemeColorMode = ThemeColorMode.SYSTEM
   @Trace rightText: ResourceStr = ''
   @Trace rightIcon: Resource | null = null
   @Trace rightIconName: string = ''
@@ -52,12 +56,9 @@ export class AppBar {
   @Trace dark: boolean = false
   private owner: object | null = null
   private backAction: (() => void) | null = null
-  private rightAction: (() => void) | null = null
+  private rightAction: ((event: ClickEvent) => void) | null = null
   private rightAction2: (() => void) | null = null
   private titleAction: (() => void) | null = null
-
-  private constructor() {
-  }
 
   static getInstance(): AppBar {
     if (AppBar.instance === null) {
@@ -76,9 +77,11 @@ export class AppBar {
     AppBar.getInstance().clear(owner)
   }
 
-  private apply(slots: AppBarSlots, owner: object): void {
-    this.owner = owner
+  apply(slots: AppBarSlots, owner?: object): void {
+    this.owner = owner ?? null
     this.title = slots.title
+    this.closeButton = slots.closeButton ?? false
+    this.colorMode = slots.colorMode ?? ThemeColorMode.SYSTEM
     this.rightText = slots.rightText ?? ''
     this.rightIcon = slots.rightIcon ?? null
     this.rightIconName = slots.rightIconName ?? ''
@@ -93,6 +96,12 @@ export class AppBar {
     this.titleAction = slots.onTitle ?? null
     this.dark = slots.dark ?? false
     this.visible = true
+    // 页面内标题栏参与转场时，根页面仍需要同步系统栏颜色，但不再绘制第二份标题栏。
+    if (AppBar.instance !== null && AppBar.instance !== this) {
+      AppBar.instance.closeButton = this.closeButton
+      AppBar.instance.colorMode = this.colorMode
+      AppBar.instance.dark = this.dark
+    }
   }
 
   private clear(owner: object): void {
@@ -100,6 +109,8 @@ export class AppBar {
       return
     }
     this.owner = null
+    this.closeButton = false
+    this.colorMode = ThemeColorMode.SYSTEM
     this.backAction = null
     this.rightAction = null
     this.rightAction2 = null
@@ -114,10 +125,8 @@ export class AppBar {
     }
   }
 
-  fireRight(): void {
-    if (this.rightAction !== null) {
-      this.rightAction()
-    }
+  fireRight(event: ClickEvent): void {
+    this.rightAction?.(event)
   }
 
   fireRight2(): void {
@@ -146,15 +155,15 @@ export struct AppBarSpacer {
   }
 }
 
-// 标题栏实体，由 Index 在根 Stack 中渲染一次
+// 页面内与全局标题栏共用相同的布局和事件分发。
 // 对应 toolbar 容器：
 // 高 54dp，底边 2px 分割线 #30808080；返回按钮宽 48dp（左右 padding 13dp），
 // 标题 16sp 粗体左对齐（weight 24），Spacer weight 1，右侧动作依次排列：
 // 图标动作宽 48dp，文字动作 14sp 全大写（左右 padding 13dp），四周 margin 1dp。
 @ComponentV2
 export struct AppBarHeader {
-  @Param transparentBackground: boolean = false
-  private bar: AppBar = AppBar.getInstance()
+  @Param transparentBackground: boolean | undefined = undefined
+  @Param bar: AppBar = AppBar.getInstance()
   private insets: UiInsets = UiInsets.getInstance()
   @Local dividerHeight: number = 1
 
@@ -192,14 +201,13 @@ export struct AppBarHeader {
       Column() {
         Row() {
           Stack({ alignContent: Alignment.Center }) {
-            UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: this.fgColor(),
-              iconName: 'ic_back2' })
+            UiaIcon({ icon: this.bar.closeButton ? $r('app.media.uia_skin_ic_close') : $r('app.media.uia_ic_back'),
+              iconSize: 22, iconColor: this.fgColor(), iconName: this.bar.closeButton ? 'ic_close' : 'ic_back2' })
           }            .width(48)
             .height(52)
             .padding({ left: 13, right: 13 })
             .margin({ top: 1, bottom: 1 })
-            // 标题栏返回键：「向上导航」
-            .accessibilityText($r('app.string.orig_o1'))
+            .accessibilityText(this.bar.closeButton ? $r('app.string.close_btn') : $r('app.string.orig_o1'))
             .onClick(() => {
               this.bar.fireBack()
             })
@@ -232,7 +240,9 @@ export struct AppBarHeader {
               .fontSize('14fp')
               .fontColor(this.fgColor())
               .maxLines(1)
-              .textCase(TextCase.UpperCase)
+              .constraintSize({ maxWidth: this.bar.closeButton ? '34%' : '100%' })
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .textCase(this.bar.closeButton ? TextCase.Normal : TextCase.UpperCase)
               .height(52)
               .padding({ left: 13, right: 13 })
               .margin({ top: 1, bottom: 1 })
@@ -250,8 +260,8 @@ export struct AppBarHeader {
               .padding({ left: 13, right: 13 })
               .margin({ top: 1, bottom: 1 })
               .accessibilityText(this.descText(this.bar.rightIconDesc))
-              .onClick(() => {
-                this.bar.fireRight()
+              .onClick((event: ClickEvent) => {
+                this.bar.fireRight(event)
               })
           } else if (this.bar.rightText !== '') {
             Text(this.bar.rightText)
@@ -263,8 +273,8 @@ export struct AppBarHeader {
               .padding({ left: 13, right: 13 })
               .margin({ top: 1, bottom: 1 })
               .alignSelf(ItemAlign.Center)
-              .onClick(() => {
-                this.bar.fireRight()
+              .onClick((event: ClickEvent) => {
+                this.bar.fireRight(event)
               })
           }
         }
@@ -278,7 +288,8 @@ export struct AppBarHeader {
       .width('100%')
       .padding({ top: this.insets.top })
       .backgroundColor(this.bar.dark ? '#222222'
-        : (this.transparentBackground ? Color.Transparent : $r('app.color.page_bg')))
+        : ((this.transparentBackground ?? AppSettings.getInstance().isShowSettingsBackground())
+          ? Color.Transparent : $r('app.color.page_bg')))
     }
   }
 }

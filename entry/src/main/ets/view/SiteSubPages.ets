@@ -1,18 +1,18 @@
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings, FONT_ZOOM_PREVIEW } from '../common/Settings'
-import { buildNavSlide } from './PageTransitions'
-import { SettingsEdgeBackTracker } from '../common/SettingsEdgeBack'
-import { VIEW_DRAG_CURVE } from '../common/SwipeBackGesture'
+import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { SiteSetting, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from '../common/Types'
 import { dialogTransition } from '../common/Transitions'
 import { SettingCheckControl, SettingCheckRow, SettingNavRow } from '../components/SettingRows'
-import { AppBar, AppBarSpacer } from '../components/AppBar'
+import { AppBar, AppBarHeader } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { ZoomSlider } from '../components/ZoomSlider'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaListDialog } from '../components/ViaListDialog'
+import { SiteChoiceDialog } from '../components/SiteChoiceDialog'
+import { ViaStandardDialog, ViaDialogInput, dialogActions } from '../components/ViaStandardDialog'
 import { normalizeHostInput } from '../common/SearchEngines'
 
 // 网站设定子页：
@@ -24,9 +24,8 @@ import { normalizeHostInput } from '../common/SearchEngines'
 export struct SiteAllPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   // 新建输入弹窗
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
@@ -36,7 +35,7 @@ export struct SiteAllPage {
   @Local renameInput: string = ''
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.all_sites'),
       rightText: $r('app.string.new_home_fav'),
       onBack: () => {
@@ -45,7 +44,7 @@ export struct SiteAllPage {
       onRight: () => {
         this.openAddDialog()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -106,7 +105,7 @@ export struct SiteAllPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         if (this.settings.siteSettings.length === 0) {
           Column() {
             Text('¯\\_(ツ)_/¯')
@@ -150,45 +149,15 @@ export struct SiteAllPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_SiteAllPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -198,8 +167,8 @@ export struct SiteAllPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -308,72 +277,10 @@ export struct SiteAllPage {
   }
 
   @Builder
-  HostInputRow(placeholder: string, input: string, onChange: (value: string) => void) {
-    // 单行输入框仅显示底边线。
-    Row() {
-      TextInput({ placeholder: placeholder, text: input })
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .placeholderColor($r('app.color.dialog_hint'))
-        .placeholderFont({ size: 14 })
-        .backgroundColor(Color.Transparent)
-        .padding({ left: 0, right: 0 })
-        .height(40)
-        .layoutWeight(1)
-        .onChange((value: string) => {
-          onChange(value)
-        })
-    }
-    .width('100%')
-    .margin({ left: 16, right: 12, top: 8, bottom: 12 })
-    .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
-  }
-
-  @Builder
-  DialogActions(onCancel: () => void, onOk: () => void) {
-    Row() {
-      Blank()
-      Text($r('app.string.cancel'))
-        .fontSize(14)
-        .fontColor($r('app.color.dialog_action'))
-        .textAlign(TextAlign.Center)
-        .constraintSize({ minWidth: 56 })
-        .padding(16)
-        .onClick(() => {
-          onCancel()
-        })
-      Text($r('app.string.confirm'))
-        .fontSize(14)
-        .fontColor($r('app.color.dialog_action'))
-        .textAlign(TextAlign.Center)
-        .constraintSize({ minWidth: 56 })
-        .padding(16)
-        .onClick(() => {
-          onOk()
-        })
-    }
-    .width('100%')
-    .margin({ left: 16, right: 16 })
-  }
-
-  @Builder
   AddHostDialog(title: string) {
-    Column() {
-      Text(title)
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      this.HostInputRow('www.example.com', this.addHostInput, (value: string) => {
-        this.addHostInput = value
-      })
-      this.DialogActions(() => {
-        this.closeAddDialog()
-      }, () => {
-        // 非空域名归一化后进入站点详情。
+    ViaStandardDialog({
+      title: title,
+      actions: dialogActions((): void => this.closeAddDialog(), (): void => {
         const host = normalizeHostInput(this.addHostInput)
         if (host === '') {
           return
@@ -381,13 +288,15 @@ export struct SiteAllPage {
         this.closeAddDialog()
         this.openSite(host)
       })
+    }) {
+      ViaDialogInput({
+        placeholderText: 'www.example.com',
+        inputText: this.addHostInput,
+        onInput: (value: string): void => {
+          this.addHostInput = value
+        }
+      })
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   private closeAddDialog(): void {
@@ -400,22 +309,9 @@ export struct SiteAllPage {
 
   @Builder
   RenameHostDialog() {
-    Column() {
-      Text($r('app.string.edit'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      this.HostInputRow('www.example.com', this.renameInput, (value: string) => {
-        this.renameInput = value
-      })
-      this.DialogActions(() => {
-        this.closeRenameDialog()
-      }, () => {
-        // 跳过空输入和未修改的名称，重名时提示。
+    ViaStandardDialog({
+      title: $r('app.string.edit'),
+      actions: dialogActions((): void => this.closeRenameDialog(), (): void => {
         const host = normalizeHostInput(this.renameInput)
         if (host === '' || host === this.renameFrom) {
           return
@@ -427,13 +323,15 @@ export struct SiteAllPage {
           showViaToastOptions(this.getUIContext(), toastOptions)
         }
       })
+    }) {
+      ViaDialogInput({
+        placeholderText: 'www.example.com',
+        inputText: this.renameInput,
+        onInput: (value: string): void => {
+          this.renameInput = value
+        }
+      })
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   private closeRenameDialog(): void {
@@ -452,9 +350,8 @@ export struct SiteAllPage {
 export struct FontSizePage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   // 拖动时实时更新百分比和预览字号，松手后保存。
   @Local pageZoom: number = 100
   // 添加例外网站
@@ -471,12 +368,12 @@ export struct FontSizePage {
   }
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.text_size'),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -537,7 +434,7 @@ export struct FontSizePage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             // 标题与百分比同行，数值区域至少宽 32vp。
@@ -647,45 +544,15 @@ export struct FontSizePage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_FontSizePage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -695,8 +562,8 @@ export struct FontSizePage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -722,71 +589,26 @@ export struct FontSizePage {
 
   @Builder
   AddHostDialog() {
-    Column() {
-      Text($r('app.string.orig_bc'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      // 单行输入：margin start16/top8/bottom12，底边线
-      Row() {
-        TextInput({ placeholder: 'www.example.com', text: this.addHostInput })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .placeholderColor($r('app.color.dialog_hint'))
-          .placeholderFont({ size: 14 })
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 0, right: 0 })
-          .height(40)
-          .layoutWeight(1)
-          .onChange((value: string) => {
-            this.addHostInput = value
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 12, top: 8, bottom: 12 })
-      .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
-      Row() {
-        Blank()
-        Text($r('app.string.cancel'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeAddHostDialog()
-          })
-        Text($r('app.string.confirm'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            // 输入为空不动作
-            const host = normalizeHostInput(this.addHostInput)
-            if (host === '') {
-              return
-            }
-            const zoom = this.settings.textZoom
-            this.closeAddHostDialog()
-            // 打开站点缩放弹窗（全局缩放作初值）
-            this.openSiteZoomDialog(host, false, zoom)
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 16 })
+    ViaStandardDialog({
+      title: $r('app.string.orig_bc'),
+      actions: dialogActions((): void => this.closeAddHostDialog(), (): void => {
+        const host = normalizeHostInput(this.addHostInput)
+        if (host === '') {
+          return
+        }
+        const zoom = this.settings.textZoom
+        this.closeAddHostDialog()
+        this.openSiteZoomDialog(host, false, zoom)
+      })
+    }) {
+      ViaDialogInput({
+        placeholderText: 'www.example.com',
+        inputText: this.addHostInput,
+        onInput: (value: string): void => {
+          this.addHostInput = value
+        }
+      })
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   private closeAddHostDialog(): void {
@@ -922,9 +744,8 @@ const GROUP_ALLOWED: string = 'allowed'
 export struct PermissionPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local pageKind: string = 'clipboard'
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
@@ -933,12 +754,12 @@ export struct PermissionPage {
   @Local siteDialogHost: string = ''
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: this.permTitle(this.pageKind),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -999,7 +820,7 @@ export struct PermissionPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             if (this.permShape(this.pageKind) === PERM_SHAPE_TRI) {
@@ -1058,45 +879,15 @@ export struct PermissionPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_PermissionPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.readParams(ctx)
       this.bindAppBar()
@@ -1107,8 +898,8 @@ export struct PermissionPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -1618,37 +1409,21 @@ export struct PermissionPage {
 
   @Builder
   AddExceptionDialog() {
-    Column() {
-      Text($r('app.string.orig_bc'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      Text(this.addDialogMessage())
-        .fontSize(14)
-        .fontColor($r('app.color.fg_secondary'))
-        .width('100%')
-        .margin({ left: 16, right: 16, bottom: 4 })
-      Row() {
-        TextInput({ placeholder: 'www.example.com', text: this.addHostInput })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .placeholderColor($r('app.color.dialog_hint'))
-          .placeholderFont({ size: 14 })
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 0, right: 0 })
-          .height(40)
-          .layoutWeight(1)
-          .onChange((value: string) => {
-            this.addHostInput = value
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 12, top: 8, bottom: 12 })
-      .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
+    ViaStandardDialog({
+      title: $r('app.string.orig_bc'),
+      actions: dialogActions((): void => this.closeAddDialog(), (): void => {
+        this.addException()
+        this.closeAddDialog()
+      })
+    }) {
+      ViaDialogInput({
+        description: this.addDialogMessage(),
+        placeholderText: 'www.example.com',
+        inputText: this.addHostInput,
+        onInput: (value: string): void => {
+          this.addHostInput = value
+        }
+      })
       if (this.addDialogShowAskCheck()) {
         Row({ space: 24 }) {
           Circle({ width: 16, height: 16 })
@@ -1666,37 +1441,7 @@ export struct PermissionPage {
           this.addAskCheck = !this.addAskCheck
         })
       }
-      Row() {
-        Blank()
-        Text($r('app.string.cancel'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeAddDialog()
-          })
-        Text($r('app.string.confirm'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.addException()
-            this.closeAddDialog()
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 16 })
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   private closeAddDialog(): void {
@@ -1747,89 +1492,24 @@ export struct PermissionPage {
 
   @Builder
   PickDialog() {
-    Column() {
-      Text(this.pickDialogTitle)
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      ForEach(this.pickDialogOptions, (label: string, index: number) => {
-        // 16dp 圆形复选框在左，间距 24，padV 12 padH 16
-        Row({ space: 24 }) {
-          Circle({ width: 16, height: 16 })
-            .fill(this.pickDialogChecked === index ? $r('app.color.accent') : Color.Transparent)
-            .stroke(this.pickDialogChecked === index ? Color.Transparent : $r('app.color.dialog_border'))
-            .strokeWidth(2)
-          Text(label)
-            .fontSize(14)
-            .fontColor($r('app.color.fg'))
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-        .onClick(() => {
-          if (this.pickDialogShowOk) {
-            // 有确认键的单选：原地改选，确认时提交
-            this.pickDialogChecked = index
-          } else {
-            const pick = this.pickDialogOnPick
-            this.closePickDialog()
-            pick(index)
-          }
-        })
-      }, (label: string) => label)
-      if (this.pickDialogShowOk) {
-        Row() {
-          if (this.pickDialogNegative !== '') {
-            Text(this.pickDialogNegative)
-              .fontSize(14)
-              .fontColor($r('app.color.dialog_action'))
-              .textAlign(TextAlign.Center)
-              .constraintSize({ minWidth: 56 })
-              .padding(16)
-              .onClick(() => {
-                const negative = this.pickDialogOnNegative
-                this.closePickDialog()
-                negative(this.siteDialogHost)
-              })
-          }
-          Blank()
-          Text($r('app.string.cancel'))
-            .fontSize(14)
-            .fontColor($r('app.color.dialog_action'))
-            .textAlign(TextAlign.Center)
-            .constraintSize({ minWidth: 56 })
-            .padding(16)
-            .onClick(() => {
-              this.closePickDialog()
-            })
-          Text($r('app.string.confirm'))
-            .fontSize(14)
-            .fontColor($r('app.color.dialog_action'))
-            .textAlign(TextAlign.Center)
-            .constraintSize({ minWidth: 56 })
-            .padding(16)
-            .onClick(() => {
-              const pick = this.pickDialogOnPick
-              this.closePickDialog()
-              pick(this.pickDialogChecked)
-            })
-        }
-        .width('100%')
-        .margin({ left: 16, right: 16 })
+    SiteChoiceDialog({
+      title: this.pickDialogTitle,
+      options: this.pickDialogOptions,
+      initialIndex: this.pickDialogChecked,
+      showActions: this.pickDialogShowOk,
+      deleteLabel: this.pickDialogNegative,
+      onCancel: (): void => this.closePickDialog(),
+      onDelete: (): void => {
+        const negative = this.pickDialogOnNegative
+        this.closePickDialog()
+        negative(this.siteDialogHost)
+      },
+      onPick: (index: number): void => {
+        const pick = this.pickDialogOnPick
+        this.closePickDialog()
+        pick(index)
       }
-    }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    })
   }
 
   private closePickDialog(): void {
@@ -1846,17 +1526,16 @@ export struct PermissionPage {
 export struct CookiesSettingPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: 'Cookies',
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -1917,7 +1596,7 @@ export struct CookiesSettingPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             this.CookieRow(COOKIE_ROW_MAIN)
@@ -1937,45 +1616,15 @@ export struct CookiesSettingPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_CookiesSettingPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -1985,8 +1634,8 @@ export struct CookiesSettingPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -2046,17 +1695,16 @@ export struct CookiesSettingPage {
 export struct PopupSettingPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.orig_qw'),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -2117,7 +1765,7 @@ export struct PopupSettingPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             SettingCheckRow({
@@ -2142,45 +1790,15 @@ export struct PopupSettingPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_PopupSettingPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -2190,8 +1808,8 @@ export struct PopupSettingPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 }
@@ -2203,9 +1821,8 @@ export struct PopupSettingPage {
 export struct AdBlockExceptionPage {
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
-  private settingsEdgeBackTracker: SettingsEdgeBackTracker = new SettingsEdgeBackTracker()
-  // 左右推入转场：本页横向偏移由转场 delegate 驱动
-  @Local slideOffset: string = '0'
+  private pageMotion: SettingsPageMotion = new SettingsPageMotion()
+  private pageBar: AppBar = new AppBar()
   @Local addDialogId: number = -1
   @Local addHostInput: string = ''
   @Local siteDialogId: number = -1
@@ -2213,12 +1830,12 @@ export struct AdBlockExceptionPage {
   @Local pickDialogChecked: number = -1
 
   private bindAppBar(): void {
-    AppBar.show({
+    this.pageBar.apply({
       title: $r('app.string.ad_block'),
       onBack: () => {
         this.navPathStack.pop()
       }
-    }, this)
+    })
   }
 
   private scroller: Scroller = new Scroller()
@@ -2279,7 +1896,7 @@ export struct AdBlockExceptionPage {
   build() {
     NavDestination() {
       Column() {
-        AppBarSpacer()
+        AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
             SettingCheckRow({
@@ -2360,45 +1977,15 @@ export struct AdBlockExceptionPage {
     }
     .backgroundColor($r('app.color.page_bg'))
     .hideTitleBar(true)
-    .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
-      })
-      .onActionUpdate((event: GestureEvent): void => {
-        const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)
-        if (progress >= 0) {
-          this.slideOffset = `${progress * this.settingsEdgeBackTracker.width()}`
-        }
-      })
-      .onActionEnd((event: GestureEvent): void => {
-        const commit: boolean = this.settingsEdgeBackTracker.onPanEnd(event)
-        if (commit) {
-          this.navPathStack.pop()
-          return
-        }
-        const duration: number = this.settingsEdgeBackTracker.settleDuration(false, event.velocityX)
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      })
-      .onActionCancel((): void => {
-        const duration: number = this.settingsEdgeBackTracker.onPanCancel()
-        this.getUIContext().animateTo({ duration: duration, curve: VIEW_DRAG_CURVE }, () => {
-          this.slideOffset = '0'
-        })
-      }))
+    .gestureModifier(this.pageMotion)
     .id('searchRoot_AdBlockExceptionPage')
     .overlay(this.HlBox(), { align: Alignment.TopStart })
-    .translate({ x: this.slideOffset })
-    // 转场时长 220ms、加速减速曲线 —— 改用鸿蒙原生 NavDestination 转场接口
-    .customTransition((operation: NavigationOperation, isEnter: boolean):
-      Array<NavDestinationTransition> | undefined => {
-      return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {
-        this.slideOffset = value
-      })
-    })
+    .translate({ x: this.pageMotion.x })
+    .clipShape(this.pageMotion.clip)
+    .customTransition(this.pageMotion.transition)
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
+      this.pageMotion.attach(ctx, this.getUIContext())
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
       this.bindAppBar()
     })
@@ -2408,8 +1995,8 @@ export struct AdBlockExceptionPage {
     .onShown(() => {
       this.bindAppBar()
     })
-    .onWillDisappear(() => {
-      AppBar.maybeHide(this)
+    .onDisAppear(() => {
+      this.pageMotion.detach()
     })
   }
 
@@ -2454,105 +2041,21 @@ export struct AdBlockExceptionPage {
 
   @Builder
   SiteDialog() {
-    Column() {
-      Text(this.siteDialogHost)
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      Row({ space: 24 }) {
-        Circle({ width: 16, height: 16 })
-          .fill(this.pickDialogChecked === 0 ? $r('app.color.accent') : Color.Transparent)
-          .stroke(this.pickDialogChecked === 0 ? Color.Transparent : $r('app.color.dialog_border'))
-          .strokeWidth(2)
-        Text(`${this.settings.adBlockOn ? '打开' : '关闭'}（默认）`)
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .layoutWeight(1)
+    SiteChoiceDialog({
+      title: this.siteDialogHost,
+      options: [`${this.settings.adBlockOn ? '打开' : '关闭'}（默认）`,
+        $r('app.string.open_action'), $r('app.string.close_btn')],
+      initialIndex: this.pickDialogChecked,
+      onCancel: (): void => this.closeSiteDialog(),
+      onDelete: (): void => {
+        this.setSiteAdblockMode(this.siteDialogHost, SITE_MODE_DEFAULT)
+        this.closeSiteDialog()
+      },
+      onPick: (index: number): void => {
+        this.setSiteAdblockMode(this.siteDialogHost, index)
+        this.closeSiteDialog()
       }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-      .onClick(() => {
-        this.pickDialogChecked = 0
-      })
-      Row({ space: 24 }) {
-        Circle({ width: 16, height: 16 })
-          .fill(this.pickDialogChecked === 1 ? $r('app.color.accent') : Color.Transparent)
-          .stroke(this.pickDialogChecked === 1 ? Color.Transparent : $r('app.color.dialog_border'))
-          .strokeWidth(2)
-        Text($r('app.string.open_action'))
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .layoutWeight(1)
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-      .onClick(() => {
-        this.pickDialogChecked = 1
-      })
-      Row({ space: 24 }) {
-        Circle({ width: 16, height: 16 })
-          .fill(this.pickDialogChecked === 2 ? $r('app.color.accent') : Color.Transparent)
-          .stroke(this.pickDialogChecked === 2 ? Color.Transparent : $r('app.color.dialog_border'))
-          .strokeWidth(2)
-        Text($r('app.string.close_btn'))
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .layoutWeight(1)
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-      .onClick(() => {
-        this.pickDialogChecked = 2
-      })
-      Row() {
-        Text($r('app.string.delete'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            // 删除后恢复全局设置。
-            this.setSiteAdblockMode(this.siteDialogHost, SITE_MODE_DEFAULT)
-            this.closeSiteDialog()
-          })
-        Blank()
-        Text($r('app.string.cancel'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeSiteDialog()
-          })
-        Text($r('app.string.confirm'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.setSiteAdblockMode(this.siteDialogHost, this.pickDialogChecked)
-            this.closeSiteDialog()
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 16 })
-    }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    })
   }
 
   private closeSiteDialog(): void {
@@ -2584,75 +2087,28 @@ export struct AdBlockExceptionPage {
 
   @Builder
   AddExceptionDialog() {
-    Column() {
-      Text($r('app.string.orig_bc'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .width('100%')
-        .padding({ top: 8, bottom: 8 })
-        .margin({ left: 16, right: 16, bottom: 6 })
-      Text(this.settings.adBlockOn ? $r('app.string.orig_b4') : $r('app.string.orig_b5'))
-        .fontSize(14)
-        .fontColor($r('app.color.fg_secondary'))
-        .width('100%')
-        .margin({ left: 16, right: 16, bottom: 4 })
-      Row() {
-        TextInput({ placeholder: 'www.example.com', text: this.addHostInput })
-          .fontSize(14)
-          .fontColor($r('app.color.fg'))
-          .placeholderColor($r('app.color.dialog_hint'))
-          .placeholderFont({ size: 14 })
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 0, right: 0 })
-          .height(40)
-          .layoutWeight(1)
-          .onChange((value: string) => {
-            this.addHostInput = value
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 12, top: 8, bottom: 12 })
-      .border({ width: { bottom: 1 }, color: $r('app.color.dialog_border') })
-      Row() {
-        Blank()
-        Text($r('app.string.cancel'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            this.closeAddDialog()
-          })
-        Text($r('app.string.confirm'))
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_action'))
-          .textAlign(TextAlign.Center)
-          .constraintSize({ minWidth: 56 })
-          .padding(16)
-          .onClick(() => {
-            // 新增站点使用与全局相反的拦截策略。
-            const host = normalizeHostInput(this.addHostInput)
-            if (host !== '') {
-              const site = this.settings.obtainSiteSetting(host)
-              site.enabled = true
-              site.adBlockMode = this.settings.adBlockOn ? SITE_MODE_OFF : SITE_MODE_ON
-              this.settings.applySiteConf(site)
-            }
-            this.closeAddDialog()
-          })
-      }
-      .width('100%')
-      .margin({ left: 16, right: 16 })
+    ViaStandardDialog({
+      title: $r('app.string.orig_bc'),
+      actions: dialogActions((): void => this.closeAddDialog(), (): void => {
+        const host = normalizeHostInput(this.addHostInput)
+        if (host !== '') {
+          const site = this.settings.obtainSiteSetting(host)
+          site.enabled = true
+          site.adBlockMode = this.settings.adBlockOn ? SITE_MODE_OFF : SITE_MODE_ON
+          this.settings.applySiteConf(site)
+        }
+        this.closeAddDialog()
+      })
+    }) {
+      ViaDialogInput({
+        description: this.settings.adBlockOn ? $r('app.string.orig_b4') : $r('app.string.orig_b5'),
+        placeholderText: 'www.example.com',
+        inputText: this.addHostInput,
+        onInput: (value: string): void => {
+          this.addHostInput = value
+        }
+      })
     }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
   }
 
   private closeAddDialog(): void {

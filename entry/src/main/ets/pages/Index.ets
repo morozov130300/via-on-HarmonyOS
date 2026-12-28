@@ -31,7 +31,9 @@ import { Toolbar, toolbarBackgroundColor } from '../components/Toolbar'
 import lazy { SearchOverlay } from '../components/SearchOverlay'
 import lazy { SearchToolbar } from '../components/SearchToolbar'
 import lazy { TabPanel } from '../components/TabPanel'
-import { AppBarHeader } from '../components/AppBar'
+import { AppBar, AppBarHeader } from '../components/AppBar'
+import { CustomTabOptions, pendingEntryUrls } from '../common/EntryUrl'
+import { CustomTabRoute } from '../view/CustomTabPage'
 import lazy { MenuSheet } from '../components/MenuSheet'
 import { showViaToast } from '../components/ViaToast'
 import { UiaIcon } from '../components/UiaIcon'
@@ -61,7 +63,7 @@ import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
 import { window, mediaquery, display } from '@kit.ArkUI'
 import { fileIo } from '@kit.CoreFileKit'
-import { BusinessError, emitter, pasteboard, systemDateTime } from '@kit.BasicServicesKit'
+import { BusinessError, deviceInfo, emitter, pasteboard, systemDateTime } from '@kit.BasicServicesKit'
 import { inputConsumer, KeyEvent as InputKeyEvent, KeyCode } from '@kit.InputKit'
 import { util } from '@kit.ArkTS'
 import { hostOf, buildSearchUrl, isUrlLike, extractUrlsFromText } from '../common/SearchEngines'
@@ -153,6 +155,7 @@ struct Index {
   @Local animatedToolbarBg: string = ''
   // 同上：@Monitor('tabStore.currentIndex') 的监听根需为状态变量
   @Local tabStore: TabStore = TabStore.getInstance()
+  @Local private pageBar: AppBar = AppBar.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
   private downloads: DownloadCoordinator = DownloadCoordinator.getInstance()
   private mainNavStack: NavPathStack = new NavPathStack()
@@ -164,7 +167,7 @@ struct Index {
   @Local homeSlideX: number = 0
   // 主页内容在普通覆盖期间停止渲染，返回前恢复
   @Local homeContentVisible: boolean = true
-  @Local settingsSwipeReveal: SettingsSwipeRevealState = SettingsSwipeRevealState.getInstance()
+  @Local settingsSwipeReveal: SettingsSwipeRevealState = SettingsSwipeRevealState.forStack(this.mainNavStack)
   // 主页实测宽（vp）：视差位移按宽度换算（onAreaChange 回写）
   @Local homeWidthVp: number = 0
   private homeSlideGen: number = 0
@@ -349,7 +352,7 @@ struct Index {
   }
 
   // 夜间态切换时同步系统栏内容明暗
-  @Monitor('settings.nightMode2')
+  @Monitor('settings.nightMode2', 'pageBar.colorMode', 'pageBar.closeButton')
   onNightModeChange(): void {
     this.syncSystemBarContentColor()
   }
@@ -366,7 +369,10 @@ struct Index {
       return
     }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    applySystemBarContentColor(win, systemBarDarkContent(this.tabStore.current(), this.settings, ctx))
+    const darkContent = this.pageBar.closeButton ?
+      (this.pageBar.colorMode === ThemeColorMode.SYSTEM ? !this.settings.getApplicationDark()
+        : this.pageBar.colorMode === ThemeColorMode.LIGHT) : systemBarDarkContent(this.tabStore.current(), this.settings, ctx)
+    applySystemBarContentColor(win, darkContent)
     // 配色变化触发 240ms 渐变
     this.runToolbarColorAnimation()
   }
@@ -481,7 +487,7 @@ struct Index {
 
   aboutToAppear(): void {
     this.bootstrap()
-    if (!AppStorage.get<string>('uia_launch_url') && !AppStorage.get<boolean>('uia_open_downloads')) {
+    if (pendingEntryUrls.length === 0 && !AppStorage.get<boolean>('uia_open_downloads')) {
       startupRenderer.schedule(this.getUIContext())
     }
     // 主页内容转场钩子：打开设置、书签等二级页时，主页随旧页向左让位 30%，
@@ -492,29 +498,22 @@ struct Index {
     this.mainNavStack.setInterception({
       willShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
         operation: NavigationOperation, isAnimated: boolean): void => {
+        // 交互返回会临时出栈，松手确认前保留当前页的背景和主页显隐状态。
+        if (this.settingsSwipeReveal.active) {
+          return
+        }
         this.settingsStackVisible = to !== 'navBar' && this.mainNavStack.getAllPathName()
           .some((name: string): boolean => name.startsWith('settings'))
-        if (operation === NavigationOperation.PUSH && this.settingsStackVisible) {
-          this.settingsSwipeReveal.push(this.getUIContext(), this.mainNavStack.size())
-        } else if (operation === NavigationOperation.POP && this.settingsSwipeReveal.active) {
-          this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
-            this.settingsSwipeReveal.progress = 1
-          })
-        }
         if (to === 'navBar' && operation === NavigationOperation.POP) {
           this.homeContentVisible = true
           this.homeSlideGen++
-          if (this.settingsSwipeReveal.active) {
-            this.homeSlideX = 0
-          } else {
-            this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
-            if (isAnimated) {
-              this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
-                this.homeSlideX = 0
-              })
-            } else {
+          this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
+          if (isAnimated) {
+            this.getUIContext().animateTo({ duration: NAV_SLIDE_DURATION_MS, curve: ACCELERATE_DECELERATE_CURVE }, () => {
               this.homeSlideX = 0
-            }
+            })
+          } else {
+            this.homeSlideX = 0
           }
         } else if (from === 'navBar' && operation === NavigationOperation.PUSH) {
           this.homeSlideGen++
@@ -535,12 +534,6 @@ struct Index {
             this.homeSlideX = -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO
             this.homeContentVisible = false
           }
-        }
-      },
-      didShow: (from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar,
-        operation: NavigationOperation, isAnimated: boolean): void => {
-        if (operation === NavigationOperation.POP) {
-          this.settingsSwipeReveal.pop(this.mainNavStack.size())
         }
       }
     })
@@ -576,24 +569,7 @@ struct Index {
         console.error(`display.on foldStatusChange failed: ${error}`)
       }
     }
-    emitter.on({ eventId: EXTERNAL_LINK_EVENT_ID }, (event: emitter.EventData) => {
-      const data = event.data as Record<string, Object>
-      const linkUrl = data['linkUrl']
-      const external = data['external']
-      if (typeof linkUrl === 'string' && linkUrl !== '') {
-        // 分享文本走 URL 判定/搜索，不走外链确认
-        if (data['sharedText'] === true) {
-          // EntryAbility 侧同时写了 AppStorage 兜底（getSharedData 异步，可能在订阅前完成），
-          // 这里立即消费并清空，避免 bootstrap 末尾再重复打开一次
-          AppStorage.setOrCreate('uia_launch_url', '')
-          AppStorage.setOrCreate('uia_launch_external', false)
-          AppStorage.setOrCreate('uia_shared_text', false)
-          this.openReceivedText(linkUrl)
-          return
-        }
-        this.openExternalLink(linkUrl, external !== false)
-      }
-    })
+    emitter.on({ eventId: EXTERNAL_LINK_EVENT_ID }, this.onEntryUrl)
     // 热启动 uia:// 内部命令（EntryAbility.onNewWant → AppStorage 'uia_internal_cmd'）
     emitter.on({ eventId: UIA_CMD_EVENT_ID }, () => {
       this.handleInternalCmd()
@@ -656,18 +632,9 @@ struct Index {
       if (typeof url !== 'string' || typeof fileName !== 'string') {
         return
       }
-      let sourceTab: TabItem | null = null
-      if (typeof sourceTabId === 'number') {
-        const tabs = this.tabStore.tabs
-        for (let i = 0; i < tabs.length; i++) {
-          if (tabs[i].id === sourceTabId) {
-            sourceTab = tabs[i]
-            break
-          }
-        }
-      }
-      if (sourceTab === null && kind === 'web') {
-        sourceTab = this.tabStore.current()
+      let sourceTab = typeof sourceTabId === 'number' ? this.sourceTabById(sourceTabId) : null
+      if (sourceTab === null && kind === 'web' && (typeof sourceTabId !== 'number' || sourceTabId < 0)) {
+        sourceTab = (this.currentCustomTab() ?? this.tabStore).current()
       }
       let pageUa = ''
       if (sourceTab !== null) {
@@ -740,9 +707,10 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    emitter.off(EXTERNAL_LINK_EVENT_ID, this.onEntryUrl)
     startupRenderer.release()
     this.settings.startupWallpaper.clear()
-    this.settingsSwipeReveal.pop(0)
+    this.settingsSwipeReveal.reset()
     this.loadBar.reset()
     this.cancelToolbarAnimator()
     if (this.landscapeListener !== null) {
@@ -1050,7 +1018,7 @@ struct Index {
     this.db.init(context).catch((error: BusinessError) => {
       console.error(`database initialization failed: ${error.message}`)
     })
-    const startupHome = this.settings.homepageMode === 0 && !AppStorage.get<string>('uia_launch_url') ?
+    const startupHome = this.settings.homepageMode === 0 && pendingEntryUrls.length === 0 ?
       HomeDocSource.getInstance().ensure(context, this.settings).catch((): string => '') : undefined
     CopilotStore.getInstance().init(context).catch((error: BusinessError) => {
       console.error(`copilot initialization failed: ${error.message}`)
@@ -1097,19 +1065,79 @@ struct Index {
     this.updateSubscriptionRules(context, adBlocker).catch((error: BusinessError) => {
       console.error(`update subscription rules failed: ${error.message}`)
     })
-    const launchUrl = AppStorage.get<string>('uia_launch_url') ?? ''
-    if (launchUrl !== '') {
-      AppStorage.setOrCreate('uia_launch_url', '')
-      const launchExternal = AppStorage.get<boolean>('uia_launch_external') ?? false
-      AppStorage.setOrCreate('uia_launch_external', false)
-      const launchSharedText = AppStorage.get<boolean>('uia_shared_text') ?? false
-      AppStorage.setOrCreate('uia_shared_text', false)
-      if (launchSharedText) {
-        this.openReceivedText(launchUrl)
+    this.onEntryUrl()
+  }
+
+  private onEntryUrl = (): void => {
+    if (!this.ready) {
+      return
+    }
+    for (const entry of pendingEntryUrls.splice(0)) {
+      // 连续唤起时连同临时页打开的子页面一起收起，避免退回过期会话。
+      const index = this.mainNavStack.getAllPathName().lastIndexOf('customTab')
+      if (index >= 0) {
+        const route = this.mainNavStack.getParamByIndex(index) as CustomTabRoute
+        route.store.current().close()
+        if (index === 0) {
+          this.mainNavStack.clear(false)
+        } else {
+          this.mainNavStack.popToIndex(index - 1, false)
+        }
+      }
+      if (entry.sharedText) {
+        this.openReceivedText(entry.url)
+      } else if (entry.customTab && !this.settings.disableCustomTabs) {
+        this.openCustomTab(entry.url, entry.customTab)
       } else {
-        this.openExternalLink(launchUrl, launchExternal)
+        this.openExternalLink(entry.url)
       }
     }
+  }
+
+  private currentCustomTab(): TabStore | undefined {
+    const top = this.mainNavStack.size() - 1
+    if (top < 0 || this.mainNavStack.getAllPathName()[top] !== 'customTab') {
+      return undefined
+    }
+    return (this.mainNavStack.getParamByIndex(top) as CustomTabRoute).store
+  }
+
+  private sourceTabById(id: number): TabItem | null {
+    const temporary = this.currentCustomTab()?.current()
+    return temporary?.id === id ? temporary : this.tabStore.tabs.find((tab: TabItem): boolean => tab.id === id) ?? null
+  }
+
+  private async returnToCaller(): Promise<void> {
+    try {
+      const win = AppStorage.get<window.Window>('mainWindow')
+      if (win && deviceInfo.deviceType === deviceInfo.DeviceTypes.TYPE_2IN1) {
+        await win.minimize()
+      } else {
+        await (this.getUIContext().getHostContext() as common.UIAbilityContext).moveAbilityToBackground()
+      }
+    } catch {
+      console.error('Unable to return to the calling application')
+    }
+  }
+
+  private openCustomTab(url: string, options: CustomTabOptions): void {
+    const session: TabStore = this.tabStore.createCustomTab(url, (openInBrowser: boolean): void => {
+      if (this.currentCustomTab() !== session) {
+        return
+      }
+      session.current().close()
+      if (openInBrowser) {
+        this.mainNavStack.clear(false)
+        return
+      }
+      this.mainNavStack.pop(false)
+      this.returnToCaller()
+    })
+    const route: CustomTabRoute = {
+      store: session, options: options,
+      onCommand: (command: string): void => this.handleToolbarCommand(command, session.current())
+    }
+    this.mainNavStack.pushPathByName('customTab', route, false)
   }
 
   private async updateSubscriptionRules(context: common.Context, adBlocker: AdBlocker): Promise<void> {
@@ -1166,7 +1194,7 @@ struct Index {
         return
       }
     }
-    this.openExternalLink(url, false)
+    this.openExternalLink(url)
   }
 
   // 多条 URL 选择框。
@@ -1237,7 +1265,7 @@ struct Index {
   // 不匹配再走特殊 scheme（thunder/qqdl/flashget 下载、baidubox 忽略、
   // file://*.pdf 内置查看器），最后才交给系统拉起。
   // 因此外部入口必须先尝试 parseUiaDeepLink，命中即按命令处理，未命中才开标签。
-  private openExternalLink(url: string, external: boolean): void {
+  private openExternalLink(url: string): void {
     const cmd = parseUiaDeepLink(url)
     if (cmd === null) {
       // 非 v://、非特殊 scheme：mailto/tel/sms/magnet/
@@ -3020,8 +3048,7 @@ struct Index {
   // 页内翻译按搜索引擎分流——
   //   引擎 id == -1（谷歌）→ element.js；否则 translate.js client.edge。
   // 二者均先过网络 URL 判定（失败 toast），成功后 toast「稍等片刻…」。
-  private autoPageTranslate(): void {
-    const tab = this.tabStore.current()
+  private autoPageTranslate(tab: TabItem): void {
     if (!tab.url.startsWith('http://') && !tab.url.startsWith('https://')) {
       showViaToastOptions(this.getUIContext(), {
         message: $r('app.string.mark_ad_http_only')})
@@ -3061,8 +3088,7 @@ struct Index {
     })
   }
 
-  private handleToolbarCommand(cmd: string): void {
-    const tab = this.tabStore.current()
+  private handleToolbarCommand(cmd: string, tab: TabItem = this.tabStore.current()): void {
     switch (cmd) {
       case 'addBookmark':
         if (!tab.isHomePage() && tab.url !== '') {
@@ -3093,7 +3119,7 @@ struct Index {
       case 'translate':
         // 按当前搜索引擎分流页内翻译
         //   （谷歌 element.js / 其余 translate.js client.edge），完成后 toast「稍等片刻…」
-        this.autoPageTranslate()
+        this.autoPageTranslate(tab)
         break
       case 'savePage':
         this.showSavePageDialog()
@@ -3294,27 +3320,45 @@ struct Index {
           }
         }
         .width('100%')
-        .height('100%')
-          .translate({ x: this.homeSlideX })
-          .visibility(this.homeContentVisible ? Visibility.Visible : Visibility.None)
-        }
+        .height(LayoutPolicy.matchParent)
+        // 网页和工具栏从窗口顶边开始布局，由各自的内边距处理状态栏避让。
+        .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
+        .translate({ x: this.settingsSwipeReveal.revealHome ? this.settingsSwipeReveal.homeX : this.homeSlideX })
+        .clipShape(this.settingsSwipeReveal.homeClip)
+        .visibility(this.homeContentVisible || this.settingsSwipeReveal.revealHome ? Visibility.Visible : Visibility.None)
+      }
       .width('100%')
       .height('100%')
-      // 网页视口从屏幕顶边开始，透明状态栏叠在网页上方。
+      // 导航背景延伸到状态栏下方。
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
       // 主页（背景图或背景色）在下方的全屏底层绘制，此层透明透出
-      .backgroundColor(this.settingsSwipeReveal.active
+      .backgroundColor(this.settingsSwipeReveal.revealHome
         || (this.settings.isShowSettingsBackground() && this.isSettingsStackActive())
         || (!this.isSettingsStackActive() && (homeWallpaperThrough(this.tabStore.current(), this.settings)
           || this.homeBackColorActive()))
         ? Color.Transparent : $r('app.color.page_bg'))
       .hideTitleBar(true)
       .mode(NavigationMode.Stack)
+      .customNavContentTransition((_from: NavContentInfo, _to: NavContentInfo, operation: NavigationOperation) => {
+        return this.settingsSwipeReveal.transition(operation, (success: boolean): void => {
+          if (success) {
+            this.settingsStackVisible = this.mainNavStack.getAllPathName()
+              .some((name: string): boolean => name.startsWith('settings'))
+            if (this.settingsSwipeReveal.revealHome) {
+              this.homeSlideGen++
+              this.homeSlideX = 0
+              this.homeContentVisible = true
+            }
+          }
+        })
+      })
 
-      // 全局唯一标题栏：由各 NavDestination 页面在 onReady/onWillAppear 时改写其内容
-      AppBarHeader({ transparentBackground: this.settings.isShowSettingsBackground()
-        && this.isSettingsStackActive() })
-        .position({ x: 0, y: 0 })
+      // 使用全局标题栏的页面在此处渲染，设置页的标题栏位于各自的目的页内。
+      WithTheme({ colorMode: this.pageBar.colorMode }) {
+        AppBarHeader({ transparentBackground: !this.pageBar.closeButton && this.settings.isShowSettingsBackground()
+          && this.isSettingsStackActive() })
+          .position({ x: 0, y: 0 })
+      }
 
       if (this.loadBarVisible) {
         // 进度条：#59C2E5 → #A687E0 渐变，高 3dp、圆角 2dp，底色透明。
@@ -3400,7 +3444,7 @@ struct Index {
             },
             // 地址栏输入的内部命令走与外部深链同一分发管线
             onOpenCommand: (url: string): void => {
-              this.openExternalLink(url, false)
+              this.openExternalLink(url)
             }
           })
         }
@@ -3584,6 +3628,7 @@ struct Index {
       if (this.downloadConfirm !== null) {
         DownloadConfirmOverlay({
           info: this.downloadConfirm,
+          findSourceTab: (id: number): TabItem | null => this.sourceTabById(id),
           onStarted: () => {
             const ctx = this.getUIContext().getHostContext()
             if (ctx !== undefined) {
@@ -3715,30 +3760,22 @@ struct Index {
       VideoPlayerOverlay()
 
       // 触点锚定菜单：根层最上方，独立于 Web 视口与工具栏层叠
-      ContextMenuPopup()
+      WithTheme({ colorMode: this.pageBar.colorMode }) {
+        ContextMenuPopup()
+      }
 
-      if (this.settingsSwipeReveal.active && this.settingsSwipeReveal.preview !== undefined) {
-        Stack({ alignContent: Alignment.TopStart }) {
-          Image(this.settingsSwipeReveal.preview)
-            .syncLoad(true)
-            .width(this.homeWidthVp)
-            .height('100%')
-            .objectFit(ImageFit.Fill)
-            .translate({ x: -this.homeWidthVp * NAV_SLIDE_EXIT_RATIO * (1 - this.settingsSwipeReveal.progress) })
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor(Color.Black)
-            .opacity(SWIPE_BACK_DIM * (1 - this.settingsSwipeReveal.progress))
-        }
-        .width(`${this.settingsSwipeReveal.progress * 100}%`)
-        .height('100%')
-        .clip(true)
-        .position({ x: 0, y: 0 })
-        .hitTestBehavior(HitTestMode.None)
+      if (this.settingsSwipeReveal.active) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
+          .backgroundColor(Color.Black)
+          .opacity(SWIPE_BACK_DIM * (1 - this.settingsSwipeReveal.progress))
+          .position({ x: 0, y: 0 })
+          .translate({ x: this.homeWidthVp * (this.settingsSwipeReveal.progress - 1) })
+          .hitTestBehavior(HitTestMode.None)
       }
     }
-    .id('uiaSettingsWindow')
     .onAreaChange((_old: Area, area: Area) => {
       this.homeWidthVp = Number(area.width)
     })
@@ -4034,12 +4071,8 @@ struct Index {
   // 点击「允许一次」时当前标签 id 与询问时一致才放行并 loadUrl 目标
   // （中途切换/关闭标签则放弃）；放行后由 RedirectControl 标记消费这一次重放。
   private applyRedirectAllowOnce(tabId: number, targetUrl: string): void {
-    const tabs = this.tabStore.tabs
-    if (this.tabStore.currentIndex >= tabs.length) {
-      return
-    }
-    const current = tabs[this.tabStore.currentIndex]
-    if (current.id !== tabId) {
+    const current = (this.currentCustomTab() ?? this.tabStore).current()
+    if (!current || current.id !== tabId) {
       return
     }
     RedirectControl.getInstance().allow(targetUrl)
@@ -4368,6 +4401,7 @@ class PendingDownloadUi {
 @ComponentV2
 struct DownloadConfirmOverlay {
   @Param info: PendingDownloadUi = new PendingDownloadUi('web', '', '', '', 0)
+  @Event findSourceTab: (id: number) => TabItem | null = (_id: number): TabItem | null => null
   @Event onDone: () => void = () => {}
   @Event onStarted: () => void = () => {}
   @Local fileName: string = ''
@@ -4380,7 +4414,6 @@ struct DownloadConfirmOverlay {
   // 在途 HEAD 探测会话，绑定弹窗生命周期，关闭即中断。
   private headSession: http.HttpRequest | null = null
   private coordinator: DownloadCoordinator = DownloadCoordinator.getInstance()
-  private tabStore: TabStore = TabStore.getInstance()
 
   aboutToAppear(): void {
     // data: 和 file: 再入时先修正 MIME 和文件名，仍为空则推断文件名并修正 APK 后缀。
@@ -4624,7 +4657,7 @@ struct DownloadConfirmOverlay {
       this.coordinator.confirmWebDownload(this.info.guid, this.fileName, this.info.referer, this.info.ua)
     } else if (this.info.kind === 'blob') {
       // blob 分支：来源页注入分片读取
-      const source = this.findSourceTab()
+      const source = this.findSourceTab(this.info.sourceTabId)
       if (source === null) {
         showViaToastOptions(this.getUIContext(), {
           message: $r('app.string.blob_err_source_page')})
@@ -4647,15 +4680,6 @@ struct DownloadConfirmOverlay {
     this.onDone()
   }
 
-  private findSourceTab(): TabItem | null {
-    for (let i = 0; i < this.tabStore.tabs.length; i++) {
-      const tab = this.tabStore.tabs[i]
-      if (tab.id === this.info.sourceTabId) {
-        return tab
-      }
-    }
-    return null
-  }
 }
 
 // 保存网页对话框：标题「保存网页」+ 预填输入 + hint「标题」+ 复选框「保存为 PDF」+ 取消/确定
