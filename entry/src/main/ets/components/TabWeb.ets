@@ -1018,6 +1018,12 @@ export struct TabWeb {
           } catch (error) {
             console.error('register via_gm proxy failed')
           }
+          // 新窗口由发起页直接驱动导航，首个回调就可能是目标页，不等待组件的空白文档。
+          if (this.tab.pendingWindow) {
+            this.initialUrlLoaded = true
+            this.markInitialDoc(this.initialSrc)
+            return
+          }
           // 此处**不得** loadUrl/refresh。真机日志（2026-11-25）：
           //   LoadUrl url:<目标页>          ← 本回调里抢先 loadUrl（navigationId:1）
           //   LoadUrl url:about:blank       ← 组件构造时 src 的提交，滞后到这里（navigationId:2）

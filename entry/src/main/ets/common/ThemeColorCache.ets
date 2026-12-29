@@ -18,7 +18,7 @@ async function readPageCorner(controller: webview.WebviewController): Promise<st
       await map.release()
     }
   } catch {
-    return '#ffffff'
+    return ''
   }
 }
 
@@ -85,12 +85,19 @@ export class ThemeColorCache {
       // 发起采样的标签已离开文档时，由仍有效的同站标签接手。显式刷新不重试旧请求。
       return result === undefined ? this.sample(url, controller, valid) : this.cache.get(key) ?? ''
     }
-    const job: Promise<string | undefined> = readPageCorner(controller).then((color: string): string | undefined => {
+    const job: Promise<string | undefined> = readPageCorner(controller).then(async (color: string): Promise<string | undefined> => {
+      // 新窗口的首帧可能晚于加载完成。只在没有读到像素时补采一次，保留同站共享的请求。
+      if (color === '' && this.pending.get(key) === job && valid()) {
+        await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 200) })
+        if (this.pending.get(key) === job && valid()) {
+          color = await readPageCorner(controller)
+        }
+      }
       if (this.pending.get(key) !== job) {
         return ''
       }
       this.pending.delete(key)
-      if (!valid()) {
+      if (!valid() || color === '') {
         return undefined
       }
       this.cache.set(key, color)

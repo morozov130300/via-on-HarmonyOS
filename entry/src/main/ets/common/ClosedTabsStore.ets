@@ -139,9 +139,9 @@ export class ClosedTabsStore {
     return result
   }
 
-  private persist(): void {
+  private async persist(): Promise<boolean> {
     if (this.store === null) {
-      return
+      return false
     }
     const payload: Record<string, Object>[] = []
     for (let i = 0; i < this.entries.length; i++) {
@@ -152,12 +152,14 @@ export class ClosedTabsStore {
       entry['time'] = this.entries[i].time
       payload.push(entry)
     }
-    this.store.put(KEY_ENTRIES, JSON.stringify(payload)).catch((error: BusinessError) => {
-      console.error(`closed tabs put failed: ${error.message}`)
-    })
-    this.store.flush().catch((error: BusinessError) => {
-      console.error(`closed tabs flush failed: ${error.message}`)
-    })
+    try {
+      this.store.putSync(KEY_ENTRIES, JSON.stringify(payload))
+      await this.store.flush()
+      return true
+    } catch (error) {
+      console.error(`closed tabs persist failed: ${(error as BusinessError).code}`)
+      return false
+    }
   }
 
   private nextId(): string {
@@ -200,9 +202,9 @@ export class ClosedTabsStore {
   }
 
   // 清空
-  clear(): void {
+  clear(): Promise<boolean> {
     this.entries = []
-    this.persist()
+    return this.persist()
   }
 
   // 备份导入批量入库，按 URL 去重（同 URL 旧条目移除后追加新条目）

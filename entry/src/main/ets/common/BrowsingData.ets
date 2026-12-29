@@ -22,6 +22,13 @@ export enum ClearDataFlag {
 export async function clearBrowsingData(context: common.Context, mask: number, onExit: boolean): Promise<boolean> {
   let success = true
   if ((mask & ClearDataFlag.Cookies) !== 0) {
+    // 登录状态包含 HTTP 认证缓存。单站删除不走此分支。
+    try {
+      webview.WebDataBase.deleteHttpAuthCredentials()
+    } catch (error) {
+      success = false
+      Logger.error('BrowsingData', 'Failed to clear HTTP authentication', JSON.stringify(error))
+    }
     try {
       await webview.WebCookieManager.clearAllCookies()
     } catch (error) {
@@ -38,7 +45,8 @@ export async function clearBrowsingData(context: common.Context, mask: number, o
     }
   }
   // ArkWeb 未提供单独清除表单记录的接口。表单位只用于保存选择，不改动其他数据。
-  if ((mask & ClearDataFlag.History) !== 0) {
+  const clearHistory = (mask & ClearDataFlag.History) !== 0
+  if (clearHistory) {
     try {
       const db = BrowserDb.getInstance()
       await db.init(context)
@@ -47,11 +55,15 @@ export async function clearBrowsingData(context: common.Context, mask: number, o
       success = false
       Logger.error('BrowsingData', 'Failed to clear history', JSON.stringify(error))
     }
-  } else if (onExit && (mask & ClearDataFlag.LegacyClosedTabs) !== 0) {
+  }
+  // 历史包含已关闭的标签记录。旧版单独勾选的清理位仅在启动时生效。
+  if (clearHistory || (onExit && (mask & ClearDataFlag.LegacyClosedTabs) !== 0)) {
     try {
       const closed = ClosedTabsStore.getInstance()
-      await closed.ensureInit()
-      closed.clear()
+      await closed.init(context)
+      if (!await closed.clear()) {
+        success = false
+      }
     } catch (error) {
       success = false
       Logger.error('BrowsingData', 'Failed to clear closed tabs', JSON.stringify(error))

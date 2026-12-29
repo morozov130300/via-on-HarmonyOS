@@ -2,6 +2,7 @@ import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { util } from '@kit.ArkTS'
 import { fileIo, fileShare, picker } from '@kit.CoreFileKit'
 import { AppSettings, applyOrientationSetting } from '../common/Settings'
 import { baseNameOrPath, decodeUriPart } from '../common/FileName'
@@ -488,15 +489,7 @@ export struct SettingsGeneralPage {
         if (uris.length === 0) {
           return
         }
-        this.readTextFile(uris[0]).then((html: string) => {
-          BackupManager.getInstance().importBookmarksHtml(html).then(() => {
-            showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_done')})
-          }).catch((error: BusinessError) => {
-            console.error(`import bookmarks failed: ${error.message}`)
-          })
-        }).catch((error: BusinessError) => {
-          console.error(`read bookmark file failed: ${error.message}`)
-        })
+        this.importTextFile(uris[0], true)
       }).catch((error: BusinessError) => {
         console.error(`select bookmark file failed: ${error.message}`)
       })
@@ -508,7 +501,7 @@ export struct SettingsGeneralPage {
   private importData(): void {
     try {
       const documentPicker = new picker.DocumentViewPicker()
-      // 文件选择：.zip / .json（安卓端导出为 .zip）
+      // 支持 ZIP 备份和 JSON 文本。
       documentPicker.select({ fileSuffixFilters: ['.zip', '.json'] }).then((uris: Array<string>) => {
         if (uris.length === 0) {
           return
@@ -574,16 +567,7 @@ export struct SettingsGeneralPage {
           showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_failed')})
           return
         }
-        this.readTextFile(uri).then((raw: string) => {
-          BackupManager.getInstance().applyBackupJson(raw).then(() => {
-            showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_done')})
-          }).catch((error: BusinessError) => {
-            console.error(`import data failed: ${error.message}`)
-            showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_failed')})
-          })
-        }).catch((error: BusinessError) => {
-          console.error(`read backup file failed: ${error.message}`)
-        })
+        this.importTextFile(uri, false)
       }).catch((error: BusinessError) => {
         console.error(`select backup file failed: ${error.message}`)
       })
@@ -823,15 +807,40 @@ export struct SettingsGeneralPage {
     }
   }
 
-  private readTextFile(uri: string): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-      try {
-        const content = fileIo.readTextSync(uri)
-        resolve(content)
-      } catch (error) {
-        reject(error)
+  // 选择器授权的是文档 URI。按文件描述符分段读取，跨段的 UTF-8 字符交给同一个解码器处理。
+  private async readTextFile(uri: string): Promise<string> {
+    const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY)
+    try {
+      const buffer = new ArrayBuffer(64 * 1024)
+      const decoder = util.TextDecoder.create('utf-8')
+      const parts: string[] = []
+      let length = await fileIo.read(file.fd, buffer)
+      while (length > 0) {
+        parts.push(decoder.decodeToString(new Uint8Array(buffer, 0, length), { stream: true }))
+        length = await fileIo.read(file.fd, buffer)
       }
-    })
+      parts.push(decoder.decodeToString(new Uint8Array(0)))
+      return parts.join('')
+    } finally {
+      await fileIo.close(file)
+    }
+  }
+
+  private async importTextFile(uri: string, bookmarks: boolean): Promise<void> {
+    const ui = this.getUIContext()
+    try {
+      const content = await this.readTextFile(uri)
+      const backup = BackupManager.getInstance()
+      if (bookmarks) {
+        await backup.importBookmarksHtml(content)
+      } else {
+        await backup.applyBackupJson(content)
+      }
+      showViaToastOptions(ui, { message: $r('app.string.import_done') })
+    } catch (error) {
+      console.error(`text import failed: ${(error as BusinessError).code}`)
+      showViaToastOptions(ui, { message: $r('app.string.import_failed') })
+    }
   }
 
   private showDefaultBrowserGuide(): void {
