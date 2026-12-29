@@ -16,8 +16,12 @@
       "updateEnabled": false,
       "defaultDimension": "1*2",
       "transparencyEnabled": true,
+      "resizable": true,
       "supportDimensions": [
-        "1*2"
+        "1*2",
+        "2*2",
+        "2*4",
+        "4*4"
       ]
     },
     {
@@ -36,8 +40,12 @@
       "updateEnabled": false,
       "defaultDimension": "1*2",
       "transparencyEnabled": true,
+      "resizable": true,
       "supportDimensions": [
-        "1*2"
+        "1*2",
+        "2*2",
+        "2*4",
+        "4*4"
       ]
     },
     {
@@ -56,8 +64,12 @@
       "updateEnabled": false,
       "defaultDimension": "1*2",
       "transparencyEnabled": true,
+      "resizable": true,
       "supportDimensions": [
-        "1*2"
+        "1*2",
+        "2*2",
+        "2*4",
+        "4*4"
       ]
     },
     {
@@ -76,8 +88,12 @@
       "updateEnabled": false,
       "defaultDimension": "1*2",
       "transparencyEnabled": true,
+      "resizable": true,
       "supportDimensions": [
-        "1*2"
+        "1*2",
+        "2*2",
+        "2*4",
+        "4*4"
       ]
     }
   ]
