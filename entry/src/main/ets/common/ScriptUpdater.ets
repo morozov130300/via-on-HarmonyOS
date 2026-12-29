@@ -1,9 +1,9 @@
 // 用户脚本自动更新：
 // - 触发链：浏览器启动后静默执行；
-//   鸿蒙侧入口 = EntryAbility.onCreate → GmRuntime.initGmRuntime() → runScriptsAutoUpdate()
+// - 设置和脚本列表加载完成后启动。
 // - 节流：interval = 「自动更新」档位；interval < 1h（「从不」档为 0）直接跳过；
 //   距上次自动更新（lastScriptUpdate）未满间隔直接跳过；单脚本按独立 last_updated_at 过滤
-//   （p5 scripts.last_updated_at 列 → 元数据旁路存储 metaStoreLoadScript）
+//   脚本最近更新时间由 metaStoreLoadScript 读取。
 // - 更新：下载→重新解析→整体替换；无版本比较、无 UI、无 toast，静默；
 //   失败仅记录 "Unknown error, script: name"；enabled 用解析默认值 true（不回写原启用位）
 // - 下载：GET 文本（readTimeout 5000），空/失败回退 jsdelivr 镜像重试
@@ -19,9 +19,6 @@ import { META_STORE_NAME, metaStoreLoadScript, metaStoreSaveScript } from './Scr
 const DAY_MS: number = 86400000
 // interval < 3600000 视为关闭（「从不」档 interval=0）
 const MIN_INTERVAL_MS: number = 3600000
-const KEY_USER_SCRIPTS: string = 'userScripts'
-const WAIT_SLICE_MS: number = 100
-const WAIT_MAX_SLICES: number = 100
 
 let autoUpdateRunning: boolean = false
 
@@ -34,13 +31,6 @@ export function startScriptsAutoUpdate(context: common.Context): void {
 
 async function runScriptsAutoUpdate(context: common.Context): Promise<void> {
   if (autoUpdateRunning) {
-    return
-  }
-  // AppSettings.init 在 Index.ets 加载后才执行，这里等待其完成（uia_settings 同一实例，
-  // 原始 JSON 已空 ⇔ 已加载完成或本就无脚本，两者都可直接走 AppSettings 内存态）
-  const settingsStore = await preferences.getPreferences(context, 'uia_settings')
-  const ready = await waitSettingsLoaded(settingsStore)
-  if (!ready) {
     return
   }
   const settings = AppSettings.getInstance()
@@ -92,34 +82,6 @@ async function runScriptsAutoUpdate(context: common.Context): Promise<void> {
   } finally {
     autoUpdateRunning = false
   }
-}
-
-// 等待 AppSettings.loadFields 完成：内存 userScripts 非空，或持久化 JSON 本就为空
-async function waitSettingsLoaded(settingsStore: preferences.Preferences): Promise<boolean> {
-  const settings = AppSettings.getInstance()
-  for (let i = 0; i < WAIT_MAX_SLICES; i++) {
-    const raw = (await settingsStore.get(KEY_USER_SCRIPTS, '[]')) as string
-    if (settings.userScripts.length > 0 || isEmptyScriptsJson(raw)) {
-      return true
-    }
-    await sleep(WAIT_SLICE_MS)
-  }
-  return false
-}
-
-function isEmptyScriptsJson(raw: string): boolean {
-  try {
-    const parsed = JSON.parse(raw) as Object[]
-    return parsed.length === 0
-  } catch (error) {
-    return true
-  }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise<void>((resolve: (value: void) => void) => {
-    setTimeout(resolve, ms)
-  })
 }
 
 // 抓取脚本文本；空/失败回退镜像地址重试（手动安装/更新共用）

@@ -23,7 +23,8 @@ import { RedirectControl } from '../common/RedirectControl'
 import lazy { TabWeb } from '../components/TabWeb'
 import lazy { HomeFavHost } from '../components/HomeFavHost'
 import { HomeDocSource } from '../common/HomePageDoc'
-import { startupRenderer } from '../common/StartupRenderer'
+import { initGmRuntime } from '../common/GmRuntime'
+import { ProxyManager } from '../common/ProxyConfig'
 import { clearBrowsingData } from '../common/BrowsingData'
 import { ContextMenuPopup, ContextMenuState } from '../components/ContextMenuPopup'
 import { parseHomeCss } from '../common/HomeCss'
@@ -43,7 +44,7 @@ import { TranslateMenuDialog } from '../components/TranslateMenu'
 import { buildAutoPageTranslateJs } from '../common/TranslateInject'
 import lazy { FindBar } from '../components/FindBar'
 import lazy { BookmarkPickerDialog } from '../components/BookmarkPickerDialog'
-import { Reader, READER_STATE_AVAILABLE, READER_STATE_AUTO_ENTER, READER_STATE_IN_READER,
+import { AppContextHolder, Reader, READER_STATE_AVAILABLE, READER_STATE_AUTO_ENTER, READER_STATE_IN_READER,
   READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
 import lazy { ViewSource } from '../common/ViewSource'
 import { ReadAloudController, ReadAloudTask, ReadAloudListener, sentencesFromJson } from '../common/ReadAloud'
@@ -171,6 +172,7 @@ struct Index {
   private homeSlideGen: number = 0
   @Local settingsStackVisible: boolean = false
   @Local ready: boolean = false
+  private startupGeneration: number = 0
   @Local showSearch: boolean = false
   @Local searchInitialText: string = ''
   @Local showTabPanel: boolean = false
@@ -460,10 +462,13 @@ struct Index {
   }
 
   aboutToAppear(): void {
-    this.bootstrap()
-    if (pendingEntryUrls.length === 0 && !AppStorage.get<boolean>('uia_open_downloads')) {
-      startupRenderer.schedule(this.getUIContext())
-    }
+    const generation = ++this.startupGeneration
+    this.bootstrap(generation).catch((error: BusinessError) => {
+      Logger.error('Startup', 'browser initialization failed', error.code)
+      if (generation === this.startupGeneration && !this.ready) {
+        this.ready = true
+      }
+    })
     // 主页内容转场钩子：打开设置、书签等二级页时，主页随旧页向左让位 30%，
     // 返回时 -30%→0，根设置页手势期间由 SettingsSwipeRevealState 控制揭示。
     // 主页是 Navigation 首页内容而非 NavDestination，页面侧 customTransition 管不到它，
@@ -681,9 +686,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.startupGeneration++
     emitter.off(EXTERNAL_LINK_EVENT_ID, this.onEntryUrl)
-    startupRenderer.release()
-    this.settings.startupWallpaper.clear()
     this.settingsSwipeReveal.reset()
     this.loadBar.reset()
     this.cancelToolbarAnimator()
@@ -950,19 +954,31 @@ struct Index {
     }
   }
 
-  private async bootstrap(): Promise<void> {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      console.error('host context unavailable')
-      return
+  // 可选服务初始化失败时保留后续步骤，日志只记录服务名和错误码。
+  private startService(name: string, start: () => void): void {
+    try {
+      start()
+    } catch (error) {
+      Logger.error('Startup', name, (error as BusinessError).code)
     }
+  }
+
+  private async bootstrap(generation: number): Promise<void> {
+    const context = this.getUIContext().getHostContext() ?? AppContextHolder.getContext()
+    if (!context) {
+      throw new Error('host context unavailable')
+    }
+    // 设置快照依赖基础表，完整迁移与本地偏好读取并行。
+    this.db.init(context).catch((error: BusinessError) => {
+      console.error(`database initialization failed: ${error.message}`)
+    })
     const builtinRules = this.readBuiltinRules(context)
     await this.settings.init(context)
-    this.onWebDebugChange()
+    if (generation !== this.startupGeneration) {
+      return
+    }
     // 皮肤目录在启动时快照生效，选择新皮肤后需重启应用
     SkinStore.getInstance().loadSkin(this.settings.skin)
-    // 确保内置整页翻译脚本存在（id -101）
-    ensureBuiltinTranslateScript(context as common.UIAbilityContext, this.settings)
     // 日志文件服务：开关状态读自 AppSettings，注入 Logger 的写盘 sink 与详细日志判定
     LogFileService.getInstance().init(context as common.UIAbilityContext)
     Logger.setFileSink((level: string, tag: string, message: string): void => {
@@ -974,52 +990,54 @@ struct Index {
     // 点击隐藏模式下初始化工具栏
     this.initFabPosition()
     applyOrientationSetting(context)
-    this.db.init(context).catch((error: BusinessError) => {
-      console.error(`database initialization failed: ${error.message}`)
-    })
+    this.startService('user scripts', () => initGmRuntime(context))
+    this.startService('translation', () => ensureBuiltinTranslateScript(context, this.settings))
+    // 在首个 Web 和下载缓存目录创建前完成清理，防止删除正在使用的文件。
+    await clearBrowsingData(context, this.settings.clearOnExit, true)
+    if (generation !== this.startupGeneration) {
+      return
+    }
+    this.onWebDebugChange()
+    this.startService('proxy', () => ProxyManager.getInstance().applyOnStartup(context))
+    this.startService('downloads', () => this.downloads.register(context))
+    this.startService('blob downloads', () => BlobDownloader.getInstance().register(context))
     const startupHome = this.settings.homepageMode === 0 && pendingEntryUrls.length === 0 ?
       HomeDocSource.getInstance().ensure(context, this.settings).catch((): string => '') : undefined
     CopilotStore.getInstance().init(context).catch((error: BusinessError) => {
       console.error(`copilot initialization failed: ${error.message}`)
     })
-    this.downloads.register(context)
-    // blob: 下载分片接收通道
-    BlobDownloader.getInstance().register(context as common.UIAbilityContext)
-    // 设置加载完成后清理，确保恢复标签和处理外链前已移除上次会话的数据。
-    await clearBrowsingData(context, this.settings.clearOnExit, true)
-    await this.tabStore.init(this.settings)
+    await this.tabStore.init(this.settings).catch((error: BusinessError) => {
+      Logger.error('Startup', 'restore tabs failed', error.code)
+    })
+    if (generation !== this.startupGeneration) {
+      return
+    }
     const firstTab = this.tabStore.current()
     if (startupHome && firstTab && firstTab.isHomePage() && !firstTab.pendingWindow) {
       startupHome.then((url: string) => {
-        if (!firstTab.startupHomeConsumed) {
+        if (generation === this.startupGeneration && !firstTab.startupHomeConsumed) {
           firstTab.startupHomeUrl = url
         }
       })
-      // 先让已排队的 ArkWeb 预热任务执行，渲染进程启动期间再解析本地规则。
-      if (startupRenderer.isWarming()) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 0))
-      }
     }
     // 恢复标签只准备数据，首次创建 Web 前装好全部本地规则。
     const adBlocker = AdBlocker.getInstance()
     const builtin = await builtinRules
+    if (generation !== this.startupGeneration) {
+      return
+    }
     try {
       const subscriptions = RuleSubManager.getInstance().readEnabledLines(context, this.settings.ruleSubscriptions)
       adBlocker.init(this.settings, builtin, subscriptions)
     } catch (error) {
       console.error(`load subscription rules failed: ${error instanceof Error ? error.message : String(error)}`)
-      adBlocker.init(this.settings, builtin, [])
+      this.startService('local rules', () => adBlocker.init(this.settings, builtin, []))
     }
     this.handleInternalCmd()
     this.askPendingRestore()
     if (AppStorage.get<boolean>('uia_open_downloads') === true) {
       AppStorage.setOrCreate('uia_open_downloads', false)
       this.openPage('downloads')
-    }
-    startupRenderer.cancelPending()
-    if (!homeWallpaperThrough(this.tabStore.current(), this.settings) ||
-      !this.settings.startupWallpaper.current(this.settings.homeBgImage)) {
-      this.settings.startupWallpaper.clear()
     }
     this.ready = true
     maybeAutoWebDavSync()
@@ -3115,9 +3133,7 @@ struct Index {
       // 主页和设置共用一张全窗壁纸，出入设置栈时保留已解码的图像。
       if (this.barBgThrough() || (this.showSettingsBackground() &&
         (this.settings.homeBgImage !== '' || this.homeCssBackgroundUrl() !== ''))) {
-        Image(this.settings.startupWallpaper.current(this.settings.homeBgImage) ?? this.homeBackgroundImageUrl())
-          .syncLoad(this.settings.startupWallpaper.current(this.settings.homeBgImage) !== undefined)
-          .onDisAppear(() => this.settings.startupWallpaper.clear())
+        Image(this.homeBackgroundImageUrl())
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)

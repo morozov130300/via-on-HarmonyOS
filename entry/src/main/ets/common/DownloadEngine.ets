@@ -1762,8 +1762,14 @@ export class DownloadEngine {
     return
   }
 
+  private schedule(): void {
+    this.scheduleWaitingTasks().catch((error: BusinessError) => {
+      console.error(`download scheduling failed: ${error.code}`)
+    })
+  }
+
   // 调度（并发上限 3；90 先于 95；组内按 created 降序）
-  async schedule(): Promise<void> {
+  private async scheduleWaitingTasks(): Promise<void> {
     if (this.appContext === null || !this.databaseReady || !this.networkAvailable || this.runners.size >= 3) {
       return
     }

@@ -112,7 +112,7 @@ export class TabItem {
   pendingLoad: string = ''
   prepareNavigation: ((url: string) => void) | undefined = undefined
   prepareBackNavigation: ((url: string) => void) | undefined = undefined
-  controller: webview.WebviewController
+  private webController?: webview.WebviewController
   readonly pageText: PageTextCollector = new PageTextCollector()
   readonly marker: MarkerState = new MarkerState()
   private closed: boolean = false
@@ -136,7 +136,23 @@ export class TabItem {
     this.networkLogs = []
     this.networkLogSequence = 0
     this.icon = null
-    this.controller = new webview.WebviewController()
+  }
+
+  // 恢复历史会话时仅重建标签数据，首次使用才分配对应的 ArkWeb 控制器。
+  get controller(): webview.WebviewController {
+    if (!this.webController) {
+      this.webController = new webview.WebviewController()
+    }
+    return this.webController
+  }
+
+  resetController(): void {
+    try {
+      this.webController?.stop()
+    } catch (error) {
+      console.warn(`stop tab ${this.id} before privacy switch failed`)
+    }
+    this.webController = undefined
   }
 
   isHomePage(): boolean {
@@ -162,7 +178,7 @@ export class TabItem {
     // 主动停止关闭标签仍在进行的导航，避免移除后继续消耗资源。
     try {
       if (this.loading) {
-        this.controller.stop()
+        this.webController?.stop()
       }
     } catch (error) {
       console.warn(`stop closed tab ${this.id} failed`)

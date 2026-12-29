@@ -579,7 +579,7 @@ class ScriptResourceCache {
   }
 }
 
-// EntryAbility.onCreate（GmRuntime.initGmRuntime）初始化入口
+// 用户脚本运行时初始化资源缓存。
 export function initScriptResources(context: common.Context): void {
   ScriptResourceCache.getInstance().init(context)
 }

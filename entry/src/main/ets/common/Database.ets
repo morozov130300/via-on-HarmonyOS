@@ -110,16 +110,20 @@ export class BrowserDb {
   }
 
   async init(context: Context): Promise<void> {
-    if (this.rdb !== null) {
-      return
-    }
+    // 拿到连接时旧库可能尚未补列。依赖完整表结构的调用方须等待同一次迁移。
     if (this.initPromise !== null) {
       await this.initPromise
+      return
+    }
+    if (this.rdb !== null) {
       return
     }
     this.initPromise = this.openStore(context)
     try {
       await this.initPromise
+    } catch (error) {
+      this.rdb = null
+      throw error as Error
     } finally {
       this.initPromise = null
     }
@@ -369,12 +373,11 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     const predicates = new relationalStore.RdbPredicates('settings')
     predicates.equalTo('id', SETTINGS_SNAPSHOT_ID)
     const resultSet = await this.rdb.query(predicates)
-    let data = ''
-    while (resultSet.goToNextRow()) {
-      data = resultSet.getString(resultSet.getColumnIndex('data'))
+    try {
+      return resultSet.goToNextRow() ? resultSet.getString(resultSet.getColumnIndex('data')) : ''
+    } finally {
+      resultSet.close()
     }
-    resultSet.close()
-    return data
   }
 
   // 查询书签（ordering 排序）

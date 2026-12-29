@@ -1,8 +1,7 @@
 import { preferences } from '@kit.ArkData'
-import { homeImageColor, StartupWallpaper } from './HomeImageColor'
+import { homeImageColor } from './HomeImageColor'
 import { SSL_SUPPORTED_MASK } from './SslWhitelist'
 import { applyCookiePolicy } from './WebCookie'
-import { pendingEntryUrls } from './EntryUrl'
 import { window } from '@kit.ArkUI'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { resourceManager, i18n } from '@kit.LocalizationKit'
@@ -28,13 +27,13 @@ export function applyOrientationSetting(context: Context): void {
   const settings = AppSettings.getInstance()
   window.getLastWindow(context).then((win: window.Window) => {
     if (settings.orientation === 3) {
-      win.setPreferredOrientation(window.Orientation.PORTRAIT)
+      return win.setPreferredOrientation(window.Orientation.PORTRAIT)
     } else if (settings.orientation === 4) {
-      win.setPreferredOrientation(window.Orientation.LANDSCAPE)
+      return win.setPreferredOrientation(window.Orientation.LANDSCAPE)
     } else if (settings.orientation === 2) {
-      win.setPreferredOrientation(window.Orientation.AUTO_ROTATION)
+      return win.setPreferredOrientation(window.Orientation.AUTO_ROTATION)
     } else {
-      win.setPreferredOrientation(window.Orientation.AUTO_ROTATION_RESTRICTED)
+      return win.setPreferredOrientation(window.Orientation.AUTO_ROTATION_RESTRICTED)
     }
   }).catch(() => {
   })
@@ -175,8 +174,6 @@ export function isHostDark(getUI: () => UIContext): boolean {
 export class AppSettings {
   private static instance: AppSettings | null = null
   private store: preferences.Preferences | null = null
-  private startupFields?: Promise<SettingsFields | undefined>
-  readonly startupWallpaper: StartupWallpaper = new StartupWallpaper()
   private appContext: common.ApplicationContext | null = null
   private systemDark: boolean = false
   private hasSystemDarkValue: boolean = false
@@ -455,21 +452,6 @@ export class AppSettings {
     return defaultValue
   }
 
-  // 只预读本地偏好，仍由首页初始化时决定是否采用更新的云端设置。
-  prepareStartup(context: Context): void {
-    if (this.store === null && !this.startupFields) {
-      this.startupFields = preferences.getPreferences(context, 'uia_settings')
-        .then(async (store: preferences.Preferences): Promise<SettingsFields> => {
-          const fields = new SettingsFields(store)
-          if (pendingEntryUrls.length === 0 && !AppStorage.get<boolean>('uia_open_downloads')) {
-            this.startupWallpaper.prepare(fields.readString('homeBgImage', ''), context.filesDir)
-          }
-          await fields.load()
-          return fields
-        }).catch((): undefined => undefined)
-    }
-  }
-
   async init(context: Context): Promise<void> {
     if (this.store !== null) {
       return
@@ -479,15 +461,13 @@ export class AppSettings {
       this.systemDark = this.readSystemDark()
       this.hasSystemDarkValue = true
       this.abilityContext = context as common.UIAbilityContext
-      const prepared = await this.startupFields
-      this.startupFields = undefined
-      this.store = prepared?.store ?? await preferences.getPreferences(context, 'uia_settings')
+      this.store = await preferences.getPreferences(context, 'uia_settings')
       const db = BrowserDb.getInstance()
-      const remote = await this.parseRemoteSnapshot(prepared)
+      const remote = await this.parseRemoteSnapshot()
       if (remote !== null) {
         await this.applySnapshot(remote)
       }
-      await this.loadFields(remote === null ? prepared : undefined)
+      await this.loadFields()
       db.addDataChangeListener(() => {
         this.onCloudDataChange()
       })
@@ -497,15 +477,13 @@ export class AppSettings {
     }
   }
 
-  private async loadFields(prepared?: SettingsFields): Promise<void> {
+  private async loadFields(): Promise<void> {
     if (this.store === null) {
       return
     }
     try {
-      const fields = prepared ?? new SettingsFields(this.store)
-      if (!prepared) {
-        await fields.load()
-      }
+      const fields = new SettingsFields(this.store)
+      await fields.load()
       this.engineKey = fields.readString('engineKey', defaultEngineKeyForSystem())
       this.customEngineTemplate = fields.readString('customEngineTemplate', '')
       this.customEngines = this.parseCustomEngines(fields.readString('customEngines', '[]'))
@@ -905,25 +883,25 @@ export class AppSettings {
     }
   }
 
-  private async parseRemoteSnapshot(prepared?: SettingsFields): Promise<Record<string, Object> | null> {
-    const db = BrowserDb.getInstance()
-    const raw = await db.loadSettingsSnapshot()
-    if (raw === '') {
-      return null
-    }
+  private async parseRemoteSnapshot(): Promise<Record<string, Object> | null> {
     try {
+      // 云端快照读取或解析失败时仍加载本机设置。
+      const raw = await BrowserDb.getInstance().loadSettingsSnapshot()
+      if (raw === '') {
+        return null
+      }
       const parsed = JSON.parse(raw) as Record<string, Object>
       const ts = parsed['ts']
       if (typeof ts !== 'number') {
         return null
       }
-      const localTs = prepared ? prepared.readNumber(SNAPSHOT_TS_KEY, 0) : await this.readNumber(SNAPSHOT_TS_KEY, 0)
+      const localTs = await this.readNumber(SNAPSHOT_TS_KEY, 0)
       if (ts <= localTs) {
         return null
       }
       return parsed
     } catch (error) {
-      console.error('parse remote snapshot failed')
+      console.error('read remote settings snapshot failed')
       return null
     }
   }

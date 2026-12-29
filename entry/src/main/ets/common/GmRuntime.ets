@@ -674,7 +674,7 @@ export function pruneScriptCaches(context: common.Context): void {
   }
 }
 
-// EntryAbility.onCreate 初始化入口
+// 设置加载完成后初始化脚本存储并检查更新。
 export function initGmRuntime(context: common.Context): void {
   GmValueStore.getInstance().init(context).catch((error: BusinessError) => {
     Logger.error(TAG, 'init gm store failed:', error.message)

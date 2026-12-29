@@ -13,10 +13,8 @@ import { sslSession } from '../common/SslWhitelist'
 import { applyImmersiveWindow, applyWindowBackgroundColor } from '../common/Immersive';
 import { systemBarDarkContent } from '../common/ChromeColors';
 import { initReaderContext } from '../common/Reader';
-import { initGmRuntime } from '../common/GmRuntime';
-import { ProxyManager } from '../common/ProxyConfig';
 import { DownloadEngine } from '../common/DownloadEngine';
-import { DownloadNotifier, DL_ACTION_PAUSE, DL_ACTION_RESUME } from '../common/DownloadNotifier';
+import { DL_ACTION_PAUSE, DL_ACTION_RESUME } from '../common/DownloadNotifier';
 import { TabStore } from '../common/TabStore';
 import { ClosedTabsStore } from '../common/ClosedTabsStore';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
@@ -165,17 +163,12 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     Logger.info('testTag', 'Ability onCreate');
     initReaderContext(this.context);
-    // GM_* 用户脚本运行时存储（o5 变量库 / p5 require 缓存目录）
-    initGmRuntime(this.context);
-    // 自研下载引擎：恢复 90/95 状态任务并调度
-    DownloadEngine.getInstance().init(this.context);
-    AppSettings.getInstance().prepareStartup(this.context);
-    // 下载通知渠道（通知授权 + downloadTemplate 支持查询）
-    DownloadNotifier.getInstance().init(this.context);
-    // 通知栏暂停/恢复按钮 → 引擎
-    this.subscribeDownloadActions();
-    // 启动时机：读 proxy config → enabled 则启动应用级代理
-    ProxyManager.getInstance().applyOnStartup(this.context);
+    // 页面完成上次会话清理后再注册下载服务，通知入口独立于窗口加载。
+    try {
+      this.subscribeDownloadActions()
+    } catch (error) {
+      Logger.error('EntryAbility', 'download action subscription failed')
+    }
     // NFC 前台分发注册所需 ElementName；
     // 在 onForeground/onBackground 注册/注销
     if (canIUse('SystemCapability.Communication.NFC.Tag')) {
@@ -219,13 +212,12 @@ export default class EntryAbility extends UIAbility {
           const dataParams = data.parameters as Record<string, Object>
           const rawTaskId: Object | undefined = dataParams['taskId']
           if (typeof rawTaskId === 'number') {
-            const taskId: number = rawTaskId as number
             const engine = DownloadEngine.getInstance()
-            if (isPause) {
-              engine.pauseById(taskId)
-            } else {
-              engine.resumeById(taskId)
-            }
+            const taskId: number = rawTaskId as number
+            const actionTask = isPause ? engine.pauseById(taskId) : engine.resumeById(taskId)
+            actionTask.catch((error: BusinessError) => {
+              Logger.error('EntryAbility', 'download action failed', error.code)
+            })
           }
         })
       })

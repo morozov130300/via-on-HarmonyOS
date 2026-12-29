@@ -26,7 +26,6 @@ import { BrowserDb } from '../common/Database'
 import { ensureHomeFaviconFallback, HOME_FAVICON_UPDATED_EVENT_ID, downloadFaviconCache,
   saveFaviconCache, faviconHost } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
-import { startupRenderer } from '../common/StartupRenderer'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
 import { availableImageSearchEngines } from '../common/ImageSearch'
 import { RedirectControl } from '../common/RedirectControl'
@@ -1055,7 +1054,6 @@ export struct TabWeb {
           }
         })
         .onPageBegin((event: OnPageBeginEvent) => {
-          startupRenderer.release()
           this.tab.marker.stop()
           Logger.info('WebNavigation', `page begin url=${event.url} initialDocSeen=${this.initialDocSeen}`)
           // 主页文档：标签保持主页态（url 为空），只走主页相关的状态更新

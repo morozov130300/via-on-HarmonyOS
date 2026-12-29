@@ -5,7 +5,6 @@ import { emitter } from '@kit.BasicServicesKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { hostOf } from './SearchEngines'
 import { normalizeBookmarkletUrl } from './DeepLink'
-import { webview } from '@kit.ArkWeb'
 import { HomeDocFile, HOME_DOC_REQUEST_EVENT_ID } from './HomePageDoc'
 
 const BLANK_URL: string = 'about:blank'
@@ -26,6 +25,7 @@ export class TabStore {
   @Trace sessionIncognito: boolean = false
   @Trace privateIncognitoCleanup: boolean = false
   private nextTabId: number = 1
+  private snapshotReady: boolean = false
   // 最近一次关闭标签的 URL。
   //   「刚关过标签且 URL 非空」→ 前进到底时可重开
   //   重开 = 取 URL 建新标签
@@ -54,35 +54,25 @@ export class TabStore {
   }
 
   async init(settings: AppSettings): Promise<void> {
-    // 崩溃快照存在时强制恢复，
-    // 不受 restoreTabsMode 设置约束。鸿蒙侧以 ClosedTabsStore 的 lastQuitClean 标记
-    // 等价判定：EntryAbility 正常退出写 true，本方法读取后置回 false。
-    await ClosedTabsStore.getInstance().ensureInit()
-    const flags = await ClosedTabsStore.getInstance().consumeQuitFlags()
-    if (flags[0] && !flags[1]) {
-      const crashed = await settings.readTabsSnapshot()
-      if (this.hasRestorableTabs(crashed)) {
-        this.restoreSaved(crashed, await settings.readTabsSnapshotIndex())
-      }
-      return
-    }
-    // 三态：0 禁用 / 1 总是恢复 / 2 优先询问（默认 0）
-    if (settings.restoreTabsMode === 2) {
+    // 启动中途切到后台时，不能用初始空页覆盖尚未读取的会话。
+    this.snapshotReady = false
+    const closed = ClosedTabsStore.getInstance()
+    await closed.ensureInit()
+    const flags = await closed.consumeQuitFlags()
+    const mode = flags[0] && !flags[1] ? 1 : settings.restoreTabsMode
+    if (mode === 1 || mode === 2) {
       const saved = await settings.readTabsSnapshot()
       if (this.hasRestorableTabs(saved)) {
-        AppStorage.setOrCreate('uia_pending_restore_tabs', JSON.stringify(saved))
-        AppStorage.setOrCreate('uia_pending_restore_index', await settings.readTabsSnapshotIndex())
+        const index = await settings.readTabsSnapshotIndex()
+        if (mode === 2) {
+          AppStorage.setOrCreate('uia_pending_restore_tabs', JSON.stringify(saved))
+          AppStorage.setOrCreate('uia_pending_restore_index', index)
+        } else {
+          this.restoreSaved(saved, index)
+        }
       }
-      return
     }
-    if (settings.restoreTabsMode !== 1) {
-      return
-    }
-    const saved = await settings.readTabsSnapshot()
-    if (!this.hasRestorableTabs(saved)) {
-      return
-    }
-    this.restoreSaved(saved, await settings.readTabsSnapshotIndex())
+    this.snapshotReady = true
   }
 
   private hasRestorableTabs(saved: SavedTab[]): boolean {
@@ -788,7 +778,7 @@ export class TabStore {
   }
 
   saveSnapshot(settings: AppSettings): void {
-    if (this.closeCustomTab) {
+    if (this.closeCustomTab || !this.snapshotReady) {
       return
     }
     const saved: SavedTab[] = []
@@ -818,12 +808,7 @@ export class TabStore {
       const incognito = this.isIncognitoForUrl(tab.url)
       if (tab.incognito !== incognito) {
         const url = tab.url
-        try {
-          tab.controller.stop()
-        } catch (error) {
-          console.warn(`stop tab ${tab.id} before privacy switch failed`)
-        }
-        tab.controller = new webview.WebviewController()
+        tab.resetController()
         tab.initialUrl = url
         tab.pendingLoad = ''
         tab.initialDocCommitted = false
