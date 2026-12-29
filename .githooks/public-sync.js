@@ -9,13 +9,18 @@ const LICENSE_HASH = 'fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8
 const LICENSE_NOTICE = '本项目采用 GPL-3.0-or-later 许可证，详见 [LICENSE](LICENSE)。第三方内容仍受其各自的权利和许可证约束。'
 const sensitiveExact = ['.env', 'AGENTS.md', 'build-profile.json5', 'local.properties', '.github/workflows/public-sync.yml']
 const sensitiveDirs = ['signing/', '.config/gh/', '.local/state/gh/']
-const sensitivePathPatterns = [/^via_v\d+(?:\.\d+)*(?:_[^/]+)?(?:反编译产物\/|\.apk$)/]
+const signingFile = /\.(?:p12|pfx|p7b|cer|csr|pem|keystore|jks)\b|\buia-sideload\.xml\b/i
+const sensitivePathPatterns = [
+  /^via_v\d+(?:\.\d+)*(?:_[^/]+)?(?:反编译产物\/|\.apk$)/,
+  signingFile
+]
 const remote = process.env.PUBLIC_SYNC_REMOTE || 'public'
 const source = process.env.PUBLIC_SYNC_SOURCE || 'main'
 const fallbackMessage = 'chore(sync): 更新公开仓库内容'
 
 function isSensitivePath(file) {
-  return sensitiveExact.includes(file) || sensitiveDirs.some(dir => file.startsWith(dir)) ||
+  const normalized = '/' + file.replace(/\\/g, '/').toLowerCase()
+  return sensitiveExact.includes(file) || sensitiveDirs.some(dir => normalized.includes('/' + dir)) ||
     sensitivePathPatterns.some(pattern => pattern.test(file))
 }
 
@@ -25,7 +30,9 @@ const sensitiveNames = [...sensitiveExact, ...sensitiveDirs, process.env.GITHUB_
 const sensitiveLinePatterns = [
   /反编译|原版|私有(?:主)?仓|私仓|私库|内网|private[\s_-]*repo|decompil|via_v[\d.]+\S*\.apk/i,
   /(?:https?|ssh|git):\/\/|git@|[\w.+-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b/i,
-  /(?:[a-z]:|\/(?:home|users|root))\/|\.(?:p12|p7b|cer|pem|keystore)\b/i,
+  /(?:[a-z]:|\/(?:home|users|root))\//i,
+  signingFile,
+  /(?:storePassword|keyPassword|keyAlias|keystorePwd|keyPwd|UIA_SIDELOAD_KEY\w*)\b/i,
   /\b(?:[a-f\d]{12,64}|(?=[a-f\d]*[a-f])[a-f\d]{7,11})\b/i,
   /(?:api[\s_-]?key|token|password|passwd|secret|credential|authorization|cookie|密钥|口令|密码|令牌)["']?\s*[:=]/i,
   /bearer\s+\S+|gh[pousr]_|github_pat_|sk-[\w-]{12,}/i,

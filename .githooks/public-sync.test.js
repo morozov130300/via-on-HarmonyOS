@@ -49,6 +49,13 @@ test('public messages, filtered snapshots, license overlay and fail-closed behav
     write('.config/gh/hosts.yml', 'local gh host\n')
     write('.local/state/gh/device-id', 'local device id\n')
     write('.local/state/gh/refresh.lock', '')
+    const signingPaths = [
+      'build-profile.json5', 'signing/via.csr', 'signing/via.p12', 'signing/via侧载.cer',
+      'signing/侧载Release.p7b', 'signing/material/fd/0/data', 'backup/Signing/material/ce/data',
+      'backup/Uia-sideload.xml', 'backup/request.CSR', 'backup/store.P12', 'backup/store.pfx',
+      'backup/cert.cer', 'backup/profile.p7b', 'backup/key.pem', 'backup/store.jks', 'backup/app.keystore'
+    ]
+    for (const file of signingPaths) write(file, 'fixture\n')
     git(repo, 'add', '.')
     git(repo, 'commit', '-m', 'initial')
     git(repo, 'push', remote, 'main')
@@ -70,6 +77,8 @@ test('public messages, filtered snapshots, license overlay and fail-closed behav
     assert.equal(JSON.parse(git(remote, 'show', 'main:entry/oh-package.json5')).license, 'GPL-3.0-or-later')
     assert.equal(git(remote, 'show', 'main:LICENSE'), fixture.trim())
     assert.equal(publicMessage(), first)
+    assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', ...signingPaths), '')
+    for (const file of signingPaths) assert.equal(fs.readFileSync(path.join(repo, file), 'utf8'), 'fixture\n')
     assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', ...decompiledDirs, 'via_v7.5.0_cn.apk', 'via_v7.6.1_cn.apk', '.config/gh/config.yml', '.config/gh/hosts.yml', '.local/state/gh/device-id', '.local/state/gh/refresh.lock'), '')
     for (const dir of decompiledDirs) {
       assert.equal(fs.existsSync(path.join(repo, dir, 'sources', 'example.java')), true)
@@ -89,6 +98,8 @@ test('public messages, filtered snapshots, license overlay and fail-closed behav
       latest, '同步自私有主仓库 ' + before.slice(0, 7), '原版反编译资料', 'private repository',
       '参考 ' + before, '更新 .env', 'example/internal#1', 'token=example',
       'API Key：example', '导入 test.p12', '路径 C:\\local\\test', '地址 192.0.2.1',
+      '导入 test.csr', '备份 Uia-sideload.xml', 'keyAlias: example', 'keyPassword: example',
+      'storePassword: example', 'UIA_SIDELOAD_KEYSTORE_PASSWORD', '-keyPwd example', '-keystorePwd example',
       'Co-authored-by: Test <test@example.invalid>', '[skip ci]', '保留多行说明'
     ].join('\n'))
     commitFile('.config/gh/hosts.yml', '2', 'chore: 更新本地配置')

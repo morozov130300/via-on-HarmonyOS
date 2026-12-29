@@ -62,6 +62,7 @@ export struct TabStrip {
   @Local stripWidth: number = 0
   @Local draggedId: number = -1
   @Local dragOffset: number = 0
+  @Local addPressed: boolean = false
   private dragOrigin: number = 0
   private startScroll: number = 0
   private dragDistance: number = 0
@@ -185,6 +186,7 @@ export struct TabStrip {
 
   aboutToDisappear(): void {
     this.finishDrag()
+    this.addPressed = false
   }
 
   @Builder
@@ -294,12 +296,16 @@ export struct TabStrip {
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .accessibilityText($r('app.string.orig_ad'))
-      .stateStyles({
-        pressed: {
-          .backgroundColor('#30808080')
+      .backgroundColor(this.addPressed ? '#30808080' : Color.Transparent)
+      .onTouch((event: TouchEvent) => {
+        if (event.type === TouchType.Down) {
+          this.addPressed = true
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.addPressed = false
         }
       })
       .onClick(() => {
+        this.addPressed = false
         if (!this.preview) {
           this.store.newTab(this.store.sessionIncognito)
           this.onSelect()
