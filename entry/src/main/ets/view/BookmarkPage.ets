@@ -1,7 +1,9 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
+import { ContextMenuState, CtxMenuEntry } from '../components/ContextMenuPopup'
 import { BookmarkRec, BookmarkFolderRec, HomeFavRec } from '../common/Types'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { dialogTransition, dimTransition } from '../common/Transitions'
@@ -82,7 +84,6 @@ export struct BookmarkPage {
   @Local sortMode: number = 0
   // 弹层开关（锚定弹卡等价 bindPopup）：0=关 1=更多弹层 2=排序子弹层
   @Local menuLevel: number = 0
-  @Local menuRowKey: string = ''
   // 导入/导出加载态（「稍等片刻…」非取消进度框）
   @Local loading: boolean = false
   // 移动至文件夹弹层
@@ -92,8 +93,13 @@ export struct BookmarkPage {
   private uiStore: preferences.Preferences | null = null
 
   aboutToAppear(): void {
-    // 返回拦截顺序：多选退出 → 清空搜索 → 回上级文件夹 → 未消费
+    // 先关闭行菜单，再依次处理多选、搜索和文件夹返回。
     this.backController.handlers.set(0, (): boolean => {
+      const menu = ContextMenuState.getInstance()
+      if (menu.visible && menu.owner === ContextMenuState.BOOKMARK) {
+        menu.hideIfOwner(ContextMenuState.BOOKMARK)
+        return true
+      }
       if (this.selecting) {
         this.exitSelection()
         return true
@@ -117,6 +123,10 @@ export struct BookmarkPage {
       this.reload()
     }
     this.loadUiPrefs()
+  }
+
+  aboutToDisappear(): void {
+    ContextMenuState.getInstance().hideIfOwner(ContextMenuState.BOOKMARK)
   }
 
   // 深链文件夹定位（v://bookmarks?folder=）：容器页改 Param 后落到这里
@@ -227,23 +237,9 @@ export struct BookmarkPage {
       }
       this.enterFolder(folder)
     })
-    .bindPopup(this.menuRowKey === `f${folder.id}`, {
-      builder: (): void => {
-        this.FolderMenu(folder)
-      },
-      placement: Placement.Top,
-      popupColor: Color.Transparent,
-      enableArrow: false,
-      autoCancel: true,
-      onStateChange: (e: PopupStateChangeParam) => {
-        if (!e.isVisible && this.menuRowKey === `f${folder.id}`) {
-          this.menuRowKey = ''
-        }
-      }
-    })
     .gesture(LongPressGesture({ repeat: false, duration: 500 })
-      .onAction(() => {
-        this.onRowLongPress(`f${folder.id}`)
+      .onAction((event: GestureEvent) => {
+        this.onRowLongPress(`f${folder.id}`, folder, event.target.area)
       }))
   }
 
@@ -304,32 +300,10 @@ export struct BookmarkPage {
       this.onRequestPop()
       this.tabStore.openBookmark(item.url)
     })
-    .bindPopup(this.menuRowKey === `b${item.id}`, {
-      builder: (): void => {
-        this.BookmarkMenu(item)
-      },
-      placement: Placement.Top,
-      popupColor: Color.Transparent,
-      enableArrow: false,
-      autoCancel: true,
-      onStateChange: (e: PopupStateChangeParam) => {
-        if (!e.isVisible && this.menuRowKey === `b${item.id}`) {
-          this.menuRowKey = ''
-        }
-      }
-    })
     .gesture(LongPressGesture({ repeat: false, duration: 500 })
-      .onAction(() => {
-        this.onRowLongPress(`b${item.id}`)
+      .onAction((event: GestureEvent) => {
+        this.onRowLongPress(`b${item.id}`, item, event.target.area)
       }))
-  }
-
-  private onRowLongPress(key: string): void {
-    if (this.selecting) {
-      this.toggleSelect(key)
-    } else {
-      this.menuRowKey = key
-    }
   }
 
   // 多选态行尾 48dp 热区，纵向拖动按步长扩展选择区间。
@@ -456,7 +430,8 @@ export struct BookmarkPage {
           }
         },
         placement: Placement.Top,
-        popupColor: Color.Transparent,
+        popupColor: ImmersiveLight.hostColor,
+        systemMaterial: ImmersiveLight.current?.menu,
         enableArrow: false,
         autoCancel: true,
         onStateChange: (e: PopupStateChangeParam) => {
@@ -523,9 +498,9 @@ export struct BookmarkPage {
     }
     .width(200)
     .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
   }
 
   // 排序菜单勾选当前排序方式。
@@ -544,9 +519,9 @@ export struct BookmarkPage {
     }
     .width(200)
     .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
   }
 
   // 写回排序并刷新（持久化 + 重载）
@@ -580,83 +555,55 @@ export struct BookmarkPage {
 
   // ===== 长按菜单 =====
 
-  // 文件夹菜单（[后台打开/新标签打开/编辑/添加到主页收藏/删除]）
-  @Builder
-  FolderMenu(folder: BookmarkFolderRec) {
-    Column() {
-      this.RowMenuItem('后台打开', (): void => {
-        this.openFolderTabs(folder, true)
-      })
-      this.RowMenuItem('新标签打开', (): void => {
-        this.openFolderTabs(folder, false)
-      })
-      this.RowMenuItem('编辑', (): void => {
-        this.openEditor(true, folder.id)
-      })
-      this.RowMenuItem('添加到主页收藏', (): void => {
-        this.addFolderToHome(folder)
-      })
-      this.RowMenuItem('删除', (): void => {
-        this.confirmDeleteFolder(folder)
-      })
+  private onRowLongPress(key: string, item: BookmarkRec | BookmarkFolderRec, area: Area): void {
+    if (this.selecting) {
+      this.toggleSelect(key)
+      return
     }
-    .width(200)
-    .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-  }
-
-  // 书签菜单（前 5 项同文件夹菜单 + 复制链接/分享）
-  @Builder
-  BookmarkMenu(item: BookmarkRec) {
-    Column() {
-      this.RowMenuItem('后台打开', (): void => {
-        // 新后台标签 + toast「已在后台打开」
-        this.tabStore.newTabAt(item.url, true)
-        this.toastMsg('已在后台打开')
-      })
-      this.RowMenuItem('新标签打开', (): void => {
-        this.tabStore.newTabAt(item.url, false)
-        this.onRequestPop()
-      })
-      this.RowMenuItem('编辑', (): void => {
-        this.openEditor(false, item.id)
-      })
-      this.RowMenuItem('添加到主页收藏', (): void => {
-        this.addBookmarkToHome(item)
-      })
-      this.RowMenuItem('删除', (): void => {
-        this.confirmDeleteBookmark(item)
-      })
-      this.RowMenuItem('复制链接', (): void => {
-        this.copyLink(item.url)
-      })
-      this.RowMenuItem('分享', (): void => {
+    const entries: CtxMenuEntry[] = [
+      new CtxMenuEntry(0, $r('app.string.open_in_background'), () => this.openRowInTab(item, true),
+        $r('app.media.uia_bookmark_open_background')),
+      new CtxMenuEntry(1, $r('app.string.open_new_tab_short'), () => this.openRowInTab(item, false),
+        $r('app.media.uia_bookmark_new_tab')),
+      new CtxMenuEntry(14, $r('app.string.edit'), () => this.openEditor(item instanceof BookmarkFolderRec, item.id),
+        $r('app.media.uia_bookmark_edit')),
+      new CtxMenuEntry(-1, $r('app.string.add_to_home_fav'), (): void => {
+        if (item instanceof BookmarkRec) {
+          this.addBookmarkToHome(item)
+        } else {
+          this.addFolderToHome(item)
+        }
+      }, $r('app.media.uia_bookmark_add_home')),
+      new CtxMenuEntry(15, $r('app.string.delete'), (): void => {
+        if (item instanceof BookmarkRec) {
+          this.confirmDeleteBookmark(item)
+        } else {
+          this.confirmDeleteFolder(item)
+        }
+      }, $r('app.media.uia_bookmark_delete'), true)
+    ]
+    if (item instanceof BookmarkRec) {
+      entries.push(new CtxMenuEntry(3, $r('app.string.copy_link'), () => this.copyLink(item.url),
+        $r('app.media.uia_tab_menu_link')))
+      entries.push(new CtxMenuEntry(31, $r('app.string.share'), () => {
         shareTextUrl(item.url, this.getUIContext(), 'share bookmark url failed')
-      })
+      }, $r('app.media.uia_bookmark_share')))
     }
-    .width(200)
-    .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
+    const x = Number(area.globalPosition.x) + Number(area.width)
+    const y = Number(area.globalPosition.y) + Number(area.height) / 2
+    ContextMenuState.getInstance().show(entries, x, y, ContextMenuState.BOOKMARK)
   }
 
-  @Builder
-  RowMenuItem(label: string, action: () => void) {
-    Text(label)
-      .fontSize(14)
-      .fontColor($r('app.color.fg'))
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-      .maxLines(1)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
-      .textAlign(TextAlign.Start)
-      .onClick(() => {
-        this.menuRowKey = ''
-        action()
-      })
+  private openRowInTab(item: BookmarkRec | BookmarkFolderRec, background: boolean): void {
+    if (item instanceof BookmarkFolderRec) {
+      this.openFolderTabs(item, background)
+    } else if (this.tabStore.newTabAt(item.url, background)) {
+      if (background) {
+        this.toastMsg('已在后台打开')
+      } else {
+        this.onRequestPop()
+      }
+    }
   }
 
   // ===== 行为 =====

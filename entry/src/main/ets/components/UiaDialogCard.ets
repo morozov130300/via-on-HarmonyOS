@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { display, window } from '@kit.ArkUI'
 import { dialogTransition } from '../common/Transitions'
 
@@ -61,9 +62,9 @@ export struct UiaDialogCard {
     }
     .width(this.cardWidth)
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 }

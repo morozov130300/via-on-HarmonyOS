@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -275,7 +276,8 @@ export struct SyncPage {
         this.CloudSyncProgressDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: false,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -307,10 +309,10 @@ export struct SyncPage {
     }
     .width('100%')
     .padding({ top: 24, bottom: 24 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   private showCloudSyncResult(success: boolean): void {
@@ -320,7 +322,8 @@ export struct SyncPage {
         this.CloudSyncResultDialog(success)
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: false,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -357,10 +360,10 @@ export struct SyncPage {
       .padding({ left: 20, right: 20, bottom: 16 })
     }
     .width('100%')
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   @Local fieldDraft: string = ''
@@ -383,7 +386,8 @@ export struct SyncPage {
         this.FieldDialog(fieldKey)
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -433,10 +437,10 @@ export struct SyncPage {
     }
     .width('100%')
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   private fieldTitle(fieldKey: string): string {
@@ -537,7 +541,8 @@ export struct SyncPage {
         this.DataSelectDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -589,10 +594,10 @@ export struct SyncPage {
     }
     .width('100%')
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   @Local manualDialogId: number = -1
@@ -615,7 +620,8 @@ export struct SyncPage {
         this.ManualSyncDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -702,10 +708,10 @@ export struct SyncPage {
     }
     .width('100%')
     .padding({ top: 12, bottom: 16 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   private runSync(mode: SyncOpMode, retry: SyncResultError | null): void {
@@ -773,7 +779,8 @@ export struct SyncPage {
         this.ErrorDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -815,10 +822,10 @@ export struct SyncPage {
     }
     .width('100%')
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   @Local conflictDialogId: number = -1
@@ -834,7 +841,8 @@ export struct SyncPage {
         this.ConflictDialog()
       },
       isModal: false,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: false,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -899,10 +907,10 @@ export struct SyncPage {
     }
     .width('100%')
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 }
 

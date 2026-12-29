@@ -9,11 +9,6 @@ import { AppBar, AppBarHeader } from '../components/AppBar'
 import { SettingCheckRow, SettingNavRow } from '../components/SettingRows'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
-// 实验页（标题=实验），行序：
-// 1. 皮肤行（标题「皮肤」）→ 进皮肤页
-// 2. 「模糊效果」开关（a6.n，SDK>=31；u.cy/u.cz，w9.d 位2）
-// 3. 「在设置中显示背景」开关，
-//    切换 j3 → toast u.tv「将在下次打开设置时生效」
 @ComponentV2
 export struct SettingsExperimentalPage {
   private settings: AppSettings = AppSettings.getInstance()
@@ -149,6 +144,14 @@ export struct SettingsExperimentalPage {
               isChecked: this.settings.isBlurEffect(),
               onCheckRow: (isOn: boolean): void => {
                 this.settings.setBlurEffect(isOn)
+              }
+            })
+            SettingCheckRow({
+              rowLabel: $r('app.string.immersive_light'), searchId: 'experimental_immersive_light',
+              rowDesc: $r('app.string.immersive_light_desc'),
+              isChecked: this.settings.immersiveLight,
+              onCheckRow: (isOn: boolean): void => {
+                this.settings.setImmersiveLight(isOn)
               }
             })
             SettingCheckRow({

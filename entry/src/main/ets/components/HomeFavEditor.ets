@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from './ViaToast'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
@@ -143,7 +144,7 @@ export struct HomeFavEditor {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.home_fav_sheet_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.home_fav_sheet_bg')))
     .borderRadius({ topLeft: 18, topRight: 18 })
   }
 

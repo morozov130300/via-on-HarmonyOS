@@ -1,7 +1,18 @@
 import { ComponentContent, UIContext } from '@kit.ArkUI'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { UiaDialogButton } from './UiaDialogButton'
-import { ViaStandardDialog } from './ViaStandardDialog'
+import { ViaDialogInput, ViaStandardDialog } from './ViaStandardDialog'
+
+@ObservedV2
+export class ViaDialogText {
+  readonly initialText: string
+  @Trace text: string
+
+  constructor(initialText: string) {
+    this.initialText = initialText
+    this.text = initialText
+  }
+}
 
 @ObservedV2
 export class ViaDialogCheck {
@@ -23,20 +34,36 @@ export struct ViaConfirmDialog {
   @Param leftLabel: ResourceStr = ''
   @Param rightLabel: ResourceStr = ''
   @Param check: ViaDialogCheck | undefined = undefined
+  @Param input: ViaDialogText | undefined = undefined
   @Event onLeft: () => void = (): void => {}
   @Event onRight: () => void = (): void => {}
 
   build() {
     ViaStandardDialog({ title: this.title }) {
       Column() {
-      Scroll() {
-        Text(this.message)
-          .fontSize(14)
-          .fontColor($r('app.color.dialog_text'))
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      if (this.message !== '') {
+        Scroll() {
+          Text(this.message)
+            .fontSize(14)
+            .fontColor($r('app.color.dialog_text'))
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        }
+        .constraintSize({ maxHeight: 320 })
       }
-      .constraintSize({ maxHeight: 320 })
+
+      if (this.input !== undefined) {
+        ViaDialogInput({
+          inputText: this.input.text,
+          placeholderText: this.input.initialText,
+          selectOnFocus: true,
+          onInput: (text: string): void => {
+            if (this.input !== undefined) {
+              this.input.text = text
+            }
+          }
+        })
+      }
 
       if (this.check !== undefined) {
         Row({ space: 10 }) {
@@ -99,6 +126,7 @@ export class ViaConfirmOptions {
   title?: ResourceStr
   message: ResourceStr = ''
   check?: ViaDialogCheck
+  input?: ViaDialogText
   primaryButton?: ViaDialogButtonSpec
   secondaryButton?: ViaDialogButtonSpec
   confirm?: ViaDialogButtonSpec
@@ -111,6 +139,7 @@ class ViaConfirmRuntime {
   title: ResourceStr = ''
   message: ResourceStr = ''
   check?: ViaDialogCheck
+  input?: ViaDialogText
   leftLabel: ResourceStr = ''
   rightLabel: ResourceStr = ''
   onLeft: () => void = (): void => {}
@@ -123,6 +152,7 @@ function viaConfirmContent(rt: ViaConfirmRuntime): void {
     title: rt.title,
     message: rt.message,
     check: rt.check,
+    input: rt.input,
     leftLabel: rt.leftLabel,
     rightLabel: rt.rightLabel,
     onLeft: rt.onLeft,
@@ -178,6 +208,7 @@ export function showViaConfirm(ctx: UIContext, opts: ViaConfirmOptions): () => v
   runtime.title = opts.title !== undefined ? opts.title : ''
   runtime.message = opts.message
   runtime.check = opts.check
+  runtime.input = opts.input
   runtime.leftLabel = leftLabel
   runtime.rightLabel = rightLabel
   runtime.onLeft = leftAction

@@ -1,9 +1,10 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
-import { showViaConfirm } from '../components/ViaConfirmDialog'
+import { ContextMenuState, CtxMenuEntry } from '../components/ContextMenuPopup'
+import { ViaListDialog } from '../components/ViaListDialog'
 import { RuleSubEntry, RULE_SUB_PRESETS } from '../common/Types'
 import { relativeTimeLabel } from '../common/DateFormat'
-import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
 import { RuleSubManager, RuleUpdate } from '../common/RuleSubscriptions'
 import { AdBlocker } from '../common/AdBlock'
@@ -11,7 +12,7 @@ import { AppBar, AppBarHeader } from '../components/AppBar'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { UiaDialogButton } from '../components/UiaDialogButton'
+import { dialogActions, ViaDialogInput, ViaStandardDialog } from '../components/ViaStandardDialog'
 
 const AUTO_UPDATE_DAYS: number[] = [0, 1, 3, 7, 15]
 const AUTO_UPDATE_LABELS: string[] = ['从不', '每天', '每 3 天', '每周', '每 15 天']
@@ -38,11 +39,8 @@ export struct SettingsRuleSubPage {
   // 数组整体替换不会触发本页重建。故页面持有一份镜像，所有增删改后同步回写。
   @Local subs: RuleSubEntry[] = []
   @Local updating: boolean = false
-  @Local newUrl: string = 'https://'
   @Local editUrl: string = ''
-  @Local editKey: string = ''
-  private addDialogId: number = -1
-  private editDialogId: number = -1
+  private menu: ContextMenuState = ContextMenuState.getInstance()
 
   private bindAppBar(): void {
     this.pageBar.apply({
@@ -73,7 +71,7 @@ export struct SettingsRuleSubPage {
                 .fontSize(15)
                 .fontColor($r('app.color.fg'))
                 .maxLines(1)
-              Text(this.autoUpdateLabel())
+              Text(AUTO_UPDATE_LABELS[this.autoUpdateIndex()])
                 .fontSize(12)
                 .fontColor($r('app.color.fg_secondary'))
                 .maxLines(1)
@@ -129,6 +127,7 @@ export struct SettingsRuleSubPage {
               .onClick(() => {
                 this.toggleSub(sub)
               })
+              .id('rule-sub-' + sub.key)
               .gesture(LongPressGesture()
                 .onAction(() => {
                   this.showSubMenu(sub)
@@ -166,6 +165,16 @@ export struct SettingsRuleSubPage {
       this.syncFromSettings()
       this.bindAppBar()
     })
+    .onBackPressed((): boolean => {
+      if (this.menu.visible && this.menu.owner === ContextMenuState.RULE_SUB) {
+        this.menu.hideIfOwner(ContextMenuState.RULE_SUB)
+        return true
+      }
+      return false
+    })
+    .onHidden(() => {
+      this.menu.hideIfOwner(ContextMenuState.RULE_SUB)
+    })
     .onDisAppear(() => {
       this.pageMotion.detach()
     })
@@ -192,72 +201,38 @@ export struct SettingsRuleSubPage {
     return cut >= 0 ? url.substring(cut + 3) : url
   }
 
-  private autoUpdateLabel(): string {
+  private autoUpdateIndex(): number {
     let index = 0
     for (let i = 0; i < AUTO_UPDATE_DAYS.length; i++) {
       if (this.settings.ruleAutoUpdate >= AUTO_UPDATE_DAYS[i]) {
         index = i
       }
     }
-    return AUTO_UPDATE_LABELS[index]
+    return index
   }
 
   private pickAutoUpdate(): void {
-    const sheets: SheetInfo[] = []
-    for (let i = 0; i < AUTO_UPDATE_DAYS.length; i++) {
-      const days = AUTO_UPDATE_DAYS[i]
-      sheets.push({
-        title: AUTO_UPDATE_LABELS[i],
-        action: (): void => {
-          this.settings.setRuleAutoUpdate(days)
-        }
-      })
-    }
-    this.getUIContext().showActionSheet({
-      title: $r('app.string.auto_update'),
-      message: '',
-      sheets: sheets
-    })
+    this.openList($r('app.string.auto_update'), AUTO_UPDATE_LABELS, (index: number) => {
+      this.settings.setRuleAutoUpdate(AUTO_UPDATE_DAYS[index])
+    }, this.autoUpdateIndex())
   }
 
-  // 长按菜单 [预览/更新/编辑/复制链接/删除]
   private showSubMenu(sub: RuleSubEntry): void {
-    this.getUIContext().showActionSheet({
-      title: sub.name,
-      message: '',
-      sheets: [
-        {
-          title: $r('app.string.ai_preview'),
-          action: (): void => {
-            this.previewSub(sub)
-          }
-        },
-        {
-          title: $r('app.string.update_btn'),
-          action: (): void => {
-            this.updateOne(sub)
-          }
-        },
-        {
-          title: $r('app.string.edit'),
-          action: (): void => {
-            this.openEditDialog(sub)
-          }
-        },
-        {
-          title: $r('app.string.copy_link'),
-          action: (): void => {
-            this.copyLink(sub)
-          }
-        },
-        {
-          title: $r('app.string.delete'),
-          action: (): void => {
-            this.confirmRemove(sub)
-          }
-        }
-      ]
-    })
+    const ui = this.getUIContext()
+    const rect = ui.getComponentUtils().getRectangleById('rule-sub-' + sub.key)
+    const x = ui.px2vp(rect.windowOffset.x + rect.size.width)
+    const y = ui.px2vp(rect.windowOffset.y + rect.size.height / 2)
+    this.menu.show([
+      new CtxMenuEntry(0, $r('app.string.ai_preview'), () => this.previewSub(sub), $r('app.media.uia_rule_preview')),
+      new CtxMenuEntry(1, $r('app.string.update_btn'), () => this.updateOne(sub), $r('app.media.uia_rule_update')),
+      new CtxMenuEntry(2, $r('app.string.edit'), () => this.openUrlDialog(sub), $r('app.media.uia_rule_edit')),
+      new CtxMenuEntry(3, $r('app.string.copy_link'), () => this.copyLink(sub), $r('app.media.uia_rule_copy_link')),
+      new CtxMenuEntry(4, $r('app.string.delete'), () => {
+        const remove = new CtxMenuEntry(5, $r('app.string.delete'), () => this.removeSub(sub), undefined, true)
+        this.menu.show([remove], x, y, ContextMenuState.RULE_SUB,
+          $r('app.string.delete_confirm_tpl', sub.name || this.hostOf(sub.url)))
+      }, $r('app.media.uia_rule_delete'), true)
+    ], x, y, ContextMenuState.RULE_SUB)
   }
 
   // 预览 → 独立预览页（参数 path/title）
@@ -343,19 +318,6 @@ export struct SettingsRuleSubPage {
     this.reloadBlocker()
   }
 
-  // 删除（这将删除 %1$s。）单按钮「删除」
-  private confirmRemove(sub: RuleSubEntry): void {
-    showViaConfirm(this.getUIContext(), {
-      message: $r('app.string.delete_confirm_tpl', sub.name),
-      confirm: {
-        value: $r('app.string.delete'),
-        action: (): void => {
-          this.removeSub(sub)
-        }
-      }
-    })
-  }
-
   private removeSub(sub: RuleSubEntry): void {
     const context = this.getUIContext().getHostContext()
     if (context === undefined) {
@@ -383,219 +345,111 @@ export struct SettingsRuleSubPage {
     })
   }
 
-  // ＋新建 → 未添加预设单选 + 自定义
   private pickToAdd(): void {
-    const existing: string[] = []
-    for (let i = 0; i < this.settings.ruleSubscriptions.length; i++) {
-      existing.push(this.settings.ruleSubscriptions[i].url)
-    }
-    const candidates: RuleSubEntry[] = []
-    for (let i = 0; i < RULE_SUB_PRESETS.length; i++) {
-      if (existing.indexOf(RULE_SUB_PRESETS[i].url) < 0) {
-        candidates.push(RULE_SUB_PRESETS[i])
-      }
-    }
-    const sheets: SheetInfo[] = []
-    for (let i = 0; i < candidates.length; i++) {
-      const preset = candidates[i]
-      sheets.push({
-        title: preset.name,
-        action: (): void => {
-          this.settings.addRuleSub(preset.name, preset.url)
-          this.syncFromSettings()
-        }
-      })
-    }
-    sheets.push({
-      title: $r('app.string.ai_custom_label'),
-      action: (): void => {
-        this.openAddDialog()
-      }
-    })
-    this.getUIContext().showActionSheet({
-      title: $r('app.string.orig_b8'),
-      message: '',
-      sheets: sheets
-    })
-  }
-
-  // 自定义添加对话框（标题：添加规则订阅，输入预填 https://，hint：地址）
-  private openAddDialog(): void {
-    this.newUrl = 'https://'
-    this.getUIContext().getPromptAction().openCustomDialog({
-      width: computeDialogWidthVp(),
-      builder: (): void => {
-        this.AddSubDialog()
-      },
-      isModal: true,
-      backgroundColor: Color.Transparent,
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      maskColor: 'rgba(0,0,0,0.4)'
-    }).then((dialogId: number) => {
-      this.addDialogId = dialogId
-    }).catch((error: BusinessError) => {
-      console.error(`open add sub dialog failed: ${error.message}`)
-    })
-  }
-
-  private closeAddDialog(): void {
-    if (this.addDialogId < 0) {
+    const candidates = RULE_SUB_PRESETS.filter((preset: RuleSubEntry) =>
+      !this.settings.ruleSubscriptions.some((sub: RuleSubEntry) => sub.url.toLowerCase() === preset.url.toLowerCase()))
+    if (candidates.length === 0) {
+      this.openUrlDialog()
       return
     }
-    this.getUIContext().getPromptAction().closeCustomDialog(this.addDialogId)
-    this.addDialogId = -1
+    const labels: ResourceStr[] = candidates.map((preset: RuleSubEntry) => preset.name)
+    labels.push($r('app.string.ai_custom_label'))
+    this.openList($r('app.string.orig_b8'), labels, (index: number) => {
+      if (index === candidates.length) {
+        this.openUrlDialog()
+        return
+      }
+      const preset = candidates[index]
+      this.settings.addRuleSub(preset.name, preset.url)
+      this.syncFromSettings()
+    })
   }
 
-  // 校验 URL（链接无效。）+ 去重（此规则订阅已存在。），名称取 host
-  private applyUrl(newUrl: string): boolean {
-    const url = newUrl.trim()
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_a0z')})
-      return false
-    }
-    // 忽略大小写比较 url
-    for (let i = 0; i < this.settings.ruleSubscriptions.length; i++) {
-      if (this.settings.ruleSubscriptions[i].url.toLowerCase() === url.toLowerCase()) {
-        showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_jd')})
-        return false
+  private openDialog(content: (close: () => void) => void): void {
+    const prompt = this.getUIContext().getPromptAction()
+    let id = -1
+    const close = (): void => {
+      if (id >= 0) {
+        prompt.closeCustomDialog(id)
+        id = -1
       }
     }
-    return true
+    prompt.openCustomDialog({
+      width: computeDialogWidthVp(),
+      builder: (): void => content(close),
+      isModal: true,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.2)'
+    }).then((dialogId: number) => {
+      id = dialogId
+    }).catch((error: BusinessError) => {
+      console.error(`open subscription dialog failed: ${error.message}`)
+    })
+  }
+
+  private openList(title: ResourceStr, items: ResourceStr[], select: (index: number) => void,
+    checked: number = -1): void {
+    this.openDialog((close: () => void) => {
+      this.ListDialog(title, items, checked, (index: number) => {
+        close()
+        select(index)
+      })
+    })
+  }
+
+  @Builder
+  ListDialog(title: ResourceStr, items: ResourceStr[], checked: number, select: (index: number) => void) {
+    ViaListDialog({ title: title, items: items, isRadio: checked >= 0, checkedIndex: checked, onSelect: select })
+  }
+
+  private openUrlDialog(sub?: RuleSubEntry): void {
+    this.editUrl = sub?.url ?? 'https://'
+    this.openDialog((close: () => void) => {
+      this.UrlDialog(sub === undefined ? $r('app.string.orig_b8') : $r('app.string.orig_hd'), close, () => {
+        const url = this.editUrl.trim()
+        if (!/^https?:\/\/[^\s/?#]+(?:[/?#]\S*)?$/i.test(url)) {
+          showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_a0z') })
+          return
+        }
+        const subs = this.settings.ruleSubscriptions
+        if (subs.some((entry: RuleSubEntry) => entry.url.toLowerCase() === url.toLowerCase())) {
+          showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_jd') })
+          return
+        }
+        if (sub === undefined) {
+          this.settings.addRuleSub(this.hostOf(url), url)
+        } else {
+          const current = subs.find((entry: RuleSubEntry) => entry.key === sub.key)
+          if (current !== undefined) {
+            current.url = url
+            this.settings.saveRuleSubs()
+            this.reloadBlocker()
+          }
+        }
+        this.syncFromSettings()
+        close()
+      })
+    })
   }
 
   private hostOf(url: string): string {
-    const rest = url.indexOf('://') >= 0 ? url.substring(url.indexOf('://') + 3) : url
-    const cut = rest.indexOf('/')
-    return cut > 0 ? rest.substring(0, cut) : rest
-  }
-
-  // 编辑对话框（标题：编辑规则订阅，输入预填当前 URL，hint：地址）
-  private openEditDialog(sub: RuleSubEntry): void {
-    this.editKey = sub.key
-    this.editUrl = sub.url
-    this.getUIContext().getPromptAction().openCustomDialog({
-      width: computeDialogWidthVp(),
-      builder: (): void => {
-        this.EditSubDialog()
-      },
-      isModal: true,
-      backgroundColor: Color.Transparent,
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      maskColor: 'rgba(0,0,0,0.4)'
-    }).then((dialogId: number) => {
-      this.editDialogId = dialogId
-    }).catch((error: BusinessError) => {
-      console.error(`open edit sub dialog failed: ${error.message}`)
-    })
-  }
-
-  private closeEditDialog(): void {
-    if (this.editDialogId < 0) {
-      return
-    }
-    this.getUIContext().getPromptAction().closeCustomDialog(this.editDialogId)
-    this.editDialogId = -1
+    return url.substring(url.indexOf('://') + 3).split(/[/?#]/)[0]
   }
 
   @Builder
-  AddSubDialog() {
-    Column({ space: 14 }) {
-      Text($r('app.string.orig_b8'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .width('100%')
-      TextInput({ text: this.newUrl })
-        .width('100%')
-        .height(44)
-        .fontSize(14)
-        .placeholderColor($r('app.color.fg_secondary'))
-        .onChange((value: string) => {
-          this.newUrl = value
-        })
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closeAddDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          const url = this.newUrl.trim()
-          if (this.applyUrl(url)) {
-            this.settings.addRuleSub(this.hostOf(url), url)
-            this.syncFromSettings()
-            this.closeAddDialog()
-          }
-        } })
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding(24)
-    .backgroundColor($r('app.color.dialog_bg'))
-    .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
-  }
-
-  @Builder
-  EditSubDialog() {
-    Column({ space: 14 }) {
-      Text($r('app.string.orig_hd'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.fg'))
-        .width('100%')
-      TextInput({ text: this.editUrl })
-        .width('100%')
-        .height(44)
-        .fontSize(14)
-        .placeholderColor($r('app.color.fg_secondary'))
-        .onChange((value: string) => {
+  UrlDialog(title: ResourceStr, close: () => void, confirm: () => void) {
+    ViaStandardDialog({ systemBacked: true, title: title, actions: dialogActions(close, confirm) }) {
+      ViaDialogInput({
+        inputText: this.editUrl,
+        placeholderText: $r('app.string.bookmark_url_hint'),
+        onInput: (value: string): void => {
           this.editUrl = value
-        })
-      Row() {
-        Blank().layoutWeight(1)
-        UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-          this.closeEditDialog()
-        } })
-        UiaDialogButton({ label: $r('app.string.confirm'), onAction: () => {
-          const url = this.editUrl.trim()
-          const sub = this.settings.ruleSubscriptions.find((s: RuleSubEntry): boolean => s.key === this.editKey)
-          const others: RuleSubEntry[] = this.settings.ruleSubscriptions.filter((s: RuleSubEntry): boolean => s.key !== this.editKey)
-          let dup = false
-          for (let i = 0; i < others.length; i++) {
-            // 忽略大小写比较
-            if (others[i].url.toLowerCase() === url.toLowerCase()) {
-              dup = true
-            }
-          }
-          if (!url.startsWith('http://') && !url.startsWith('https://')) {
-            showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_a0z')})
-            return
-          }
-          if (dup) {
-            showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_jd')})
-            return
-          }
-          if (sub !== undefined) {
-            sub.url = url
-            this.settings.saveRuleSubs()
-            this.syncFromSettings()
-            this.reloadBlocker()
-          }
-          this.closeEditDialog()
-        } })
-      }
-      .width('100%')
+        }
+      })
     }
-      .width('100%')
-      .padding(24)
-      .backgroundColor($r('app.color.dialog_bg'))
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .transition(dialogTransition())
   }
 }
 

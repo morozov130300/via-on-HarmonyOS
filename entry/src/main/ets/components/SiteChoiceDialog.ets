@@ -19,6 +19,7 @@ export struct SiteChoiceDialog {
 
   build() {
     ViaStandardDialog({
+      systemBacked: true,
       title: this.title,
       selectable: true,
       items: dialogSelectionItems(this.options, this.selectedIndex, (index: number): void => {

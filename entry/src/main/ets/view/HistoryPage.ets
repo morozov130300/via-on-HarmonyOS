@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -265,7 +266,8 @@ export struct HistoryPage {
         this.RowMenu(item)
       },
       placement: Placement.Top,
-      popupColor: Color.Transparent,
+      popupColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.menu,
       enableArrow: false,
       autoCancel: true,
       onStateChange: (e: PopupStateChangeParam) => {
@@ -331,9 +333,9 @@ export struct HistoryPage {
     }
     .width(200)
     .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
   }
 
   @Builder
@@ -402,7 +404,8 @@ export struct HistoryPage {
           this.ClearGroupsMenu()
         },
         placement: Placement.Top,
-        popupColor: Color.Transparent,
+        popupColor: ImmersiveLight.hostColor,
+        systemMaterial: ImmersiveLight.current?.menu,
         enableArrow: false,
         autoCancel: true,
         onStateChange: (e: PopupStateChangeParam) => {
@@ -461,9 +464,9 @@ export struct HistoryPage {
     }
     .width(200)
     .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
   }
 
   // ===== 行为 =====

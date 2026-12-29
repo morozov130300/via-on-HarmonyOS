@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { showViaToastOptions } from '../components/ViaToast'
 import { AppSettings } from '../common/Settings'
 import { UiaIcon } from '../components/UiaIcon'
@@ -64,7 +65,8 @@ export struct ClosedTabsMorePage {
                 this.ModeMenu()
               },
               placement: Placement.Bottom,
-              popupColor: Color.Transparent,
+              popupColor: ImmersiveLight.hostColor,
+              systemMaterial: ImmersiveLight.current?.menu,
               enableArrow: false,
               autoCancel: true,
               onStateChange: (e: PopupStateChangeParam) => {
@@ -162,9 +164,9 @@ export struct ClosedTabsMorePage {
     }
     .width(200)
     .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
   }
 
   @Builder

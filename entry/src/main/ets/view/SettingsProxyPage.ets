@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { AppSettings } from '../common/Settings'
 import { ProxyManager } from '../common/ProxyConfig'
@@ -200,7 +201,8 @@ export struct SettingsProxyPage {
         this.UrlDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -228,7 +230,8 @@ export struct SettingsProxyPage {
         this.AddRuleDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -257,7 +260,8 @@ export struct SettingsProxyPage {
         this.EditRuleDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -328,10 +332,10 @@ export struct SettingsProxyPage {
     }
     .width('100%')
     .padding(24)
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   @Builder
@@ -368,10 +372,10 @@ export struct SettingsProxyPage {
     }
     .width('100%')
     .padding(24)
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   @Builder
@@ -419,10 +423,10 @@ export struct SettingsProxyPage {
     }
     .width('100%')
     .padding(24)
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 }
 

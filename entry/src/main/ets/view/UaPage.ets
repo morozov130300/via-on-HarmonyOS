@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
@@ -253,7 +254,8 @@ export struct UaPage {
         this.DesktopUaDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -267,6 +269,7 @@ export struct UaPage {
   @Builder
   DesktopUaDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_a12'),
       selectable: true,
       items: dialogSelectionItems(this.desktopOptions, this.desktopChecked, (index: number): void => {
@@ -319,7 +322,8 @@ export struct UaPage {
         this.MenuDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'

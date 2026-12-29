@@ -1,9 +1,10 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { baseNameOrPath, decodedName, fileUriPath, imageNameFromUrl } from '../common/FileName'
 import { formatDateStamp, formatTimeStamp } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
 import { applyCookiePolicy } from '../common/WebCookie'
 import { pasteboard, emitter, systemDateTime } from '@kit.BasicServicesKit'
-import { showViaConfirm, ViaDialogCheck } from './ViaConfirmDialog'
+import { showViaConfirm, ViaDialogCheck, ViaDialogText } from './ViaConfirmDialog'
 import { WebMessageAction, WebMessageRate } from '../common/WebMessageRate'
 import { common } from '@kit.AbilityKit'
 import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit'
@@ -1337,7 +1338,8 @@ export struct TabWeb {
               this.GeoAskDialog()
             },
             isModal: true,
-            backgroundColor: Color.Transparent,
+            backgroundColor: ImmersiveLight.hostColor,
+            systemMaterial: ImmersiveLight.current?.dialog,
             autoCancel: true,
             onWillDismiss: (action: DismissDialogAction) => {
               // 点遮罩/返回键 = invoke(false,false)
@@ -1365,6 +1367,10 @@ export struct TabWeb {
         })
         .onConfirm((event: OnConfirmEvent): boolean => {
           this.showWebMessage(event.url, event.message, event.result, true)
+          return true
+        })
+        .onPrompt((event: OnPromptEvent): boolean => {
+          this.showWebMessage(event.url, event.message, event.result, true, new ViaDialogText(event.value ?? ''))
           return true
         })
         // 仅全局「优先询问」且非用户手势触发的 window.open 被拦截并询问。
@@ -1811,7 +1817,8 @@ export struct TabWeb {
         this.PermissionAskDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       onWillDismiss: (action: DismissDialogAction) => {
         // 点遮罩/返回键 = deny
@@ -1916,10 +1923,10 @@ export struct TabWeb {
     }
     .width(computeDialogWidthVp())
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   // 先取得鸿蒙系统权限，再向 ArkWeb 返回结果；系统拒绝时不能向网页报告允许。
@@ -2041,10 +2048,10 @@ export struct TabWeb {
     }
     .width(computeDialogWidthVp())
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   // 方向位：down 时实时查询。
@@ -2296,15 +2303,22 @@ export struct TabWeb {
   }
   private lastAppliedUa: string = ''
 
-  private showWebMessage(url: string, message: string, result: JsResult, confirm: boolean): void {
+  private showWebMessage(url: string, message: string, result: JsResult, canCancel: boolean,
+    input?: ViaDialogText): void {
     if (!this.isCurrentTab() || !this.isPageVisible() || this.closeWebMessage !== undefined) {
       result.handleCancel()
       return
     }
+    // 百度客户端桥接探测不需要用户输入。
+    if (input !== undefined && message.startsWith('BdboxApp:{"obj":"')) {
+      result.handlePromptConfirm('')
+      return
+    }
     const host = hostOfUrl(url)
     const key = host || 'default'
-    const rate = confirm ? confirmRate : alertRate
-    const action = rate.request(key, systemDateTime.getUptime(systemDateTime.TimeType.STARTUP))
+    // 输入框不消耗提示框或确认框的频率额度。
+    const rate = input !== undefined ? undefined : (canCancel ? confirmRate : alertRate)
+    const action = rate?.request(key, systemDateTime.getUptime(systemDateTime.TimeType.STARTUP))
     if (action === WebMessageAction.CANCEL) {
       result.handleCancel()
       return
@@ -2318,13 +2332,15 @@ export struct TabWeb {
       }
       finished = true
       this.closeWebMessage = undefined
-      if (button) {
+      if (button && rate !== undefined) {
         rate.respond(key, systemDateTime.getUptime(systemDateTime.TimeType.STARTUP), check?.checked === true)
       }
-      if (accepted) {
-        result.handleConfirm()
-      } else {
+      if (!accepted) {
         result.handleCancel()
+      } else if (input !== undefined) {
+        result.handlePromptConfirm(input.text)
+      } else {
+        result.handleConfirm()
       }
     }
     try {
@@ -2332,8 +2348,9 @@ export struct TabWeb {
         title: host === '' ? $r('app.string.web_message_title') : $r('app.string.web_message_from', host),
         message: message,
         check: check,
+        input: input,
         autoCancel: false,
-        primaryButton: confirm ? {
+        primaryButton: canCancel ? {
           value: $r('app.string.cancel'),
           action: (): void => finish(false, true)
         } : undefined,
@@ -2782,7 +2799,8 @@ export struct TabWeb {
           this.QrDialog()
         },
         isModal: true,
-        backgroundColor: Color.Transparent,
+        backgroundColor: ImmersiveLight.hostColor,
+        systemMaterial: ImmersiveLight.current?.dialog,
         autoCancel: true,
         onWillDismiss: (action: DismissDialogAction) => {
           action.dismiss()
@@ -2876,10 +2894,10 @@ export struct TabWeb {
         })
     }
     .width(computeDialogWidthVp())
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   // —— 网页文件选择：拍照或选择文件；临时照片保存到 cacheDir/uploads ——

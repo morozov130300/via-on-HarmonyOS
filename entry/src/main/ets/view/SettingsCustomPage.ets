@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 // 定制页：
@@ -788,6 +789,7 @@ export struct SettingsCustomPage {
         ForEach(this.currentParams(), (param: CustomParam) => {
           if (param.id === this.activeSlider) {
             Slider({ value: this.sliderPos, min: param.min, max: param.max, step: 1, style: SliderStyle.OutSet })
+              .systemMaterial(ImmersiveLight.current?.regular)
               .width('100%')
               .trackColor('#4A4E5C')
               .selectedColor($r('app.color.accent'))

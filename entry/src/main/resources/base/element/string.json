@@ -2237,6 +2237,14 @@
       "value": "模糊效果"
     },
     {
+      "name": "immersive_light",
+      "value": "沉浸光感"
+    },
+    {
+      "name": "immersive_light_desc",
+      "value": "为支持的弹窗、菜单和控件启用系统材质与交互动效，效果随设备和系统设置变化。"
+    },
+    {
       "name": "orig_cz",
       "value": "为应用启用模糊效果，部分设备可能不支持"
     },
@@ -2731,6 +2739,18 @@
     {
       "name": "check_update",
       "value": "检查更新"
+    },
+    {
+      "name": "new_version_available",
+      "value": "发现新版本"
+    },
+    {
+      "name": "latest_version",
+      "value": "已是最新版本"
+    },
+    {
+      "name": "update_check_failed",
+      "value": "检查更新失败，请稍后重试"
     },
     {
       "name": "terms_of_use",

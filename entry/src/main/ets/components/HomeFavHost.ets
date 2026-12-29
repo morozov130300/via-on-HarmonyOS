@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { display } from '@kit.ArkUI'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
@@ -188,7 +189,8 @@ export struct HomeFavHost {
         this.EditFavDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       onWillDismiss: (action: DismissDialogAction) => {
         action.dismiss()
@@ -416,10 +418,10 @@ export struct HomeFavHost {
     }
     .width(computeDialogWidthVp())
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
   @Builder
   HomeFavSheet() {
@@ -490,7 +492,8 @@ export struct HomeFavHost {
       showClose: false,
       dragBar: false,
       maskColor: '#40808080',
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.regular,
       onDisappear: () => {
         notifyHomeFavsChanged()
       }

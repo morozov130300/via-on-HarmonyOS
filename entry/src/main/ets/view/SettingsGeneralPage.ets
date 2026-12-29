@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
@@ -341,7 +342,8 @@ export struct SettingsGeneralPage {
         this.ListDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -398,7 +400,7 @@ export struct SettingsGeneralPage {
 
   @Builder
   ListDialog() {
-    ViaStandardDialog({ title: this.listDialogTitle }) {
+    ViaStandardDialog({ systemBacked: true, title: this.listDialogTitle }) {
       Column() {
         ForEach(this.listDialogOptions, (label: string, index: number) => {
           if (this.listDialogPlain) {
@@ -430,7 +432,8 @@ export struct SettingsGeneralPage {
         this.ClearOnExitDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -444,6 +447,7 @@ export struct SettingsGeneralPage {
   @Builder
   ClearOnExitDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_dr'),
       items: clearDataItems(this.clearOnExitChecks),
       selectable: true,
@@ -545,7 +549,8 @@ export struct SettingsGeneralPage {
                   this.PasswordDialog()
                 },
                 isModal: true,
-                backgroundColor: Color.Transparent,
+                backgroundColor: ImmersiveLight.hostColor,
+                systemMaterial: ImmersiveLight.current?.dialog,
                 autoCancel: true,
                 alignment: DialogAlignment.Center,
                 maskColor: 'rgba(0,0,0,0.4)'
@@ -599,7 +604,8 @@ export struct SettingsGeneralPage {
         this.ExportDataDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -640,7 +646,8 @@ export struct SettingsGeneralPage {
           this.PasswordDialog()
         },
         isModal: true,
-        backgroundColor: Color.Transparent,
+        backgroundColor: ImmersiveLight.hostColor,
+        systemMaterial: ImmersiveLight.current?.dialog,
         autoCancel: true,
         alignment: DialogAlignment.Center,
         maskColor: 'rgba(0,0,0,0.4)'
@@ -748,6 +755,7 @@ export struct SettingsGeneralPage {
   @Builder
   ExportDataDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_f7'),
       items: dialogSelectionItems(SettingsGeneralPage.EXPORT_ITEMS, this.exportSelection, (index: number): void => {
         this.exportSelection[index] = !this.exportSelection[index]
@@ -760,6 +768,7 @@ export struct SettingsGeneralPage {
   @Builder
   PasswordDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_ht'),
       actions: dialogActions((): void => this.closePasswordDialog(), (): void => this.confirmExportPassword())
     }) {
@@ -850,7 +859,8 @@ export struct SettingsGeneralPage {
         this.DefaultBrowserGuideDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -868,6 +878,7 @@ export struct SettingsGeneralPage {
   @Builder
   DefaultBrowserGuideDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_ti'),
       actions: this.defaultBrowserGuideActions()
     }) {
@@ -908,7 +919,8 @@ export struct SettingsGeneralPage {
         this.PasswordVaultGuideDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -927,6 +939,7 @@ export struct SettingsGeneralPage {
   @Builder
   PasswordVaultGuideDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.password_manager'),
       actions: this.passwordVaultGuideActions()
     }) {
@@ -1033,7 +1046,8 @@ export struct SettingsGeneralPage {
         this.RestartConfirmDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1049,6 +1063,7 @@ export struct SettingsGeneralPage {
   @Builder
   RestartConfirmDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.language'),
       actions: this.restartConfirmActions()
     }) {
@@ -1114,7 +1129,8 @@ export struct SettingsGeneralPage {
         this.HomeUrlDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1134,6 +1150,7 @@ export struct SettingsGeneralPage {
   @Builder
   HomeUrlDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_ym'),
       actions: this.homeUrlActions()
     }) {
@@ -1235,7 +1252,8 @@ export struct SettingsGeneralPage {
         this.ClearDataDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1252,6 +1270,7 @@ export struct SettingsGeneralPage {
   @Builder
   ClearDataDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.clear_data'),
       items: clearDataItems(this.clearDataSelection),
       selectable: true,

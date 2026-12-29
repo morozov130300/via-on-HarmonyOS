@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
@@ -39,7 +40,8 @@ export struct SettingsNightPage {
         this.FilterDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center
     }).then((dialogId: number) => {
@@ -203,6 +205,7 @@ export struct SettingsNightPage {
           step: 1,
           style: SliderStyle.OutSet
         })
+          .systemMaterial(ImmersiveLight.current?.regular)
           .blockColor($r('app.color.accent'))
           .trackColor($r('app.color.hc_40808080'))
           .selectedColor($r('app.color.accent'))

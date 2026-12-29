@@ -18,13 +18,7 @@ export struct UiaIcon {
   @Param rotateDeg: number = 0
   @Local private settings: AppSettings = AppSettings.getInstance()
 
-  // 等价 PorterDuff.SRC_IN 着色：图标本体是纯黑 alpha 蒙版 PNG（uia_ic_*/uia_menu_*），
-  // RGB 整体替换为目标色、alpha 保留原图（与已验证可用的小组件卡片同口径 0~1 归一化）。
-  // 旧写法把目标色塞进「alpha 系数列」（R' = r*A），r/g/b 又没归一化到 0~1，
-  // 结果通道值被钳到 255 → 所有图标恒为白色，浅色底上直接看不见（真机实测）。
-  // fillColor 仅对 SVG 图源生效（覆盖其内部填充色；对 PNG/位图无效）：
-  // SVG 图标不吃 colorFilter 矩阵，必须靠 fillColor 同步染成 iconColor，
-  // 否则 SVG 图标保持自身颜色、与 colorFilter 染色的 PNG 蒙版图标不同色。
+  // 只替换渲染后的 RGB，保留透明度。直接设置 fillColor 会填实 SVG 的空心描边。
   // 通过本组件的 @Local 状态依赖主题代数，确保 V2 能观察颜色资源变化。
   @Computed
   get tintMatrix(): number[] {
@@ -114,7 +108,8 @@ export struct UiaIcon {
       .height(this.iconSize)
       .syncLoad(this.bitmap !== undefined)
       .objectFit(ImageFit.Contain)
-      .fillColor(this.iconColor)
+      // 让滤镜覆盖整个 SVG，包括没有描边的填充路径。
+      .supportSvg2(true)
       .colorFilter(this.tintMatrix)
       .rotate({ angle: this.rotateDeg })
       .draggable(this.imageDraggable)

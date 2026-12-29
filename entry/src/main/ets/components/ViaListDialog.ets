@@ -61,7 +61,7 @@ export struct ViaListDialog {
   }
 
   build() {
-    ViaStandardDialog({ title: this.title }) {
+    ViaStandardDialog({ systemBacked: true, title: this.title }) {
       Column() {
       if (this.message !== ('' as ResourceStr)) {
         Text(this.message)

@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp, formatTimeStamp, pad2, relativeTimeLabel } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
@@ -1079,7 +1080,7 @@ export struct AiPanel {
           .margin({ left: 3, right: 16 })
         Row() {
           UiaIcon({ icon: $r('app.media.uia_ai_overflow'), iconName: 'ic_overflow', iconSize: 24, iconColor: $r('app.color.fg') })
-            .bindMenu(this.overflowMenu)
+            .bindMenu(this.overflowMenu, { systemMaterial: ImmersiveLight.current?.menu })
         }
         .width(40)
         .height(40)
@@ -1109,7 +1110,7 @@ export struct AiPanel {
                 .width('100%')
                 .padding({ left: 16, right: 16, top: 8, bottom: 8 })
                 .alignItems(HorizontalAlign.End)
-                .bindContextMenu(this.msgMenu(m), ResponseType.LongPress)
+                .bindContextMenu(this.msgMenu(m), ResponseType.LongPress, { systemMaterial: ImmersiveLight.current?.menu })
               } else {
                 // 助手气泡
                 Column() {
@@ -1131,7 +1132,7 @@ export struct AiPanel {
                 .width('100%')
                 .padding({ left: 16, right: 16, top: 8, bottom: 8 })
                 .alignItems(HorizontalAlign.Start)
-                .bindContextMenu(this.msgMenu(m), ResponseType.LongPress)
+                .bindContextMenu(this.msgMenu(m), ResponseType.LongPress, { systemMaterial: ImmersiveLight.current?.menu })
               }
             }
           }, (m: MsgDisplay) => m.id)

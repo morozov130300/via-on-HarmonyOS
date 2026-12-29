@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { computeDialogWidthVp, dialogTransition } from './UiaDialogCard'
 import { UiaDialogButton } from './UiaDialogButton'
@@ -46,6 +47,7 @@ export struct ViaDialogInput {
   @Param @Require inputText: string
   @Param @Require placeholderText: ResourceStr
   @Param description: ResourceStr = ''
+  @Param selectOnFocus: boolean = false
   @Event onInput: (text: string) => void = (_text: string): void => {}
 
   build() {
@@ -58,6 +60,7 @@ export struct ViaDialogInput {
           .padding({ right: 4, bottom: 4 })
       }
       TextInput({ placeholder: this.placeholderText, text: this.inputText })
+        .selectAll(this.selectOnFocus)
         .fontSize(14)
         .fontColor($r('app.color.fg'))
         .placeholderColor($r('app.color.dialog_hint'))
@@ -78,6 +81,7 @@ export struct ViaDialogInput {
 
 @ComponentV2
 export struct ViaStandardDialog {
+  @Param systemBacked: boolean = false
   private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Param title: ResourceStr = ''
   @Param items: ViaStandardDialogItem[] = []
@@ -174,10 +178,10 @@ export struct ViaStandardDialog {
     }
     .width(computeDialogWidthVp())
     .padding({ top: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg'), this.systemBacked))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border'), this.systemBacked) })
+    .transition(this.systemBacked && ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
     // 卡片吞掉点击：防止点标题/空白等无手势区域透传到调用方遮罩误关弹窗
     .onClick(() => {
     })

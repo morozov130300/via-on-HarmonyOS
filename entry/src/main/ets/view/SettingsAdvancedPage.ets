@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
@@ -206,7 +207,8 @@ export struct SettingsAdvancedPage {
         this.SslDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -235,7 +237,7 @@ export struct SettingsAdvancedPage {
 
   @Builder
   SslDialog() {
-    ViaStandardDialog({ title: $r('app.string.ignore_ssl_warning') }) {
+    ViaStandardDialog({ systemBacked: true, title: $r('app.string.ignore_ssl_warning') }) {
       Column() {
         Scroll() {
           Text($r('app.string.orig_n_'))

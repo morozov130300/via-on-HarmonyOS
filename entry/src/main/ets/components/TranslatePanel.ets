@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { menuWidthVp } from '../common/MenuMetrics'
 import { iconTintMatrix } from '../common/ColorHex'
 import { showViaToastOptions } from './ViaToast'
@@ -497,7 +498,8 @@ export struct TranslatePanel {
         this.LangPickerDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -583,7 +585,7 @@ export struct TranslatePanel {
 
   @Builder
   LangPickerDialog() {
-    ViaStandardDialog({ title: this.pickerTitle, maxListHeight: 384 }) {
+    ViaStandardDialog({ systemBacked: true, title: this.pickerTitle, maxListHeight: 384 }) {
       Column() {
         ForEach(this.pickerOptions, (label: string, index: number) => {
           this.LangPickerItem(label, index)

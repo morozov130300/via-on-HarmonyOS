@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { AppSettings } from '../common/Settings'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
@@ -56,7 +57,8 @@ export struct ReaderCssPage {
         this.UnsavedDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -80,6 +82,7 @@ export struct ReaderCssPage {
   @Builder
   UnsavedDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.ai_unsaved_title'),
       actions: this.unsavedDialogActions()
     }) {

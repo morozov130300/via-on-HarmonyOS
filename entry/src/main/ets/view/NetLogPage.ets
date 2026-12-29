@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { AppBar, AppBarSpacer } from '../components/AppBar'
 import { formatTimeStamp } from '../common/DateFormat'
@@ -103,10 +104,12 @@ export struct NetLogPage {
               .selectedOptionBgColor($r('app.color.dialog_btn_pressed'))
               .optionFont({ size: 15 })
               .optionFontColor($r('app.color.fg'))
-              .optionBgColor($r('app.color.menu_bg'))
-              .border({ width: 1, color: $r('app.color.net_log_border') })
+              .optionBgColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
+              .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.net_log_border')) })
               .borderRadius(2)
               .backgroundColor(Color.Transparent)
+              .systemMaterial(ImmersiveLight.current?.select)
+              .menuSystemMaterial(ImmersiveLight.current?.menu)
               .width('100%')
               .padding({ left: 10, right: 10, top: 10, bottom: 10 })
               .onSelect((index: number, value?: string) => {

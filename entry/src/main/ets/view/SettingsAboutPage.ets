@@ -3,15 +3,14 @@ import { showViaToastOptions } from '../components/ViaToast'
 import { sloganText, AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { pasteboard } from '@kit.BasicServicesKit'
-import { bundleManager, common, OpenLinkOptions, Want } from '@kit.AbilityKit'
+import { common, OpenLinkOptions, Want } from '@kit.AbilityKit'
 import { TabStore } from '../common/TabStore'
-import { UpdateChecker } from '../common/UpdateChecker'
+import { PUBLIC_REPOSITORY_URL, UpdateChecker, UpdateInfo } from '../common/UpdateChecker'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
 const PRIVACY_POLICY_URL: string = 'https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2088394613189516032'
-const PUBLIC_REPOSITORY_URL: string = 'https://github.com/morozov130300/via-on-HarmonyOS'
 const CONTACT_EMAIL: string = 'jihuanyu417@126.com'
 const QQ_GROUP_NUMBER: string = '1137069520'
 const QQ_GROUP_JOIN_URL: string =
@@ -23,6 +22,7 @@ export struct SettingsAboutPage {
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
+  private pendingUpdate: Promise<UpdateInfo | null> | null = null
 
   private bindAppBar(): void {
     this.pageBar.apply({
@@ -95,10 +95,7 @@ export struct SettingsAboutPage {
         AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
         Column() {
-          // 头部 = 应用图标(60dp) + Uia(16sp 加粗，
-          // dimen a8, attr ac 色) + 版本号(14sp, dimen a_, attr ac 色, condensed)；
-          // 版本点击 → g6.n.m 弹窗(标题=版本号, 内容=slogan, 确定按钮)；
-          // 图标点击 → 检查更新(n0)，图标长按 → SHOW_DEV_UI(安卓专属, 不移植)
+          // 点击应用图标检查更新，点击版本号展示应用标语。
           Column({ space: 0 }) {
             Stack() {
               Image($r('app.media.background'))
@@ -193,18 +190,16 @@ export struct SettingsAboutPage {
     .onShown(() => {
       this.bindAppBar()
     })
+    .onWillHide(() => {
+      this.pendingUpdate = null
+    })
     .onDisAppear(() => {
       this.pageMotion.detach()
     })
   }
 
   private getLocalVersionName(): string {
-    try {
-      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
-      return info.versionName
-    } catch (error) {
-      return ''
-    }
+    return UpdateChecker.getLocalVersion()?.versionName ?? ''
   }
 
   @Builder
@@ -332,12 +327,42 @@ export struct SettingsAboutPage {
     })
   }
 
-  // 「检查更新」：拉取配置 → 检查流程；
-  // 豁免项11：检查更新直接拉起华为应用市场本应用详情页——
-  // 市场内自会显示是否有新版本并提供更新入口，本地不比对版本 JSON。
-  private checkUpdate(): void {
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    UpdateChecker.openAppGalleryDetail(context)
+  private async checkUpdate(): Promise<void> {
+    if (this.pendingUpdate !== null) {
+      return
+    }
+    const pending = UpdateChecker.check()
+    this.pendingUpdate = pending
+    let update: UpdateInfo | null
+    try {
+      update = await pending
+    } catch {
+      if (this.pendingUpdate === pending) {
+        this.pendingUpdate = null
+        showViaToastOptions(this.getUIContext(), { message: $r('app.string.update_check_failed') })
+      }
+      return
+    }
+    if (this.pendingUpdate !== pending) {
+      return
+    }
+    this.pendingUpdate = null
+    if (update === null) {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.latest_version') })
+      return
+    }
+    const url = update.url
+    showViaConfirm(this.getUIContext(), {
+      title: $r('app.string.new_version_available'),
+      message: update.notes ? update.title + '\n\n' + update.notes : update.title,
+      primaryButton: { value: $r('app.string.cancel') },
+      secondaryButton: {
+        value: $r('app.string.update_btn'),
+        action: () => {
+          this.openLink(url)
+        }
+      }
+    })
   }
 }
 

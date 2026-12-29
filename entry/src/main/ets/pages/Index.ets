@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { freshWebCookie } from '../common/WebCookie'
 import { showViaToastOptions } from '../components/ViaToast'
 import { TabItem, BookmarkFolderRec } from '../common/Types'
@@ -4139,7 +4140,8 @@ struct Index {
         isModal: true,
         autoCancel: true,
         alignment: DialogAlignment.Center,
-        backgroundColor: Color.Transparent,
+        backgroundColor: ImmersiveLight.hostColor,
+        systemMaterial: ImmersiveLight.current?.dialog,
         maskColor: 'rgba(0,0,0,0.4)',
         onDidDisappear: (): void => {
           this.savePageDialogId = -1
@@ -4720,9 +4722,9 @@ struct SavePageDialog {
     }
     .width('100%')
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
   }
 }
 

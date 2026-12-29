@@ -11,7 +11,7 @@ export struct SearchEngineDialog {
   @Event onSelect: (key: string) => void = (_key: string): void => {}
 
   build() {
-    ViaStandardDialog({ title: this.title }) {
+    ViaStandardDialog({ systemBacked: true, title: this.title }) {
       Scroll(this.edgeStretch.scroller) {
         Column() {
           ForEach(this.items, (item: SearchEngineDef) => {

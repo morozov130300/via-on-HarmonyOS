@@ -160,7 +160,9 @@ export function filterCtxEntries(candidates: CtxMenuEntry[], hiddenIds: string[]
 // owner 为发起菜单的标签标识，标签卸载或切换时按 owner 关闭菜单。
 @ObservedV2
 export class ContextMenuState {
+  static readonly RULE_SUB: string = 'rule-sub'
   static readonly TAB_PANEL: string = 'tab-panel'
+  static readonly BOOKMARK: string = 'bookmark'
   private static instance: ContextMenuState | null = null
 
   static getInstance(): ContextMenuState {
@@ -176,10 +178,13 @@ export class ContextMenuState {
   @Trace anchorY: number = 0
   @Trace owner: string = ''
 
-  show(entries: CtxMenuEntry[], anchorX: number, anchorY: number, owner: string): void {
+  @Trace message: ResourceStr = ''
+
+  show(entries: CtxMenuEntry[], anchorX: number, anchorY: number, owner: string, message: ResourceStr = ''): void {
     if (entries.length === 0) {
       return
     }
+    this.message = message
     this.entries = entries
     this.anchorX = anchorX
     this.anchorY = anchorY
@@ -231,9 +236,13 @@ export struct ContextMenuPopup {
   @Local originX: number = 0
   @Local originY: number = 0
 
+  private isPanelMenu(): boolean {
+    return this.menu.owner === ContextMenuState.TAB_PANEL || this.menu.owner === ContextMenuState.BOOKMARK
+  }
+
   private cardW(): number {
     const short = Math.min(this.areaW, this.areaH)
-    if (this.menu.owner === ContextMenuState.TAB_PANEL) {
+    if (this.isPanelMenu() || this.menu.owner === ContextMenuState.RULE_SUB) {
       return Math.min(288, short * 3 / 5)
     }
     return Math.min(240, short > 0 ? short / 7 * 4 : 240)
@@ -243,7 +252,7 @@ export struct ContextMenuPopup {
     if (entry.destructive) {
       return $r('app.color.tab_menu_close')
     }
-    if (this.menu.owner === ContextMenuState.TAB_PANEL) {
+    if (this.isPanelMenu()) {
       return icon ? $r('app.color.custom_panel_icon') : $r('app.color.custom_panel_text')
     }
     return $r('app.color.menu_text')
@@ -303,11 +312,20 @@ export struct ContextMenuPopup {
         Column() {
           Scroll(this.edgeStretch.scroller) {
             Column() {
+              if (this.menu.message !== '') {
+                Text(this.menu.message)
+                  .fontSize(14)
+                  .fontColor($r('app.color.menu_text'))
+                  .width('100%')
+                  .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+              }
               ForEach(this.menu.entries, (entry: CtxMenuEntry) => {
                 Row() {
-                  UiaIcon({ icon: entry.icon ?? ctxMenuIcon(entry.id), iconSize: 20,
-                    iconName: entry.icon ? '' : ctxMenuSkinName(entry.id), iconColor: this.itemColor(entry, true) })
-                    .margin({ right: 12 })
+                  if (this.menu.message === '') {
+                    UiaIcon({ icon: entry.icon ?? ctxMenuIcon(entry.id), iconSize: 20,
+                      iconName: entry.icon ? '' : ctxMenuSkinName(entry.id), iconColor: this.itemColor(entry, true) })
+                      .margin({ right: 12 })
+                  }
                   Text(entry.label)
                     .fontSize(14)
                     .fontColor(this.itemColor(entry, false))
@@ -315,7 +333,7 @@ export struct ContextMenuPopup {
                     .layoutWeight(1)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    .textAlign(TextAlign.Start)
+                    .textAlign(this.menu.message === '' ? TextAlign.Start : TextAlign.Center)
                 }
                   .width('100%')
                   .padding({ left: 16, right: 16, top: 12, bottom: 12 })

@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
@@ -473,7 +474,8 @@ export struct SettingsToolbarPage {
         this.ActionPicker()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -529,6 +531,7 @@ export struct SettingsToolbarPage {
   @Builder
   ActionPicker() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.toolbar_action_title'),
       actions: dialogActions((): void => this.closeActionPicker(), (): void => this.saveActionPicker(),
         $r('app.string.save'))
@@ -636,7 +639,8 @@ export struct SettingsToolbarPage {
         this.OptionDialog(dialogKind)
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -749,7 +753,7 @@ export struct SettingsToolbarPage {
   // 文案 始终/滑动/点击；选中高亮 accent，未选中 icon 色；点击保存并关闭
   @Builder
   AutoHidePicker() {
-    ViaStandardDialog({ title: $r('app.string.auto_hide_toolbar') }) {
+    ViaStandardDialog({ systemBacked: true, title: $r('app.string.auto_hide_toolbar') }) {
       Row() {
         ForEach(AUTO_HIDE_OPTIONS, (option: OptionItem) => {
           Column() {
@@ -832,7 +836,7 @@ export struct SettingsToolbarPage {
     if (kind === 1) {
       this.AutoHidePicker()
     } else {
-      ViaStandardDialog({ title: this.dialogTitle(kind) }) {
+      ViaStandardDialog({ systemBacked: true, title: this.dialogTitle(kind) }) {
         if (kind === 3) {
           Text($r('app.string.tab_bar_need_layout'))
             .fontSize(14)

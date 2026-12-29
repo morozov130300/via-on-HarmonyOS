@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from './ViaToast'
 import { display } from '@kit.ArkUI'
@@ -376,6 +377,7 @@ export struct ReadAloudPanel {
             } else {
               // 语速滑条（0.5x-2.0x，步长 0.25，索引 0-6）
               Slider({ value: this.sliderValue, min: 0, max: 6, step: 1, style: SliderStyle.OutSet })
+                .systemMaterial(ImmersiveLight.current?.regular)
                 .layoutWeight(4)
                 .height(48)
                 .onChange((value: number, mode: SliderChangeMode) => {

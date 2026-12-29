@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { menuWidthVp } from '../common/MenuMetrics'
 import { curves, display } from '@kit.ArkUI'
@@ -562,7 +563,8 @@ export struct TabPanel {
         this.UndoDialog()
       },
       isModal: false,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: false,
       alignment: DialogAlignment.Bottom
     }).then((dialogId: number) => {
@@ -615,7 +617,7 @@ export struct TabPanel {
     }
     .width('92%')
     .padding({ left: 16, right: 8, top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(12)
   }
 }

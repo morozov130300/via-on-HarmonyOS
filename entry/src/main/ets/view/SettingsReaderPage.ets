@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { sloganText, AppSettings, isHostDark } from '../common/Settings'
@@ -161,6 +162,7 @@ export struct SettingsReaderPage {
                 step: 1,
                 style: SliderStyle.OutSet
               })
+                .systemMaterial(ImmersiveLight.current?.regular)
                 .layoutWeight(1)
                 .selectedColor($r('app.color.accent'))
                 .trackColor($r('app.color.divider'))

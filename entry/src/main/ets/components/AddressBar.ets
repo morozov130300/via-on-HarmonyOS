@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { TabItem } from '../common/Types'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
 import { AppSettings } from '../common/Settings'
@@ -390,7 +391,8 @@ export struct AddressBar {
         this.MultiUrlDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -441,7 +443,8 @@ export struct AddressBar {
         this.EngineDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -507,7 +510,8 @@ export struct AddressBar {
       .bindPopup(this.showSiteMenu, {
         builder: this.SiteMenu(),
         placement: this.settings.appLayout >= 2 ? Placement.TopLeft : Placement.BottomLeft,
-        popupColor: Color.Transparent,
+        popupColor: ImmersiveLight.hostColor,
+        systemMaterial: ImmersiveLight.current?.menu,
         enableArrow: false,
         autoCancel: true,
         onStateChange: (event: PopupStateChangeParam): void => {
@@ -536,7 +540,8 @@ export struct AddressBar {
         .bindPopup(this.showTitleMenu, {
           builder: this.TitleMenu(),
           placement: Placement.Bottom,
-          popupColor: Color.Transparent,
+          popupColor: ImmersiveLight.hostColor,
+          systemMaterial: ImmersiveLight.current?.menu,
           enableArrow: false,
           autoCancel: true,
           transition: dialogTransition(),
@@ -632,6 +637,7 @@ export struct AddressBar {
           Text(`${this.settings.readerFontSize}px`)
             .fontColor($r('app.color.fg'))
           Slider({ value: this.settings.readerFontSize, min: 10, max: 30, step: 1 })
+            .systemMaterial(ImmersiveLight.current?.regular)
             .layoutWeight(1)
             .accessibilityText($r('app.string.font_size'))
             .onChange((value: number, mode: SliderChangeMode): void => {
@@ -665,7 +671,7 @@ export struct AddressBar {
     }
     .width(260)
     .padding(16)
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(18)
   }
 
@@ -704,7 +710,7 @@ export struct AddressBar {
       }, (item: TitleMenuItem, index: number) => `${index}`)
     }
     .padding({ left: 18, right: 18 })
-    .backgroundColor($r('app.color.menu_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
     .borderRadius(18)
   }
 

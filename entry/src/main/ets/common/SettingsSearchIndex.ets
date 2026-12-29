@@ -528,6 +528,8 @@ function g_hb_b2_i3(): SettingsIndexEntry[] {
   return [
     new SettingsIndexEntry($r('app.string.orig_uf'), 'skinPage', crumbs, [] as string[], 'ssi_b2_2'),
     new SettingsIndexEntry($r('app.string.orig_cy'), 'settingsExperimental', crumbs, [] as string[], 'ssi_b2_1'),
+    new SettingsIndexEntry($r('app.string.immersive_light'), 'settingsExperimental', crumbs,
+      ['光效', '液态光效'], 'experimental_immersive_light'),
     new SettingsIndexEntry($r('app.string.orig_tu'), 'settingsExperimental', crumbs, [] as string[], 'ssi_b2_3'),
   ]
 }

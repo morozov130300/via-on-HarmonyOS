@@ -1,3 +1,4 @@
+import { ImmersiveLight } from '../common/ImmersiveLight'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings, FONT_ZOOM_PREVIEW } from '../common/Settings'
@@ -520,7 +521,8 @@ export struct SiteConfDetailPage {
         this.ZoomDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -595,10 +597,10 @@ export struct SiteConfDetailPage {
     }
     .width('100%')
     .padding({ top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.dialog_bg'))
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.dialog_bg')))
     .borderRadius(18)
-    .border({ width: 1, color: $r('app.color.dialog_border') })
-    .transition(dialogTransition())
+    .border({ width: 1, color: ImmersiveLight.innerColor($r('app.color.dialog_border')) })
+    .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
   private closeZoomDialog(): void {
@@ -747,7 +749,8 @@ export struct SiteConfDetailPage {
         this.PickDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -799,7 +802,8 @@ export struct SiteConfDetailPage {
         this.InputDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -813,6 +817,7 @@ export struct SiteConfDetailPage {
   @Builder
   InputDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: this.inputTitle,
       actions: dialogActions((): void => this.closeInputDialog(), (): void => {
         const onOk = this.inputOnOk
@@ -1062,7 +1067,8 @@ export struct DesktopModePage {
         this.AddDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1076,6 +1082,7 @@ export struct DesktopModePage {
   @Builder
   AddDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_bc'),
       actions: dialogActions((): void => this.closeAddDialog(), (): void => {
         const host = normalizeHostInput(this.addHostInput)
@@ -1114,7 +1121,8 @@ export struct DesktopModePage {
         this.SiteDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1385,7 +1393,8 @@ export struct UaExceptionPage {
         this.AddDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1399,6 +1408,7 @@ export struct UaExceptionPage {
   @Builder
   AddDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_bc'),
       actions: dialogActions((): void => this.closeAddDialog(), (): void => {
         const host = normalizeHostInput(this.addHostInput)
@@ -1468,7 +1478,8 @@ export struct UaExceptionPage {
         this.SiteUaDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1525,7 +1536,8 @@ export struct UaExceptionPage {
         this.CustomInputDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1539,6 +1551,7 @@ export struct UaExceptionPage {
   @Builder
   CustomInputDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.ai_custom_label'),
       actions: dialogActions((): void => this.closeCustomInput(), (): void => {
         const ua = this.inputValue.trim()
@@ -1804,7 +1817,8 @@ export struct ImageSettingPage {
         this.GlobalDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1818,6 +1832,7 @@ export struct ImageSettingPage {
   @Builder
   GlobalDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_kt'),
       selectable: true,
       items: dialogSelectionItems([
@@ -1846,7 +1861,8 @@ export struct ImageSettingPage {
         this.AddDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -1860,6 +1876,7 @@ export struct ImageSettingPage {
   @Builder
   AddDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_bc'),
       actions: dialogActions((): void => this.closeAddDialog(), (): void => {
         const host = normalizeHostInput(this.addHostInput)
@@ -1898,7 +1915,8 @@ export struct ImageSettingPage {
         this.SiteDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -2147,7 +2165,8 @@ export struct JavaScriptSettingPage {
         this.AddDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'
@@ -2161,6 +2180,7 @@ export struct JavaScriptSettingPage {
   @Builder
   AddDialog() {
     ViaStandardDialog({
+      systemBacked: true,
       title: $r('app.string.orig_bc'),
       actions: dialogActions((): void => this.closeAddDialog(), (): void => {
         const host = normalizeHostInput(this.addHostInput)
@@ -2199,7 +2219,8 @@ export struct JavaScriptSettingPage {
         this.SiteDialog()
       },
       isModal: true,
-      backgroundColor: Color.Transparent,
+      backgroundColor: ImmersiveLight.hostColor,
+      systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       maskColor: 'rgba(0,0,0,0.4)'

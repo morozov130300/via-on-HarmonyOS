@@ -2221,6 +2221,14 @@
       "value": "Blur effect"
     },
     {
+      "name": "immersive_light",
+      "value": "Immersive Light"
+    },
+    {
+      "name": "immersive_light_desc",
+      "value": "Use system materials and animations for supported dialogs, menus and controls. Effects vary by device and system settings."
+    },
+    {
       "name": "orig_cz",
       "value": "Enable blur effect for the app. Some devices may not support it."
     },
@@ -2707,6 +2715,18 @@
     {
       "name": "check_update",
       "value": "Check for updates"
+    },
+    {
+      "name": "new_version_available",
+      "value": "Update available"
+    },
+    {
+      "name": "latest_version",
+      "value": "You're up to date"
+    },
+    {
+      "name": "update_check_failed",
+      "value": "Couldn't check for updates. Try again later."
     },
     {
       "name": "terms_of_use",
