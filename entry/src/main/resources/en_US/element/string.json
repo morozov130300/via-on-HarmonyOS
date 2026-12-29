@@ -97,6 +97,38 @@
       "value": "Site info"
     },
     {
+      "name": "site_settings_enabled",
+      "value": "Site configuration (Enabled)"
+    },
+    {
+      "name": "view_cookies",
+      "value": "View Cookies"
+    },
+    {
+      "name": "site_cookies_title",
+      "value": "Cookies for %1$s"
+    },
+    {
+      "name": "site_cookies_empty",
+      "value": "No Cookies."
+    },
+    {
+      "name": "site_cookies_deleted",
+      "value": "Cookies for %1$s have been set to empty"
+    },
+    {
+      "name": "cookies_description",
+      "value": "Allow sites to save and read cookie data"
+    },
+    {
+      "name": "cookies_allowed",
+      "value": "Allowed"
+    },
+    {
+      "name": "cookies_except_third_party",
+      "value": "Allowed, except third party"
+    },
+    {
       "name": "scan_qr_code",
       "value": "Scan QR code"
     },
@@ -119,6 +151,26 @@
     {
       "name": "edit_bookmark",
       "value": "Edit bookmark"
+    },
+    {
+      "name": "edit_folder",
+      "value": "Edit folder"
+    },
+    {
+      "name": "bookmark_title_hint",
+      "value": "Title"
+    },
+    {
+      "name": "bookmark_url_hint",
+      "value": "URL"
+    },
+    {
+      "name": "bookmark_folder_hint",
+      "value": "Folder"
+    },
+    {
+      "name": "root_folder",
+      "value": "Root folder"
     },
     {
       "name": "bookmark_added",
@@ -291,6 +343,18 @@
     {
       "name": "confirm",
       "value": "OK"
+    },
+    {
+      "name": "web_message_title",
+      "value": "Message"
+    },
+    {
+      "name": "web_message_from",
+      "value": "Message from %1$s"
+    },
+    {
+      "name": "web_message_ignore_minute",
+      "value": "Ignore this site message for a minute"
     },
     {
       "name": "delete",
@@ -1055,6 +1119,30 @@
     {
       "name": "close_tabs_below",
       "value": "Close tabs to the bottom"
+    },
+    {
+      "name": "close_tabs_left",
+      "value": "Close tabs to the left"
+    },
+    {
+      "name": "close_tabs_right",
+      "value": "Close tabs to the right"
+    },
+    {
+      "name": "move_tab_earlier",
+      "value": "Move tab earlier"
+    },
+    {
+      "name": "move_tab_later",
+      "value": "Move tab later"
+    },
+    {
+      "name": "tab_closed_title",
+      "value": "Closed %s"
+    },
+    {
+      "name": "tabs_closed_count",
+      "value": "%d tabs closed"
     },
     {
       "name": "duplicate_tab",

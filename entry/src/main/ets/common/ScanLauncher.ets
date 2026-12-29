@@ -3,6 +3,7 @@ import { scanBarcode } from '@kit.ScanKit'
 import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { buildSearchUrl, isUrlLike, normalizeUrl } from './SearchEngines'
+import { normalizeBookmarkletUrl } from './DeepLink'
 
 // 扫码统一入口：后端路由 + 结果归一化。
 //
@@ -39,6 +40,12 @@ export function resolveScanTarget(scanned: string, engineKey: string, engineTemp
     return normalizeUrl(value)
   }
   return buildSearchUrl(engineKey, engineTemplate, value)
+}
+
+// 书签和主页收藏允许脚本地址，在普通网址或搜索词判定前保留完整脚本。
+export function resolveBookmarkTarget(url: string, engineKey: string, engineTemplate: string): string {
+  const value = url.trim()
+  return normalizeBookmarkletUrl(value) ?? resolveScanTarget(value, engineKey, engineTemplate)
 }
 
 // 拉起系统扫码界面并给出三态结果，由调用方决定是否回落自建扫码器。

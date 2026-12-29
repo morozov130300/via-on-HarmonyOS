@@ -737,10 +737,6 @@ const PERM_SHAPE_ASK: number = 1
 const PERM_SHAPE_TOGGLE: number = 2
 const PERM_SHAPE_SINGLE: number = 3
 
-// Cookies 的两行只传固定标识，状态由组件读取。
-const COOKIE_ROW_MAIN: string = 'cookies'
-const COOKIE_ROW_THIRD_PARTY: string = 'cookies_3rd'
-
 // 例外分组标题标识（同上：只传标识，文案在 Builder 内取）
 const GROUP_DENIED: string = 'denied'
 const GROUP_ALLOWED: string = 'allowed'
@@ -1607,9 +1603,19 @@ export struct CookiesSettingPage {
         AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
-            this.CookieRow(COOKIE_ROW_MAIN)
-            // 关闭 Cookies 后，拦截第三方 Cookies 的开关不可用。
-            this.CookieRow(COOKIE_ROW_THIRD_PARTY)
+            SettingCheckRow({
+              rowLabel: 'Cookies', searchId: 'ssi_i0_1',
+              rowDesc: this.settings.cookiesEnabled ? $r('app.string.cookies_description') : $r('app.string.orig_cx'),
+              isChecked: this.settings.cookiesEnabled,
+              onCheckRow: (checked: boolean): void => this.settings.setCookiesEnabled(checked)
+            })
+            SettingCheckRow({
+              rowLabel: $r('app.string.orig_cs'), searchId: 'ssi_i0_2',
+              isChecked: this.settings.cookiesBlockThirdParty,
+              disabled: !this.settings.cookiesEnabled,
+              onCheckRow: (checked: boolean): void => this.settings.setCookiesBlockThirdParty(checked)
+            })
+            .enabled(this.settings.cookiesEnabled)
           }
           .width('100%')
           .padding({ bottom: 20 })
@@ -1618,7 +1624,7 @@ export struct CookiesSettingPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
-.id('searchScroll_CookiesSettingPage')
+        .id('searchScroll_CookiesSettingPage')
       }
       .width('100%')
       .height('100%')
@@ -1648,55 +1654,6 @@ export struct CookiesSettingPage {
     })
   }
 
-  // 两行开关的状态、文案和禁用位均在 Builder 内直接读取。
-  @Builder
-  CookieRow(which: string) {
-    Row({ space: 12 }) {
-      Column() {
-        Text(which === COOKIE_ROW_MAIN ? 'Cookies' : '拦截第三方 Cookies')
-          .fontSize(15)
-          .fontColor(this.cookieRowDisabled(which) ? $r('app.color.fg_secondary') : $r('app.color.fg'))
-          .maxLines(1)
-        if (which === COOKIE_ROW_MAIN) {
-          Text(this.settings.cookiesEnabled ? '允许网站保存和读取 Cookie 数据' : '已禁止')
-            .fontSize(13)
-            .fontColor($r('app.color.fg_secondary'))
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .margin({ top: 2 })
-        }
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      SettingCheckControl({
-        isChecked: this.cookieRowChecked(which),
-        disabled: this.cookieRowDisabled(which),
-        onChange: (state: boolean): void => {
-          if (this.cookieRowDisabled(which)) {
-            return
-          }
-          if (which === COOKIE_ROW_MAIN) {
-            this.settings.setCookiesEnabled(state)
-          } else {
-            this.settings.setCookiesBlockThirdParty(state)
-          }
-        }
-      })
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
-    .alignItems(VerticalAlign.Center)
-    .id(which === COOKIE_ROW_MAIN ? 'ssi_i0_1' : 'ssi_i0_2')
-  }
-
-  private cookieRowChecked(which: string): boolean {
-    return which === COOKIE_ROW_MAIN ? this.settings.cookiesEnabled : this.settings.cookiesBlockThirdParty
-  }
-
-  // 全局 Cookies 关闭时第二行整行禁用
-  private cookieRowDisabled(which: string): boolean {
-    return which === COOKIE_ROW_THIRD_PARTY && !this.settings.cookiesEnabled
-  }
 }
 
 // 弹出式窗口页（单开关行）

@@ -1,6 +1,10 @@
 import { EdgeStretch } from '../common/EdgeStretch'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { AppSettings } from '../common/Settings'
+import { TabItem } from '../common/Types'
+import { TabStrip } from '../components/TabStrip'
+import { Toolbar } from '../components/Toolbar'
+import { AddressBar } from '../components/AddressBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { ViaStandardDialog, dialogActions } from '../components/ViaStandardDialog'
 import { SettingCheckRow, SettingNavRow } from '../components/SettingRows'
@@ -117,6 +121,12 @@ export struct SettingsToolbarPage {
   @Local pickerDialogId: number = -1
   @Local pickerTarget: string = ''
   @Local pickerValue: number = 0
+  private readonly previewTab: TabItem = new TabItem(-1, false)
+
+  aboutToAppear(): void {
+    this.previewTab.url = 'https://example.com/'
+    this.previewTab.title = this.resourceText('webpage', 'Webpage')
+  }
 
   private bindAppBar(): void {
     this.pageBar.apply({
@@ -190,7 +200,7 @@ export struct SettingsToolbarPage {
         AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
-            // 首项：真实工具栏布局预览
+            // 快捷操作配置与只读布局预览分开，预览不接收点击。
             this.PreviewItem()
 
             // 悬浮球常驻开关
@@ -217,6 +227,7 @@ export struct SettingsToolbarPage {
             .width('100%')
             .padding({ left: 16, right: 16, bottom: 12 })
 
+            this.LayoutPreview()
             SettingNavRow({
               rowLabel: $r('app.string.app_layout'), searchId: 'ssi_l7_1',
               rowValue: this.layoutLabel(),
@@ -289,6 +300,42 @@ export struct SettingsToolbarPage {
     .onDisAppear(() => {
       this.pageMotion.detach()
     })
+  }
+
+  @Builder
+  LayoutPreview() {
+    Column() {
+      if (this.settings.appLayout === LAYOUT_TRADITIONAL) {
+        AddressBar({ tab: this.previewTab, style: 'plain' })
+      } else if (this.settings.appLayout === LAYOUT_TOOLBAR_TOP) {
+        Toolbar({ tab: this.previewTab, embedAddress: true, preview: true })
+        if (this.settings.tabBarEnabled) {
+          TabStrip({ preview: true })
+        }
+      }
+      Column()
+        .width('100%')
+        .layoutWeight(1)
+        .backgroundColor('#18808080')
+      if (this.settings.appLayout === LAYOUT_TOOLBAR_BOTTOM && this.settings.tabBarEnabled) {
+        TabStrip({ preview: true })
+      }
+      if (this.settings.appLayout === LAYOUT_DOUBLE) {
+        AddressBar({ tab: this.previewTab, style: 'pill' })
+      }
+      if (this.settings.appLayout !== LAYOUT_TOOLBAR_TOP) {
+        Toolbar({ tab: this.previewTab, embedAddress: this.settings.appLayout === LAYOUT_TOOLBAR_BOTTOM,
+          preview: true })
+      }
+    }
+    .width('100%')
+    .height(300)
+    .border({ width: 2, radius: 18, color: $r('app.color.dialog_border') })
+    .backgroundColor($r('app.color.custom_preview_bg'))
+    .clip(true)
+    .scale({ x: 0.8, y: 0.8 })
+    .hitTestBehavior(HitTestMode.BLOCK_DESCENDANTS)
+    .accessibilityLevel('no-hide-descendants')
   }
 
   // 预览 = 说明文字 + 一条真实工具栏
@@ -575,7 +622,7 @@ export struct SettingsToolbarPage {
       this.settings.setTabBarEnabled(false)
       return
     }
-    if (this.settings.appLayout === LAYOUT_TRADITIONAL || this.settings.appLayout === LAYOUT_DOUBLE) {
+    if (!this.settings.supportsTabBar()) {
       this.openTabBarPickDialog()
       return
     }

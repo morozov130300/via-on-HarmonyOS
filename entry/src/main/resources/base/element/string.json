@@ -97,6 +97,38 @@
       "value": "网站信息"
     },
     {
+      "name": "site_settings_enabled",
+      "value": "网站设定 (已启用)"
+    },
+    {
+      "name": "view_cookies",
+      "value": "查看 Cookies"
+    },
+    {
+      "name": "site_cookies_title",
+      "value": "%1$s 的 Cookies"
+    },
+    {
+      "name": "site_cookies_empty",
+      "value": "无 Cookies。"
+    },
+    {
+      "name": "site_cookies_deleted",
+      "value": "已置空 %1$s 的 Cookies"
+    },
+    {
+      "name": "cookies_description",
+      "value": "允许网站保存和读取 Cookie 数据"
+    },
+    {
+      "name": "cookies_allowed",
+      "value": "允许"
+    },
+    {
+      "name": "cookies_except_third_party",
+      "value": "允许（第三方除外）"
+    },
+    {
       "name": "scan_qr_code",
       "value": "扫描二维码"
     },
@@ -119,6 +151,10 @@
     {
       "name": "edit_bookmark",
       "value": "编辑书签"
+    },
+    {
+      "name": "edit_folder",
+      "value": "编辑文件夹"
     },
     {
       "name": "bookmark_added",
@@ -319,6 +355,18 @@
     {
       "name": "confirm",
       "value": "确定"
+    },
+    {
+      "name": "web_message_title",
+      "value": "提示"
+    },
+    {
+      "name": "web_message_from",
+      "value": "来自 %1$s 的消息"
+    },
+    {
+      "name": "web_message_ignore_minute",
+      "value": "忽略此网站消息一分钟"
     },
     {
       "name": "delete",
@@ -1083,6 +1131,30 @@
     {
       "name": "close_tabs_below",
       "value": "关闭下方标签页"
+    },
+    {
+      "name": "close_tabs_left",
+      "value": "关闭左侧标签页"
+    },
+    {
+      "name": "close_tabs_right",
+      "value": "关闭右侧标签页"
+    },
+    {
+      "name": "move_tab_earlier",
+      "value": "将标签向前移动"
+    },
+    {
+      "name": "move_tab_later",
+      "value": "将标签向后移动"
+    },
+    {
+      "name": "tab_closed_title",
+      "value": "已关闭 %s"
+    },
+    {
+      "name": "tabs_closed_count",
+      "value": "已关闭 %d 个标签页"
     },
     {
       "name": "duplicate_tab",

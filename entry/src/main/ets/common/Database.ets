@@ -480,27 +480,21 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return await this.rdb.insert('bookmarks', bucket)
   }
 
-  async updateBookmark(id: number, title: string, url: string): Promise<void> {
-    if (this.rdb === null) {
-      return
-    }
-    const bucket: relationalStore.ValuesBucket = {
-      'title': title,
-      'url': url,
-      'updated_at': Date.now()
-    }
-    const predicates = new relationalStore.RdbPredicates('bookmarks')
-    predicates.equalTo('id', id)
-    await this.rdb.update(bucket, predicates)
+  async getBookmark(id: number): Promise<BookmarkRec | null> {
+    return this.findBookmark('id', id)
   }
 
   // 按 URL 查找书签（添加弹窗先查是否已存在→编辑模式）
   async findBookmarkByUrl(url: string): Promise<BookmarkRec | null> {
+    return this.findBookmark('url', url)
+  }
+
+  private async findBookmark(column: string, value: string | number): Promise<BookmarkRec | null> {
     if (this.rdb === null) {
       return null
     }
     const predicates = new relationalStore.RdbPredicates('bookmarks')
-    predicates.equalTo('url', url)
+    predicates.equalTo(column, value)
     const resultSet = await this.rdb.query(predicates)
     let rec: BookmarkRec | null = null
     while (resultSet.goToNextRow()) {
@@ -513,7 +507,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   // 更新书签（含文件夹移动）
   async updateBookmarkWithFolder(id: number, title: string, url: string, folderId: number): Promise<void> {
     if (this.rdb === null) {
-      return
+      throw new Error('Bookmark store unavailable')
     }
     const bucket: relationalStore.ValuesBucket = {
       'title': title,
@@ -523,7 +517,9 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     }
     const predicates = new relationalStore.RdbPredicates('bookmarks')
     predicates.equalTo('id', id)
-    await this.rdb.update(bucket, predicates)
+    if (await this.rdb.update(bucket, predicates) === 0) {
+      throw new Error('Bookmark no longer exists')
+    }
   }
 
   // ===== 书签文件夹 =====
@@ -562,17 +558,38 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return await this.rdb.insert('bookmark_folders', bucket)
   }
 
-  async renameBookmarkFolder(id: number, title: string): Promise<void> {
-    if (this.rdb === null) {
-      return
+  // 单条编辑和批量移动都不能移入自身、子目录或失效的父目录。
+  async canMoveBookmarkFolder(id: number, parentId: number): Promise<boolean> {
+    const visited = new Set<number>()
+    let current = parentId
+    while (current !== 0) {
+      if (current === id || visited.has(current)) {
+        return false
+      }
+      visited.add(current)
+      const parent = await this.getBookmarkFolder(current)
+      if (parent === null) {
+        return false
+      }
+      current = parent.parentId
+    }
+    return true
+  }
+
+  async updateBookmarkFolder(id: number, title: string, parentId: number): Promise<void> {
+    if (this.rdb === null || !await this.canMoveBookmarkFolder(id, parentId)) {
+      throw new Error('Invalid folder destination')
     }
     const bucket: relationalStore.ValuesBucket = {
       'title': title,
+      'parent_id': parentId,
       'updated_at': Date.now()
     }
     const predicates = new relationalStore.RdbPredicates('bookmark_folders')
     predicates.equalTo('id', id)
-    await this.rdb.update(bucket, predicates)
+    if (await this.rdb.update(bucket, predicates) === 0) {
+      throw new Error('Bookmark folder no longer exists')
+    }
   }
 
   async getBookmarkFolder(id: number): Promise<BookmarkFolderRec | null> {

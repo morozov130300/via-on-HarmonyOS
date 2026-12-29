@@ -1,4 +1,3 @@
-import { common } from '@kit.AbilityKit'
 import { TabItem } from './Types'
 import { AppSettings } from './Settings'
 import { parseHomeCss } from './HomeCss'
@@ -46,51 +45,23 @@ export function wallpaperAlpha(settings: AppSettings): string {
   return hexByte(Math.max(floor, Math.floor(settings.homeBgOpacity * 255 / 100)))
 }
 
-export function chromeForeground(tab: TabItem, settings: AppSettings, context: common.UIAbilityContext,
-  icon: boolean): string {
+export function chromeForeground(tab: TabItem, settings: AppSettings, icon: boolean): string {
   if (settings.isNightActive()) {
-    if (tab.isHomeShown() && !tab.pendingWindow) {
-      return icon ? '#bcbcbc' : '#dedede'
-    }
-    return icon ? '#9f9f9f' : '#beffffff'
+    return icon ? '#bcbcbc' : '#dedede'
   }
-  if (!systemBarDarkContent(tab, settings, context)) {
-    return '#FFFFFF'
+  if (!systemBarDarkContent(tab, settings)) {
+    return '#ffffff'
   }
   return icon ? '#232323' : '#de000000'
 }
 
-// 把 ResourceColor（#RRGGBB 字符串 / 数字 / Resource 引用）按当前应用 colorMode 解析成 #RRGGBB。
-// Resource 在不同 colorMode 下解析结果不同：夜间关 + 系统深色时 home_bg 解析为深色，
-// 若当作浅色会算出深色图标叠深底（顶栏图标不可见）。
-export function resolveColorHex(color: ResourceColor, context: common.UIAbilityContext): string {
-  if (typeof color === 'string') {
-    return color
-  }
-  if (typeof color === 'number') {
-    return `#${hex6(color)}`
-  }
-  try {
-    // FAQ faqs-arkui-354：传完整 Resource 不按深浅色限定词解析，传 res.id 才会
-    const argb: number = context.resourceManager.getColorSync((color as Resource).id)
-    return `#${hex6(argb)}`
-  } catch (error) {
-    return '#FFFFFF'
-  }
+// 空白页和等待目标地址的新窗口不使用主页底色、壁纸或遮罩。
+export function usesHomeColors(tab: TabItem, settings: AppSettings): boolean {
+  return tab.isHomeShown() && !tab.pendingWindow && settings.homepageMode !== 2
 }
 
-// 主页设置了自定义背景图
-// 时，底栏容器与搜索工具栏背景
-// setBackgroundColor(0) 全透明，主页壁纸从工具栏底下透出；其余情况实色。
-// 工程口径：homeBgImage 或自定义 CSS 的 body/html/#content 背景图（与 Index
-// 壁纸渲染条件一致）。
 export function homeWallpaperThrough(tab: TabItem, settings: AppSettings): boolean {
-  // 窗口待定标签（target=_blank）目标页落定前不按主页呈现，
-  // 壁纸透出分支同样不放行，否则新开标签跳转前整屏闪主页壁纸。
-  if (tab.pendingWindow) {
-    return false
-  }
-  if (!tab.isHomeShown()) {
+  if (!usesHomeColors(tab, settings)) {
     return false
   }
   if (settings.homeBgImage !== '') {
@@ -99,81 +70,37 @@ export function homeWallpaperThrough(tab: TabItem, settings: AppSettings): boole
   return parseHomeCss(settings.customCss).urlValue(['body', 'html', '#content']) !== ''
 }
 
-// 网页 theme-color 规范化为 ArkUI 可用的 #RRGGBB，无法解析返回空串
-export function normalizeThemeColor(raw: string): string {
-  const s: string = raw.trim()
-  if (s === '') {
-    return ''
-  }
-  if (s.startsWith('#')) {
-    if (s.length === 4) {
-      return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`
-    }
-    if (s.length === 7 || s.length === 9) {
-      return s
-    }
-    return ''
-  }
-  const matched: RegExpMatchArray | null = s.match(/^rgba?\(([^)]+)\)$/i)
-  if (matched === null) {
-    return ''
-  }
-  const parts: string[] = matched[1].split(',')
-  if (parts.length < 3) {
-    return ''
-  }
-  const r: number = Math.round(Number(parts[0].trim()))
-  const g: number = Math.round(Number(parts[1].trim()))
-  const b: number = Math.round(Number(parts[2].trim()))
-  if (isNaN(r) || isNaN(g) || isNaN(b)) {
-    return ''
-  }
-  const channel = (v: number): string => hexByte(Math.min(255, Math.max(0, v)))
-  return `#${channel(r)}${channel(g)}${channel(b)}`
+export function defaultToolbarColor(settings: AppSettings): string {
+  return settings.isNightActive() ? '#121212' : '#ffffff'
 }
 
-// 工具栏的站点底色：网页 theme-color 自适应生效时取页面主题色，否则取默认底色。
-// 主页自设背景色只属于主页内容，不计入站点底色；进入内容页后应直接显示目标色。
-export function toolbarMotionBackgroundColor(tab: TabItem, settings: AppSettings): ResourceColor {
-  if (settings.toolbarColorAdapt && !settings.isNightActive()) {
-    const themed: string = normalizeThemeColor(tab.themeColor)
-    if (themed !== '') {
-      return themed
-    }
+// 纯色主页在夜间与黑色各占一半，壁纸遮罩独立处理。
+export function homeBackgroundColor(settings: AppSettings): string {
+  const rgb = parseHexColor(settings.homeBgColor)
+  if (rgb === 0xffffff) {
+    return defaultToolbarColor(settings)
   }
-  return $r('app.color.home_bg')
+  return '#' + hex6(settings.isNightActive() ? (rgb & 0xfefefe) >>> 1 : rgb)
 }
 
-// 工具栏实际呈现底色（含网页 theme-color 自适应、主页自设背景色夜间联动）。
-// 供图标/文字对比度计算及非动画取色使用；主页自设色随主页覆盖层即时显隐，不参与站点色补间。
-export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): ResourceColor {
-  const base: ResourceColor = toolbarMotionBackgroundColor(tab, settings)
-  if (typeof base === 'string') {
-    return base
+export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): string {
+  if (usesHomeColors(tab, settings)) {
+    return homeWallpaperThrough(tab, settings) ? '#00000000' : homeBackgroundColor(settings)
   }
-  // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
-  if (tab.isHomeShown() && !tab.pendingWindow && settings.homeBgColor !== '') {
-    return settings.nightBlend(settings.homeBgColor)
+  if (settings.toolbarColorAdapt && !settings.isNightActive() && !tab.isHomeShown() &&
+    !tab.pendingWindow && !tab.isError && tab.themeColor !== '') {
+    return tab.themeColor
   }
-  return base
+  return defaultToolbarColor(settings)
 }
 
-// 系统栏内容明暗与工具栏图标同一来源：夜间取白色内容；否则按工具栏实际背景
-// （theme-color 自适应/主页自设背景/默认 home_bg）判亮度，>=192 取深色内容，否则白色内容。
-// 主页自设背景色在非夜间按 nightBlend 后的颜色判亮度。
-// tab 为空（启动极早期）按默认 home_bg 资源色判定，与窗口底色保持一致。
-export function systemBarDarkContent(tab: TabItem | undefined, settings: AppSettings,
-  context: common.UIAbilityContext): boolean {
+export function systemBarDarkContent(tab: TabItem | undefined, settings: AppSettings): boolean {
   if (settings.isNightActive()) {
     return false
   }
-  if (tab !== undefined && tab.isHomeShown() && !tab.pendingWindow && settings.homeBgImage !== '') {
-    return homeUsesDarkInk(settings)
+  if (tab === undefined) {
+    return true
   }
-  const bg: ResourceColor = tab === undefined
-    ? $r('app.color.home_bg')
-    : toolbarBackgroundColor(tab, settings)
-  // 主页无 theme-color 且自设背景为空时 toolbarBackgroundColor 也返回 home_bg 资源，
-  // resolveColorHex 统一按当前 colorMode 解析（深色资源夜间态已在上方拦截）
-  return luminanceOf(resolveColorHex(bg, context)) >= 192
+  const background = toolbarBackgroundColor(tab, settings)
+  return background === '#00000000' ? homeUsesDarkInk(settings) : luminanceOf(background) >= 192
 }

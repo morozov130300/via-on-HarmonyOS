@@ -19,7 +19,7 @@ import {
 import { UiaIcon } from './UiaIcon'
 import { computeDialogWidthVp } from './UiaDialogCard'
 import { SearchEngineDialog } from './SearchEngineDialog'
-import { parseUiaDeepLink } from '../common/DeepLink'
+import { isJavaScriptUrl, parseUiaDeepLink } from '../common/DeepLink'
 import { SuggestRequest, suggestSourceKeyOf } from '../common/SearchSuggest'
 
 // 输入行高 = 图标槽 = 建议行图标 = 48dp
@@ -976,6 +976,11 @@ export struct SearchOverlay {
       }
       return
     }
+    if ((row.type === 1 || row.type === 2) && isJavaScriptUrl(row.sub)) {
+      this.tabStore.openBookmark(row.sub)
+      this.onClose()
+      return
+    }
     this.commit(row.sub !== '' ? row.sub : row.text)
   }
 
@@ -1134,7 +1139,7 @@ export struct SearchOverlay {
       .width('100%')
       .layoutWeight(1)
       Row() {
-        // 收起（w0.d3：drawable A/ic_collapse_text）
+        // 收起多行编辑器。
         this.IconSlot($r('app.media.uia_ic_url_collapse'), $r('app.string.url_input_collapse_text'), () => {
           this.applyExpandDraft(false)
         }, 'ic_collapse_text')

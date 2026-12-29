@@ -6,6 +6,8 @@ import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
 import { ClosedTabsStore, ClosedSingleResult, ClosedBatchResult, OPEN_CLOSED_TABS_EVENT_ID } from '../common/ClosedTabsStore'
 import { UiaIcon } from './UiaIcon'
+import { TabSiteIcon, TabStrip, tabLabel } from './TabStrip'
+import { isRtlLanguage } from '../common/HomePageDoc'
 import { BusinessError, emitter, pasteboard } from '@kit.BasicServicesKit'
 import { ContextMenuState, CtxMenuEntry } from './ContextMenuPopup'
 import { showViaToastOptions } from './ViaToast'
@@ -40,12 +42,13 @@ const PANEL_HEIGHT_CURVE: ICurve = curves.customCurve((t: number): number => {
 
 @ComponentV2
 export struct TabPanel {
+  @Param horizontal: boolean = false
   private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Event onClose: () => void = () => {}
   private tabStore: TabStore = TabStore.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
   @Local undoDialogId: number = -1
-  @Local undoMessage: string = ''
+  @Local undoMessage: ResourceStr = ''
   // 撤销数据（单关文案「已关闭 %1$s」，批闭复数「已关闭 %d 个标签页」）
   @Local pendingSingle: ClosedSingleResult | null = null
   @Local pendingBatch: ClosedBatchResult | null = null
@@ -57,9 +60,6 @@ export struct TabPanel {
   @Local panelWidth: number = 0
   // 行首图标按下触发拖拽重排（列表 <2 不启动）
   @Local dragFromIndex: number = -1
-  @Local dragToIndex: number = -1
-  // favicon 加载失败回退默认网页图标
-  @Local faviconFailed: Record<number, boolean> = {}
 
   // 取色全部走主题属性，明暗两套自动切换，无硬编码：
   //   当前标签文字 = colorPrimary（#6F8DE1 / #617AC1）
@@ -83,7 +83,7 @@ export struct TabPanel {
   // 拖拽中行底色 #30808080；松手回到按下态 #30808080 / 常态透明。
   private static readonly ROW_PRESS_BG: string = '#30808080'
   // 列表高 = min(max(0, max_height - 48dp - 8dp*2), 48dp*条数)。
-  // 上下各 dimen af = 8dp（w7.n.f13764q）。
+  // 列表上下各留 8vp。
   private static readonly LIST_VERTICAL_PAD: number = 8
   // 图标列与关闭列宽 = 48dp。
   private static readonly ROW_SIDE_COL: number = 48
@@ -108,6 +108,9 @@ export struct TabPanel {
   }
 
   aboutToAppear(): void {
+    if (this.horizontal) {
+      return
+    }
     // 关闭标签入恢复库依赖 ClosedTabsStore（EntryAbility 已注入 AppContextHolder）
     ClosedTabsStore.getInstance().ensureInit().catch((error: BusinessError) => {
       console.error(`closed tabs init failed: ${error.message}`)
@@ -123,6 +126,9 @@ export struct TabPanel {
   // 标签增删后重算高度并做 350ms 三值动画。
   // 由本文件内所有会改变标签条数的操作（关闭单条/滑删/批量关闭）在改完数据后调用。
   private refreshPanelHeight(): void {
+    if (this.horizontal) {
+      return
+    }
     const target: number = this.targetPanelHeight()
     if (target === this.panelMaxHeight) {
       return
@@ -151,9 +157,20 @@ export struct TabPanel {
   }
 
   build() {
-    // 标签面板 gravity = (布局1?TOP:BOTTOM)|END、
-    // 宽 = N8() —— 与菜单同款：纵向贴底（布局1贴顶）、横向**贴右缘**。手机竖屏 N8()=短边
-    // = 全宽无差异；横屏（宽>>面板宽）时必须贴右，居中是移植偏差。
+    if (this.horizontal) {
+      TabStrip({
+        onRemove: (index: number): void => this.removeTab(index),
+        onMenu: (tab: TabItem): void => this.showTabActions(tab),
+        onSelect: this.onClose
+      })
+    } else {
+      this.VerticalPanel()
+    }
+  }
+
+  @Builder
+  VerticalPanel() {
+    // 竖向面板按工具栏所在侧贴靠内容区，宽屏时靠右。
     Stack({ alignContent: this.menuLayoutTop() ? Alignment.TopEnd : Alignment.BottomEnd }) {
       // ★ 压暗层：与面板在**同一个父节点**里，
       //   且 addView 顺序压暗层先于面板 → 压暗层在面板**下方**、
@@ -206,83 +223,36 @@ export struct TabPanel {
       Column() {
         Scroll(this.edgeStretch.scroller) {
           Column() {
-            ForEach(this.tabStore.tabs, (tab: TabItem, index: number) => {
-              // 行结构：水平布局，整行无内边距、无间距——
-              //   图标列宽 48dp、内边距 13dp；文字列 weight=1；
-              //   关闭列宽 48dp、marginStart 14dp。
+            ForEach(this.tabStore.tabs, (tab: TabItem) => {
               Row() {
-                // 行首图标 = 标签 icon ?: favicon ?: 默认网页图标（无隐身月亮）；
-                // 按下 → 启动拖拽
-                Column() {
-                  if (tab.isHomePage()) {
-                    // 主页标签走默认网页图标（无公开地球图标位）
-                    UiaIcon({ icon: $r('app.media.uia_ic_globe'),
-                      iconName: 'ic_webpage', syncSkin: true,
-                      iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
-                  } else if (tab.icon !== null) {
-                    // 优先显示捕获的站点图标
-                    Image(tab.icon)
-                      .width(TabPanel.ROW_ICON_SIZE)
-                      .height(TabPanel.ROW_ICON_SIZE)
-                      .objectFit(ImageFit.Contain)
-                  } else if (this.faviconFailed[tab.id] === true) {
-                    // 默认网页图标
-                    UiaIcon({ icon: $r('app.media.uia_ic_webpage'),
-                      iconName: 'ic_webpage', syncSkin: true,
-                      iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
-                  } else {
-                    Image(this.faviconUrl(tab.url))
-                      .width(TabPanel.ROW_ICON_SIZE)
-                      .height(TabPanel.ROW_ICON_SIZE)
-                      .objectFit(ImageFit.Contain)
-                      .onError(() => {
-                        this.faviconFailed[tab.id] = true
-                      })
-                  }
-                }
-                .width(TabPanel.ROW_SIDE_COL)
-                .height('100%')
-                .padding({ left: TabPanel.ROW_ICON_PAD, right: TabPanel.ROW_ICON_PAD })
-                .justifyContent(FlexAlign.Center)
+                TabSiteIcon({ tab: tab, tint: this.panelIconColor })
                 // 行首图标按下 →（<2 不启动）拖拽重排
                 .gesture(PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
                   .onActionStart(() => {
                     if (this.tabStore.tabs.length < 2) {
                       return
                     }
-                    this.dragFromIndex = index
-                    this.dragToIndex = index
+                    this.dragFromIndex = this.tabStore.tabs.indexOf(tab)
                   })
                   .onActionUpdate((event: GestureEvent) => {
                     if (this.dragFromIndex < 0) {
                       return
                     }
-                    const steps = Math.round(this.getUIContext().px2vp(event.offsetY) / 48)
-                    const total = this.tabStore.tabs.length
-                    let target = this.dragFromIndex + steps
-                    if (target < 0) {
-                      target = 0
-                    }
-                    if (target > total - 1) {
-                      target = total - 1
-                    }
-                    if (target !== this.dragToIndex) {
-                      // 垂直拖拽 + onMoved
-                      this.tabStore.moveTab(this.dragToIndex, target)
-                      this.dragToIndex = target
-                    }
+                    const steps = Math.round(event.offsetY / TabPanel.ADD_ROW_HEIGHT)
+                    const target = Math.max(0, Math.min(this.tabStore.tabs.length - 1, this.dragFromIndex + steps))
+                    this.tabStore.moveTab(this.tabStore.tabs.indexOf(tab), target)
                   })
                   .onActionEnd(() => {
                     this.dragFromIndex = -1
-                    this.dragToIndex = -1
+                  })
+                  .onActionCancel(() => {
+                    this.dragFromIndex = -1
                   }))
                 // 文字：14sp、单行、垂直居中；fadingEdge 24dp 无 ArkUI 等价
-                // 空白页主页（homepageMode=2）标题「空白页」。
-                Text(tab.isHomePage() ? (this.settings.homepageMode === 2
-                  ? $r('app.string.orig_g') : $r('app.string.home_page')) : this.rowTitle(tab))
+                Text(tabLabel(tab))
                   .fontSize(TabPanel.ROW_TEXT_SIZE)
-                  .fontWeight(index === this.tabStore.currentIndex ? FontWeight.Bold : FontWeight.Normal)
-                  .fontColor(index === this.tabStore.currentIndex
+                  .fontWeight(tab === this.tabStore.current() ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(tab === this.tabStore.current()
                     ? this.panelCurrentTextColor : this.panelTextColor)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -298,16 +268,11 @@ export struct TabPanel {
                 .padding({ left: TabPanel.ROW_CLOSE_PAD, right: TabPanel.ROW_CLOSE_PAD })
                 .justifyContent(FlexAlign.Center)
                 // 无障碍描述 =「关闭 %s 标签」（%s=行标题）
-                .accessibilityText($r('app.string.orig_e3', this.rowTitle(tab)))
+                .accessibilityText(tab.isHomePage() ? $r('app.string.delete_tab') :
+                  $r('app.string.orig_e3', tab.title || tab.url))
                 .onClick(() => {
                   this.rowTapSuppressed = true
-                  // 单关入恢复库 + snackbar「已关闭 %1$s」（标题）
-                  const info = this.tabStore.closeTab(index)
-                  if (info !== null) {
-                    this.showUndoSingle(info)
-                  }
-                  // 条数变化后做 350ms 三值高度动画
-                  this.refreshPanelHeight()
+                  this.removeTab(this.tabStore.tabs.indexOf(tab))
                 })
               }
               .width('100%')
@@ -333,7 +298,7 @@ export struct TabPanel {
                   this.rowTapSuppressed = false
                   return
                 }
-                this.tabStore.switchTo(index)
+                this.tabStore.switchTo(this.tabStore.tabs.indexOf(tab))
                 this.onClose()
               })
               .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
@@ -365,7 +330,7 @@ export struct TabPanel {
                     const fastSwipe: boolean =
                       Math.abs(vx) > 120 && Math.abs(vx) > Math.abs(vy) && velocityDirectionMatches
                     if (fastSwipe || Math.abs(offsetVp) > thresholdVp) {
-                      this.removeTab(index)
+                      this.removeTab(this.tabStore.tabs.indexOf(tab))
                     }
                   })
                   .onActionCancel(() => {
@@ -398,7 +363,7 @@ export struct TabPanel {
         // 底部「新建标签」行：
         //   全宽 × 48dp、padding 全 13dp、22dp 图标 FIT_CENTER、底色按下态。
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_add'),
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_add'),
             iconName: 'ic_add',
             iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
         }
@@ -477,17 +442,6 @@ export struct TabPanel {
     this.refreshPanelHeight()
   }
 
-  // 行标题渲染层回退（不改 Types）：空标题且无 URL→「无标题」（bh）
-  private rowTitle(tab: TabItem): string {
-    if (tab.title !== '') {
-      return tab.title
-    }
-    if (tab.url !== '') {
-      return tab.url
-    }
-    return '无标题'
-  }
-
   private showTabActions(tab: TabItem): void {
     const tabs = this.tabStore.tabs
     const index = tabs.findIndex((item: TabItem) => item.id === tab.id)
@@ -503,8 +457,16 @@ export struct TabPanel {
       add(TabAction.Others, $r('app.string.close_other_tabs'), $r('app.media.uia_tab_menu_others'), true)
     }
     if (index > 0 && index < tabs.length - 1) {
-      add(TabAction.Above, $r('app.string.close_tabs_above'), $r('app.media.uia_tab_menu_above'), true)
-      add(TabAction.Below, $r('app.string.close_tabs_below'), $r('app.media.uia_tab_menu_below'), true)
+      if (this.horizontal) {
+        const rtl = isRtlLanguage()
+        add(rtl ? TabAction.Below : TabAction.Above, $r('app.string.close_tabs_left'),
+          $r('app.media.uia_skin_ic_back'), true)
+        add(rtl ? TabAction.Above : TabAction.Below, $r('app.string.close_tabs_right'),
+          $r('app.media.uia_skin_ic_forward'), true)
+      } else {
+        add(TabAction.Above, $r('app.string.close_tabs_above'), $r('app.media.uia_tab_menu_above'), true)
+        add(TabAction.Below, $r('app.string.close_tabs_below'), $r('app.media.uia_tab_menu_below'), true)
+      }
     }
     if (/^https?:\/\//i.test(tab.url)) {
       add(TabAction.Duplicate, $r('app.string.duplicate_tab'), $r('app.media.uia_tab_menu_duplicate'))
@@ -516,8 +478,10 @@ export struct TabPanel {
       return
     }
     const ui = this.getUIContext()
-    const rect = ui.getComponentUtils().getRectangleById(`tab-panel-row-${tab.id}`)
-    ContextMenuState.getInstance().show(entries, ui.px2vp(rect.windowOffset.x + rect.size.width),
+    const rowId = this.horizontal ? `tab-strip-row-${tab.id}` : `tab-panel-row-${tab.id}`
+    const rect = ui.getComponentUtils().getRectangleById(rowId)
+    const x = rect.windowOffset.x + rect.size.width * (this.horizontal ? 0.5 : 1)
+    ContextMenuState.getInstance().show(entries, ui.px2vp(x),
       ui.px2vp(rect.windowOffset.y + rect.size.height / 2), ContextMenuState.TAB_PANEL)
   }
 
@@ -560,14 +524,6 @@ export struct TabPanel {
     this.onClose()
   }
 
-  private faviconUrl(url: string): string {
-    const host = url.replace(/^https?:\/\//, '').split('/')[0]
-    if (host === '') {
-      return ''
-    }
-    return `https://${host}/favicon.ico`
-  }
-
   // 单关撤销 snackbar（undoCloseToast 开关 gate；文案「已关闭 %1$s」标题）
   private showUndoSingle(info: ClosedSingleResult): void {
     if (!this.settings.undoCloseToast) {
@@ -575,7 +531,7 @@ export struct TabPanel {
     }
     this.pendingSingle = info
     this.pendingBatch = null
-    this.openUndoDialog(`已关闭 ${info.title}`)
+    this.openUndoDialog($r('app.string.tab_closed_title', info.title || info.url))
   }
 
   // 批量关闭撤销 snackbar（单条且有标题 → 单数文案，否则复数）
@@ -589,13 +545,16 @@ export struct TabPanel {
     this.pendingSingle = null
     this.pendingBatch = result
     if (result.count() === 1) {
-      this.openUndoDialog(`已关闭 ${result.titles[0]}`)
+      this.openUndoDialog($r('app.string.tab_closed_title', result.titles[0] || result.urls[0]))
       return
     }
-    this.openUndoDialog(`已关闭 ${result.count()} 个标签页`)
+    this.openUndoDialog($r('app.string.tabs_closed_count', result.count()))
   }
 
-  private openUndoDialog(message: string): void {
+  private openUndoDialog(message: ResourceStr): void {
+    if (this.undoDialogId >= 0) {
+      this.closeUndoToast(this.undoDialogId)
+    }
     this.undoMessage = message
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),

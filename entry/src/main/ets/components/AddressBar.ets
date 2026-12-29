@@ -1,16 +1,17 @@
 import { TabItem } from '../common/Types'
 import { pasteboard, emitter } from '@kit.BasicServicesKit'
-import { AppSettings, isHostDark } from '../common/Settings'
+import { AppSettings } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { UiaIcon } from './UiaIcon'
 import { hostOf, SearchEngineDef, getBuiltinEngines, extractUrlsFromText } from '../common/SearchEngines'
-import { common } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { computeDialogWidthVp } from './UiaDialogCard'
 import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { SearchEngineDialog } from './SearchEngineDialog'
 import { ViaListDialog } from './ViaListDialog'
+import { cookieSiteHost } from '../common/WebCookie'
+import lazy { showSiteCookies } from './SiteCookiesDialog'
 import { chromeForeground } from '../common/ChromeColors'
 import { READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
 
@@ -76,7 +77,9 @@ export struct AddressBar {
   @Local settings: AppSettings = AppSettings.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
   @Local showTitleMenu: boolean = false
-  @Local showReaderMenu: boolean = false
+  @Local showSiteMenu: boolean = false
+  @Local siteMenuUrl: string = ''
+  @Local showReaderTools: boolean = false
   // 左图标长按：单选弹窗（一次一个）
   private engineDialogId: number = -1
   @Local pulseScale: number = 1
@@ -96,17 +99,17 @@ export struct AddressBar {
 
   aboutToDisappear(): void {
     emitter.off(this.pulseEventId, this.onPulse)
-    this.resetReaderMenu()
+    this.resetSiteMenu()
   }
 
-  @Monitor('tab', 'tab.url', 'tab.readerDocumentVersion', 'tab.readerActive')
-  resetReaderMenu(): void {
+  @Monitor('tab', 'tab.url', 'tab.incognito', 'tab.readerDocumentVersion', 'tab.readerActive')
+  resetSiteMenu(): void {
     if (this.readerHintTimer >= 0) {
       clearTimeout(this.readerHintTimer)
       this.readerHintTimer = -1
     }
     this.readerHint = false
-    this.showReaderMenu = false
+    this.showSiteMenu = false
     this.pulseScale = 1
   }
 
@@ -267,7 +270,7 @@ export struct AddressBar {
     if (this.style === 'plain') {
       return Color.Transparent
     }
-    if (isHostDark(() => this.getUIContext())) {
+    if (this.settings.isNightActive()) {
       return '#22FFFFFF'
     }
     return '#10000000'
@@ -293,22 +296,12 @@ export struct AddressBar {
   // @Computed 保证同一次 build 中多图标取值一致（对齐底栏 toolbarAccent 的做法）。
   @Computed
   get chromeIcon(): ResourceColor {
-    const epoch: number = this.settings.colorEpoch
-    if (epoch < 0) {
-      return '#FFFFFF'
-    }
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    return chromeForeground(this.tab, this.settings, ctx, true)
+    return chromeForeground(this.tab, this.settings, true)
   }
 
   @Computed
   get chromeText(): ResourceColor {
-    const epoch: number = this.settings.colorEpoch
-    if (epoch < 0) {
-      return '#FFFFFF'
-    }
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    return chromeForeground(this.tab, this.settings, ctx, false)
+    return chromeForeground(this.tab, this.settings, false)
   }
 
   // 左图标长按对话框条目（引擎名数组，含自定义引擎）
@@ -467,6 +460,18 @@ export struct AddressBar {
     this.engineDialogId = -1
   }
 
+  // 页内 history 导航可只改变路径，读取时以当前文档而非上次加载事件为准。
+  private currentSiteUrl(): string {
+    if (this.tab.isClosed() || this.tab.isHomeShown()) {
+      return ''
+    }
+    try {
+      return this.tab.controller.getUrl()
+    } catch {
+      return ''
+    }
+  }
+
   build() {
     Row() {
       Stack() {
@@ -487,23 +492,27 @@ export struct AddressBar {
         if (this.onTryClosePanels()) {
           return
         }
-        if (this.tab.readerActive || (this.readerHint && this.settings.readerConfirm)) {
-          this.showReaderMenu = true
-        } else if (this.readerHint && !this.tab.isHomePage()) {
+        if (this.readerHint && !this.tab.readerActive && !this.settings.readerConfirm && !this.tab.isHomePage()) {
           this.onReader()
+          return
+        }
+        this.siteMenuUrl = this.currentSiteUrl()
+        if (this.tab.readerActive || cookieSiteHost(this.siteMenuUrl) !== '') {
+          this.showReaderTools = this.tab.readerActive
+          this.showSiteMenu = true
         } else {
           this.onSiteInfo()
         }
       })
-      .bindPopup(this.showReaderMenu, {
-        builder: this.ReaderMenu(),
-        placement: Placement.Bottom,
+      .bindPopup(this.showSiteMenu, {
+        builder: this.SiteMenu(),
+        placement: this.settings.appLayout >= 2 ? Placement.TopLeft : Placement.BottomLeft,
         popupColor: Color.Transparent,
         enableArrow: false,
         autoCancel: true,
         onStateChange: (event: PopupStateChangeParam): void => {
           if (!event.isVisible) {
-            this.showReaderMenu = false
+            this.showSiteMenu = false
           }
         }
       })
@@ -590,15 +599,23 @@ export struct AddressBar {
   }
 
   @Builder
-  private ReaderMenu() {
+  private SiteMenu() {
     Column({ space: 8 }) {
-      Text(this.tab.title || hostOf(this.tab.url))
-        .fontSize(16)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-      if (this.tab.readerActive) {
+      Column({ space: 4 }) {
+        Text(this.tab.title || $r('app.string.no_title'))
+          .fontSize(16)
+          .fontColor($r('app.color.fg'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+        Text(this.siteMenuUrl)
+          .fontSize(14)
+          .fontColor($r('app.color.fg_secondary'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+      }
+      if (this.showReaderTools) {
         Row({ space: 8 }) {
           ForEach(READER_THEME_COLORS, (color: number, index: number) => {
             Button()
@@ -626,11 +643,25 @@ export struct AddressBar {
               }
             })
         }
-        this.ReaderMenuItem($r('app.string.custom_reader_css'), this.onReaderCss)
+        this.SiteMenuItem($r('app.string.custom_reader_css'), this.onReaderCss)
+      } else {
+        if (cookieSiteHost(this.siteMenuUrl) !== '') {
+          this.SiteMenuItem($r('app.string.view_cookies'), (): void => {
+            showSiteCookies(this.getUIContext(), this.currentSiteUrl(), this.tab.incognito)
+          })
+        }
+        this.SiteMenuItem(this.settings.getSiteSetting(hostOf(this.siteMenuUrl))?.enabled ?
+          $r('app.string.site_settings_enabled') : $r('app.string.site_settings'), this.onSiteInfo)
       }
-      this.ReaderMenuItem(this.tab.readerActive ? $r('app.string.menu_close_reader') :
-        $r('app.string.open_reader_mode'), this.onReader)
-      this.ReaderMenuItem($r('app.string.site_settings'), this.onSiteInfo)
+      if (this.tab.readerActive || this.readerHint) {
+        this.SiteMenuItem(this.tab.readerActive ? $r('app.string.menu_close_reader') :
+          $r('app.string.open_reader_mode'), this.onReader)
+      }
+      if (this.showReaderTools) {
+        this.SiteMenuItem($r('app.string.more_options'), (): void => {
+          this.showReaderTools = false
+        }, false)
+      }
     }
     .width(260)
     .padding(16)
@@ -639,14 +670,16 @@ export struct AddressBar {
   }
 
   @Builder
-  private ReaderMenuItem(label: ResourceStr, action: () => void) {
+  private SiteMenuItem(label: ResourceStr, action: () => void, dismiss: boolean = true) {
     Text(label)
       .width('100%')
       .height(40)
       .fontSize(14)
       .fontColor($r('app.color.fg'))
       .onClick(() => {
-        this.showReaderMenu = false
+        if (dismiss) {
+          this.showSiteMenu = false
+        }
         action()
       })
   }

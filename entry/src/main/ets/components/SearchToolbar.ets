@@ -8,7 +8,6 @@ import {
 } from '../common/SearchEngines'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { i18n } from '@kit.LocalizationKit'
-import { common } from '@kit.AbilityKit'
 import { chromeForeground } from '../common/ChromeColors'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 
@@ -17,9 +16,7 @@ import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 // List 水平 padding 12dp → 首内容距边 16dp、间隔 8dp。
 // chip：高 28dp、圆角 18dp、描边 1dp（默认 #30808080、选中 accent、
 // 按压透明+填充 #30808080）、文字 12sp、单行省略 maxWidth 96dp、水平 padding 12dp、
-// 无字重强调；文字色亮 #232323、夜 #9F9F9F，选中 accent。
-// footer：48dp 宽、图标 24dp（tint 随工具栏背景亮度取色：
-// 亮 #DE000000、夜 #BEFFFFFF、暗背景白）、
+// 选中项保留强调色，其余文字及尾部按钮分别跟随操作栏的文字色与图标色。
 // 背景 ripple（mask 圆角 18dp、#30808080、300ms 淡出）、内容描述「搜索设置」，
 // 点击打开搜索设置页。
 // 选中态：在可见引擎列表上取首个非空词命中者，切换 URL 时滚动到选中项。
@@ -38,12 +35,12 @@ export struct SearchToolbar {
 
   @Computed
   get footerIconTint(): string {
-    const epoch: number = this.settings.colorEpoch
-    if (epoch < 0) {
-      return '#FFFFFF'
-    }
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    return chromeForeground(this.tab, this.settings, ctx, false)
+    return chromeForeground(this.tab, this.settings, true)
+  }
+
+  @Computed
+  get engineTextColor(): string {
+    return chromeForeground(this.tab, this.settings, false)
   }
 
   // fillColor 只对 SVG 生效，本图标是位图（调色板黑+α 通道承载形状），用 colorFilter
@@ -157,7 +154,7 @@ export struct SearchToolbar {
           ListItem() {
             Text(engine.name)
               .fontSize(12)
-              .fontColor(index === this.matchIdx ? $r('app.color.accent') : $r('app.color.search_toolbar_text'))
+              .fontColor(index === this.matchIdx ? $r('app.color.accent') : this.engineTextColor)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .constraintSize({ maxWidth: 96 })

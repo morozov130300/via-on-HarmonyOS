@@ -254,11 +254,11 @@ export struct SiteSettingsPage {
   }
 
   // 允许 Cookies 但拦截第三方时，副标题单独标明例外。
-  private cookiesValue(): string {
+  private cookiesValue(): ResourceStr {
     if (!this.settings.cookiesEnabled) {
-      return '已禁止'
+      return $r('app.string.orig_cx')
     }
-    return this.settings.cookiesBlockThirdParty ? '允许（第三方除外）' : '允许'
+    return this.settings.cookiesBlockThirdParty ? $r('app.string.cookies_except_third_party') : $r('app.string.cookies_allowed')
   }
 
   // 权限值 1、2、3 分别表示允许、已禁止、优先询问。

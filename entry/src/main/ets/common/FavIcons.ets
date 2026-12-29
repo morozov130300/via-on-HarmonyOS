@@ -16,6 +16,11 @@ export async function favIconBaseName(url: string): Promise<string> {
   if (url === '') {
     return 'untitled'
   }
+  const host = faviconHost(url)
+  return host !== '' ? host : await BackupCrypto.md5Hex(url.toLowerCase())
+}
+
+export function faviconHost(url: string): string {
   let httpLike = false
   if (url.length > 6 && url.substring(0, 7).toLowerCase() === 'http://') {
     httpLike = true
@@ -35,7 +40,7 @@ export async function favIconBaseName(url: string): Promise<string> {
       return url.substring(start, end).toLowerCase()
     }
   }
-  return await BackupCrypto.md5Hex(url.toLowerCase())
+  return ''
 }
 
 // 主页文档中以文档所在目录为基准的图标相对路径
@@ -174,7 +179,14 @@ export async function probePageIconCache(url: string, filesDir: string): Promise
   if (url === '') {
     return ''
   }
-  const base = await favIconBaseName(url)
+  return pageIconByBase(await favIconBaseName(url), filesDir)
+}
+
+// 标签首帧只读已有的站点或主页图标。
+export function pageIconByBase(base: string, filesDir: string): string {
+  if (base === '' || filesDir === '') {
+    return ''
+  }
   const path = pageFaviconFilePath(filesDir, base)
   if (faviconFileExists(path)) {
     return `file://${path}`

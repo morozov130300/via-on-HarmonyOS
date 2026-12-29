@@ -9,6 +9,7 @@ import { HomeFavRec } from '../common/Types'
 import { AppSettings } from '../common/Settings'
 import { BEZIER_0202_CURVE, dialogTransition } from '../common/Transitions'
 import { isUrlLike, normalizeUrl } from '../common/SearchEngines'
+import { normalizeBookmarkletUrl } from '../common/DeepLink'
 import { deleteFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
 import { HomeDocSource, HOME_FAV_MENU_EVENT_ID, notifyHomeFavsChanged } from '../common/HomePageDoc'
 import lazy { HomeFavEditor } from './HomeFavEditor'
@@ -29,7 +30,7 @@ export struct HomeFavHost {
   // 发起菜单的标签标识：标签卸载或切换时关闭它自己的菜单
   @Param ownerKey: string = ''
   @Local showEditor: boolean = false
-  // e1.b3 高度状态
+  // 收藏管理弹层的高度
   @Local editorSheetHeightVp: number = 0
   // 长按收藏触点菜单
   @Local ctxEntries: CtxMenuEntry[] = []
@@ -37,7 +38,7 @@ export struct HomeFavHost {
   @Local ctxAnchorX: number = 0
   @Local ctxAnchorY: number = 0
   private ctxCandidates: CtxMenuEntry[] = []
-  // 「编辑」(14)：ma.h0 编辑对话框
+  // 收藏编辑对话框
   private editDialogId: number = -1
   private editingFavId: number = -1
   @Local editName: string = ''
@@ -95,7 +96,7 @@ export struct HomeFavHost {
 
   // 长按收藏（首页收藏）分支：
   // 后台打开/新标签打开（网络地址）、排序(32)、编辑(14)、删除(15)、
-  // 复制链接(3)、分享(31)，hiddenctxmenus 过滤 + 尾项同 Z7（size2=3）
+  // 复制链接和分享均受菜单可见性设置控制。
   // 锚点为窗口坐标（vp），由主页标签的触摸/右键指针位置换算后传入
   private openFavContextMenu(item: HomeFavRec, xVp: number, yVp: number): void {
     const anchor: number[] = [xVp, yVp]
@@ -151,7 +152,7 @@ export struct HomeFavHost {
     }
   }
 
-  // Z7 尾段过滤（iC==1 分支 size2=3，见 ContextMenuPopup.filterCtxEntries）
+  // 折叠时保留三个尾部菜单项。
   private applyFavFilter(expand: boolean): void {
     this.ctxEntries = filterCtxEntries(this.ctxCandidates, this.settings.longPressHidden, expand, 3,
       $r('app.string.more_options'), $r('app.string.customize_menu'),
@@ -172,7 +173,7 @@ export struct HomeFavHost {
       console.error('copy link failed')
     })
   }
-  // 「编辑」(14)：ma.h0 编辑对话框（layout/g.xml 复刻）
+  // 回填选中的收藏。
   private openEditDialog(item: HomeFavRec): void {
     this.editingFavId = item.id
     this.editName = item.title
@@ -211,7 +212,7 @@ export struct HomeFavHost {
     this.editingFavId = -1
   }
 
-  // ma.h0 确定：空值抖动 + toast「%s 为必填项」，通过则落库刷新
+  // 校验必填项，保存后刷新主页。
   private async saveEditFav(): Promise<void> {
     const name = this.editName.trim()
     const url = this.editUrl.trim()
@@ -220,12 +221,13 @@ export struct HomeFavHost {
       this.showRequiredHint('home_fav_title_hint')
       return
     }
-    if (url === '' || !isUrlLike(url)) {
+    const scriptUrl = normalizeBookmarkletUrl(url)
+    if (scriptUrl === undefined && !isUrlLike(url)) {
       this.shakeEditInput(false)
       this.showRequiredHint('home_fav_addr_hint')
       return
     }
-    const target = normalizeUrl(url)
+    const target = scriptUrl ?? normalizeUrl(url)
     const oldUrl = this.editUrl
     let newIcon = this.editIcon
     const ctx = this.getUIContext().getHostContext()
@@ -314,8 +316,7 @@ export struct HomeFavHost {
       console.error('open photo picker failed')
     }
   }
-  // ma.h0 布局（layout/g.xml）：
-  // 标题(z4) + 36dp 图标预览(c6)/清除按钮(c0) + 名称/地址输入 + 取消/确定
+  // 收藏编辑对话框包含图标预览、名称和地址。
   @Builder
   EditFavDialog() {
     Column() {
@@ -342,7 +343,7 @@ export struct HomeFavHost {
               .backgroundColor('#99666666')
           }
           if (this.editIcon !== '') {
-            // c0：28dp 清除按钮，叠图标右上角
+            // 清除按钮叠在图标右上角。
             Text('×')
               .fontSize('14fp')
               .fontColor('#55ffffff')
@@ -389,7 +390,6 @@ export struct HomeFavHost {
       }
       .width('100%')
       .alignItems(VerticalAlign.Top)
-      // 按钮：取消在左、确定在右（style y：14sp 主题色）
       Row() {
         Blank()
         Text($r('app.string.cancel'))
@@ -424,12 +424,12 @@ export struct HomeFavHost {
   @Builder
   HomeFavSheet() {
     HomeFavEditor({
-      // f1.k()：主页首行收藏数
+      // 主页首行收藏数
       homeFirstRow: this.homeFirstRow(),
       onClose: () => {
         this.showEditor = false
       },
-      // favoriteChanged：管理页内保存/删除/撤销/拖拽即时刷新主页宫格
+      // 保存、删除、撤销和拖动后刷新主页宫格。
       onFavsChanged: () => {
         notifyHomeFavsChanged()
       }
@@ -484,7 +484,7 @@ export struct HomeFavHost {
       this.vpW = Number(area.width)
       this.vpH = Number(area.height)
     })
-    // 主页收藏管理底部弹层（ma.e1）
+    // 收藏管理弹层
     .bindSheet($$this.showEditor, this.HomeFavSheet(), {
       height: this.editorSheetHeightVp,
       showClose: false,

@@ -3,6 +3,16 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { UiaDialogButton } from './UiaDialogButton'
 import { ViaStandardDialog } from './ViaStandardDialog'
 
+@ObservedV2
+export class ViaDialogCheck {
+  label: ResourceStr
+  @Trace checked: boolean = false
+
+  constructor(label: ResourceStr) {
+    this.label = label
+  }
+}
+
 // 确认弹窗（卡片式）：
 // 标题 16sp 粗体、正文 14sp、动作 14sp 蓝字右对齐、18dp 圆角 + 1dp 描边、dim 0.4。
 // 用于统一替换鸿蒙系统 AlertDialog（系统样式与卡片不一致）。
@@ -12,6 +22,7 @@ export struct ViaConfirmDialog {
   @Param @Require message: ResourceStr
   @Param leftLabel: ResourceStr = ''
   @Param rightLabel: ResourceStr = ''
+  @Param check: ViaDialogCheck | undefined = undefined
   @Event onLeft: () => void = (): void => {}
   @Event onRight: () => void = (): void => {}
 
@@ -26,6 +37,30 @@ export struct ViaConfirmDialog {
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
       .constraintSize({ maxHeight: 320 })
+
+      if (this.check !== undefined) {
+        Row({ space: 10 }) {
+          Checkbox()
+            .select(this.check.checked)
+            .selectedColor($r('app.color.accent'))
+            .onChange((value: boolean) => {
+              if (this.check !== undefined) {
+                this.check.checked = value
+              }
+            })
+          Text(this.check.label)
+            .fontSize(14)
+            .fontColor($r('app.color.dialog_text'))
+            .layoutWeight(1)
+            .onClick(() => {
+              if (this.check !== undefined) {
+                this.check.checked = !this.check.checked
+              }
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      }
 
       Row() {
         Blank()
@@ -63,6 +98,7 @@ export class ViaDialogButtonSpec {
 export class ViaConfirmOptions {
   title?: ResourceStr
   message: ResourceStr = ''
+  check?: ViaDialogCheck
   primaryButton?: ViaDialogButtonSpec
   secondaryButton?: ViaDialogButtonSpec
   confirm?: ViaDialogButtonSpec
@@ -74,6 +110,7 @@ export class ViaConfirmOptions {
 class ViaConfirmRuntime {
   title: ResourceStr = ''
   message: ResourceStr = ''
+  check?: ViaDialogCheck
   leftLabel: ResourceStr = ''
   rightLabel: ResourceStr = ''
   onLeft: () => void = (): void => {}
@@ -85,6 +122,7 @@ function viaConfirmContent(rt: ViaConfirmRuntime): void {
   ViaConfirmDialog({
     title: rt.title,
     message: rt.message,
+    check: rt.check,
     leftLabel: rt.leftLabel,
     rightLabel: rt.rightLabel,
     onLeft: rt.onLeft,
@@ -93,21 +131,25 @@ function viaConfirmContent(rt: ViaConfirmRuntime): void {
 }
 
 // 以卡片样式打开确认框；按钮按原顺序左右排布。
-export function showViaConfirm(ctx: UIContext, opts: ViaConfirmOptions): void {
+export function showViaConfirm(ctx: UIContext, opts: ViaConfirmOptions): () => void {
   let content: ComponentContent<ViaConfirmRuntime> | null = null
   const closeThen = (action?: () => void): void => {
     const dialogContent = content
-    if (dialogContent !== null) {
-      content = null
+    if (dialogContent === null) {
+      return
+    }
+    content = null
+    try {
       ctx.getPromptAction().closeCustomDialog(dialogContent).then((): void => {
         dialogContent.dispose()
       }).catch((error: BusinessError): void => {
         console.error(`close confirm dialog failed: ${error.message}`)
         dialogContent.dispose()
       })
-    }
-    if (action !== undefined) {
-      action()
+    } catch {
+      dialogContent.dispose()
+    } finally {
+      action?.()
     }
   }
 
@@ -135,6 +177,7 @@ export function showViaConfirm(ctx: UIContext, opts: ViaConfirmOptions): void {
   const runtime = new ViaConfirmRuntime()
   runtime.title = opts.title !== undefined ? opts.title : ''
   runtime.message = opts.message
+  runtime.check = opts.check
   runtime.leftLabel = leftLabel
   runtime.rightLabel = rightLabel
   runtime.onLeft = leftAction
@@ -145,16 +188,27 @@ export function showViaConfirm(ctx: UIContext, opts: ViaConfirmOptions): void {
     runtime
   )
   content = dialogContent
-  ctx.getPromptAction().openCustomDialog(dialogContent, {
-    isModal: true,
-    autoCancel: opts.autoCancel !== undefined ? opts.autoCancel : true,
-    alignment: DialogAlignment.Center,
-    maskColor: 'rgba(0,0,0,0.4)'
-  }).catch((error: BusinessError): void => {
+  // 系统返回、弹窗打开失败和按钮关闭只允许一个路径完成回调。
+  const dismissed = (): void => {
     if (content === dialogContent) {
       content = null
+      dialogContent.dispose()
+      opts.cancel?.()
     }
-    dialogContent.dispose()
-    console.error(`open confirm dialog failed: ${error.message}`)
-  })
+  }
+  try {
+    ctx.getPromptAction().openCustomDialog(dialogContent, {
+      isModal: true,
+      autoCancel: opts.autoCancel !== undefined ? opts.autoCancel : true,
+      alignment: DialogAlignment.Center,
+      maskColor: 'rgba(0,0,0,0.4)',
+      onDidDisappear: dismissed
+    }).catch((error: BusinessError): void => {
+      dismissed()
+      console.error(`open confirm dialog failed: ${error.message}`)
+    })
+  } catch {
+    dismissed()
+  }
+  return (): void => closeThen(opts.cancel)
 }

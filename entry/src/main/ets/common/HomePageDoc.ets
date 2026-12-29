@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { AppSettings } from './Settings'
 import { HomeFavRec } from './Types'
+import { isJavaScriptUrl } from './DeepLink'
 import { HOME_FAV_SHADOWS, HOME_LOGO_STYLES, HOME_LOGO_TYPES, HOME_PILL_STYLES,
   firstCodePoint, homeFavColor } from './HomeStyle'
 import { BrowserDb } from './Database'
@@ -48,11 +49,6 @@ function num(value: number): string {
 
 function attrEscape(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-// 收藏网址是脚本（javascript: 且长度大于 10）：链接改为在主页内直接执行
-function isScriptUrl(url: string): boolean {
-  return url.length > 10 && url.substring(0, 11).toLowerCase() === 'javascript:'
 }
 
 // 主页收藏链接（href 为收藏 id，相对主页文档解析后路径末段即 id）→ 收藏 id；非收藏链接返回 -1
@@ -323,7 +319,7 @@ export function buildHomeHtml(s: AppSettings, items: HomeDocFavs, bookmarksTitle
         `${color === '' ? '' : ` style="background:${color};"`}>${firstCodePoint(title)}</p>` +
         `<div class="overlay"${hasOverlay ? ` style="background: url('${iconUrl}') no-repeat;background-size: cover;background-position:center center;"` : ''}></div>` +
         `<p class="url" aria-hidden="true">${title}</p>` +
-        `<a href="${item.id}" draggable="false"${isScriptUrl(item.url) ? ` data-script="${attrEscape(item.url)}" onclick="location.href=this.dataset.script;return false"` : ''} title="${attrEscape(title)}"></a></div>`
+        `<a href="${item.id}" draggable="false"${isJavaScriptUrl(item.url) ? ` data-script="${attrEscape(item.url)}" onclick="location.href=this.dataset.script;return false"` : ''} title="${attrEscape(title)}"></a></div>`
     }
     html += '</div></div>'
   }

@@ -148,6 +148,7 @@ export struct CustomTabPage {
               TabWeb({
                 tabStore: this.route.store,
                 tab: this.route.store.current(),
+                isPageVisible: (): boolean => this.visiblePage,
                 onFindInPage: (text: string): void => { this.findText = text },
                 onPageSettle: (): void => this.bindAppBar()
               })

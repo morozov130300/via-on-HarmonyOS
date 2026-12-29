@@ -433,9 +433,9 @@ export default class EntryAbility extends UIAbility {
       applyWindowBackgroundColor(win);
       // 启动即按设置复位系统栏。
       // 此处读 AppSettings 的 showStatusBar，避免 showStatusBar=false 时启动瞬态闪烁。
-      // darkContent 按工具栏默认背景（home_bg）亮度判定，夜间态强制白色内容。
+      // 首次显示按默认底色设置系统栏前景。
       applyImmersiveWindow(win, AppSettings.getInstance().showStatusBar,
-        systemBarDarkContent(undefined, AppSettings.getInstance(), this.context));
+        systemBarDarkContent(undefined, AppSettings.getInstance()));
     } catch (err) {
       Logger.error('testTag', 'Failed to setup immersive window. Cause:', JSON.stringify(err));
     }

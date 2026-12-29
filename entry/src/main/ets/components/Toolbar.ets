@@ -3,7 +3,6 @@ import { TabStore } from '../common/TabStore'
 import { AppSettings } from '../common/Settings'
 import { AddressBar } from './AddressBar'
 import { UiaIcon } from './UiaIcon'
-import { common } from '@kit.AbilityKit'
 import { emitter } from '@kit.BasicServicesKit'
 import { chromeForeground } from '../common/ChromeColors'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
@@ -14,8 +13,11 @@ import { BEZIER_0202_CURVE } from '../common/Transitions'
 // emitter 是全局总线，ID 撞车会让 favicon 更新误触发标签回弹（图标上跳）。
 export const TAB_BOUNCE_EVENT_ID: number = 30001
 
-// re-export 保持 Index 等既有 import 路径不变
-export { toolbarBackgroundColor } from '../common/ChromeColors'
+export function toolbarColumnCount(barWidth: number): number {
+  const width = Math.floor(barWidth)
+  const unit = width < 420 ? Math.floor(width / 7) : width > 900 ? 72 : 60
+  return unit > 0 ? Math.floor(width / unit) : 7
+}
 
 const BAR_HEIGHT: number = 48
 // 13dp 内边距 → 22dp 图标本体
@@ -24,6 +26,7 @@ const ICON_SIZE: number = 22
 @ComponentV2
 export struct Toolbar {
   @Param @Require tab: TabItem
+  @Param preview: boolean = false
   // 地址栏内嵌进工具栏首槽（应用布局 1/2），否则独立成行（布局 0/3）
   @Param embedAddress: boolean = false
   @Event longPressAction: (key: number) => void = (key: number) => {}
@@ -56,39 +59,21 @@ export struct Toolbar {
 
   @Computed
   get toolbarAccent(): ResourceColor {
-    const epoch: number = this.settings.colorEpoch
-    if (epoch < 0) {
-      return '#FFFFFF'
-    }
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    return chromeForeground(this.tab, this.settings, ctx, true)
+    return chromeForeground(this.tab, this.settings, true)
   }
 
   // 按宽度决定返回/前进是否显示及地址槽权重
   private wideBar(): boolean {
-    if (!this.embedAddress) {
-      return true
-    }
-    const w = this.barWidth
-    if (w <= 0) {
-      return false
-    }
-    const col = w < 420 ? w / 7 : w > 900 ? 72 : 60
-    return w / (col <= 0 ? 6 : col) > 8
+    return !this.embedAddress || toolbarColumnCount(this.barWidth) > 8
   }
 
   private addressWeight(): number {
-    const w = this.barWidth
-    if (w <= 0) {
-      return 4
-    }
-    const col = w < 420 ? w / 7 : w > 900 ? 72 : 60
-    const cols = w / (col <= 0 ? 6 : col)
-    return Math.max(Math.round(cols - 3 - (cols > 8 ? 2 : 0)), 1)
+    const cols = toolbarColumnCount(this.barWidth)
+    return Math.max(cols - 3 - (cols > 8 ? 2 : 0), 1)
   }
 
   private tabCountText(): string {
-    const count = this.tabStore.tabs.length
+    const count = this.preview ? 1 : this.tabStore.tabs.length
     return count <= 99 ? String(count) : ':)'
   }
 
@@ -143,11 +128,15 @@ export struct Toolbar {
   }
 
   aboutToAppear(): void {
-    emitter.on({ eventId: TAB_BOUNCE_EVENT_ID }, this.onTabBounce)
+    if (!this.preview) {
+      emitter.on({ eventId: TAB_BOUNCE_EVENT_ID }, this.onTabBounce)
+    }
   }
 
   aboutToDisappear(): void {
-    emitter.off(TAB_BOUNCE_EVENT_ID, this.onTabBounce)
+    if (!this.preview) {
+      emitter.off(TAB_BOUNCE_EVENT_ID, this.onTabBounce)
+    }
   }
 
   // emitter.off 必须带回调引用，否则会摘掉同事件 ID 的全部监听
@@ -282,12 +271,7 @@ export struct Toolbar {
     }
     .width('100%')
     .height(BAR_HEIGHT)
-    // 一个 ArgbEvaluator 动画器逐帧把**同一个**插值色
-    // 同时推给工具栏、底栏容器 f9505y0、搜索工具栏 D0 —— 三者同帧同色。
-    // 本端工具栏行必须与容器取同一动画值：直接刷计算值会在 themeColor/url 状态翻转时
-    // 瞬切（该重渲染不在 Index.runToolbarColorAnimation 的 animateTo 闭包内，不补间），
-    // 与容器的 240ms 补间错拍。工具栏行改透明，透出宿主容器（animatedOrComputedBg）
-    // 的动画色，即与导航条避让处/底栏背景/搜索工具箱同一颜色同帧变化。
+    // 工具栏、标签栏和导航条避让区共用宿主的背景动画。
     .backgroundColor(Color.Transparent)
     .alignItems(VerticalAlign.Center)
     .onAreaChange((_old: Area, newArea: Area) => {

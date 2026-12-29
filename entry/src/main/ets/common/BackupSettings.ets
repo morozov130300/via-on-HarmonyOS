@@ -138,6 +138,7 @@ export class BackupSettings {
     // webflag（默认 96495261）：
     // bit0 菜单快捷开关 / bit8 JavaScript / bit16 显示图像 / bit128 不跟踪 /
     // bit524288 强制缩放 / bit2048 电脑模式 / bit4096 允许调试网页 / bit65536 不出售 /
+    // bit8192 允许 Cookies / bit16384 允许第三方 Cookies /
     // bit268435456 广告拦截总开关（置反）/ bit536870912 禁用 WebRTC
     let webflag = 96495261
     // bit0 是另一开关，不由本工程设置驱动；
@@ -149,13 +150,16 @@ export class BackupSettings {
     webflag = BackupSettings.bit(webflag, 128, s.doNotTrack)
     webflag = BackupSettings.bit(webflag, 2048, s.desktopAllSites !== 0)
     webflag = BackupSettings.bit(webflag, 4096, s.allowDebugWeb)
+    webflag = BackupSettings.bit(webflag, 8192, s.cookiesEnabled)
+    webflag = BackupSettings.bit(webflag, 16384, !s.cookiesBlockThirdParty)
     webflag = BackupSettings.bit(webflag, 524288, s.forceZoom)
     webflag = BackupSettings.bit(webflag, 65536, s.doNotSell)
     webflag = BackupSettings.bit(webflag, 536870912, s.disableWebRtc)
 
-    // appflag（默认 1250）：
-    // bit5(32) 滑动前进后退 / bit3(8) 音量键翻页
+    // 操作栏配色和独立标签栏分别占用 2、256。
     let appflag = 1250
+    appflag = BackupSettings.bit(appflag, 2, s.toolbarColorAdapt)
+    appflag = BackupSettings.bit(appflag, 256, s.tabBarEnabled)
     appflag = BackupSettings.bit(appflag, 4, s.autoSniffButton)
     appflag = BackupSettings.bit(appflag, 262144, s.disableCustomTabs)
     appflag = BackupSettings.bit(appflag, 32, s.swipeSwitchTab)
@@ -1078,6 +1082,8 @@ export class BackupSettings {
         kv['doNotTrack'] = (webflag & 128) !== 0
         kv['desktopAllSites'] = (webflag & 2048) !== 0 ? 1 : 0
         kv['allowDebugWeb'] = (webflag & 4096) !== 0
+        kv['cookiesEnabled'] = (webflag & 8192) !== 0
+        kv['cookiesBlockThirdParty'] = (webflag & 16384) === 0
         kv['forceZoom'] = (webflag & 524288) !== 0
         kv['doNotSell'] = (webflag & 65536) !== 0
         kv['disableWebRtc'] = (webflag & 536870912) !== 0
@@ -1087,9 +1093,10 @@ export class BackupSettings {
         const webflag2 = st['webflag2'] as number
         kv['simplifyUa'] = (webflag2 & 1) !== 0
       }
-      // appflag：bit5 滑动前进后退 / bit3 音量键翻页
       if (typeof st['appflag'] === 'number') {
         const appflag = st['appflag'] as number
+        kv['toolbarColorAdapt'] = (appflag & 2) !== 0
+        kv['tabBarEnabled'] = (appflag & 256) !== 0
         kv['autoSniffButton'] = (appflag & 4) !== 0
         kv['disableCustomTabs'] = (appflag & 262144) !== 0
         kv['swipeSwitchTab'] = (appflag & 32) !== 0

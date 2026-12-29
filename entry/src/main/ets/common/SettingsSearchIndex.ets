@@ -123,7 +123,7 @@ function g_jb_y4_l3(): SettingsIndexEntry[] {
     new SettingsIndexEntry($r('app.string.pc_mode'), 'desktopMode', crumbs, [] as string[], 'mark_via_settings_site_DesktopModeSettingsFragment_1'),
     new SettingsIndexEntry($r('app.string.orig_kt'), 'imageSetting', crumbs, [] as string[], 'mark_via_settings_site_ImagesSettingsFragment_1'),
     new SettingsIndexEntry('JavaScript', 'jsSetting', crumbs, [] as string[], 'mark_via_settings_site_JavaScriptSettingsFragment_1'),
-    new SettingsIndexEntry('Cookies', 'cookiesSetting', crumbs, [] as string[], 'mark_via_settings_site_CookiesSettingsFragment_1'),
+    new SettingsIndexEntry('Cookies', 'siteSettings', crumbs, [] as string[], 'mark_via_settings_site_CookiesSettingsFragment_1'),
     new SettingsIndexEntry($r('app.string.orig_qw'), 'popupSetting', crumbs, [] as string[], 'mark_via_settings_site_PopupsSettingsFragment_1'),
     new SettingsIndexEntry($r('app.string.ad_block'), 'adBlockException', crumbs, [] as string[], 'mark_via_blocker_AdBlockFragment_1'),
     new SettingsIndexEntry($r('app.string.orig_dx'), 'permissionPage', crumbs, [] as string[], 'mark_via_settings_site_ClipboardSettingsFragment_1', '{"kind":"clipboard"}'),

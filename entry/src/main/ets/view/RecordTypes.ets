@@ -1,3 +1,33 @@
+import { BookmarkFolderRec } from '../common/Types'
+
+export class BookmarkEditParams {
+  folder: boolean
+  id: number
+  parentId: number
+  sortMode: number
+  onChange: () => void
+  allowCreate: boolean
+
+  constructor(folder: boolean, id: number, parentId: number, sortMode: number,
+    onChange: () => void, allowCreate: boolean = true) {
+    this.folder = folder
+    this.id = id
+    this.parentId = parentId
+    this.sortMode = sortMode
+    this.onChange = onChange
+    this.allowCreate = allowCreate
+  }
+}
+
+export function sortBookmarkFolders(folders: BookmarkFolderRec[], mode: number): BookmarkFolderRec[] {
+  return folders.slice().sort((a: BookmarkFolderRec, b: BookmarkFolderRec): number => {
+    if (mode === 2) {
+      return a.title.localeCompare(b.title, 'zh')
+    }
+    return mode === 1 ? b.ordering - a.ordering : a.ordering - b.ordering
+  })
+}
+
 // 记录容器与三个子页之间的契约。
 //
 // 返回链路：容器只问「当前子页」，

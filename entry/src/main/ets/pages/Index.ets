@@ -27,7 +27,7 @@ import { startupRenderer } from '../common/StartupRenderer'
 import { ContextMenuPopup, ContextMenuState } from '../components/ContextMenuPopup'
 import { parseHomeCss } from '../common/HomeCss'
 import { AddressBar } from '../components/AddressBar'
-import { Toolbar, toolbarBackgroundColor } from '../components/Toolbar'
+import { Toolbar } from '../components/Toolbar'
 import lazy { SearchOverlay } from '../components/SearchOverlay'
 import lazy { SearchToolbar } from '../components/SearchToolbar'
 import lazy { TabPanel } from '../components/TabPanel'
@@ -71,7 +71,8 @@ import lazy { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from
 import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
 import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
-import { wallpaperAlpha, systemBarDarkContent, resolveColorHex, homeWallpaperThrough, toolbarMotionBackgroundColor } from '../common/ChromeColors'
+import { wallpaperAlpha, systemBarDarkContent, homeWallpaperThrough, toolbarBackgroundColor,
+  homeBackgroundColor, defaultToolbarColor, usesHomeColors } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { menuTransition, menuTransitionTop, dimTransition, fadeInTransition, DECELERATE_CURVE, ACCELERATE_CURVE, ACCELERATE_DECELERATE_CURVE, BEZIER_0202_CURVE } from '../common/Transitions'
@@ -150,10 +151,8 @@ struct Index {
   // 反映系统栏当前是否可见：@Local 让 effectiveInset* 与布局同步刷新。
   @Local systemBarsVisible: boolean = true
   private systemBarsHiddenByToolbar: boolean = false
-  // 工具栏站点底色的当前显示值，由 240ms 补间驱动。
-  // 空串 = 尚未写入初值（首次直接落值不动画）。主页自设背景色不走此值。
+  // 顶栏、底栏、标签栏和系统栏避让区域共用一个背景动画。
   @Local animatedToolbarBg: string = ''
-  // 同上：@Monitor('tabStore.currentIndex') 的监听根需为状态变量
   @Local tabStore: TabStore = TabStore.getInstance()
   @Local private pageBar: AppBar = AppBar.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
@@ -351,72 +350,54 @@ struct Index {
     }
   }
 
-  // 夜间态切换时同步系统栏内容明暗
-  @Monitor('settings.nightMode2', 'pageBar.colorMode', 'pageBar.closeButton')
-  onNightModeChange(): void {
+  @Computed
+  get toolbarTarget(): string {
+    const tab = this.tabStore.current()
+    return tab === undefined ? defaultToolbarColor(this.settings) : toolbarBackgroundColor(tab, this.settings)
+  }
+
+  @Monitor('toolbarTarget', 'settings.homeThemeColor', 'settings.homeBgColor', 'settings.nightMode2',
+    'pageBar.colorMode', 'pageBar.closeButton')
+  onChromeChange(): void {
     this.syncSystemBarContentColor()
   }
 
-  // 系统栏内容明暗同步：
-  // 系统栏内容明暗跟随「工具栏当前实际背景」的亮度，
-  // 非只跟随夜间开关。theme-color 自适应到深色网页、主页深色自设背景时必须切白色内容，
-  // 否则黑字叠深底 → 状态栏时间/电量隐形。
-  // darkContent 的取色口径与 Toolbar.toolbarAccent 完全一致（toolbarBackgroundColor +
-  // resolveColorHex），保证「工具栏图标变白」与「状态栏文字变白」永远同帧。
-  private syncSystemBarContentColor(): void {
+  private syncSystemBarContentColor(animate: boolean = true): void {
     const win = AppStorage.get<window.Window>('mainWindow')
-    if (win === undefined) {
+    if (win !== undefined) {
+      const darkContent = this.pageBar.closeButton ?
+        (this.pageBar.colorMode === ThemeColorMode.SYSTEM ? !this.settings.getApplicationDark()
+          : this.pageBar.colorMode === ThemeColorMode.LIGHT) : systemBarDarkContent(this.tabStore.current(), this.settings)
+      applySystemBarContentColor(win, darkContent)
+    }
+    const target = this.toolbarTarget
+    if (target === this.animatedToolbarBg) {
       return
     }
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const darkContent = this.pageBar.closeButton ?
-      (this.pageBar.colorMode === ThemeColorMode.SYSTEM ? !this.settings.getApplicationDark()
-        : this.pageBar.colorMode === ThemeColorMode.LIGHT) : systemBarDarkContent(this.tabStore.current(), this.settings, ctx)
-    applySystemBarContentColor(win, darkContent)
-    // 配色变化触发 240ms 渐变
-    this.runToolbarColorAnimation()
+    if (!animate || this.animatedToolbarBg === '' || this.animatedToolbarBg === '#00000000') {
+      this.animatedToolbarBg = target
+      return
+    }
+    this.getUIContext().animateTo({ duration: COLOR_ANIM_DURATION, curve: ACCELERATE_DECELERATE_CURVE }, () => {
+      this.animatedToolbarBg = target
+    })
   }
 
-  // 网页 theme-color 落定即刷新配色。
-  // @Monitor 路径不支持方法调用（tabStore.current().themeColor 非法），
-  // 由 TabWeb syncThemeColor 落定后经 onPageThemeColor 回调宿主。
-  onTabThemeColorSettled(): void {
-    this.syncSystemBarContentColor()
-  }
-
-  // 站点底色变化时用 animateTo 驱动 @Local 动画色；颜色没变不动画。
-  // 主页自设背景色不计入站点底色：主页上直接落站点初值，离开主页后无需等补间褪色。
-  private runToolbarColorAnimation(): void {
+  @Monitor('tabStore.activeTabId')
+  onCurrentTabChange(): void {
+    // 切标签时关闭上一个标签的触点菜单（菜单宿主在根层，不随标签容器隐藏）
+    ContextMenuState.getInstance().hide()
     const tab = this.tabStore.current()
     if (tab === undefined) {
       return
     }
-    const targetHex = resolveColorHex(toolbarMotionBackgroundColor(tab, this.settings),
-      this.getUIContext().getHostContext() as common.UIAbilityContext)
-    if (targetHex === this.animatedToolbarBg) {
-      return
+    if (!tab.readerActive) {
+      tab.themeColor = ThemeColorCache.getInstance().get(tab.url)
     }
-    // 首次落值或处于主页时直接赋值：主页自设色由内容层即时显隐，
-    // 站点动画只从真实站点底色出发，不能以不存在/过期的动画初值补间。
-    if (this.animatedToolbarBg === '' || tab.isHomePage()) {
-      this.animatedToolbarBg = targetHex
-      return
-    }
-    this.getUIContext().animateTo({ duration: COLOR_ANIM_DURATION, curve: Curve.Linear }, () => {
-      this.animatedToolbarBg = targetHex
-    })
-  }
-
-  // 切标签后系统栏跟随新标签的工具栏背景
-  @Monitor('tabStore.currentIndex')
-  onCurrentTabChange(): void {
-    // 切标签时关闭上一个标签的触点菜单（菜单宿主在根层，不随标签容器隐藏）
-    ContextMenuState.getInstance().hide()
-    this.syncSystemBarContentColor()
     this.onReaderAppearanceChange()
     // 进度条按新标签的当前加载状态重新起步
     this.loadBar.reset()
-    this.onTabLoadProgress(this.tabStore.current(), this.tabStore.current().progress)
+    this.onTabLoadProgress(tab, tab.progress)
   }
 
   // 当前显示标签的网页进度 → 进度条（非当前标签的回调丢弃）。
@@ -427,12 +408,6 @@ struct Index {
       return
     }
     this.loadBar.feed(((tab.isHomePage() ? 100 : webProgress) + 20) * 10, false)
-  }
-
-  // theme-color 开关/主页背景变化都会改变工具栏实际底色，系统栏跟随
-  @Monitor('settings.toolbarColorAdapt', 'settings.homeBgColor', 'settings.homeBgImage', 'settings.homeThemeColor')
-  onToolbarBgSettingChange(): void {
-    this.syncSystemBarContentColor()
   }
 
   private syncVolumeKeyConsumers(): void {
@@ -741,21 +716,6 @@ struct Index {
 
   private openBookmarkDialog(): void {
     this.showBookmarkPicker = true
-  }
-
-  // 书签对话框选中后的落地：
-  // 无当前标签才新开；否则由当前标签加载。
-  // 即**当前标签存在时用当前标签打开**，不是新标签。
-  private navigateFromBookmarkPicker(url: string): void {
-    if (url === '') {
-      return
-    }
-    const current: TabItem = this.tabStore.current()
-    if (current === null || current === undefined) {
-      this.tabStore.newTabAt(url, false)
-      return
-    }
-    this.tabStore.navigate(url)
   }
 
   // 点击地址栏左图标前，若当前有面板/内部页面栈非空，
@@ -2041,51 +2001,17 @@ struct Index {
     AppStorage.setOrCreate('uia_bottom_bar_height_vp', this.bottomBarHeightVp)
   }
 
-  // 顶/底栏容器统一取色：主页自设背景色直接取自当前主页状态，随主页覆盖层即时显隐；
-  // 其余情况取站点底色的动画值，未初始化时回退直接计算值，首帧不起动画。
-  private animatedOrComputedBg(): ResourceColor {
-    // 透明分支直接返回透明色、不起 240ms 动画
-    if (this.barBgThrough()) {
-      return Color.Transparent
-    }
-    const tab = this.tabStore.current()
-    // pendingWindow 标签（target=_blank）目标页落定前不按主页呈现自设背景色
-    if (tab.isHomeShown() && !tab.pendingWindow && this.settings.homeBgColor !== '') {
-      return this.settings.nightBlend(this.settings.homeBgColor)
-    }
-    if (this.animatedToolbarBg !== '') {
-      return this.animatedToolbarBg
-    }
-    return toolbarBackgroundColor(tab, this.settings)
+  private animatedOrComputedBg(): string {
+    return this.animatedToolbarBg || this.toolbarTarget
   }
 
-  // 主页有自定义背景图时底栏容器/搜索工具栏背景全透明，壁纸透出；顶栏容器同口径。
   private barBgThrough(): boolean {
     return homeWallpaperThrough(this.tabStore.current(), this.settings)
   }
 
-  private bottomBg(): ResourceColor {
-    // 主页背景图透出时顶栏容器同底栏一样全透明
-    if (this.barBgThrough()) {
-      return Color.Transparent
-    }
-    // 主页自设背景色仅在主页即时呈现，离开主页立即恢复默认底色。
-    if (this.tabStore.current().isHomeShown() && !this.tabStore.current().pendingWindow
-      && this.settings.homeBgColor !== '') {
-      // 自设背景色在夜间按夜间混合规则处理。
-      return this.settings.nightBlend(this.settings.homeBgColor)
-    }
-    return $r('app.color.home_bg')
-  }
-
-  // 传给搜索浮层的自定义底色：theme-color 适配或主页自设背景生效且为字符串色时返回，否则空串。
-  // 夜间强制默认色。
   private toolbarCustomBg(): string {
-    if (this.settings.isNightActive()) {
-      return ''
-    }
-    const bg = toolbarBackgroundColor(this.tabStore.current(), this.settings)
-    return typeof bg === 'string' ? bg : ''
+    const bg = this.toolbarTarget
+    return this.settings.isNightActive() || bg === '#00000000' || bg === defaultToolbarColor(this.settings) ? '' : bg
   }
 
   // 设备物理方向。
@@ -2650,7 +2576,7 @@ struct Index {
   }
 
   private webBottomPadding(): number {
-    if (this.settings.toolbarAutoHide !== 0
+    if (this.effectiveLayout() === LAYOUT_TOOLBAR_TOP || this.settings.toolbarAutoHide !== 0
       || this.settings.gameMode || this.videoOverlay.active) {
       return 0
     }
@@ -2799,7 +2725,7 @@ struct Index {
       }
       // 标题栏上沿 = 状态栏下沿：padding 恰好一个状态栏高，既不重叠也无间隙
       .padding({ top: this.effectiveInsetTop() })
-      .backgroundColor(this.bottomBg())
+      .backgroundColor(this.animatedOrComputedBg())
       .translate({ y: -this.topBarTranslate() })
       .onAreaChange((_old: Area, newArea: Area) => {
         this.topBarHeightVp = Number(newArea.height)
@@ -2807,6 +2733,7 @@ struct Index {
     } else if (this.effectiveLayout() === LAYOUT_TOOLBAR_TOP) {
       Column() {
         this.ChromeToolbar(true)
+        this.BrowserTabBar()
       }
       // 同上：padding = 状态栏高，标题栏贴状态栏下沿
       .padding({ top: this.effectiveInsetTop() })
@@ -2818,10 +2745,7 @@ struct Index {
       })
     } else if (this.effectiveLayout() === LAYOUT_TOOLBAR_BOTTOM
       || this.effectiveLayout() === LAYOUT_DOUBLE) {
-      // 顶栏高 0，顶部仅剩状态栏高度的色带：与底栏取同一动画底色
-      // （theme-color 适配渐变、壁纸贯穿时透明透出壁纸、默认色），
-      // 状态栏隐藏时高度随 insets 顶值归 0 自然消失。
-      // 纯视觉层：不拦截触摸、不参与栏高测量。
+      // 顶部没有操作栏时保留同色的状态栏避让区。
       Column()
         .width('100%')
         .height(this.effectiveInsetTop())
@@ -2892,6 +2816,7 @@ struct Index {
             this.openPage('settingsSearch')
           }
         })
+        this.BrowserTabBar()
         this.ChromeToolbar(true)
       }
       .padding({ bottom: this.effectiveInsetBottom() })
@@ -2953,11 +2878,23 @@ struct Index {
       }
       .padding({ bottom: this.effectiveInsetBottom() })
       .backgroundColor(this.animatedOrComputedBg())
-      // 传统布局：工具栏在底栏容器（高 = tabbar 36dp + 工具栏
-      // 48dp），ty=+p*h —— 与顶栏地址栏同步收放
+      // 传统布局仅底部工具栏跟随顶栏地址栏收放。
       .translate({ y: this.bottomBarTranslate() })
       .onAreaChange((_old: Area, newArea: Area) => {
         this.bottomBarHeightVp = Number(newArea.height)
+      })
+    }
+  }
+
+  @Builder
+  BrowserTabBar() {
+    if (this.settings.tabBarEnabled && this.settings.supportsTabBar()) {
+      TabPanel({
+        horizontal: true,
+        onClose: (): void => {
+          this.showTabPanel = false
+          this.maybeShowFab()
+        }
       })
     }
   }
@@ -3201,14 +3138,13 @@ struct Index {
                 Stack() {
                   TabWeb({
                     tab: tab,
+                    isPageVisible: (): boolean => this.mainNavStack.size() === 0,
                     // Web 获焦时按键先经宿主处理
                     onPcKey: (event: KeyEvent): boolean => this.handlePcKey(event),
                     // 页面加载/标题落定时确保 FAB 在场
                     onPageSettle: (): void => this.maybeShowFab(),
                     // 网页进度 → 顶部加载进度条
                     onLoadProgress: (webProgress: number): void => this.onTabLoadProgress(tab, webProgress),
-                    // 网页 theme-color 落定 → 系统栏/工具栏配色刷新
-                    onPageThemeColor: (): void => this.onTabThemeColorSettled(),
                     onReaderReady: (): void => { this.onReaderReady(tab) },
                     // 长按菜单「定制菜单」等条目跳转设置页
                     onOpenPage: (page: string): void => {
@@ -3426,8 +3362,7 @@ struct Index {
             // 布局 2/3 输入条贴底
             barAtTop: this.effectiveLayout() !== LAYOUT_TOOLBAR_BOTTOM
               && this.effectiveLayout() !== LAYOUT_DOUBLE,
-            // 工具栏当前背景色（theme-color 适配）；等于默认色时传空串，
-            // 面板据此反色并复用背景色
+            // 只有自定义实色背景参与输入面板的反色。
             toolbarBg: this.toolbarCustomBg(),
             nightActive: this.settings.isNightActive(),
             themeEpoch: this.settings.colorEpoch,
@@ -3523,7 +3458,7 @@ struct Index {
           // 该回调已不使用（对话框承载统一收敛到 Index 的 showBookmarkPicker 块），
           // 保留仅为 MenuSheet 侧接口完整性。
           onOpenUrlInNewTab: (url: string) => {
-            this.navigateFromBookmarkPicker(url)
+            this.tabStore.openBookmark(url)
           }
         })
       }
@@ -3537,7 +3472,7 @@ struct Index {
             },
             onPickUrl: (url: string): void => {
               this.showBookmarkPicker = false
-              this.navigateFromBookmarkPicker(url)
+              this.tabStore.openBookmark(url)
             },
             onDismiss: (): void => {
               this.showBookmarkPicker = false
@@ -3832,9 +3767,6 @@ struct Index {
     const effective = readerThemeHex(theme)
     ThemeColorCache.getInstance().put(tab.url, effective)
     tab.themeColor = effective
-    if (tab === this.tabStore.current()) {
-      this.syncSystemBarContentColor()
-    }
   }
 
   private async toggleReader(autoEnter: boolean = false): Promise<void> {
@@ -3862,9 +3794,9 @@ struct Index {
         if (await Reader.exitReader(tab) && tab.readerDocumentVersion === version && tab.url === url) {
           tab.readerActive = false
           ThemeColorCache.getInstance().remove(url)
-          tab.themeColor = ''
+          tab.themeColor = '#ffffff'
           if (tab === this.tabStore.current()) {
-            this.syncSystemBarContentColor()
+            this.syncSystemBarContentColor(false)
             showViaToast(this.getUIContext(), $r('app.string.reader_toast_off'), $r('app.media.uia_skin_ic_reader'))
           }
         }
@@ -3933,16 +3865,11 @@ struct Index {
   // 窗口待定标签目标页落定前、空白页主页不绘制；有背景图时透明露出壁纸
   private homeBackColorActive(): boolean {
     const tab = this.tabStore.current()
-    return tab.isHomeShown() && !tab.pendingWindow && this.settings.homepageMode !== 2 &&
-      !homeWallpaperThrough(tab, this.settings)
+    return usesHomeColors(tab, this.settings) && !homeWallpaperThrough(tab, this.settings)
   }
 
-  private homeBackColor(): ResourceColor {
-    if (this.settings.homeBgColor !== '') {
-      // 自设背景色在夜间按夜间混合规则处理
-      return this.settings.nightBlend(this.settings.homeBgColor)
-    }
-    return $r('app.color.home_bg')
+  private homeBackColor(): string {
+    return homeBackgroundColor(this.settings)
   }
 
   private homeBackgroundImageUrl(): string {

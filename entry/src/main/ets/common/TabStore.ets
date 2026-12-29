@@ -4,6 +4,7 @@ import { ClosedTabsStore, ClosedBatchResult, ClosedSingleResult } from './Closed
 import { emitter } from '@kit.BasicServicesKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { hostOf } from './SearchEngines'
+import { normalizeBookmarkletUrl } from './DeepLink'
 import { webview } from '@kit.ArkWeb'
 import { HomeDocFile, HOME_DOC_REQUEST_EVENT_ID } from './HomePageDoc'
 
@@ -199,6 +200,12 @@ export class TabStore {
 
   current(): TabItem {
     return this.tabs[this.currentIndex]
+  }
+
+  // 关闭首个标签时索引可能不变，当前文档的身份仍会变化。
+  @Computed
+  get activeTabId(): number {
+    return this.current()?.id ?? -1
   }
 
   // 可后退/可前进**每次实时查询 WebView**，不读缓存标志位。
@@ -710,6 +717,37 @@ export class TabStore {
     } catch (error) {
       const err = error as BusinessError
       console.error(`gotoHome loadUrl failed: ${err.code} ${err.message}`)
+    }
+  }
+
+  // 仅从用户选中的书签或收藏进入。脚本由当前文档处理，不能写入标签地址和恢复快照。
+  openBookmark(url: string): void {
+    const address = url.trim()
+    if (address === '') {
+      return
+    }
+    const tab = this.current()
+    const scriptUrl = normalizeBookmarkletUrl(address)
+    if (scriptUrl === undefined) {
+      if (tab) {
+        this.navigate(address)
+      } else {
+        this.newTabAt(address, false)
+      }
+      return
+    }
+    if (!tab || tab.isClosed() || !tab.initialDocCommitted ||
+      !AppSettings.getInstance().siteJavaScriptEnabled(hostOf(tab.isHomeShown() ? '' : tab.url))) {
+      return
+    }
+    try {
+      // 交给网页处理完整的 javascript: URL，保留百分号编码和返回字符串的浏览器语义。
+      tab.controller.runJavaScript(`window.location.href = ${JSON.stringify(scriptUrl)}; void 0`)
+        .catch(() => {
+          console.error('Bookmarklet execution failed')
+        })
+    } catch {
+      console.error('Bookmarklet controller unavailable')
     }
   }
 

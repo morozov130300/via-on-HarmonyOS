@@ -8,6 +8,7 @@ import { dialogTransition, dimTransition } from '../common/Transitions'
 import { BrowserDb } from '../common/Database'
 import { notifyHomeFavsChanged } from '../common/HomePageDoc'
 import { TabStore } from '../common/TabStore'
+import { isJavaScriptUrl } from '../common/DeepLink'
 import { faviconUrl, hostOf } from '../common/RecordUrl'
 import { BackupManager } from '../common/Backup'
 import { parseBookmarksHtml } from '../common/BookmarkHtml'
@@ -20,9 +21,9 @@ import { util } from '@kit.ArkTS'
 import { fileIo, picker } from '@kit.CoreFileKit'
 import { shareTextUrl } from '../common/LinkShare'
 import { preferences } from '@kit.ArkData'
-import { RecordBackController } from './RecordTypes'
+import { BookmarkEditParams, RecordBackController, sortBookmarkFolders } from './RecordTypes'
 
-// 书签页整体移植：
+// 书签页操作
 // - 底栏：普通态 [更多|编辑]，
 //   多选态 [全选/取消全选、移动、删除、打开|完成]，
 //   按钮支持隐藏/禁用/强调色文本
@@ -69,25 +70,22 @@ export struct BookmarkPage {
   @Local folders: BookmarkFolderRec[] = []
   @Local folderItemCounts: Map<number, number> = new Map<number, number>()
   @Local query: string = ''
-  @Local editing: BookmarkRec | null = null
-  @Local creatingFolder: boolean = false
-  @Local renamingFolder: BookmarkFolderRec | null = null
   // 0=根目录；非 0 表示当前浏览的文件夹
   @Local currentFolderId: number = 0
   @Local folderStack: FolderStackEntry[] = []
   // 多选（选择器 + 「编辑」进入）
   @Local selecting: boolean = false
   @Local selectedKeys: string[] = []
-  // 视图模式（h0.r：0=紧凑 1=细节）
+  // 视图模式为 0 时紧凑显示，为 1 时显示细节。
   @Local detailMode: boolean = false
-  // 排序（cb.b：0=最旧的优先 1=最新的优先 2=名称顺序）
+  // 排序方式为 0 时最旧优先，1 时最新优先，2 时按名称。
   @Local sortMode: number = 0
   // 弹层开关（锚定弹卡等价 bindPopup）：0=关 1=更多弹层 2=排序子弹层
   @Local menuLevel: number = 0
   @Local menuRowKey: string = ''
   // 导入/导出加载态（「稍等片刻…」非取消进度框）
   @Local loading: boolean = false
-  // 移动至文件夹弹层（Q3 → a8.b2）
+  // 移动至文件夹弹层
   @Local showFolderPicker: boolean = false
   // favicon 加载失败回退（TabPanel 同款管线）
   @Local faviconFailed: Record<string, boolean> = {}
@@ -147,7 +145,7 @@ export struct BookmarkPage {
               ListItem() {
                 this.BookmarkRowView(item)
               }
-            }, (item: BookmarkRec) => `b${item.id}_${item.title}`)
+            }, (item: BookmarkRec) => `b${item.id}_${item.updatedAt}_${item.title}`)
           }
           .attributeModifier(this.edgeStretch)
           .width('100%')
@@ -168,43 +166,6 @@ export struct BookmarkPage {
         .height('100%')
         .backgroundColor($r('app.color.page_bg'))
 
-        if (this.editing !== null) {
-          BookmarkEditOverlay({
-            bookmark: this.editing,
-            folderId: this.currentFolderId,
-            onClose: () => {
-              this.editing = null
-            },
-            onSaved: () => {
-              this.editing = null
-              this.reload()
-            }
-          })
-        }
-        if (this.creatingFolder) {
-          NewFolderOverlay({
-            renameTarget: null,
-            onClose: () => {
-              this.creatingFolder = false
-            },
-            onSaved: () => {
-              this.creatingFolder = false
-              this.reload()
-            }
-          })
-        }
-        if (this.renamingFolder !== null) {
-          NewFolderOverlay({
-            renameTarget: this.renamingFolder,
-            onClose: () => {
-              this.renamingFolder = null
-            },
-            onSaved: () => {
-              this.renamingFolder = null
-              this.reload()
-            }
-          })
-        }
         if (this.showFolderPicker) {
           FolderPickerOverlay({
             onClose: () => {
@@ -275,19 +236,14 @@ export struct BookmarkPage {
       enableArrow: false,
       autoCancel: true,
       onStateChange: (e: PopupStateChangeParam) => {
-        if (!e.isVisible) {
+        if (!e.isVisible && this.menuRowKey === `f${folder.id}`) {
           this.menuRowKey = ''
         }
       }
     })
     .gesture(LongPressGesture({ repeat: false, duration: 500 })
       .onAction(() => {
-        if (this.selecting) {
-          this.toggleSelect(`f${folder.id}`)
-        } else {
-          this.selecting = true
-          this.selectedKeys = [`f${folder.id}`]
-        }
+        this.onRowLongPress(`f${folder.id}`)
       }))
   }
 
@@ -298,7 +254,7 @@ export struct BookmarkPage {
         this.SelectCircle(`b${item.id}`)
       }
       Column() {
-        if (this.faviconFailed[`b${item.id}`] === true) {
+        if (isJavaScriptUrl(item.url) || this.faviconFailed[`b${item.id}`] === true) {
           UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
             iconName: 'ic_bookmark', syncSkin: true })
         } else {
@@ -344,8 +300,9 @@ export struct BookmarkPage {
       }
       // 点击书签记录热度（click_times）
       this.db.clickBookmark(item.id)
-      this.tabStore.navigate(item.url)
+      // 先让网页回到前台，再接收书签脚本同步触发的弹窗。
       this.onRequestPop()
+      this.tabStore.openBookmark(item.url)
     })
     .bindPopup(this.menuRowKey === `b${item.id}`, {
       builder: (): void => {
@@ -356,20 +313,23 @@ export struct BookmarkPage {
       enableArrow: false,
       autoCancel: true,
       onStateChange: (e: PopupStateChangeParam) => {
-        if (!e.isVisible) {
+        if (!e.isVisible && this.menuRowKey === `b${item.id}`) {
           this.menuRowKey = ''
         }
       }
     })
     .gesture(LongPressGesture({ repeat: false, duration: 500 })
       .onAction(() => {
-        if (this.selecting) {
-          this.toggleSelect(`b${item.id}`)
-        } else {
-          this.selecting = true
-          this.selectedKeys = [`b${item.id}`]
-        }
+        this.onRowLongPress(`b${item.id}`)
       }))
+  }
+
+  private onRowLongPress(key: string): void {
+    if (this.selecting) {
+      this.toggleSelect(key)
+    } else {
+      this.menuRowKey = key
+    }
   }
 
   // 多选态行尾 48dp 热区，纵向拖动按步长扩展选择区间。
@@ -536,13 +496,11 @@ export struct BookmarkPage {
     Column() {
       this.MenuItem('添加书签', false, (): void => {
         this.menuLevel = 0
-        const rec = new BookmarkRec()
-        rec.folderId = this.currentFolderId
-        this.editing = rec
+        this.openEditor(false)
       })
       this.MenuItem('新建文件夹', false, (): void => {
         this.menuLevel = 0
-        this.creatingFolder = true
+        this.openEditor(true)
       })
       this.MenuItem('排序方式', false, (): void => {
         this.menuLevel = 2
@@ -570,7 +528,7 @@ export struct BookmarkPage {
     .border({ width: 1, color: $r('app.color.dialog_border') })
   }
 
-  // 排序子弹层（e0.d4：[最旧的优先 uj / 最新的优先 ui / 名称顺序 uh]，勾选当前项）
+  // 排序菜单勾选当前排序方式。
   @Builder
   SortMenu() {
     Column() {
@@ -633,7 +591,7 @@ export struct BookmarkPage {
         this.openFolderTabs(folder, false)
       })
       this.RowMenuItem('编辑', (): void => {
-        this.renamingFolder = folder
+        this.openEditor(true, folder.id)
       })
       this.RowMenuItem('添加到主页收藏', (): void => {
         this.addFolderToHome(folder)
@@ -663,7 +621,7 @@ export struct BookmarkPage {
         this.onRequestPop()
       })
       this.RowMenuItem('编辑', (): void => {
-        this.editing = item
+        this.openEditor(false, item.id)
       })
       this.RowMenuItem('添加到主页收藏', (): void => {
         this.addBookmarkToHome(item)
@@ -702,6 +660,12 @@ export struct BookmarkPage {
   }
 
   // ===== 行为 =====
+
+  private openEditor(folder: boolean, id: number = -1): void {
+    const params = new BookmarkEditParams(folder, id, this.currentFolderId, this.sortMode,
+      (): void => this.reload(), !folder || id !== -1)
+    this.backController.navPathStack?.pushPathByName('bookmarkEdit', params, true)
+  }
 
   // 文件夹长按打开（子书签列表逐个打开：
   // 后台=全部后台开；新标签=首个前台开（并关页），其余后台）
@@ -1010,25 +974,6 @@ export struct BookmarkPage {
     this.onRequestPop()
   }
 
-  // 目标目录是否位于 folderId 内部（含自身）——移入自身/子孙会成环，跳过
-  // （目标祖先链上的文件夹从移动列表剔除，等价效果）
-  private async isFolderInsideOf(folderId: number, targetId: number): Promise<boolean> {
-    let current = folderId
-    let guard = 0
-    while (current !== 0 && guard < 64) {
-      guard++
-      if (current === targetId) {
-        return true
-      }
-      const parent = await this.db.getBookmarkFolder(current)
-      if (parent === null) {
-        break
-      }
-      current = parent.parentId
-    }
-    return false
-  }
-
   // 多选移动（选目录后：书签/文件夹均移入目标目录）
   private async moveSelectedTo(targetFolderId: number): Promise<void> {
     const keys = this.selectedKeys
@@ -1065,8 +1010,7 @@ export struct BookmarkPage {
         } else {
           const folderId = Number(key.substring(1))
           // 目标在所选文件夹内部（或就是它）时跳过，避免目录成环
-          const createsCycle = await this.isFolderInsideOf(targetFolderId, folderId)
-          if (createsCycle) {
+          if (!await this.db.canMoveBookmarkFolder(folderId, targetFolderId)) {
             continue
           }
           for (let j = 0; j < folders.length; j++) {
@@ -1150,7 +1094,7 @@ export struct BookmarkPage {
     })
   }
 
-  // I3：建「Uia_书签_yyyyMMdd.html」→ 写 HTML → a4：0 书签 toast「没有书签~」，
+  // 写入 HTML 后，空列表提示没有书签，
   // 否则弹「提示 / 书签备份到：%1$s」
   private exportBookmarksHtml(): void {
     const context = this.getUIContext().getHostContext()
@@ -1252,18 +1196,7 @@ export struct BookmarkPage {
   // ===== 数据 =====
 
   private visibleFolders(): BookmarkFolderRec[] {
-    const result: BookmarkFolderRec[] = []
-    for (let i = 0; i < this.folders.length; i++) {
-      result.push(this.folders[i])
-    }
-    if (this.sortMode === 1) {
-      result.sort((a: BookmarkFolderRec, b: BookmarkFolderRec): number => b.ordering - a.ordering)
-    } else if (this.sortMode === 2) {
-      result.sort((a: BookmarkFolderRec, b: BookmarkFolderRec): number => a.title.localeCompare(b.title, 'zh'))
-    } else {
-      result.sort((a: BookmarkFolderRec, b: BookmarkFolderRec): number => a.ordering - b.ordering)
-    }
-    return result
+    return sortBookmarkFolders(this.folders, this.sortMode)
   }
 
   // 排序：0=ordering 正序（最旧的优先）1=ordering 倒序（最新的优先）2=标题（名称顺序）
@@ -1410,211 +1343,7 @@ export struct BookmarkPage {
   }
 }
 
-// 书签编辑/新建弹层（新建：bookmark.id === -1 时入库到 folderId）
-@ComponentV2
-struct BookmarkEditOverlay {
-  @Param bookmark: BookmarkRec | null = null
-  @Param folderId: number = 0
-  @Event onClose: () => void = () => {}
-  @Event onSaved: () => void = () => {}
-  @Local name: string = ''
-  @Local address: string = ''
-  private db: BrowserDb = BrowserDb.getInstance()
-
-  aboutToAppear(): void {
-    if (this.bookmark !== null) {
-      this.name = this.bookmark.title
-      this.address = this.bookmark.url
-    }
-  }
-
-  build() {
-    Column() {
-      Column({ space: 16 }) {
-        Text(this.bookmark !== null && this.bookmark.id === -1
-          ? $r('app.string.new_bookmark') : $r('app.string.edit_bookmark'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        Column({ space: 8 }) {
-          Text($r('app.string.name_label'))
-            .fontSize(12)
-            .fontColor($r('app.color.fg_secondary'))
-          TextInput({ text: this.name })
-            .height(40)
-            .fontSize(14)
-            .backgroundColor($r('app.color.surface'))
-            .fontColor($r('app.color.fg'))
-            .caretColor($r('app.color.accent'))
-            .onChange((value: string) => {
-              this.name = value
-            })
-          Text($r('app.string.address_label'))
-            .fontSize(12)
-            .fontColor($r('app.color.fg_secondary'))
-          TextInput({ text: this.address })
-            .height(40)
-            .fontSize(14)
-            .backgroundColor($r('app.color.surface'))
-            .fontColor($r('app.color.fg'))
-            .caretColor($r('app.color.accent'))
-            .onChange((value: string) => {
-              this.address = value
-            })
-        }
-        .alignItems(HorizontalAlign.Start)
-        Row() {
-          Blank().layoutWeight(1)
-          UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-            this.onClose()
-          } })
-          UiaDialogButton({ label: $r('app.string.save'), onAction: () => {
-            this.save()
-          } })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding(20)
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .transition(dialogTransition())
-      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
-      .onClick(() => {
-      })
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('rgba(0,0,0,0.4)')
-    .transition(dimTransition(240))
-    .onClick(() => {
-      this.onClose()
-    })
-  }
-
-  private save(): void {
-    const name = this.name.trim()
-    const address = this.address.trim()
-    if (name === '' || address === '') {
-      showViaToastOptions(this.getUIContext(), { message: $r('app.string.invalid_input')})
-      return
-    }
-    const url = /^https?:\/\//i.test(address) ? address : `https://${address}`
-    if (this.bookmark !== null && this.bookmark.id === -1) {
-      this.db.addBookmark(name, url, this.folderId).then(() => {
-        this.onSaved()
-      }).catch((error: BusinessError) => {
-        console.error(`add bookmark failed: ${error.message}`)
-      })
-      return
-    }
-    if (this.bookmark !== null) {
-      this.db.updateBookmark(this.bookmark.id, name, url).then(() => {
-        this.onSaved()
-      }).catch((error: BusinessError) => {
-        console.error(`update bookmark failed: ${error.message}`)
-      })
-    }
-  }
-}
-
-// 「新建文件夹」弹层 / 重命名弹层（renameTarget 非空时改名）
-@ComponentV2
-struct NewFolderOverlay {
-  @Param renameTarget: BookmarkFolderRec | null = null
-  @Event onClose: () => void = () => {}
-  @Event onSaved: () => void = () => {}
-  @Local name: string = ''
-  private db: BrowserDb = BrowserDb.getInstance()
-
-  aboutToAppear(): void {
-    if (this.renameTarget !== null) {
-      this.name = this.renameTarget.title
-    }
-  }
-
-  build() {
-    Column() {
-      Column({ space: 16 }) {
-        Text(this.renameTarget !== null ? $r('app.string.edit') : $r('app.string.new_folder'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .margin({ bottom: 6 })
-        TextInput({ placeholder: $r('app.string.name_label'), text: this.name })
-          .height(40)
-          .fontSize(14)
-          .backgroundColor($r('app.color.surface'))
-          .fontColor($r('app.color.fg'))
-          .caretColor($r('app.color.accent'))
-          .onChange((value: string) => {
-            this.name = value
-          })
-        Row() {
-          Blank().layoutWeight(1)
-          UiaDialogButton({ label: $r('app.string.cancel'), onAction: () => {
-            this.onClose()
-          } })
-          UiaDialogButton({ label: $r('app.string.save'), onAction: () => {
-            this.save()
-          } })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding(20)
-      .borderRadius(18)
-      .border({ width: 1, color: $r('app.color.dialog_border') })
-      .backgroundColor($r('app.color.dialog_bg'))
-      .transition(dialogTransition())
-      // 卡片吞掉点击：防止点标题/空白等无手势区域透传到遮罩误关弹窗
-      .onClick(() => {
-      })
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('rgba(0,0,0,0.4)')
-    .transition(dimTransition(240))
-    .onClick(() => {
-      this.onClose()
-    })
-  }
-
-  private save(): void {
-    const name = this.name.trim()
-    if (name === '') {
-      showViaToastOptions(this.getUIContext(), { message: $r('app.string.invalid_input')})
-      return
-    }
-    if (this.renameTarget !== null) {
-      this.db.renameBookmarkFolder(this.renameTarget.id, name).then(() => {
-        this.onSaved()
-      }).catch((error: BusinessError) => {
-        console.error(`rename folder failed: ${error.message}`)
-      })
-      return
-    }
-    this.db.addBookmarkFolder(name, 0).then(() => {
-      this.onSaved()
-    }).catch((error: BusinessError) => {
-      console.error(`add folder failed: ${error.message}`)
-    })
-  }
-}
-
-// 移动至文件夹选择弹层（e0.Q3 → a8.b2 目录树等价：平铺 + 缩进）
+// 通过缩进表示文件夹层级。
 @ComponentV2
 struct FolderPickerOverlay {
   private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())

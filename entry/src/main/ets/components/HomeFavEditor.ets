@@ -8,32 +8,32 @@ import { BrowserDb } from '../common/Database'
 import { AppSettings } from '../common/Settings'
 import { HOME_FAV_ICON_STYLES, HOME_FAV_SHADOWS, firstCodePoint, homeFavColor } from '../common/HomeStyle'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
-import { resolveScanTarget } from '../common/ScanLauncher'
+import { resolveBookmarkTarget } from '../common/ScanLauncher'
 import { deleteFaviconCache, probeFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
 import { UiaIcon } from './UiaIcon'
 
-// ma.e1「管理收藏」底部弹层：v0（管理页）+ o（编辑页）双页（layout s.xml / z.xml 复刻）
+// 收藏管理与编辑共用一个底部弹层。
 @ComponentV2
 export struct HomeFavEditor {
   private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
-  // f1.k()：打开时主页首行收藏数（q4.U4 的 count）
+  // 打开弹层时主页首行的收藏数量
   @Param homeFirstRow: number = 0
   @Event onClose: () => void = () => {}
-  // u9.n.e().u(true) → favoriteChanged：保存/删除/撤销/拖拽后通知主页刷新
+  // 保存、删除、撤销和拖动后通知主页刷新。
   @Event onFavsChanged: () => void = () => {}
   @Local page: number = 0
   @Local favs: HomeFavRec[] = []
   @Local favColors: Record<string, string> = {}
-  // 编辑页状态（o：f8042v0 编辑项 + f8044x0 图标状态机 null|''|path）
+  // 编辑中的收藏与图标选择状态
   private editingItem: HomeFavRec | null = null
   @Local editName: string = ''
   @Local editUrl: string = ''
   private pickedIcon: string | null = null
-  // n.i 抖动：translationX 0→24dp→0，iterations 3、PathInterpolator(0.2,0.2,0.8,0.8)
+  // 必填字段为空时左右抖动三次。
   @Local nameShake: number = 0
   @Local urlShake: number = 0
   private lastDoneAt: number = 0
-  // h3 删除 + a6.h snackbar 撤销（n.t 单例队列：新删旧除）
+  // 每次删除只保留最近一项的撤销提示。
   @Local snackbarVisible: boolean = false
   @Local snackbarMsg: string = ''
   private pendingUndo: HomeFavRec | null = null
@@ -86,7 +86,7 @@ export struct HomeFavEditor {
     }
   }
 
-  // 多彩底色 = 网址 MD5 派生（w3.o + p8.d.j），与 HomePage 同源
+  // 与主页共用按网址生成的图标底色。
   private async loadFavColors(items: HomeFavRec[]): Promise<void> {
     for (const item of items) {
       if (this.favColors[item.url] === undefined) {
@@ -101,7 +101,7 @@ export struct HomeFavEditor {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // e1：ViewPager2 双页（v0=管理、o=编辑），setUserInputEnabled(false)
+      // 管理与编辑只能通过按钮切换。
       Swiper() {
         this.ManagePage()
         this.EditPage()
@@ -112,10 +112,9 @@ export struct HomeFavEditor {
       .disableSwipe(true)
       .width('100%')
       .height('100%')
-      // a6.h snackbar：BOTTOM|CENTER_HORIZONTAL，margin l/r16 top16 bottom120、时长 3500ms（带动作）
+      // 撤销提示居中显示在弹层底部。
       if (this.snackbarVisible) {
         Row() {
-          // h.g：msg 14sp、maxWidth 360、T(1,14) padV14 + N(1,4) padH4
           Text(this.snackbarMsg)
             .fontSize('14fp')
             .fontColor($r('app.color.home_fav_snackbar_text'))
@@ -124,7 +123,6 @@ export struct HomeFavEditor {
             .layoutWeight(1)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          // h.c：动作 minW/maxW 56/200、14sp accent 粗体、setAllCaps、F(1,8) 四边 8dp
           Text($r('app.string.undo'))
             .fontSize('14fp')
             .fontColor($r('app.color.accent'))
@@ -145,14 +143,11 @@ export struct HomeFavEditor {
     }
     .width('100%')
     .height('100%')
-    // e1：ViewPager2 bg attr a4 + 圆角 dimen ae=18dp
     .backgroundColor($r('app.color.home_fav_sheet_bg'))
     .borderRadius({ topLeft: 18, topRight: 18 })
   }
 
-  // v0 管理页（A1）：标题 wrap×48dp（dimen g）CENTER_HORIZONTAL（h(9)），Z2 置字 16sp 粗体
-  // fg、r3.r 单行 END 省略；完成 h(8)=ALIGN_PARENT_END + g(144) 上下对齐标题、N(1,16) padH16，
-  // W2 置字 14sp attr a8=accent、r3.r，点击 → f1.j(true) 关弹层
+  // 管理页标题居中，完成按钮关闭弹层。
   @Builder
   ManagePage() {
     Column() {
@@ -182,7 +177,7 @@ export struct HomeFavEditor {
       }
       .width('100%')
       .height(48)
-      // RecyclerView：cols = max(fit, f1.k())，H padding 居中公式（v0.j3）
+      // 列数至少容纳主页首行，剩余宽度平分到两侧。
       Grid(this.edgeStretch.scroller) {
         ForEach(this.favs, (item: HomeFavRec, index: number) => {
           GridItem() {
@@ -203,7 +198,7 @@ export struct HomeFavEditor {
             })
           }
         }, (item: HomeFavRec) => `${item.id}_${item.title}_${item.icon}`)
-          // ItemTouchHelper dragDirs=51：落手换位（from≠to）→ favoriteChanged + DB reorder
+          // 松手时位置有变化才更新排序并通知主页。
           .onMove((from: number, to: number) => {
             if (from === to) {
               return
@@ -229,15 +224,11 @@ export struct HomeFavEditor {
     .height('100%')
   }
 
-  // o 编辑页（layout s.xml）：by 返回 48dp pad13 → 回管理页；
-  // fk 标题 toRightOf(by)/toLeftOf(ew)（style a0→a7：16sp 粗体 fg 单行省略，s.xml 覆盖 pad/margin=0）；
-  // ew 完成 style x（@dimen/a_=14sp、@color/p 固定色、minWidth56）alignParentEnd 上下对齐 fk → m3()；
-  // c6 预览 42dp + c0 × 徽标；b1/b2 输入 style z→a1（14sp fg、hint ae、bg drawable/x、padV8、单行）
+  // 编辑页返回时放弃当前修改，完成时提交表单。
   @Builder
   EditPage() {
     Column() {
       Row() {
-        // by：返回 48dp（dimen g）pad13（dimen e），src b0、tint attr a_
         UiaIcon({
           icon: $r('app.media.uia_ic_back'),
           iconName: 'ic_back2',
@@ -260,7 +251,6 @@ export struct HomeFavEditor {
           .height(48)
           .textAlign(TextAlign.Center)
           .layoutWeight(1)
-        // ew：完成 style x（minWidth56、gravity center、14sp @color/p 无夜间覆盖）
         Text($r('app.string.done'))
           .fontSize('14fp')
           .fontColor('#6F8DE1')
@@ -275,7 +265,7 @@ export struct HomeFavEditor {
       .alignItems(VerticalAlign.Center)
 
       Row() {
-        // c6：预览 42dp（文字模式 bit21 整块隐藏，b1/b2 变全宽）
+        // 文字模式隐藏预览，输入框占满剩余宽度。
         if (this.showFavicon()) {
           Stack({ alignContent: Alignment.TopEnd }) {
             if (this.pickedIcon !== null && this.pickedIcon !== '') {
@@ -286,8 +276,7 @@ export struct HomeFavEditor {
                 .objectFit(ImageFit.Cover)
                 .draggable(false)
             } else {
-              // w3.p 占位：bg #20C0C0C0、1dp 虚线 #40000000、
-              // 内嵌 aw（+）18dp tint attr ac、inset12
+              // 无图标时显示虚线占位和选图按钮。
               Stack() {
                 UiaIcon({
                   icon: $r('app.media.uia_ic_add'),
@@ -307,7 +296,7 @@ export struct HomeFavEditor {
                 style: BorderStyle.Dashed
               })
             }
-            // c0：× 徽标 28dp pad5、margin top/end −8，tint #55ffffff alpha0.8（有图才显）
+            // 有图标时才显示清除按钮。
             if (this.pickedIcon !== null && this.pickedIcon !== '') {
               UiaIcon({
                 icon: $r('app.media.uia_ic_fav_clear'),
@@ -327,20 +316,19 @@ export struct HomeFavEditor {
           .width(42)
           .height(42)
           .margin({ left: 16, top: 8 })
-          // o.Y2：仅占位态（c0 GONE）点击开 picker
+          // 仅占位态可点击选图。
           .onClick(() => {
             if (this.pickedIcon === null || this.pickedIcon === '') {
               this.pickIcon()
             }
           })
           .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
-            // o.b3：长按 = 清除（h3）
+            // 长按清除图标。
             this.clearIcon()
           }))
         }
         Column() {
-          // b1：标题输入（hint kq 标题、actionNext）。style z→a1：14sp fg、padV8、单行；
-          // bg drawable/x：item 负 inset −2dp 裁掉上/左/右描边 → 仅剩底部 1dp @color/o 下划线
+          // 标题输入完成后跳到地址栏。
           TextInput({ text: this.editName, placeholder: $r('app.string.home_fav_title_hint') })
             .fontSize('14fp')
             .fontColor($r('app.color.fg'))
@@ -355,7 +343,6 @@ export struct HomeFavEditor {
             .onChange((value: string) => {
               this.editName = value
             })
-          // b2：地址输入（hint kr 地址、actionDone）
           TextInput({ text: this.editUrl, placeholder: $r('app.string.home_fav_addr_hint') })
             .fontSize('14fp')
             .fontColor($r('app.color.fg'))
@@ -380,7 +367,7 @@ export struct HomeFavEditor {
     .height('100%')
   }
 
-  // 进入编辑（f1.m + o.n3）：表单回填、图标按当前项状态
+  // 回填选中收藏的标题、地址和图标。
   private openEdit(item: HomeFavRec): void {
     this.editingItem = item
     this.editName = item.title
@@ -391,8 +378,7 @@ export struct HomeFavEditor {
     this.page = 1
   }
 
-  // o.m3：300ms 防抖；title 不 trim 查空、url trim 查空；空 → 抖动 + toast 必填；
-  // url = a2.w（合法 URI 规范化、否则搜索引擎 URL）；成功 → favoriteChanged + 回管理页
+  // 保存操作防抖 300 毫秒，成功后刷新主页并返回管理页。
   private async saveEdit(): Promise<void> {
     const now = Date.now()
     if (now - this.lastDoneAt < 300) {
@@ -415,9 +401,9 @@ export struct HomeFavEditor {
     if (item === null) {
       return
     }
-    const target = resolveScanTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
+    const target = resolveBookmarkTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
     const ctx = this.getUIContext().getHostContext()
-    // c3 图标语义：pickedIcon null=保持原 icon、''=清除、path=新图标
+    // 图标为 null 时保留现有图标，空串表示清除，其他值为新图标路径。
     let newIcon = this.pickedIcon === null ? item.icon : this.pickedIcon
     if (this.pickedIcon === '') {
       newIcon = ''
@@ -451,18 +437,16 @@ export struct HomeFavEditor {
       this.onFavsChanged()
       this.page = 0
     }).catch((error: BusinessError) => {
-      // o.a3：iS<0 → toast zz（操作失败）
       console.error(`update home fav failed: ${error.message}`)
       this.showToast($r('app.string.operation_failed'))
     })
   }
 
-  // o.h3：清除图标（j3("") + f8044x0 = ""）
   private clearIcon(): void {
     this.pickedIcon = ''
   }
 
-  // v0.h3：移除列表项 + DB delete + favoriteChanged + snackbar（n.t：Y0(home_fav_deleted, title)）
+  // 删除后刷新主页，并保留一次撤销机会。
   private deleteFav(index: number): void {
     if (index < 0 || index >= this.favs.length) {
       return
@@ -490,7 +474,6 @@ export struct HomeFavEditor {
       this.snackbarMsg = `"${item.title}"`
     }
     this.snackbarVisible = true
-    // a6.h：带动作 3500ms
     this.snackbarTimer = setTimeout(() => {
       this.snackbarVisible = false
       this.pendingUndo = null
@@ -499,7 +482,7 @@ export struct HomeFavEditor {
     }, 3500)
   }
 
-  // v0.T2：撤销 → DB 重插（新 rowid）+ 按原下标插回 + favoriteChanged
+  // 撤销时重新插入记录，按原下标恢复显示顺序。
   private undoDelete(): void {
     const item = this.pendingUndo
     const index = this.pendingUndoIndex
@@ -521,7 +504,7 @@ export struct HomeFavEditor {
     })
   }
 
-  // n.i：toast「%s 为必填项」用输入框 hint 作 %s
+  // 用输入框提示作为必填字段名称。
   private showRequiredHint(field: string): void {
     try {
       const rm = (this.getUIContext().getHostContext() as common.UIAbilityContext).resourceManager
@@ -535,7 +518,7 @@ export struct HomeFavEditor {
     showViaToastOptions(this.getUIContext(), { message: message})
   }
 
-  // x.Y 抖动：translationX 0→24dp→0、iterations 3、PathInterpolator(0.2,0.2,0.8,0.8)
+  // 输入框左右抖动三次。
   private shakeInput(isName: boolean): void {
     const kf: KeyframeState[] = [
       {
@@ -564,7 +547,7 @@ export struct HomeFavEditor {
     this.getUIContext().keyframeAnimateTo({ delay: 0, iterations: 3 }, kf)
   }
 
-  // 相册选图（s5.e picker）：URI 直接作为图标
+  // 从相册选择图片并记录其 URI。
   private pickIcon(): void {
     try {
       const photoPicker = new photoAccessHelper.PhotoViewPicker()
@@ -583,8 +566,7 @@ export struct HomeFavEditor {
     }
   }
 
-  // v0.j3：unit = 图标宽 + 18；cap = 540/unit；透明模式无惩罚、多彩 +1 列门槛；
-  // fit 初值 cap/2（j3 兜底 i12 = iH/2），循环 cap 递减首个 screenW ≥ (n+penalty)×unit；cols = max(fit, f1.k())
+  // 按可用宽度从最大列数递减试排，多彩模式预留一列宽度。
   private manageColumns(): number {
     const unit = this.favSize() + 18
     const cap = Math.floor(540 / unit)
@@ -613,7 +595,7 @@ export struct HomeFavEditor {
     return Math.max(0, (this.screenW - unit * this.manageColumns()) / 2)
   }
 
-  // j0：宽、高任一为 0 时以另一边补齐，双 0 兜底 48
+  // 宽高缺一时取另一边，两者都为零时使用 48vp。
   private favSize(): number {
     if (this.settings.homeFavWidth !== 0) {
       return this.settings.homeFavWidth
@@ -628,18 +610,18 @@ export struct HomeFavEditor {
     return this.settings.homeFavWidth !== 0 ? this.settings.homeFavWidth : 48
   }
 
-  // j0：radius = corner% × min(宽,高) / 2
+  // 按短边的一半计算圆角比例。
   private favRadius(): number {
     const size = Math.min(this.favSize(), this.favHeight())
     return size / 2 * (this.settings.homeFavCorner / 100)
   }
 
-  // o.W2：预览 radius = corner% × 42 / 2
+  // 按预览框的半径计算圆角。
   private previewRadius(): number {
     return 42 / 2 * (this.settings.homeFavCorner / 100)
   }
 
-  // o.W2/Z2：占位 GradientDrawable cornerRadius = iC×2 = corner% × 42，渲染钳到 42dp 盒一半
+  // 占位图圆角最多为预览框宽度的一半。
   private placeholderRadius(): number {
     return Math.min(42 * (this.settings.homeFavCorner / 100), 21)
   }
@@ -648,7 +630,7 @@ export struct HomeFavEditor {
     return HOME_FAV_ICON_STYLES[this.settings.homeFavIconStyle] === '图标优先'
   }
 
-  // g9.c.e()：bit22 透明（无底色）
+  // 透明模式下省略图标底色。
   private transparentBg(): boolean {
     return HOME_FAV_SHADOWS[this.settings.homeFavShadow] === '透明'
   }
@@ -661,10 +643,7 @@ export struct HomeFavEditor {
   }
 }
 
-// z.xml + j0：管理宫格单元。根 bg @drawable/p（pressed #30808080 圆角18dp）；
-// f0 图标框（margin l/r9 top4、文字模式首字母 15dp/多彩底、透明 → 字色 fg）；
-// bz × 徽标 28dp pad5 margin top/end −8 src bb tint #55ffffff alpha0.8 恒显；
-// f1 标题 10dp fg 高20 margin t2 b4 maxLines1 宽=图标宽
+// 收藏管理宫格项包含图标、删除按钮和单行标题。
 @ComponentV2
 struct FavManageCell {
   @Param item: HomeFavRec = new HomeFavRec()
@@ -689,7 +668,7 @@ struct FavManageCell {
             .objectFit(ImageFit.Cover)
             .draggable(false)
         } else {
-          // 首字母（j0：p.a 标题首码点），透明 → 字色 attr ad=fg；非透明 → 白字多彩底
+          // 透明底使用主题前景色，多彩底使用白色首字。
           Stack() {
             if (this.item.title !== '') {
               Text(firstCodePoint(this.item.title))
@@ -703,7 +682,6 @@ struct FavManageCell {
           .borderRadius(this.favRadiusV)
           .backgroundColor(this.transparentBg ? Color.Transparent : this.favColorStr)
         }
-        // bz × 徽标：UiaIcon 纯白 + opacity 0.267 = tint #55ffffff × alpha 0.8
         UiaIcon({
           icon: $r('app.media.uia_ic_fav_clear'),
           iconName: 'ic_close',
@@ -721,7 +699,6 @@ struct FavManageCell {
       .width(this.favW)
       .height(this.favH)
       .margin({ left: 9, right: 9, top: 4 })
-      // f1 标题
       Text(this.item.title)
         .fontSize('10fp')
         .fontColor($r('app.color.fg'))

@@ -1,8 +1,10 @@
 import { baseNameOrPath, decodedName, fileUriPath, imageNameFromUrl } from '../common/FileName'
 import { formatDateStamp, formatTimeStamp } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
-import { pasteboard, emitter } from '@kit.BasicServicesKit'
-import { showViaConfirm } from './ViaConfirmDialog'
+import { applyCookiePolicy } from '../common/WebCookie'
+import { pasteboard, emitter, systemDateTime } from '@kit.BasicServicesKit'
+import { showViaConfirm, ViaDialogCheck } from './ViaConfirmDialog'
+import { WebMessageAction, WebMessageRate } from '../common/WebMessageRate'
 import { common } from '@kit.AbilityKit'
 import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit'
 import { webview, WebNetErrorList } from '@kit.ArkWeb'
@@ -22,7 +24,7 @@ import { AppSettings } from '../common/Settings'
 import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
 import { BrowserDb } from '../common/Database'
 import { ensureHomeFaviconFallback, HOME_FAVICON_UPDATED_EVENT_ID, downloadFaviconCache,
-  saveFaviconCache } from '../common/FavIcons'
+  saveFaviconCache, faviconHost } from '../common/FavIcons'
 import { TabStore } from '../common/TabStore'
 import { startupRenderer } from '../common/StartupRenderer'
 import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, authorityOf } from '../common/SearchEngines'
@@ -38,6 +40,7 @@ import { FontStore } from '../common/FontStore'
 import { NetMonitor } from '../common/NetState'
 import { skipsMediaDetection, skipsUserScripts } from '../common/SiteRules'
 import { ThemeColorCache } from '../common/ThemeColorCache'
+import { usesHomeColors } from '../common/ChromeColors'
 import { VideoOverlayState } from './VideoPlayerOverlay'
 import { TranslateState } from './TranslatePanel'
 import { openTranslateMenu } from './TranslateMenu'
@@ -55,7 +58,7 @@ import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { SslWarning, sslSession } from '../common/SslWhitelist'
 import { showSslWarning } from './SslWarningDialog'
 // 严格 http:// 或 https:// 判定（blocker/jump 守卫，与 DeepLink 共用）
-import { isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
+import { isJavaScriptUrl, isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
 // 按档位分发拉起外部应用（openLink/makeCall/startAbility）
 import { dispatchAppLaunch } from './AppLaunch'
 // 主页文档（file:// 加载的生成页）与主页收藏长按菜单事件
@@ -185,9 +188,15 @@ class ViaBridge {
   }
 }
 
+// 各标签按主机共享频率，提示和确认各自计时。
+const alertRate = new WebMessageRate()
+const confirmRate = new WebMessageRate()
+
 @ComponentV2
 export struct TabWeb {
+  private closeWebMessage?: () => void
   @Param @Require tab: TabItem
+  @Param @Require isPageVisible: () => boolean
   @Local settings: AppSettings = AppSettings.getInstance()
   private adBlocker: AdBlocker = AdBlocker.getInstance()
   private db: BrowserDb = BrowserDb.getInstance()
@@ -219,8 +228,6 @@ export struct TabWeb {
   @Param onPageSettle: () => void = (): void => {}
   // 网页进度（0..100）→ 宿主顶部加载进度条
   @Param onLoadProgress: (webProgress: number) => void = (_webProgress: number): void => {}
-  // 网页 theme-color 落定 → 宿主刷新工具栏/系统栏配色
-  @Param onPageThemeColor: () => void = (): void => {}
   @Param onReaderReady: () => void = (): void => {}
   // 定制菜单（37）等菜单条目跳转设置页，经 Index.openPage 导航
   @Param onOpenPage: (page: string) => void = (page: string): void => {}
@@ -274,6 +281,8 @@ export struct TabWeb {
   }
 
   aboutToDisappear(): void {
+    this.cancelColorSample()
+    this.closeWebMessage?.()
     sslSession.detach(this.tab.id)
     this.tab.pageText.cancel()
     this.documents.clear()
@@ -412,8 +421,8 @@ export struct TabWeb {
     this.tab.readerActive = false
     this.tab.readerDocumentVersion++
     this.tabStore.snapshot(this.settings)
-    this.tab.themeColor = ThemeColorCache.getInstance().get('')
-    this.onPageThemeColor()
+    this.cancelColorSample()
+    this.tab.themeColor = ''
     this.updateNavState()
     this.onPageSettle()
   }
@@ -477,7 +486,7 @@ export struct TabWeb {
       return false
     }
     const fav = HomeDocSource.getInstance().favById(id)
-    if (fav !== null && fav.url !== '' && !fav.url.toLowerCase().startsWith('javascript:')) {
+    if (fav !== null && fav.url !== '' && !isJavaScriptUrl(fav.url)) {
       const target = fav.url
       // 拦截回调内直接 loadUrl 会使内核重载当前文档并打断这次导航，
       // 延后到回调之外发起
@@ -966,26 +975,18 @@ export struct TabWeb {
           const isMainFrame = event.data.isMainFrame()
           if (this.shouldAskRedirect(url, isMainFrame)) {
             Logger.info('WebNavigation', `intercept redirect confirmation url=${url} mainFrame=${event.data.isMainFrame()}`)
-            if (this.canShowRedirectAsk()) {
+            if (this.isCurrentTab()) {
               this.askRedirectNavigation(url)
             }
             return true
           }
-          // 配色在**导航发起**瞬间切换（不等页面回调链）。
-          // ArkWeb 的 onPageBegin 要等主文档实际开始加载才回调，
-          // 真机比 loadUrl 晚数百 ms —— 网页已渲染出背景、底栏/导航条避让处仍停留主页色。
-          // onLoadIntercept 在请求发出前触发；
-          // 放在最终放行点（return false 前），被上方分支拦下的导航不切色。
-          // 未缓存站点立即回落默认底色，theme-color 仍由
-          // onPageEnd 的 syncThemeColor 落定（页尾读 meta）。
           if (event.data.isMainFrame() && isStrictHttp(url)) {
             Logger.info('WebNavigation', `allow main-frame navigation url=${url}`)
             sslSession.cancelTab(this.tab.id)
             setTimeout((): void => {
               this.applyUa(url)
             }, 0)
-            this.tab.themeColor = ThemeColorCache.getInstance().get(url)
-            this.onPageThemeColor()
+            this.cancelColorSample()
           }
           return false
         })
@@ -1094,10 +1095,15 @@ export struct TabWeb {
           }
           // 确保模式2 隐藏态下 FAB 在场
           this.onPageSettle()
-          // 页面开始即查缓存，重访同站配色秒变（theme-color/主页自设色），不等加载完成。
-          // 主页走自设背景。
+          this.cancelColorSample()
           this.tab.themeColor = ThemeColorCache.getInstance().get(event.url)
-          this.onPageThemeColor()
+        })
+        .onRefreshAccessedHistory((event: OnRefreshAccessedHistoryEvent) => {
+          if (event.isRefreshed && event.isMainFrame && !isHomeDocUrl(event.url)) {
+            this.cancelColorSample()
+            ThemeColorCache.getInstance().remove(event.url)
+            this.tab.themeColor = ''
+          }
         })
         .onPageEnd((event: OnPageEndEvent) => {
           Logger.info('WebNavigation', `page end url=${event.url} title=${this.tab.title}`)
@@ -1142,7 +1148,7 @@ export struct TabWeb {
           this.prepareReader()
           this.expandFullText()
           this.settings.persistAdBlockTotal()
-          this.syncThemeColor()
+          this.scheduleColorSample()
           this.fallbackHomeIcon(event.url)
         })
         .onProgressChange((event: OnProgressChangeEvent) => {
@@ -1151,6 +1157,9 @@ export struct TabWeb {
           }
           this.tab.progress = event.newProgress
           this.onLoadProgress(event.newProgress)
+          if (event.newProgress > 70 && event.newProgress <= 100) {
+            this.scheduleColorSample()
+          }
         })
         // 同文档导航（history.pushState / replaceState / 锚点跳转）不触发 onPageBegin/onPageEnd，
         // 但会新增/切换历史项。不回填 canBack/canForward 的话，单页应用里按钮状态永远停在旧值。
@@ -1162,8 +1171,7 @@ export struct TabWeb {
         .onTitleReceive((event: OnTitleReceiveEvent) => {
           Logger.info('WebNavigation', `title received title=${event.title}`)
           // ArkWeb 初始 about:blank 文档会把自身标题「about:blank」回传；
-          // Via 的主页/空白页是内部页（标题「空白页」），
-          // 从不以 about:blank 作为 chrome 文档。该标题不得进入 tab.title——
+          // 主页和空白页使用本地化标题，排除初始文档标题，
           // 否则离开主页导航后、真实标题到达前，地址栏标题模式显示残留的 about:blank。
           if (event.title === 'about:blank' || this.homeDocAlive) {
             return
@@ -1198,6 +1206,7 @@ export struct TabWeb {
             return
           }
           if (event.request.isMainFrame()) {
+            this.cancelColorSample()
             this.tab.isError = true
             this.tab.errorDesc = event.error.getErrorInfo()
             this.tab.loading = false
@@ -1338,9 +1347,12 @@ export struct TabWeb {
             this.tab.matchCount = event.numberOfMatches
           }
         })
-        // 新窗口 = 新标签，controller 绑定到新标签
+        .onAlert((event: OnAlertEvent): boolean => {
+          this.showWebMessage(event.url, event.message, event.result, false)
+          return true
+        })
         .onConfirm((event: OnConfirmEvent): boolean => {
-          this.showJavaScriptConfirm(event.url, event.message, event.result)
+          this.showWebMessage(event.url, event.message, event.result, true)
           return true
         })
         // 仅全局「优先询问」且非用户手势触发的 window.open 被拦截并询问。
@@ -1366,6 +1378,7 @@ export struct TabWeb {
           if (this.homeDocAlive) {
             return
           }
+          this.tab.iconHost = faviconHost(this.tab.url)
           this.tab.icon = event.favicon
           // 网页回调图标按原样存入站点图标目录（filesDir/favicons），不用于主页；
           // 已有文件不覆盖
@@ -1563,7 +1576,7 @@ export struct TabWeb {
         alpha: this.swipeIndicatorAlpha,
         centerY: this.swipeNavHeight / 2 - 30
       })
-      if (this.settings.isNightActive() && this.settings.nightFilter > 0) {
+      if (this.settings.isNightActive() && this.settings.nightFilter > 0 && !usesHomeColors(this.tab, this.settings)) {
         Column()
           .width('100%')
           .height('100%')
@@ -2089,7 +2102,7 @@ export struct TabWeb {
   //   3. 当前页或目标非 http(s) → 放行；
   //   4. 站点已允许重定向 → 放行，查表键是当前页 authority，含端口；
   //   5. 当前站点键非空且与目标键相等（忽略大小写）→ 放行；
-  //   6. 其余一律拦截，是否弹询问由 canShowRedirectAsk 决定。
+  //   6. 其余一律拦截，仅对当前标签弹出询问。
   // 「点击跳转」与「服务端 3xx」一视同仁进入本判定，不按手势区分
   // （isRedirect 与无手势标志不参与询问判定）。
   private shouldAskRedirect(url: string, isMainFrame: boolean): boolean {
@@ -2116,15 +2129,8 @@ export struct TabWeb {
     return !(currentKey !== '' && targetKey.toLowerCase() === currentKey.toLowerCase())
   }
 
-  // 「浏览器 UI 可见」闸门：不可见时静默拦、
-  // 可见时才弹 Snackbar。本端 ArkWeb 里后台标签的 Web 同样会触发拦截，
-  // 等价物即「本标签是当前选中标签」：非当前标签只拦不弹（弹了也看不见）。
-  private canShowRedirectAsk(): boolean {
-    const tabs = this.tabStore.tabs
-    if (this.tabStore.currentIndex >= tabs.length) {
-      return false
-    }
-    return tabs[this.tabStore.currentIndex].id === this.tab.id
+  private isCurrentTab(): boolean {
+    return !this.tab.isClosed() && this.tabStore.tabs[this.tabStore.currentIndex]?.id === this.tab.id
   }
 
   // 命中询问时弹 Snackbar：
@@ -2263,19 +2269,7 @@ export struct TabWeb {
     } catch (error) {
       console.error('enableSafeBrowsing failed')
     }
-    // Cookie 总开关对应 CookieManager.setAcceptCookie。鸿蒙等价 API：
-    // WebCookieManager.putAcceptCookieEnabled / putAcceptThirdPartyCookieEnabled
-    try {
-      webview.WebCookieManager.putAcceptCookieEnabled(this.settings.cookiesEnabled)
-    } catch (error) {
-      console.error('putAcceptCookieEnabled failed')
-    }
-    try {
-      // cookiesBlockThirdParty=true → 不接受第三方 Cookie
-      webview.WebCookieManager.putAcceptThirdPartyCookieEnabled(!this.settings.cookiesBlockThirdParty)
-    } catch (error) {
-      console.error('putAcceptThirdPartyCookieEnabled failed')
-    }
+    applyCookiePolicy(this.settings.cookiesEnabled, this.settings.cookiesBlockThirdParty)
   }
 
   // 站点设定页带 changed&1 返回时——
@@ -2297,29 +2291,59 @@ export struct TabWeb {
   }
   private lastAppliedUa: string = ''
 
-  private showJavaScriptConfirm(url: string, message: string, result: JsResult): void {
-    const host = hostOf(url)
-    const text = host === '' ? message : `${host}\n${message}`
-    showViaConfirm(this.getUIContext(), {
-      title: $r('app.string.EntryAbility_label'),
-      message: text,
-      autoCancel: false,
-      primaryButton: {
-        value: $r('app.string.cancel'),
-        action: (): void => {
-          result.handleCancel()
-        }
-      },
-      secondaryButton: {
-        value: $r('app.string.confirm'),
-        action: (): void => {
-          result.handleConfirm()
-        }
-      },
-      cancel: (): void => {
+  private showWebMessage(url: string, message: string, result: JsResult, confirm: boolean): void {
+    if (!this.isCurrentTab() || !this.isPageVisible() || this.closeWebMessage !== undefined) {
+      result.handleCancel()
+      return
+    }
+    const host = hostOfUrl(url)
+    const key = host || 'default'
+    const rate = confirm ? confirmRate : alertRate
+    const action = rate.request(key, systemDateTime.getUptime(systemDateTime.TimeType.STARTUP))
+    if (action === WebMessageAction.CANCEL) {
+      result.handleCancel()
+      return
+    }
+    const check = action === WebMessageAction.OFFER_MUTE
+      ? new ViaDialogCheck($r('app.string.web_message_ignore_minute')) : undefined
+    let finished = false
+    const finish = (accepted: boolean, button: boolean): void => {
+      if (finished) {
+        return
+      }
+      finished = true
+      this.closeWebMessage = undefined
+      if (button) {
+        rate.respond(key, systemDateTime.getUptime(systemDateTime.TimeType.STARTUP), check?.checked === true)
+      }
+      if (accepted) {
+        result.handleConfirm()
+      } else {
         result.handleCancel()
       }
-    })
+    }
+    try {
+      const close = showViaConfirm(this.getUIContext(), {
+        title: host === '' ? $r('app.string.web_message_title') : $r('app.string.web_message_from', host),
+        message: message,
+        check: check,
+        autoCancel: false,
+        primaryButton: confirm ? {
+          value: $r('app.string.cancel'),
+          action: (): void => finish(false, true)
+        } : undefined,
+        secondaryButton: {
+          value: $r('app.string.confirm'),
+          action: (): void => finish(true, true)
+        },
+        cancel: (): void => finish(false, false)
+      })
+      if (!finished) {
+        this.closeWebMessage = close
+      }
+    } catch {
+      finish(false, false)
+    }
   }
 
   private openPopupTab(event: OnWindowNewEvent): void {
@@ -3069,39 +3093,53 @@ export struct TabWeb {
     })
   }
 
-  // 网页 meta theme-color 决定工具栏/地址栏/系统栏配色（颜色模式开关控制）。
-  // 探得色值写入缓存（ThemeColorCache），重访同站时 onPageBegin 命中即上屏。
-  // view-source: 前缀跳过。
-  private syncThemeColor(): void {
-    if (this.tab.isHomePage()) {
-      this.tab.themeColor = ''
-      this.onPageThemeColor()
+  private colorTimer: number = -1
+  private colorGeneration: number = 0
+
+  private cancelColorSample(): void {
+    this.colorGeneration++
+    if (this.colorTimer !== -1) {
+      clearTimeout(this.colorTimer)
+      this.colorTimer = -1
+    }
+  }
+
+  @Monitor('settings.nightMode2', 'tab.readerActive')
+  onColorModeChange(): void {
+    if (this.settings.isNightActive() || this.tab.readerActive) {
+      this.cancelColorSample()
+    } else if (this.tab.progress > 70 && !this.tab.readerActive && this.tab.themeColor === '') {
+      this.scheduleColorSample()
+    }
+  }
+
+  // 进度和加载完成共用一次延迟采样。切换文档、进入阅读或关闭后丢弃旧结果。
+  private scheduleColorSample(): void {
+    const tab = this.tab
+    const url = tab.url
+    if (this.colorTimer !== -1 || !this.firstPageCommitted || this.homeDocAlive || tab.isHomeShown() ||
+      tab.isError || tab.readerActive || this.settings.isNightActive() || tab.themeColor !== '' ||
+      ThemeColorCache.keyOf(url) === '') {
       return
     }
-    if (this.tab.url.substring(0, 12).toLowerCase() === 'view-source:') {
+    const cache = ThemeColorCache.getInstance()
+    const cached = cache.get(url)
+    if (cached !== '') {
+      tab.themeColor = cached
       return
     }
-    const documentVersion = this.tab.readerDocumentVersion
-    const js = '(function(){var m=document.querySelector("meta[name=theme-color]");' +
-      'return (m&&m.content)?m.content:"";})()'
-    this.tab.controller.runJavaScript(js).then((result: string) => {
-      if (this.tab.readerActive || this.tab.readerDocumentVersion !== documentVersion) {
-        return
+    const generation = this.colorGeneration
+    const valid = (): boolean => generation === this.colorGeneration && !tab.isClosed() &&
+      tab.url === url && !tab.readerActive && !this.settings.isNightActive() && !tab.isError
+    this.colorTimer = setTimeout(async (): Promise<void> => {
+      const color = await cache.sample(url, tab.controller, valid)
+      if (generation === this.colorGeneration) {
+        this.colorTimer = -1
+        if (color !== '' && valid()) {
+          tab.themeColor = color
+        }
       }
-      const raw = typeof result === 'string' ? result.trim() : ''
-      this.tab.themeColor = raw
-      if (raw !== '') {
-        // normalize 后落缓存
-        ThemeColorCache.getInstance().put(this.tab.url, raw)
-      }
-      this.onPageThemeColor()
-    }).catch(() => {
-      if (this.tab.readerActive || this.tab.readerDocumentVersion !== documentVersion) {
-        return
-      }
-      this.tab.themeColor = ''
-      this.onPageThemeColor()
-    })
+    }, 200)
   }
 
   // 每个文档只安装一次。上下文菜单允许一次复制，询问时使用实际文档域名。

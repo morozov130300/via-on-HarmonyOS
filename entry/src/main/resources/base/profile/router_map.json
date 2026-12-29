@@ -6,6 +6,11 @@
       "buildFunction": "BookmarkPageBuilder"
     },
     {
+      "name": "bookmarkEdit",
+      "pageSourceFile": "src/main/ets/view/BookmarkEditPage.ets",
+      "buildFunction": "BookmarkEditPageBuilder"
+    },
+    {
       "name": "history",
       "pageSourceFile": "src/main/ets/view/RecordContainerPage.ets",
       "buildFunction": "HistoryPageBuilder"

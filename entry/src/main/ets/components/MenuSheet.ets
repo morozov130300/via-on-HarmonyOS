@@ -21,7 +21,7 @@ import { probePageIconCache } from '../common/FavIcons'
 import { notifyHomeFavsChanged } from '../common/HomePageDoc'
 import { firstCodePoint } from '../common/HomeStyle'
 import { hostOf } from '../common/SearchEngines'
-import { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
+import { ScanAttempt, ScanOutcome, resolveBookmarkTarget, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { skipsMediaDetection, skipsAdBlocking } from '../common/SiteRules'
 import { launchLink } from '../common/LinkShare'
 import { scriptPatternMatches } from '../common/ScriptMatch'
@@ -1244,7 +1244,6 @@ export struct MenuSheet {
   AddHomeFavDialog() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        // fk（style a0）
         Text(this.ahfEditing ? $r('app.string.edit') : $r('app.string.add_home_fav'))
           .fontSize('16fp')
           .fontWeight(FontWeight.Bold)
@@ -1255,7 +1254,7 @@ export struct MenuSheet {
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
           .margin({ bottom: 6 })
         Row() {
-          // c6 favicon 36dp（x3：缓存 favicon；无缓存 → 无背景纯文字占位，不加灰底）
+          // 无缓存图标时显示无底色的首字占位。
           if (this.ahfFaviconPath !== '') {
             Image(this.ahfFaviconPath)
               .width(36)
@@ -1273,7 +1272,7 @@ export struct MenuSheet {
               .textAlign(TextAlign.Center)
           }
           Column() {
-            // b1 标题输入（style i/j：14sp + drawable/x 顶边框），空值校验失败时抖动
+            // 标题为空时抖动提示。
             TextInput({ text: this.addHomeFavTitle, placeholder: $r('app.string.bookmark_title_hint') })
               .fontSize('14fp')
               .fontColor($r('app.color.fg'))
@@ -1289,7 +1288,6 @@ export struct MenuSheet {
               .onChange((value: string) => {
                 this.addHomeFavTitle = value
               })
-            // b2 地址输入
             TextInput({ text: this.addHomeFavUrl, placeholder: $r('app.string.bookmark_url_hint') })
               .fontSize('14fp')
               .fontColor($r('app.color.fg'))
@@ -1310,7 +1308,6 @@ export struct MenuSheet {
         }
         .width('100%')
         .alignItems(VerticalAlign.Top)
-        // er 取消 + ew 确定（style y）
         Row() {
           Blank()
           UiaDialogButton({
@@ -1487,8 +1484,8 @@ export struct MenuSheet {
       }
       .width(computeDialogWidthVp())
       .constraintSize({ maxHeight: '70%' })
-      // f.xml 根 paddingTop=12 / l.xml 根 paddingTop=6，均无 bottom；
-      // 底距由表单页按钮 padding（style y=16）或列表贴边提供
+      // 表单和文件夹列表使用不同的顶部留白。
+      // 底部留白由按钮提供，列表直接贴底。
       .padding({ top: this.abPage === 0 ? 12 : 6 })
       .backgroundColor($r('app.color.dialog_bg'))
       .borderRadius(18)
@@ -1507,12 +1504,10 @@ export struct MenuSheet {
     })
   }
 
-  // 表单页（layout/f.xml）：fk 标题头 + bo/b1 标题输入 + bp/b2 地址输入 +
-  // f4 文件夹行 + am 主页收藏勾选 + et/er/ew 删除/取消/确定
+  // 书签表单允许修改标题、地址、文件夹和主页收藏选项。
   @Builder
   AbFormPage() {
     Column() {
-      // fk（style a0：bold 16sp paddingV8 marginH16 mb6），编辑=编辑书签/新增=添加书签
       Text(this.abEditing ? $r('app.string.edit_bookmark') : $r('app.string.add_bookmark'))
         .fontSize('16fp')
         .fontWeight(FontWeight.Bold)
@@ -1522,8 +1517,7 @@ export struct MenuSheet {
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
         .margin({ bottom: 6 })
-      // bo/b1（style j + drawable/x：底部 1dp 发丝线 #30808080；f.xml 覆盖 mb=16）：
-      // EditText style i（14sp、fg、hint ae、左对齐），空值校验失败时左右抖动；
+      // 标题为空时抖动提示。
       // 外层用 padding 实现 marginH16（width('100%') + margin 会横向溢出卡片）
       Row() {
         TextInput({ text: this.addBookmarkTitle, placeholder: $r('app.string.bookmark_title_hint') })
@@ -1544,7 +1538,6 @@ export struct MenuSheet {
       .width('100%')
       .padding({ left: 16, right: 16 })
       .margin({ bottom: 16 })
-      // bp/b2
       Row() {
         TextInput({ text: this.addBookmarkUrl, placeholder: $r('app.string.bookmark_url_hint') })
           .fontSize('14fp')
@@ -1564,8 +1557,8 @@ export struct MenuSheet {
       .width('100%')
       .padding({ left: 16, right: 16 })
       .margin({ bottom: 16 })
-      // f4 文件夹行（style z/a1 + drawable/y：同款底部发丝线，触摸无按压态），
-      // 点击进选择文件夹页；空值显示 hint（ae 色），非空显示文件夹名（fg 色）
+      // 点击文件夹行切换到选择页。
+      // 未选择时显示提示，已选择时显示文件夹名。
       Row() {
         Text(this.abFolderName === '' ? $r('app.string.bookmark_folder_hint') : this.abFolderName)
           .fontSize('14fp')
@@ -1586,7 +1579,6 @@ export struct MenuSheet {
       .width('100%')
       .padding({ left: 16, right: 16 })
       .margin({ bottom: 16 })
-      // am 添加到主页收藏（style a3：12sp ae + padding 8 + marginH 16 + mb 12）
       // 整行可点：点文字与点复选框等效（Toggle 自身手势优先，点框不会二次翻转）
       Row() {
         Row() {
@@ -1609,8 +1601,7 @@ export struct MenuSheet {
       .width('100%')
       .padding({ left: 16, right: 16 })
       .margin({ bottom: 12 })
-      // 按钮：et 删除（编辑态，textColor=@color/g 红）居左；er 取消 + ew 确定（style y）居右；
-      // 行无 margin，按钮 padding 16 提供底距（f.xml 根无 bottom padding）
+      // 仅编辑时在左侧显示删除按钮，取消和确定靠右。
       Row() {
         if (this.abEditing) {
           UiaDialogButton({
@@ -1641,13 +1632,12 @@ export struct MenuSheet {
     .width('100%')
   }
 
-  // 文件夹选择页（layout/l.xml）：by 返回 + fk 标题/az 搜索输入 +
-  // cg 搜索图标 + c_ 新建图标（旋转 45°）+ ej 新建面板 + 列表 + ey 空态
+  // 文件夹选择页支持搜索和新建文件夹。
   @Builder
   AbFolderPage() {
     Column() {
       Row() {
-        // by 返回（54x48、padding 13、drawable/p 按压 18dp 圆角灰底）：收面板/搜索并回表单页
+        // 返回时收起搜索和新建面板。
         Row() {
           UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg'),
             iconName: 'ic_back2' })
@@ -1664,7 +1654,7 @@ export struct MenuSheet {
         .onClick(() => {
           this.abBackFromFolderPage()
         })
-        // az 搜索输入（搜索态）替代 fk 标题：16sp 粗体 + style a1 底部发丝线，左对齐
+        // 搜索时用输入框替换标题。
         if (this.abShowSearch) {
           TextInput({ text: this.abFolderSearch, placeholder: $r('app.string.search') })
             .fontSize('16fp')
@@ -1681,7 +1671,6 @@ export struct MenuSheet {
               this.abFolderSearch = value
             })
         } else {
-          // fk 标题（l.xml 覆盖 a0：padding/margin 归零、高对齐 by=48、垂直居中）
           Text($r('app.string.select_folder'))
             .fontSize('16fp')
             .fontWeight(FontWeight.Bold)
@@ -1691,7 +1680,6 @@ export struct MenuSheet {
             .height(48)
             .layoutWeight(1)
         }
-        // cg 搜索图标（48x48、padding 13、drawable/r 按压椭圆灰底）：切换搜索输入显隐
         Row() {
           UiaIcon({ icon: $r('app.media.uia_skin_ic_search'), iconSize: 22, iconColor: $r('app.color.fg'),
             iconName: 'ic_search' })
@@ -1711,7 +1699,7 @@ export struct MenuSheet {
             this.abFolderSearch = ''
           }
         })
-        // c_ 新建图标（48x48、drawable/r 按压椭圆灰底）：面板打开时旋转 45°
+        // 新建面板打开时图标旋转 45 度。
         Row() {
           UiaIcon({
             icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
@@ -1742,7 +1730,6 @@ export struct MenuSheet {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      // ej 新建文件夹面板（高 48、mb 4）：ca 文件夹图标（54x48）+ aw 输入（marginV 4 → 高 40）+ f_ 确定
       if (this.abShowNewFolder) {
         Row() {
           Row() {
@@ -1768,7 +1755,6 @@ export struct MenuSheet {
             .onChange((value: string) => {
               this.abNewFolderName = value
             })
-          // f_ 确定（14sp ?attr/a8 蓝、padding 12、minWidth 54、高 48、drawable/p 按压反馈）
           Row() {
             Text($r('app.string.confirm'))
               .fontSize('14fp')
@@ -1805,7 +1791,6 @@ export struct MenuSheet {
       .attributeModifier(this.foldersStretch)
       .width('100%')
       .layoutWeight(1)
-      // ey 空态（空空如也…：16sp ae 色，centerInParent）
       if (this.abVisibleRows().length === 0) {
         Text($r('app.string.empty_downloads'))
           .fontSize('16fp')
@@ -2756,7 +2741,7 @@ export struct MenuSheet {
     this.abCollapsed = next
   }
 
-  // 可见行：搜索态扁平过滤（c0.b），树态根目录 + 递归跳过折叠后代
+  // 搜索时平铺匹配项，树形展示时跳过折叠的后代。
   private abVisibleRows(): AbFolderRow[] {
     const rows: AbFolderRow[] = []
     const search = this.abFolderSearch.trim().toLowerCase()
@@ -2793,7 +2778,7 @@ export struct MenuSheet {
     this.abPage = 0
   }
 
-  // 返回（by）：收面板/搜索并回表单页
+  // 返回表单时收起面板和搜索框。
   private abBackFromFolderPage(): void {
     if (this.abShowSearch) {
       this.abShowSearch = false
@@ -2808,7 +2793,7 @@ export struct MenuSheet {
     this.abPage = 0
   }
 
-  // 新建文件夹（ej 面板 f_ 确定）：父级=当前选中文件夹，成功后选中新夹并回表单页
+  // 在选中的父目录内新建文件夹，成功后选中新文件夹并返回表单。
   private abCreateFolder(): void {
     const name = this.abNewFolderName.trim()
     if (name === '') {
@@ -2907,7 +2892,7 @@ export struct MenuSheet {
       this.abShakeUrl()
       return
     }
-    const normalizedUrl = resolveScanTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
+    const normalizedUrl = resolveBookmarkTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
     const db = BrowserDb.getInstance()
     const persist: Promise<void> = this.abEditing
       ? db.updateBookmarkWithFolder(this.abBookmarkId, title, normalizedUrl, this.abFolderId)
@@ -3200,7 +3185,7 @@ export struct MenuSheet {
     this.onClose()
   }
 
-  // 标记广告：非 http(s) 提示（dc），随后注入选择器
+  // 标记广告仅适用于网页地址。
   private markAd(): void {
     const tab = this.tabStore.current()
     if (skipsAdBlocking(hostOf(tab.url))) {
@@ -3287,7 +3272,7 @@ export struct MenuSheet {
     })
   }
 
-  // 其它应用打开：隐式 Want，失败 toast p5
+  // 使用隐式 Want 打开其他应用，失败时显示提示。
   private openWith(): void {
     const tab = this.tabStore.current()
     if (tab.isHomePage()) {
@@ -3349,7 +3334,7 @@ export struct MenuSheet {
     const db = BrowserDb.getInstance()
     db.listHomeFavs().then((items) => {
       // 主页收藏为独立表（与书签分开）；目标地址与其他入库口同源规范化
-      const target = resolveScanTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
+      const target = resolveBookmarkTarget(url, this.settings.engineKey, this.settings.activeEngineTemplate())
       db.addHomeFav(title, target, '', items.length).then(() => {
         notifyHomeFavsChanged()
         this.showAddHomeFavDialog = false

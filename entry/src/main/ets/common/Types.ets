@@ -92,7 +92,8 @@ export class TabItem {
   @Trace readerDocumentVersion: number = 0
   // 标签捕获的站点图标
   @Trace icon: image.PixelMap | null
-  // 网页 meta theme-color，用于工具栏/地址栏配色自适应
+  @Trace iconHost: string = ''
+  // 当前文档的站点采样色或阅读底色。空串表示使用默认底色。
   @Trace themeColor: string = ''
   // 新建窗口（window.open/onWindowNew 建出）的待定标签 url 为空，不代表主页——
   // 目标页落定前不呈现主页覆盖层（否则闪主页）。

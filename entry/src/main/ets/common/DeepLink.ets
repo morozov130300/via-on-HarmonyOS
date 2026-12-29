@@ -99,12 +99,15 @@ export function isStrictHttp(url: string): boolean {
   return url.length > 7 && url.substring(0, 8).toLowerCase() === 'https://'
 }
 
-// 长度 > 10 且前 11 字符忽略大小写为 "javascript:"
+const JS_SCHEME = 'javascript:'
+
 export function isJavaScriptUrl(url: string): boolean {
-  if (url.length <= 10) {
-    return false
-  }
-  return url.substring(0, 11).toLowerCase() === 'javascript:'
+  return url.substring(0, JS_SCHEME.length).toLowerCase() === JS_SCHEME
+}
+
+// 书签和收藏只统一协议名大小写，保留脚本内的空格、标点和转义。
+export function normalizeBookmarkletUrl(url: string): string | undefined {
+  return isJavaScriptUrl(url) ? JS_SCHEME + url.substring(JS_SCHEME.length) : undefined
 }
 
 // 取 q 参数值并解码

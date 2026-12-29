@@ -14,7 +14,7 @@ function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 }
 
-test('public license overlay and fail-closed behavior', () => {
+test('public messages, filtered snapshots, license overlay and fail-closed behavior', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-sync-test-'))
   try {
     const remote = path.join(root, 'public.git')
@@ -29,6 +29,11 @@ test('public license overlay and fail-closed behavior', () => {
       const file = path.join(repo, name)
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(file, value)
+    }
+    function commitFile(name, value, message) {
+      write(name, value)
+      git(repo, 'add', '.')
+      git(repo, 'commit', '-m', message)
     }
     write('README.md', '# Project\n')
     write('entry/oh-package.json5', '{"license":"", "name":"test"}\n')
@@ -48,22 +53,23 @@ test('public license overlay and fail-closed behavior', () => {
     git(repo, 'commit', '-m', 'initial')
     git(repo, 'push', remote, 'main')
     fs.unlinkSync(path.join(repo, 'LICENSE'))
-    write('README.md', '# Project\n\nPrivate update.\n')
-    git(repo, 'add', '.')
-    git(repo, 'commit', '-m', 'private update')
+    const first = 'feat: 完善搜索与收藏\n\n1. 增加搜索建议\n2. 优化列表显示'
+    commitFile('README.md', '# Project\n\nPrivate update.\n', first)
     const testScript = path.join(root, 'sync.js')
     fs.writeFileSync(testScript, script.replace(/fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0/, hash))
-    const run = (target = remote) => spawnSync(process.execPath, [testScript], {
-      cwd: repo, encoding: 'utf8', env: { ...process.env, PUBLIC_SYNC_REMOTE: target, PUBLIC_SYNC_SOURCE: 'main' }
+    const run = (target = remote, before = '') => spawnSync(process.execPath, [testScript], {
+      cwd: repo, encoding: 'utf8', env: {
+        ...process.env, PUBLIC_SYNC_REMOTE: target, PUBLIC_SYNC_SOURCE: 'main',
+        PUBLIC_SYNC_BEFORE: before, GITHUB_REPOSITORY: 'example/internal'
+      }
     })
+    const publicMessage = () => git(remote, 'log', '-1', '--format=%B', 'main')
     const initial = run()
     assert.equal(initial.status, 0, initial.stderr)
     assert.match(git(remote, 'show', 'main:README.md'), /Private update\.[\s\S]*GPL-3\.0-or-later/)
     assert.equal(JSON.parse(git(remote, 'show', 'main:entry/oh-package.json5')).license, 'GPL-3.0-or-later')
     assert.equal(git(remote, 'show', 'main:LICENSE'), fixture.trim())
-    const publicCommitMessage = git(remote, 'log', '-1', '--format=%s%n%b', 'main')
-    assert.doesNotMatch(publicCommitMessage, /反编译|原版|私有主仓库|private repository/i)
-    assert.equal(publicCommitMessage, 'chore(sync): 更新公开仓库内容')
+    assert.equal(publicMessage(), first)
     assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', ...decompiledDirs, 'via_v7.5.0_cn.apk', 'via_v7.6.1_cn.apk', '.config/gh/config.yml', '.config/gh/hosts.yml', '.local/state/gh/device-id', '.local/state/gh/refresh.lock'), '')
     for (const dir of decompiledDirs) {
       assert.equal(fs.existsSync(path.join(repo, dir, 'sources', 'example.java')), true)
@@ -74,6 +80,32 @@ test('public license overlay and fail-closed behavior', () => {
     assert.equal(fs.existsSync(path.join(repo, '.config/gh/hosts.yml')), true)
     assert.equal(fs.existsSync(path.join(repo, '.local/state/gh/device-id')), true)
     assert.equal(fs.existsSync(path.join(repo, '.local/state/gh/refresh.lock')), true)
+    const before = git(repo, 'rev-parse', 'main')
+    const older = 'fix: 修复设置页返回手势'
+    commitFile('settings.txt', '1', older)
+    commitFile('signing/local.txt', '1', 'chore: 不应出现在公开日志中')
+    const latest = 'feat(widget): 调整卡片尺寸\n\n支持四档尺寸'
+    commitFile('widget.txt', '1', [
+      latest, '同步自私有主仓库 ' + before.slice(0, 7), '原版反编译资料', 'private repository',
+      '参考 ' + before, '更新 .env', 'example/internal#1', 'token=example',
+      'API Key：example', '导入 test.p12', '路径 C:\\local\\test', '地址 192.0.2.1',
+      'Co-authored-by: Test <test@example.invalid>', '[skip ci]', '保留多行说明'
+    ].join('\n'))
+    commitFile('.config/gh/hosts.yml', '2', 'chore: 更新本地配置')
+    const batch = run(remote, before)
+    assert.equal(batch.status, 0, batch.stderr)
+    assert.equal(publicMessage(), latest + '\n保留多行说明\n\n' + older)
+    const previous = git(remote, 'rev-parse', 'main')
+    const privateBase = git(repo, 'rev-parse', 'main')
+    commitFile('AGENTS.md', '1', 'docs: 修改规则')
+    assert.equal(run(remote, privateBase).status, 0)
+    assert.equal(git(remote, 'rev-parse', 'main'), previous)
+    commitFile('widget.txt', '2', 'chore: 更新私有仓库\n\n不公开该段正文')
+    assert.equal(run(remote, '0'.repeat(40)).status, 0)
+    assert.equal(publicMessage(), 'chore(sync): 更新公开仓库内容')
+    commitFile('widget.txt', '3', 'fix: 调整布局\n\n保留空行\n\n保留 $HOME 和 EOF')
+    assert.equal(run(remote, previous).status, 0)
+    assert.equal(publicMessage(), 'fix: 调整布局\n\n保留空行\n\n保留 $HOME 和 EOF')
     const parent = git(remote, 'rev-parse', 'main')
     assert.equal(run().status, 0)
     assert.equal(git(remote, 'rev-parse', 'main'), parent)

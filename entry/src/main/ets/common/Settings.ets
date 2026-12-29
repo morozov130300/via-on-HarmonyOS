@@ -1,7 +1,7 @@
 import { preferences } from '@kit.ArkData'
 import { homeImageColor, StartupWallpaper } from './HomeImageColor'
-import { hexByte } from './ColorHex'
 import { SSL_SUPPORTED_MASK } from './SslWhitelist'
+import { applyCookiePolicy } from './WebCookie'
 import { pendingEntryUrls } from './EntryUrl'
 import { window } from '@kit.ArkUI'
 import { ConfigurationConstant, common } from '@kit.AbilityKit'
@@ -551,6 +551,7 @@ export class AppSettings {
       // 网站设定全局态（webflag 位默认见字段注释）
       this.cookiesEnabled = fields.readBoolean('cookiesEnabled', true)
       this.cookiesBlockThirdParty = fields.readBoolean('cookiesBlockThirdParty', false)
+      applyCookiePolicy(this.cookiesEnabled, this.cookiesBlockThirdParty)
       this.popupAskFirst = fields.readBoolean('popupAskFirst', false)
       this.clipboardState = fields.readNumber('clipboardState', 1)
       this.openAppState = fields.readNumber('openAppState', 3)
@@ -622,7 +623,7 @@ export class AppSettings {
       this.readerCustomCss = fields.readString('readerCustomCss', '')
       this.appLayout = fields.readNumber('appLayout', 0)
       this.toolbarAutoHide = fields.readNumber('toolbarAutoHide', 0)
-      this.tabBarEnabled = fields.readBoolean('tabBarEnabled', false)
+      this.tabBarEnabled = this.supportsTabBar() && fields.readBoolean('tabBarEnabled', false)
       this.searchToolbarEnabled = fields.readBoolean('searchToolbarEnabled', true)
       // searchtoolbarorder/searchtoolbardisabled：引擎 int id 逗号串（如 "-1,-10"）；
       // 旧版存引擎 key（'baidu'/'custom:0'）时迁移为 id 串（'custom:<下标>'→下标+1）
@@ -860,29 +861,6 @@ export class AppSettings {
     this.flushKey('nightMode2', this.nightMode2)
     this.applyAppTheme()
     return target === systemDark
-  }
-
-  // 夜间模式对主页自设背景色叠加黑色滤镜后用于工具栏/窗口背景
-  // 遮罩 alpha 取背景亮度对应的下限（128 或 64）和遮罩强度百分比乘 255 的较大值。
-  nightBlend(hexColor: string): string {
-    if (!this.isNightActive()) {
-      return hexColor
-    }
-    let hex = hexColor.replace('#', '')
-    if (hex.length === 8) {
-      hex = hex.substring(2)
-    }
-    if (hex.length !== 6) {
-      return hexColor
-    }
-    const r = parseInt(hex.substring(0, 2), 16)
-    const g = parseInt(hex.substring(2, 4), 16)
-    const b = parseInt(hex.substring(4, 6), 16)
-    const lum = r * 0.299 + g * 0.587 + b * 0.114
-    const dimAlpha = Math.round(this.homeBgOpacity * 2.55)
-    const alpha = Math.max(lum >= 192 ? 128 : 64, dimAlpha) / 255
-    const mix = (c: number): number => Math.round(c * (1 - alpha))
-    return `#${hexByte(mix(r))}${hexByte(mix(g))}${hexByte(mix(b))}`
   }
 
   applyAppTheme(): void {
@@ -1452,6 +1430,13 @@ export class AppSettings {
   setAppLayout(layout: number): void {
     this.appLayout = layout
     this.flushKey('appLayout', layout)
+    if (this.tabBarEnabled && !this.supportsTabBar()) {
+      this.setTabBarEnabled(false)
+    }
+  }
+
+  supportsTabBar(): boolean {
+    return this.appLayout === 1 || this.appLayout === 2
   }
 
   setToolbarAutoHide(mode: number): void {
@@ -1779,12 +1764,14 @@ export class AppSettings {
   // Cookies bit8192
   setCookiesEnabled(on: boolean): void {
     this.cookiesEnabled = on
+    applyCookiePolicy(on, this.cookiesBlockThirdParty)
     this.flushKey('cookiesEnabled', on)
   }
 
   // bit16384 清位 = 拦截第三方（置位 = 允许第三方）
   setCookiesBlockThirdParty(on: boolean): void {
     this.cookiesBlockThirdParty = on
+    applyCookiePolicy(this.cookiesEnabled, on)
     this.flushKey('cookiesBlockThirdParty', on)
   }
 
