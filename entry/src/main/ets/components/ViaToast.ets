@@ -45,7 +45,11 @@ struct ViaToastBubble {
       })
     }
     .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.End)
+    .padding({ bottom: 120 })
     .alignItems(HorizontalAlign.Center)
+    .hitTestBehavior(HitTestMode.None)
   }
 }
 
@@ -60,11 +64,13 @@ let toastHideTimer: number = -1
 let toastCloseTimer: number = -1
 
 function closeToastContent(ui: UIContext, content: ComponentContent<ViaToastRuntime>): void {
-  ui.getPromptAction().closeCustomDialog(content).then((): void => {
+  try {
+    ui.getOverlayManager().removeComponentContent(content)
+  } catch {
+    // 窗口销毁后无需再移除浮层。
+  } finally {
     content.dispose()
-  }).catch((_error: BusinessError): void => {
-    content.dispose()
-  })
+  }
 }
 
 function disposeCurrentToast(ui: UIContext): void {
@@ -129,19 +135,16 @@ export function showViaToast(ui: UIContext, message: ResourceStr, icon: Resource
   )
   toastContent = content
   toastRuntime = rt
-  ui.getPromptAction().openCustomDialog(content, {
-    isModal: false,
-    autoCancel: false,
-    alignment: DialogAlignment.Bottom,
-    offset: { dx: 0, dy: -120 }
-  }).catch((error: BusinessError): void => {
-    if (toastContent === content) {
-      toastContent = null
-      toastRuntime = null
-    }
+  // 普通浮层不接管返回键，提示期间的下一次返回仍交给当前页面。
+  try {
+    ui.getOverlayManager().addComponentContent(content)
+  } catch (error) {
+    toastContent = null
+    toastRuntime = null
     content.dispose()
-    console.error(`open toast failed: ${error.message}`)
-  })
+    console.error(`open toast failed: ${(error as BusinessError).message}`)
+    return
+  }
   toastHideTimer = setTimeout((): void => {
     hideViaToast(ui)
   }, duration)

@@ -153,7 +153,7 @@ function bookmarkParam(text: string, marker: string, decode: boolean): string {
 
 // 取 URL 扩展名（忽略大小写）。
 // 从串尾反向扫：'#'/'?' 收缩右界、'.' 记录起点、'/' 截断。
-function urlExtension(url: string): string {
+export function urlExtension(url: string): string {
   let right: number = url.length
   let dotIndex: number = -1
   let i: number = url.length - 1

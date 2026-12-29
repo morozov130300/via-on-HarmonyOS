@@ -24,6 +24,7 @@ import lazy { TabWeb } from '../components/TabWeb'
 import lazy { HomeFavHost } from '../components/HomeFavHost'
 import { HomeDocSource } from '../common/HomePageDoc'
 import { startupRenderer } from '../common/StartupRenderer'
+import { clearBrowsingData } from '../common/BrowsingData'
 import { ContextMenuPopup, ContextMenuState } from '../components/ContextMenuPopup'
 import { parseHomeCss } from '../common/HomeCss'
 import { AddressBar } from '../components/AddressBar'
@@ -90,8 +91,6 @@ const PROGRESS_GRADIENT: LinearGradient = {
 }
 const EXTERNAL_LINK_EVENT_ID = 10002
 const OPEN_DOWNLOADS_EVENT_ID = 10003
-// 双击返回显式退出；退出清除仅在显式退出时执行
-const EXIT_CLEAR_EVENT_ID = 10005
 
 // 保存网页降级序列化：canvas 转 img data URL（跨域污染 catch 跳过）+ outerHTML
 const SAVE_PAGE_SERIALIZE_JS: string =
@@ -190,7 +189,7 @@ struct Index {
   private aiOpenRequest: number = 0
   @Local showMediaList: boolean = false
   @Local mediaList: string[] = []
-  @Local exitHintTime: number = 0
+  private exitHintTime: number = -1
   // 游戏模式双击返回退出计时
   private gameModeBackTime: number = -1
   private readerActions: Map<number, number> = new Map()
@@ -986,6 +985,8 @@ struct Index {
     this.downloads.register(context)
     // blob: 下载分片接收通道
     BlobDownloader.getInstance().register(context as common.UIAbilityContext)
+    // 设置加载完成后清理，确保恢复标签和处理外链前已移除上次会话的数据。
+    await clearBrowsingData(context, this.settings.clearOnExit, true)
     await this.tabStore.init(this.settings)
     const firstTab = this.tabStore.current()
     if (startupHome && firstTab && firstTab.isHomePage() && !firstTab.pendingWindow) {
@@ -1049,6 +1050,10 @@ struct Index {
       } else if (entry.customTab && !this.settings.disableCustomTabs) {
         this.openCustomTab(entry.url, entry.customTab)
       } else {
+        // 文件管理连续打开文件时，让新文档显示在前台，避免被上一次的 PDF 等页面遮挡。
+        if (entry.url.startsWith('file://') && this.mainNavStack.size() > 0) {
+          this.mainNavStack.clear(false)
+        }
         this.openExternalLink(entry.url)
       }
     }
@@ -1385,7 +1390,7 @@ struct Index {
     // 游戏模式：1500ms 内双击退出，首次提示「再按一次返回键退出游戏模式」，第二次关闭
     if (this.settings.gameMode) {
       const now = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP)
-      if (this.gameModeBackTime >= 0 && now - this.gameModeBackTime <= 1500) {
+      if (this.gameModeBackTime >= 0 && now - this.gameModeBackTime <= EXIT_INTERVAL) {
         this.setGameMode(false)
       } else {
         this.gameModeBackTime = now
@@ -1415,15 +1420,24 @@ struct Index {
       this.tabStore.closeTab(this.tabStore.currentIndex)
       return true
     }
-    const now = Date.now()
-    if (now - this.exitHintTime < EXIT_INTERVAL) {
-      // 双击返回显式退出 → 执行退出清除
-      emitter.emit({ eventId: EXIT_CLEAR_EVENT_ID }, { data: {} })
-      return false
+    const now = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP)
+    if (this.exitHintTime >= 0 && now - this.exitHintTime <= EXIT_INTERVAL) {
+      this.exitApp()
+      return true
     }
     this.exitHintTime = now
     showViaToast(this.getUIContext(), $r('app.string.press_back_again_exit'), $r('app.media.uia_ic_exit'))
     return true
+  }
+
+  private exitApp(): void {
+    this.exitHintTime = -1
+    this.tabStore.snapshot(this.settings)
+    this.settings.persistAdBlockTotal()
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    context.terminateSelf().catch((error: BusinessError): void => {
+      console.error(`exit application failed: ${error.code}`)
+    })
   }
 
   // ===== PC 键盘快捷键 =====
@@ -3407,6 +3421,7 @@ struct Index {
       }
       if (this.showMenu) {
         MenuSheet({
+          onExit: (): void => this.exitApp(),
           onClose: () => {
             this.showMenu = false
           },

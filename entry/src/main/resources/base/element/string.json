@@ -297,6 +297,30 @@
       "value": "清除数据"
     },
     {
+      "name": "clear_web_cache",
+      "value": "缓存"
+    },
+    {
+      "name": "clear_form_data",
+      "value": "表单数据"
+    },
+    {
+      "name": "clear_web_storage",
+      "value": "网页存储"
+    },
+    {
+      "name": "clear_cookies",
+      "value": "Cookies (登录状态)"
+    },
+    {
+      "name": "clear_app_cache",
+      "value": "应用缓存"
+    },
+    {
+      "name": "clear_form_unavailable",
+      "value": "当前系统不支持清除表单数据"
+    },
+    {
       "name": "read_aloud",
       "value": "朗读"
     },

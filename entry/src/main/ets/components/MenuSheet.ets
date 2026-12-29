@@ -10,7 +10,6 @@ import { productViewManager } from '@kit.AppGalleryKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { common2D, drawing } from '@kit.ArkGraphics2D'
-import { webview } from '@kit.ArkWeb'
 import { http } from '@kit.NetworkKit'
 import { window, display } from '@kit.ArkUI'
 import { AppSettings, applyOrientationSetting } from '../common/Settings'
@@ -35,14 +34,11 @@ import { computeDialogWidthVp } from './UiaDialogCard'
 import { UiInsets, applyStatusBarVisible } from '../common/Immersive'
 import { UiaDialogButton } from './UiaDialogButton'
 import { ViaStandardDialog, ViaStandardDialogAction, dialogActions, dialogSelectionItems } from './ViaStandardDialog'
-import { clearDataChecks, clearDataItems, clearDataMask } from './ClearDataOptions'
+import { clearDataChecks, clearDataItems, confirmClearData } from './ClearDataOptions'
 import { showViaToast } from './ViaToast'
 import { dialogTransition, menuTransition, menuTransitionTop, dimTransition, BEZIER_0202_CURVE } from '../common/Transitions'
 import { ViewSource } from '../common/ViewSource'
 import { TAB_BOUNCE_EVENT_ID } from './Toolbar'
-import { clearAllCache } from '../common/DiskCleaner'
-import { sslSession } from '../common/SslWhitelist'
-import { pruneScriptCaches } from '../common/GmRuntime'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
 
 // 添加/编辑书签弹窗「选择文件夹」页列表行
@@ -85,6 +81,7 @@ export struct MenuSheet {
   private readonly uaStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   private readonly foldersStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   @Event onClose: () => void = () => {}
+  @Event onExit: () => void = () => {}
   @Event onOpenHarmonyScan: () => void = () => {}
   @Event onOpenPage: (page: string) => void = (page: string) => {}
   // 保留给 Index 的既有接线（Index 侧仍传入）。选中书签当前标签存在时
@@ -985,7 +982,7 @@ export struct MenuSheet {
         actions: dialogActions((): void => {
           this.showClearDataDialog = false
         }, (): void => {
-          this.applyClearData()
+          confirmClearData(this.getUIContext(), this.clearDataSelection, false)
           this.showClearDataDialog = false
           this.onClose()
         })
@@ -1865,55 +1862,6 @@ export struct MenuSheet {
     })
   }
 
-  private applyClearData(): void {
-    const selected = this.clearDataSelection
-    // 缓存（Http 缓存 + 内核缓存目录 + 脚本资源白名单）
-    if (selected[0]) {
-      sslSession.clear()
-      try {
-        webview.WebviewController.removeAllCache(true)
-      } catch (error) {
-        console.error('clear web cache failed')
-      }
-      clearAllCache(this.getUIContext().getHostContext())
-      const ctx = this.getUIContext().getHostContext()
-      if (ctx !== undefined) {
-        pruneScriptCaches(ctx)
-      }
-    }
-    // 历史
-    if (selected[1]) {
-      BrowserDb.getInstance().clearHistory().catch((error: BusinessError) => {
-        console.error(`clear history failed: ${error.message}`)
-      })
-      this.settings.clearSearchHistory()
-    }
-    // 关闭的标签页
-    if (selected[2]) {
-      AppStorage.setOrCreate('uia_undo_close_url', '')
-    }
-    // 网页存储
-    if (selected[3]) {
-      try {
-        webview.WebStorage.deleteAllData()
-      } catch (error) {
-        console.error('clear web storage failed')
-      }
-    }
-    // Cookies (登录状态)
-    if (selected[4]) {
-      webview.WebCookieManager.clearAllCookies().catch((error: BusinessError) => {
-        console.error(`clear cookies failed: ${error.message}`)
-      })
-    }
-    // 应用缓存
-    if (selected[5]) {
-      clearAllCache(this.getUIContext().getHostContext())
-    }
-    this.settings.setClearData2(clearDataMask(this.settings.clearData2, selected))
-    showViaToastOptions(this.getUIContext(), { message: $r('app.string.cleared')})
-  }
-
   private menuAction(id: string): void {
     switch (id) {
       case 'bookmarks':
@@ -2191,7 +2139,7 @@ export struct MenuSheet {
       // 退出应用键 contentDescription「退出」
       .accessibilityText($r('app.string.orig_i9'))
       .onClick(() => {
-        this.exitApp()
+        this.onExit()
       })
 
       Column() {
@@ -3096,13 +3044,6 @@ export struct MenuSheet {
   private exitIncognito(close: boolean): void {
     this.tabStore.exitIncognitoSession(close)
     showViaToast(this.getUIContext(), $r('app.string.exit_incognito'), $r('app.media.uia_menu_exit_incognito'))
-  }
-
-  private exitApp(): void {
-    this.tabStore.snapshot(this.settings)
-    this.settings.persistAdBlockTotal()
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    context.terminateSelf()
   }
 
   // 夜间模式：点击切换，进入跟随态时 toast「跟随系统暗模式已启用」

@@ -3,27 +3,22 @@ import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo, fileShare, picker } from '@kit.CoreFileKit'
-import { webview } from '@kit.ArkWeb'
 import { AppSettings, applyOrientationSetting } from '../common/Settings'
 import { baseNameOrPath, decodeUriPart } from '../common/FileName'
 import { common, Want } from '@kit.AbilityKit'
-import { BrowserDb } from '../common/Database'
 import { BackupManager } from '../common/Backup'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
-import { ViaStandardDialog, ViaStandardDialogAction, ViaDialogInput, dialogActions } from '../components/ViaStandardDialog'
-import { clearDataChecks, clearDataItems, clearDataMask } from '../components/ClearDataOptions'
-import { clearAllCache } from '../common/DiskCleaner'
-import { sslSession } from '../common/SslWhitelist'
-import { pruneScriptCaches } from '../common/GmRuntime'
+import { ViaStandardDialog, ViaStandardDialogAction, ViaDialogInput, dialogActions,
+  dialogSelectionItems } from '../components/ViaStandardDialog'
+import { clearDataChecks, clearDataItems, confirmClearData } from '../components/ClearDataOptions'
 
 @ComponentV2
 export struct SettingsGeneralPage {
   private settings: AppSettings = AppSettings.getInstance()
-  private db: BrowserDb = BrowserDb.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
@@ -39,7 +34,6 @@ export struct SettingsGeneralPage {
 
   private scroller: Scroller = new Scroller()
   private readonly edgeStretch: EdgeStretch = new EdgeStretch(this.getUIContext(), { scroller: this.scroller })
-  private readonly exportStretch: EdgeStretch = new EdgeStretch(this.getUIContext())
   // 搜索定位高亮（页级 overlay，SettingsSearchLocator 触发）
   @Local hlX: number = 0
   @Local hlY: number = 0
@@ -453,7 +447,7 @@ export struct SettingsGeneralPage {
       items: clearDataItems(this.clearOnExitChecks),
       selectable: true,
       actions: dialogActions((): void => this.closeClearOnExitDialog(), (): void => {
-        this.settings.setClearOnExit(clearDataMask(this.settings.clearOnExit, this.clearOnExitChecks))
+        confirmClearData(this.getUIContext(), this.clearOnExitChecks, true)
         this.closeClearOnExitDialog()
       })
     })
@@ -603,7 +597,7 @@ export struct SettingsGeneralPage {
     ['书签', '主页收藏', '历史', '关闭的标签页', '设置', '保存的密码']
   private static readonly EXPORT_BITS: number[] = [2, 4, 8, 16, 1, 32]
 
-  private exportSelection: boolean[] = [true, true, true, true, true, false]
+  @Local exportSelection: boolean[] = []
   private exportDialogId: number = -1
   // 导出密码弹窗（hb/c4.F4）
   private pendingExportFlags: number = 0
@@ -768,67 +762,15 @@ export struct SettingsGeneralPage {
   }
 
   @Builder
-  ExportDataItem(label: string, index: number) {
-    // 复选列表项：padH 16 + 复选框(padV 12, padLeft 12, drawablePadding 24, 14sp 文字)；
-    // 复选框 16dp 圆，未选中 2dp 描边，选中实心 accent
-    Row({ space: 24 }) {
-      Circle({ width: 16, height: 16 })
-        .fill(this.exportSelection[index] ? $r('app.color.accent') : Color.Transparent)
-        .stroke(this.exportSelection[index] ? Color.Transparent : $r('app.color.dialog_border'))
-        .strokeWidth(2)
-      Text(label)
-        .fontSize(14)
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .onClick(() => {
-      this.exportSelection[index] = !this.exportSelection[index]
-    })
-  }
-
-  // 导出数据弹窗：标题 + 六项多选 + 取消/确定
-  // 布局：Space12 + 标题(16sp bold/边距16/底距6) + 复选列表 +
-  // Space12 + 按钮行(取消/确定，14sp accent/pad16/minWidth56) + Space12；
-  // 卡片：圆角 18dp、纯白/深色底、1dp 描边；遮罩 0.4
-  @Builder
   ExportDataDialog() {
     ViaStandardDialog({
       title: $r('app.string.orig_f7'),
-      actions: this.exportDialogActions(),
-      selectable: true
-    }) {
-      Scroll(this.exportStretch.scroller) {
-        Column() {
-          ForEach(SettingsGeneralPage.EXPORT_ITEMS, (label: string, index: number) => {
-            this.ExportDataItem(label, index)
-          }, (label: string) => label)
-        }
-      }
-      .attributeModifier(this.exportStretch)
-      .width('100%')
-      .constraintSize({ maxHeight: 384 })
-    }
-  }
-
-  private exportDialogActions(): ViaStandardDialogAction[] {
-    const actions: ViaStandardDialogAction[] = []
-    const cancel = new ViaStandardDialogAction()
-    cancel.label = $r('app.string.cancel')
-    cancel.action = (): void => {
-      this.closeExportDialog()
-    }
-    actions.push(cancel)
-    const confirm = new ViaStandardDialogAction()
-    confirm.label = $r('app.string.confirm')
-    confirm.action = (): void => {
-      this.confirmExport()
-    }
-    actions.push(confirm)
-    return actions
+      items: dialogSelectionItems(SettingsGeneralPage.EXPORT_ITEMS, this.exportSelection, (index: number): void => {
+        this.exportSelection[index] = !this.exportSelection[index]
+      }),
+      selectable: true,
+      actions: dialogActions((): void => this.closeExportDialog(), (): void => this.confirmExport())
+    })
   }
 
   @Builder
@@ -1305,7 +1247,7 @@ export struct SettingsGeneralPage {
       items: clearDataItems(this.clearDataSelection),
       selectable: true,
       actions: dialogActions((): void => this.closeClearDataDialog(), (): void => {
-        this.applyClearData()
+        confirmClearData(this.getUIContext(), this.clearDataSelection, false)
         this.closeClearDataDialog()
       })
     })
@@ -1329,53 +1271,6 @@ export struct SettingsGeneralPage {
           showViaToastOptions(this.getUIContext(), { message: '开启“隐身模式”时不会恢复未关闭标签。'})
         }
       })
-  }
-
-  private applyClearData(): void {
-    const selected = this.clearDataSelection
-    // bit1：Http缓存 + 内核缓存目录 + 脚本资源白名单
-    if (selected[0]) {
-      sslSession.clear()
-      try {
-        webview.WebviewController.removeAllCache(true)
-      } catch (error) {
-        console.error('clear web cache failed')
-      }
-      clearAllCache(this.getUIContext().getHostContext())
-      const ctx = this.getUIContext().getHostContext()
-      if (ctx !== undefined) {
-        pruneScriptCaches(ctx)
-      }
-    }
-    if (selected[1]) {
-      this.db.clearHistory().catch((error: BusinessError) => {
-        console.error(`clear history failed: ${error.message}`)
-      })
-      this.settings.clearSearchHistory()
-    }
-    if (selected[2]) {
-      AppStorage.setOrCreate('uia_undo_close_url', '')
-    }
-    if (selected[3]) {
-      try {
-        webview.WebStorage.deleteAllData()
-      } catch (error) {
-        console.error('clear web storage failed')
-      }
-    }
-    if (selected[4]) {
-      webview.WebCookieManager.clearAllCookies().catch((error: BusinessError) => {
-        console.error(`clear cookies failed: ${error.message}`)
-      })
-    }
-    if (selected[5]) {
-      clearAllCache(this.getUIContext().getHostContext())
-    }
-    const mask = clearDataMask(this.settings.clearData2, selected)
-    this.settings.setClearData2(mask)
-    if (mask !== 0) {
-      showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_f4')})
-    }
   }
 }
 

@@ -285,6 +285,30 @@
       "value": "Clear data"
     },
     {
+      "name": "clear_web_cache",
+      "value": "Cache"
+    },
+    {
+      "name": "clear_form_data",
+      "value": "Form data"
+    },
+    {
+      "name": "clear_web_storage",
+      "value": "Web storage"
+    },
+    {
+      "name": "clear_cookies",
+      "value": "Cookies (Login status)"
+    },
+    {
+      "name": "clear_app_cache",
+      "value": "App cache"
+    },
+    {
+      "name": "clear_form_unavailable",
+      "value": "This system cannot clear form data"
+    },
+    {
       "name": "read_aloud",
       "value": "Read aloud"
     },

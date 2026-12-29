@@ -6,12 +6,10 @@ import { emitter } from '@kit.BasicServicesKit';
 import { commonEventManager } from '@kit.BasicServicesKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import lazy { systemShare } from '@kit.ShareKit';
-import { preferences } from '@kit.ArkData';
 import { AppSettings } from '../common/Settings';
 import { UIA_CMD_EVENT_ID, isStrictHttp } from '../common/DeepLink';
 import { CustomTabOptions, EntryUrl, pendingEntryUrls } from '../common/EntryUrl'
 import { sslSession } from '../common/SslWhitelist'
-import { BrowserDb } from '../common/Database';
 import { applyImmersiveWindow, applyWindowBackgroundColor } from '../common/Immersive';
 import { systemBarDarkContent } from '../common/ChromeColors';
 import { initReaderContext } from '../common/Reader';
@@ -21,16 +19,10 @@ import { DownloadEngine } from '../common/DownloadEngine';
 import { DownloadNotifier, DL_ACTION_PAUSE, DL_ACTION_RESUME } from '../common/DownloadNotifier';
 import { TabStore } from '../common/TabStore';
 import { ClosedTabsStore } from '../common/ClosedTabsStore';
-import { webview } from '@kit.ArkWeb';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { clearAllCache } from '../common/DiskCleaner';
-import { pruneScriptCaches } from '../common/GmRuntime';
 
 const EXTERNAL_LINK_EVENT_ID = 10002;
 const OPEN_DOWNLOADS_EVENT_ID = 10003;
-// 双击返回显式退出的退出清除事件：仅在显式退出路径触发，
-// onBackground（切后台/回桌面）不执行
-const EXIT_CLEAR_EVENT_ID = 10005;
 
 // NFC 标签发现 action（受理 scheme：http/https/uia，见 isNfcHandledUri）
 const NFC_TAG_FOUND_ACTION = 'ohos.nfc.tag.action.TAG_FOUND';
@@ -102,7 +94,12 @@ function isPreviewableDownloadFile(path: string): boolean {
   return DOWNLOAD_PREVIEWABLE_EXT.indexOf(ext) >= 0
 }
 
-// 深链解析：VIEW uri 直传 + uia:// 内部命令
+// ArkWeb 使用绝对路径。逐段编码，保留路径分隔符，避免文件名中的 #、? 被当成地址参数。
+function localFileUrl(path: string): string {
+  return 'file://' + path.split('/').map((part: string): string => encodeURIComponent(part)).join('/')
+}
+
+// 深链解析：文件打开、外部网址和内部命令共用冷启动与热启动入口。
 function extractEntryUrl(want: Want, ownBundle: string): EntryUrl {
   const params = want.parameters
   if (params !== undefined) {
@@ -121,6 +118,16 @@ function extractEntryUrl(want: Want, ownBundle: string): EntryUrl {
   }
   const uri = want.uri
   if (typeof uri === 'string' && uri !== '') {
+    if (want.action === 'ohos.want.action.viewData' && uri.startsWith('file://') && !uri.startsWith('file:///')) {
+      // 系统负责把文件提供方的 URI 映射为当前应用可访问的路径。
+      try {
+        const path = new fileUri.FileUri(uri).path
+        return { url: path.startsWith('/') ? localFileUrl(path) : '' }
+      } catch {
+        Logger.error('EntryAbility', 'Invalid file URI')
+        return { url: '' }
+      }
+    }
     // uia:// 内部命令协议，不是网页 URL。
     // via:// 深链（清单仍声明 scheme via）同样按内部命令处理，归一到 uia:// 通道。
     if (uri.startsWith('uia://') || uri.startsWith('via://')) {
@@ -184,15 +191,6 @@ export default class EntryAbility extends UIAbility {
     }
     // ACTION_SEND text/plain 分享接收
     this.handleSharedText(want, true)
-    // 退出清除的执行时机是「页面创建/每次启动」，不是退出时；故本端在
-    // onWindowStageCreate → setupWindow 之后执行（见下方 onWindowStageCreate）。
-    // Index 双击返回的 emit 保留为超集：多清一次无副作用（applyClearOnExit 内
-    // 缓存位带 lastcleantime 5 天兜底，重复调用不会重复清历史/存储）。
-    emitter.on({ eventId: EXIT_CLEAR_EVENT_ID }, () => {
-      sslSession.clear()
-      this.persistTabsAndMarkClean()
-      this.applyClearOnExit();
-    });
     if (!this.openDownloadedFileFromWant(want)) {
       if (want.parameters?.['uiaOpenPage'] === 'downloads') {
         // 冷启动时 Index 尚未订阅 emitter，用 AppStorage 标志兜底
@@ -283,7 +281,7 @@ export default class EntryAbility extends UIAbility {
     if (!exists || !isPreviewableDownloadFile(path)) {
       return false
     }
-    TabStore.getInstance().newTabAt(fileUri.getUriFromPath(path), false)
+    TabStore.getInstance().newTabAt(localFileUrl(path), false)
     return true
   }
 
@@ -415,9 +413,6 @@ export default class EntryAbility extends UIAbility {
       }
       Logger.info('testTag', 'Succeeded in loading the content.');
       this.setupWindow(windowStage);
-      // 退出时清除数据在「启动时」执行。放在 loadContent 成功后，确保 Web 缓存/Cookie
-      // 子系统已就绪（removeAllCache 需要 Web 内核已初始化）。
-      this.applyClearOnExit();
     });
 
     // 应用主题由 AppSettings 按手动模式/跟随系统状态统一设置，避免启动时再强制覆写系统模式。
@@ -501,74 +496,5 @@ export default class EntryAbility extends UIAbility {
         Logger.error('testTag', 'unregisterForegroundDispatch failed. Cause:', JSON.stringify(err));
       }
     }
-  }
-
-  // 退出清除（clearOnExit 位掩码）：
-  // [1 缓存,2 表单数据,4 历史,64 关闭的标签页,8 网页存储,16 Cookies,32 应用缓存]；
-  // 缓存位 1 勾选、或距 lastcleantime ≥432000000ms 时清缓存并更新 lastcleantime
-  // （键 lastcleantime，默认当前时间）
-  private applyClearOnExit(): void {
-    preferences.getPreferences(this.context, 'uia_settings').then(async (store: preferences.Preferences): Promise<void> => {
-      try {
-        const settings = AppSettings.getInstance();
-        const mask = settings.clearOnExit;
-        const now = Date.now();
-        let lastCleanTime = now;
-        try {
-          const stored = store.getSync('lastcleantime', now);
-          if (typeof stored === 'number') {
-            lastCleanTime = stored;
-          }
-        } catch (err) {
-          lastCleanTime = now;
-        }
-        if ((mask & 1) !== 0 || now - lastCleanTime >= 432000000) {
-          // 缓存位 1 和定期清理共用网页缓存、证书选择、内核目录和脚本资源清理。
-          sslSession.clear()
-          try {
-            webview.WebviewController.removeAllCache(true);
-          } catch (err) {
-            Logger.error('testTag', 'Failed to clear web cache. Cause:', JSON.stringify(err));
-          }
-          // 递归清空 cacheDir（含 ArkWeb cache/web 全部子目录）
-          clearAllCache(this.context);
-          // 按已装脚本 require/resource URL 白名单清理 gm_requires/gm_resources
-          pruneScriptCaches(this.context);
-          store.putSync('lastcleantime', now);
-          store.flush();
-        }
-        const db = BrowserDb.getInstance();
-        if ((mask & 64) !== 0) {
-          // bit64：清「关闭的标签页」栈
-          await ClosedTabsStore.getInstance().ensureInit();
-          ClosedTabsStore.getInstance().clear();
-        }
-        if ((mask & 4) !== 0) {
-          db.clearHistory().catch(() => {
-          });
-        }
-        if ((mask & 8) !== 0) {
-          try {
-            webview.WebStorage.deleteAllData();
-          } catch (err) {
-            Logger.error('testTag', 'Failed to clear web storage. Cause:', JSON.stringify(err));
-          }
-        }
-        if ((mask & 16) !== 0) {
-          try {
-            webview.WebCookieManager.clearAllCookies();
-          } catch (err) {
-            Logger.error('testTag', 'Failed to clear cookies. Cause:', JSON.stringify(err));
-          }
-        }
-        if ((mask & 32) !== 0) {
-          clearAllCache(this.context);
-        }
-      } catch (err) {
-        Logger.error('testTag', 'Failed to clear on exit. Cause:', JSON.stringify(err));
-      }
-    }).catch((error: BusinessError) => {
-      Logger.error('testTag', 'Failed to open preferences on exit. Cause:', JSON.stringify(error.code));
-    });
   }
 }

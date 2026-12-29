@@ -208,7 +208,7 @@ export struct PdfViewerPage {
     .backgroundColor($r('app.color.page_bg'))
     .translate({ x: this.slideOffset })
     // 转场动画：页面推入自右滑入、返回自左滑出，
-    // 时长 integer/b=220、accelerate_decelerate —— PDF 页同样经 g6.i.h(this, za.g.class, ...) 打开
+    // PDF 查看器沿用导航页的滑动时长和缓动曲线。
     .customTransition((operation: NavigationOperation, isEnter: boolean):
       Array<NavDestinationTransition> | undefined => {
       return buildNavSlide(this.getUIContext(), operation, isEnter, (value: string): void => {

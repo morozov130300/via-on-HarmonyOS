@@ -58,7 +58,8 @@ import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { SslWarning, sslSession } from '../common/SslWhitelist'
 import { showSslWarning } from './SslWarningDialog'
 // 严格 http:// 或 https:// 判定（blocker/jump 守卫，与 DeepLink 共用）
-import { isJavaScriptUrl, isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch } from '../common/DeepLink'
+import { isJavaScriptUrl, isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, parseUiaDeepLink, parseAppLaunch,
+  urlExtension } from '../common/DeepLink'
 // 按档位分发拉起外部应用（openLink/makeCall/startAbility）
 import { dispatchAppLaunch } from './AppLaunch'
 // 主页文档（file:// 加载的生成页）与主页收藏长按菜单事件
@@ -86,6 +87,10 @@ const DESKTOP_ZOOM_JS: string = `
   apply();
   if (document.readyState !== 'complete') window.addEventListener('load', apply, { once: true });
 })();`
+
+// 仅在作为独立文档打开时展示源码，不改变网页引用脚本和样式表时的类型。
+const LOCAL_TEXT_EXTENSIONS: string[] = ['txt', 'text', 'asc', 'po', 'diff', 'log', 'inf', 'csv',
+  'md', 'markdown', 'markdn', 'mdown', 'js', 'jscript', 'javascript', 'css']
 
 // 媒体类资源扩展名白名单（75 项）
 const MEDIA_EXTENSIONS: string[] = ['aa', 'aac', 'aax', 'act', 'aiff', 'amr', 'amv', 'ape', 'asf', 'au',
@@ -917,7 +922,7 @@ export struct TabWeb {
             this.applyBackForwardCache(this.tab.url)
           }
           // file:// 且后缀 pdf → 打开 PDF 查看器
-          if (url.startsWith('file://') && this.urlPdfExtension(url)) {
+          if (url.startsWith('file://') && urlExtension(url) === 'pdf') {
             Logger.info('WebNavigation', `intercept pdf url=${url}`)
             this.openPdfPreview(url)
             return true
@@ -993,6 +998,9 @@ export struct TabWeb {
         .onControllerAttached(() => {
           sslSession.attach(this.tab.id, this.tab.controller)
           this.tab.prepareNavigation = (url: string): void => {
+            if (this.pdfPreviewPath !== '' && url.startsWith('file://')) {
+              this.closePdfPreview()
+            }
             sslSession.cancelTab(this.tab.id)
             this.applyUa(url)
           }
@@ -1429,6 +1437,10 @@ export struct TabWeb {
         .onInterceptRequest((event: OnInterceptRequestEvent) => {
           const request = event.request
           const requestUrl = request.getRequestUrl()
+          if (requestUrl.startsWith('file:///') && request.isMainFrame() && requestUrl === this.tab.url &&
+            LOCAL_TEXT_EXTENSIONS.includes(urlExtension(requestUrl))) {
+            return this.localTextResponse(requestUrl)
+          }
           // 首段 Range 请求（Range: bytes=0-）→ 媒体标记（无扩展名直链视频拉流）
           const requestHeaders = request.getRequestHeader()
           let rangeFirst = false
@@ -1470,8 +1482,8 @@ export struct TabWeb {
               return null
             }
             const html = buildBlockedPageHtml(requestUrl, filter.toRuleString(),
-              this.blockPageText('block_page_blocked'), this.blockPageText('block_page_reason'),
-              this.blockPageText('block_page_continue'))
+              this.resourceText('block_page_blocked'), this.resourceText('block_page_reason'),
+              this.resourceText('block_page_continue'))
             const response: WebResourceResponse = new WebResourceResponse()
             response.setResponseCode(200)
             response.setReasonMessage('OK')
@@ -2082,17 +2094,6 @@ export struct TabWeb {
 
   // 指示层复位：取消动画、alpha=1、
   // translationX=0、隐藏（复位语义已并入 SwipeNavGesture 回调与手势回调，见上）
-  // 取 URL 路径扩展名（忽略查询串），判断是否 pdf
-  private urlPdfExtension(url: string): boolean {
-    const queryIndex = url.indexOf('?')
-    const path = queryIndex >= 0 ? url.substring(0, queryIndex) : url
-    const dotIndex = path.lastIndexOf('.')
-    if (dotIndex < 0 || dotIndex < path.lastIndexOf('/')) {
-      return false
-    }
-    return path.substring(dotIndex + 1).toLowerCase() === 'pdf'
-  }
-
   // ============ 页面重定向控制 ============
   // 加载拦截规则按以下顺序执行，不可调换：
   //   1. 预览标签激活时全拦，本端无预览功能，略；
@@ -3038,6 +3039,27 @@ export struct TabWeb {
     })
   }
 
+  // 用只读句柄传递文本，避免 CSV 等文件触发下载。句柄交给 ArkWeb 后由其关闭。
+  private localTextResponse(url: string): WebResourceResponse {
+    const response = new WebResourceResponse()
+    response.setResponseIsReady(false)
+    response.setResponseMimeType('text/plain')
+    response.setResponseEncoding('utf-8')
+    const path = fileUriPath(url.split(/[?#]/, 1)[0])
+    fileIo.open(path, fileIo.OpenMode.READ_ONLY).then((file: fileIo.File) => {
+      response.setResponseCode(200)
+      response.setReasonMessage('OK')
+      response.setResponseData(file.fd)
+    }).catch(() => {
+      response.setResponseCode(404)
+      response.setReasonMessage('Not Found')
+      response.setResponseData(this.resourceText('file_not_exist'))
+    }).finally(() => {
+      response.setResponseIsReady(true)
+    })
+    return response
+  }
+
   // 请求 URL 末段（解码后）等于所选字体名 → 回源 fonts 目录，
   // 头 Cache-Control immutable / ACAO * / Content-Type（mime 按扩展名，默认 font/ttf）
   private interceptFont(requestUrl: string): WebResourceResponse | null {
@@ -3726,7 +3748,7 @@ export struct TabWeb {
     return output
   }
 
-  private blockPageText(key: string): string {
+  private resourceText(key: string): string {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       return context.resourceManager.getStringByNameSync(key)
