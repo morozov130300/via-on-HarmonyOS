@@ -1,3 +1,4 @@
+import { FileRestore } from './CloudFiles'
 import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { homeImageColor } from './HomeImageColor'
@@ -114,7 +115,7 @@ function parseTimedLinks(text: string, trimLines: boolean): TimedLink[] {
   return result
 }
 
-class RestorePlan {
+class RestorePlan extends FileRestore {
   tree: ParsedBookmarkTree = new ParsedBookmarkTree()
   bookmarks: BookmarkRec[] = []
   favorites: SyncFavorite[] = []
@@ -125,29 +126,6 @@ class RestorePlan {
   image?: (name: string, logo: boolean) => Promise<string>
   icons: Map<string, string> = new Map<string, string>()
   csv: string = ''
-  private previous: Map<string, string> = new Map<string, string>()
-
-  protect(path: string, dir: string): void {
-    if (this.previous.has(path)) {
-      return
-    }
-    let copy = ''
-    if (fileIo.accessSync(path)) {
-      copy = dir + '/restore_previous_' + this.previous.size
-      fileIo.copyFileSync(path, copy)
-    }
-    this.previous.set(path, copy)
-  }
-
-  rollback(): void {
-    this.previous.forEach((copy: string, path: string) => {
-      if (copy !== '') {
-        fileIo.copyFileSync(copy, path)
-      } else if (fileIo.accessSync(path)) {
-        fileIo.unlinkSync(path)
-      }
-    })
-  }
 }
 
 export class BackupManager {

@@ -351,7 +351,7 @@ export struct TabPanel {
                   this.showTabActions(tab)
                 }
               }))
-            }, (tab: TabItem) => tab.id.toString())
+            }, (tab: TabItem) => tab.pageId.toString())
           }
           .width('100%')
         }

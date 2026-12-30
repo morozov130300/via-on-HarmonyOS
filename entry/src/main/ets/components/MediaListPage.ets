@@ -160,7 +160,7 @@ export struct MediaListPage {
     } catch (error) {
     }
     const sourceTab = TabStore.getInstance().current()
-    DownloadCoordinator.getInstance().requestUrlDownload(url, referer, pageUa, '', sourceTab.id)
+    DownloadCoordinator.getInstance().requestUrlDownload(url, referer, pageUa, '', sourceTab.pageId)
   }
 
   private mediaName(url: string): string {

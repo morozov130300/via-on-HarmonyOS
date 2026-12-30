@@ -17,7 +17,6 @@ import { initReaderContext } from '../common/Reader';
 import { DownloadEngine } from '../common/DownloadEngine';
 import { DL_ACTION_PAUSE, DL_ACTION_RESUME } from '../common/DownloadNotifier';
 import { TabStore } from '../common/TabStore';
-import { ClosedTabsStore } from '../common/ClosedTabsStore';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 
 const EXTERNAL_LINK_EVENT_ID = 10002;
@@ -154,6 +153,10 @@ function dispatchEntryUrl(entry: EntryUrl, cold: boolean): void {
 }
 
 export default class EntryAbility extends UIAbility {
+  private downloadSubscribers: commonEventManager.CommonEventSubscriber[] = []
+  private destroyed: boolean = false
+  private observingConfiguration: boolean = false
+  private mainStage?: window.WindowStage
   private systemConfigurationCallback: systemConfiguration.UpdatedCallback = {
     onColorModeUpdated: (colorMode: ConfigurationConstant.ColorMode): void => {
       AppSettings.getInstance().onSystemConfigChange(
@@ -205,7 +208,14 @@ export default class EntryAbility extends UIAbility {
           Logger.error('testTag', 'createSubscriber failed:', JSON.stringify(err));
           return
         }
+        if (this.destroyed) {
+          return
+        }
+        this.downloadSubscribers.push(subscriber)
         commonEventManager.subscribe(subscriber, (error, data) => {
+          if (this.destroyed) {
+            return
+          }
           if (error) {
             Logger.error('testTag', 'subscribe failed:', JSON.stringify(error));
             return
@@ -306,14 +316,25 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    this.destroyed = true
+    for (const subscriber of this.downloadSubscribers.splice(0)) {
+      try {
+        commonEventManager.unsubscribe(subscriber)
+      } catch (error) {
+        Logger.error('EntryAbility', 'download action unsubscription failed')
+      }
+    }
     pendingEntryUrls.length = 0
     Logger.info('testTag', 'Ability onDestroy');
     try {
-      this.context.getApplicationContext().offSystemConfigurationUpdated(this.systemConfigurationCallback)
+      if (this.observingConfiguration) {
+        this.context.getApplicationContext().offSystemConfigurationUpdated(this.systemConfigurationCallback)
+        this.observingConfiguration = false
+      }
     } catch (error) {
       Logger.error('testTag', 'system color mode unsubscription failed:', JSON.stringify(error))
     }
-    this.persistTabsAndMarkClean()
+    this.persistTabsSnapshot()
   }
 
   // NFC 前台分发注册状态（tag.registerForegroundDispatch / unregisterForegroundDispatch）
@@ -399,7 +420,11 @@ export default class EntryAbility extends UIAbility {
     // Main window is created, set main page for this ability
     Logger.info('testTag', 'Ability onWindowStageCreate');
 
+    this.mainStage = windowStage
     windowStage.loadContent('pages/Index', (err) => {
+      if (this.mainStage !== windowStage || this.destroyed) {
+        return
+      }
       if (err.code) {
         Logger.error('testTag', 'Failed to load the content. Cause:', JSON.stringify(err));
         return;
@@ -438,21 +463,22 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  private persistTabsAndMarkClean(): void {
-    this.persistTabsSnapshot()
-    ClosedTabsStore.getInstance().markCleanQuit()
-  }
-
   onWindowStageDestroy(): void {
+    this.mainStage = undefined
+    AppStorage.delete('mainWindow')
     sslSession.destroy()
     Logger.info('testTag', 'Ability onWindowStageDestroy');
   }
 
   onForeground(): void {
     maybeAutoWebDavSync()
+    AppSettings.getInstance().maybeAutoCloudSync()
     Logger.info('testTag', 'Ability onForeground');
     try {
-      this.context.getApplicationContext().onSystemConfigurationUpdated(this.systemConfigurationCallback)
+      if (!this.observingConfiguration) {
+        this.context.getApplicationContext().onSystemConfigurationUpdated(this.systemConfigurationCallback)
+        this.observingConfiguration = true
+      }
       AppSettings.getInstance().onSystemConfigChange(
         Number(this.context.getApplicationContext().resourceManager.getConfigurationSync().colorMode) ===
           Number(ConfigurationConstant.ColorMode.COLOR_MODE_DARK))

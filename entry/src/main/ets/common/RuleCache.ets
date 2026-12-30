@@ -2,15 +2,19 @@ import { fileIo } from '@kit.CoreFileKit'
 import { writeAtomicText } from './AtomicText'
 
 export class RuleCache {
-  private static base(context: Context, key: string): string {
+  private static base(filesDir: string, key: string): string {
     if (!key || /[\\/]/.test(key)) {
       throw new Error('Invalid subscription key')
     }
-    return `${context.filesDir}/rulesubs/${key}`
+    return `${filesDir}/rulesubs/${key}`
   }
 
   static read(context: Context, key: string): string {
-    const base = RuleCache.base(context, key)
+    return RuleCache.readFromDir(context.filesDir, key)
+  }
+
+  static readFromDir(filesDir: string, key: string): string {
+    const base = RuleCache.base(filesDir, key)
     if (fileIo.accessSync(base + '.txt')) {
       return fileIo.readTextSync(base + '.txt')
     }
@@ -27,7 +31,7 @@ export class RuleCache {
   }
 
   static textPath(context: Context, key: string): string {
-    return RuleCache.base(context, key) + '.txt'
+    return RuleCache.base(context.filesDir, key) + '.txt'
   }
 
   static write(context: Context, key: string, text: string): boolean {
@@ -44,7 +48,7 @@ export class RuleCache {
   }
 
   static remove(context: Context, key: string): void {
-    const base = RuleCache.base(context, key)
+    const base = RuleCache.base(context.filesDir, key)
     for (const suffix of ['.block', '.allow', '.txt']) {
       if (fileIo.accessSync(base + suffix)) {
         fileIo.unlinkSync(base + suffix)

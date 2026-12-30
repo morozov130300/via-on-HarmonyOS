@@ -2,7 +2,7 @@ import { http } from '@kit.NetworkKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
 import { RuleSubEntry } from './Types'
-import { AdBlocker, isValidRuleLine } from './AdBlock'
+import { isValidRuleLine } from './AdBlock'
 import { mirrorUrlOf } from './ScriptUpdater'
 import { RuleCache } from './RuleCache'
 import { AppSettings } from './Settings'
@@ -130,24 +130,6 @@ export class RuleSubManager {
     } catch (error) {
       console.error(`remove subscription failed: ${key}`)
     }
-  }
-
-  readEnabledLines(context: Context, subs: RuleSubEntry[]): string[] {
-    const lines: string[] = []
-    for (const sub of subs) {
-      if (sub.enabled) {
-        for (const line of this.readSubLines(context, sub.key)) {
-          if (!line.startsWith('[') && !line.startsWith('!')) {
-            lines.push(line.trim())
-          }
-        }
-      }
-    }
-    return lines
-  }
-
-  async loadEnabledInto(context: Context, subs: RuleSubEntry[], blocker: AdBlocker): Promise<void> {
-    blocker.setSubscriptionRules(this.readEnabledLines(context, subs))
   }
 
   async maybeAutoUpdate(context: Context, subs: RuleSubEntry[], intervalDays: number): Promise<boolean> {

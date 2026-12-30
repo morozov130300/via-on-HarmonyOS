@@ -22,7 +22,9 @@ import { TabItem, NetworkLogEntry, globMatches, parseJsonArray, SiteSetting, SIT
 import { computeDialogWidthVp } from './UiaDialogCard'
 import { dialogTransition } from '../common/Transitions'
 import { AppSettings } from '../common/Settings'
-import { AdBlocker, buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
+import { buildBlockedPageHtml, TYPE_ALL_MASK, TYPE_DOCUMENT } from '../common/AdBlock'
+import { AdBlocker } from '../common/AdBlocker'
+import { PageTimers } from '../common/PageTimers'
 import { BrowserDb } from '../common/Database'
 import { ensureHomeFaviconFallback, HOME_FAVICON_UPDATED_EVENT_ID, downloadFaviconCache,
   saveFaviconCache, faviconHost } from '../common/FavIcons'
@@ -253,6 +255,16 @@ export struct TabWeb {
   private homeDocAlive: boolean = false
   private homeDocLoaded: boolean = false
   private homeSuggestRequest: SuggestRequest = new SuggestRequest()
+  private timers: PageTimers = new PageTimers()
+  private viewGeneration: number = 0
+  private pageProbe = (js: string): Promise<string> => this.tab.controller.runJavaScript(js)
+
+  private releasePageProbe(): void {
+    const source = HomeDocSource.getInstance()
+    if (source.pageProbe === this.pageProbe) {
+      source.pageProbe = null
+    }
+  }
   // 主页设置变化后的延迟重载计时器（-1 = 无待执行）
   private homeDocReloadTimer: number = -1
   // 主页相关设置签名：变化即重新生成并重载主页文档
@@ -277,31 +289,39 @@ export struct TabWeb {
     HomeDocSource.getInstance().invalidate()
     this.ensureHomeDoc(false)
     if (this.homeDocReloadTimer !== -1) {
-      clearTimeout(this.homeDocReloadTimer)
+      this.timers.cancel(this.homeDocReloadTimer)
     }
-    this.homeDocReloadTimer = setTimeout((): void => {
+    this.homeDocReloadTimer = this.timers.schedule((): void => {
       this.homeDocReloadTimer = -1
       this.ensureHomeDoc(true)
     }, 250)
   }
 
   aboutToDisappear(): void {
+    this.viewGeneration++
+    this.timers.clear()
+    this.builtinDocTimer = -1
+    this.initialDocFallbackTimer = -1
+    this.homeDocReloadTimer = -1
+    this.releasePageProbe()
+    if (this.tab.prepareNavigation === this.prepareNavigation) {
+      this.tab.prepareNavigation = undefined
+    }
+    if (this.tab.prepareBackNavigation === this.prepareBackNavigation) {
+      this.tab.prepareBackNavigation = undefined
+    }
     this.cancelColorSample()
     this.closeWebMessage?.()
-    sslSession.detach(this.tab.id)
+    sslSession.detach(this.tab.pageId)
     this.tab.pageText.cancel()
     this.documents.clear()
     this.documentCommands.clear()
     this.tab.marker.resetForDocument()
-    BlobDownloader.getInstance().releaseDocument(this.tab.id, '')
+    BlobDownloader.getInstance().releaseDocument(this.tab.pageId, '')
     emitter.off(HOME_FAVICON_UPDATED_EVENT_ID, this.onFaviconUpdated)
     emitter.off(HOME_DOC_REQUEST_EVENT_ID, this.onDocRequest)
     ContextMenuState.getInstance().hideIfOwner(this.ctxOwner())
     this.homeSuggestRequest.cancel()
-    if (this.homeDocReloadTimer !== -1) {
-      clearTimeout(this.homeDocReloadTimer)
-      this.homeDocReloadTimer = -1
-    }
   }
 
   private needsHomeDoc(): boolean {
@@ -320,8 +340,9 @@ export struct TabWeb {
     if (ctx === undefined) {
       return
     }
+    const generation = this.viewGeneration
     HomeDocSource.getInstance().ensure(ctx, this.settings).then((url: string): void => {
-      if (!this.needsHomeDoc() || (this.homeDocAlive && !reload)) {
+      if (generation !== this.viewGeneration || !this.needsHomeDoc() || (this.homeDocAlive && !reload)) {
         return
       }
       if (url === '') {
@@ -332,6 +353,8 @@ export struct TabWeb {
         return
       }
       this.loadHomeDoc(url)
+    }).catch(() => {
+      console.error('prepare home document failed')
     })
   }
 
@@ -404,7 +427,7 @@ export struct TabWeb {
     if (ctx === undefined) {
       return
     }
-    setTimeout((): void => {
+    this.timers.schedule((): void => {
       ensureHomeFaviconFallback(pageUrl, ctx.filesDir).then(async (saved: string): Promise<void> => {
         if (saved === '') {
           return
@@ -419,8 +442,7 @@ export struct TabWeb {
   // 主页文档开始加载：标签保持主页态
   private onHomeDocBegin(): void {
     this.homeDocAlive = true
-    this.tab.leavingHome = false
-    HomeDocSource.getInstance().pageProbe = (js: string): Promise<string> => this.tab.controller.runJavaScript(js)
+    HomeDocSource.getInstance().pageProbe = this.pageProbe
     this.tab.url = ''
     this.firstPageCommitted = true
     this.tab.loading = true
@@ -443,7 +465,6 @@ export struct TabWeb {
     this.tab.loading = false
     this.tab.progress = 100
     this.onLoadProgress(100)
-    this.onLoadProgress(100)
     if (this.clearHistoryOnce) {
       this.clearHistoryOnce = false
       try {
@@ -456,7 +477,7 @@ export struct TabWeb {
     // 历史栈返回的主页文档带着离开时的站点 UA（按 980px 宽布局）：落定后复位，
     // 内核随即按默认 UA 重载当前文档（即主页自身）。回调外发起，避免打断进行中的导航
     if (this.lastAppliedUa !== '') {
-      setTimeout((): void => {
+      this.timers.schedule((): void => {
         this.resetUaForHome()
       }, 0)
     }
@@ -497,10 +518,15 @@ export struct TabWeb {
     const fav = HomeDocSource.getInstance().favById(id)
     if (fav !== null && fav.url !== '' && !isJavaScriptUrl(fav.url)) {
       const target = fav.url
+      if (this.tabStore.openFromHome(this.tab, target)) {
+        return true
+      }
       // 拦截回调内直接 loadUrl 会使内核重载当前文档并打断这次导航，
       // 延后到回调之外发起
-      setTimeout((): void => {
-        this.tabStore.navigate(target)
+      this.timers.schedule((): void => {
+        if (this.isCurrentTab()) {
+          this.tabStore.navigate(target)
+        }
       }, 0)
     }
     return true
@@ -577,6 +603,19 @@ export struct TabWeb {
   // 「允许一次」的一次性放行标记落在 RedirectControl 单例（Snackbar 在 Index 宿主层点击，
   // 跨组件共享）。
 
+  private prepareNavigation = (url: string): void => {
+    if (this.pdfPreviewPath !== '' && url.startsWith('file://')) {
+      this.closePdfPreview()
+    }
+    sslSession.cancelTab(this.tab.pageId)
+    this.applyUa(url)
+  }
+
+  private prepareBackNavigation = (url: string): void => {
+    sslSession.cancelTab(this.tab.pageId)
+    this.applyBackForwardCache(url)
+  }
+
   aboutToAppear(): void {
     this.swipeNav = new SwipeNavGesture(4, this.getUIContext().px2vp(500))
     // 状态机宿主绑定
@@ -651,7 +690,7 @@ export struct TabWeb {
         pageUa = this.tab.controller.getUserAgent()
       } catch (error) {
       }
-      DownloadCoordinator.getInstance().requestUrlDownload(url, this.tab.url, pageUa, name, this.tab.id)
+      DownloadCoordinator.getInstance().requestUrlDownload(url, this.tab.url, pageUa, name, this.tab.pageId)
     }
     this.gmBridge.onOpenInTab = (url: string, active: boolean, insert: number): void => {
       // 新开标签；本端 insert 忽略
@@ -677,6 +716,11 @@ export struct TabWeb {
     const startupHome = this.tab.startupHomeUrl
     this.tab.startupHomeConsumed = true
     this.tab.startupHomeUrl = ''
+    // 新容器直接以站点地址作为首个文档，避免把空白页压入后退栈。
+    if (this.tab.directStart && isStrictHttp(this.tab.initialUrl)) {
+      this.initialSrc = this.tab.initialUrl
+      this.tab.directStart = false
+    }
     if (this.needsHomeDoc() && (this.tab.initialUrl === '' || this.tab.initialUrl === 'about:blank')) {
       if (startupHome && !HomeDocSource.getInstance().isDirty() && this.tab.pendingLoad === '') {
         this.initialSrc = startupHome
@@ -793,6 +837,16 @@ export struct TabWeb {
     }
     try {
       this.applyUa(this.tab.initialUrl)
+      const saved = this.tab.savedWebState
+      if (saved) {
+        this.tab.savedWebState = undefined
+        try {
+          this.tab.controller.restoreWebState(saved)
+          return
+        } catch {
+          console.warn('restore page history failed')
+        }
+      }
       this.tab.controller.loadUrl(this.tab.initialUrl)
       // Web 组件的初始 src 是 about:blank，首次 loadUrl 会让它进入历史栈，
       // 使新标签第一个页面就「可后退」到空白页。
@@ -810,7 +864,7 @@ export struct TabWeb {
     }
     this.builtinDocAlive = false
     if (this.builtinDocTimer !== -1) {
-      clearTimeout(this.builtinDocTimer)
+      this.timers.cancel(this.builtinDocTimer)
       this.builtinDocTimer = -1
     }
     this.loadInitialUrl()
@@ -826,7 +880,7 @@ export struct TabWeb {
     this.initialDocSeen = true
     this.tab.initialDocCommitted = true
     if (this.initialDocFallbackTimer !== -1) {
-      clearTimeout(this.initialDocFallbackTimer)
+      this.timers.cancel(this.initialDocFallbackTimer)
       this.initialDocFallbackTimer = -1
     }
     if (this.builtinDocAlive) {
@@ -880,23 +934,23 @@ export struct TabWeb {
         })
         // 站点 JavaScript 覆盖优先于全局设置
         .javaScriptAccess(this.settings.siteJavaScriptEnabled(
-          hostOf(this.tab.isHomeShown() ? '' : this.tab.url)))
+          hostOf(this.tab.isHomePage() ? '' : this.tab.url)))
         .domStorageAccess(true)
         .databaseAccess(true)
         .fileAccess(true)
         .zoomAccess(true)
-        .forceEnableZoom(this.settings.forceZoom && !this.tab.isHomeShown())
+        .forceEnableZoom(this.settings.forceZoom && !this.tab.isHomePage())
         .multiWindowAccess(this.tabStore.closeCustomTab === undefined)
         .imageAccess(this.imageAllowedNow())
         // ArkWeb 自动填充由系统密码保险箱提供；管理页面保持独立实现。
         .enableAutoFill(true)
         .mixedMode(MixedMode.Compatible)
-        .textZoomRatio(this.textZoomForTab(this.tab.isHomeShown() ? '' : this.tab.url))
+        .textZoomRatio(this.textZoomForTab(this.tab.isHomePage() ? '' : this.tab.url))
         // 强制网页深色由全局夜间设置控制；主页文档不强制深色，
         // 但其深浅色（prefers-color-scheme）跟随应用夜间，样式表按此写基础配色与互补分支。
-        .darkMode(this.tab.isHomeShown() ? (this.settings.getApplicationDark() ? WebDarkMode.On : WebDarkMode.Off)
+        .darkMode(this.tab.isHomePage() ? (this.settings.getApplicationDark() ? WebDarkMode.On : WebDarkMode.Off)
           : (this.settings.isNightActive() && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off))
-        .forceDarkAccess(!this.tab.isHomeShown() && this.settings.isNightActive() && this.settings.nightCss)
+        .forceDarkAccess(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss)
         .runJavaScriptOnDocumentStart(this.privacyScripts)
         // window.uia 桥
         .javaScriptProxy({
@@ -987,9 +1041,14 @@ export struct TabWeb {
             return true
           }
           if (event.data.isMainFrame() && isStrictHttp(url)) {
+            // 主页自定义内容中的普通链接也要在独立容器打开，表单提交保留请求体。
+            if (this.homeDocAlive && event.data.getRequestMethod() === 'GET' &&
+              this.tabStore.openFromHome(this.tab, url)) {
+              return true
+            }
             Logger.info('WebNavigation', `allow main-frame navigation url=${url}`)
-            sslSession.cancelTab(this.tab.id)
-            setTimeout((): void => {
+            sslSession.cancelTab(this.tab.pageId)
+            this.timers.schedule((): void => {
               this.applyUa(url)
             }, 0)
             this.cancelColorSample()
@@ -997,18 +1056,9 @@ export struct TabWeb {
           return false
         })
         .onControllerAttached(() => {
-          sslSession.attach(this.tab.id, this.tab.controller)
-          this.tab.prepareNavigation = (url: string): void => {
-            if (this.pdfPreviewPath !== '' && url.startsWith('file://')) {
-              this.closePdfPreview()
-            }
-            sslSession.cancelTab(this.tab.id)
-            this.applyUa(url)
-          }
-          this.tab.prepareBackNavigation = (url: string): void => {
-            sslSession.cancelTab(this.tab.id)
-            this.applyBackForwardCache(url)
-          }
+          sslSession.attach(this.tab.pageId, this.tab.controller)
+          this.tab.prepareNavigation = this.prepareNavigation
+          this.tab.prepareBackNavigation = this.prepareBackNavigation
           this.setupSchemeHandler()
           this.applyAdvancedSettings()
           this.applyBackForwardCache(this.tab.url)
@@ -1018,6 +1068,14 @@ export struct TabWeb {
             this.tab.controller.registerJavaScriptProxy(this.gmBridge, 'uia_gm', ['call'])
           } catch (error) {
             console.error('register via_gm proxy failed')
+          }
+          if (isStrictHttp(this.initialSrc)) {
+            this.applyUa(this.initialSrc)
+            this.initialUrlLoaded = true
+            this.builtinDocAlive = false
+            this.initialDocSeen = true
+            this.tab.initialDocCommitted = true
+            return
           }
           // 新窗口由发起页直接驱动导航，首个回调就可能是目标页，不等待组件的空白文档。
           if (this.tab.pendingWindow) {
@@ -1034,7 +1092,7 @@ export struct TabWeb {
           // 故改为等初始空白文档落定（onPageEnd）后再加载，见 loadInitialUrl。
           // 兜底：初始空白文档万一不回调 onPageEnd，400ms 后也强行推进首屏，避免卡在空白
           if (this.builtinDocTimer === -1) {
-            this.builtinDocTimer = setTimeout((): void => {
+            this.builtinDocTimer = this.timers.schedule((): void => {
               this.builtinDocTimer = -1
               this.settleBuiltinDoc()
             }, 400)
@@ -1045,7 +1103,7 @@ export struct TabWeb {
           // 极端不回调（onPageBegin/onPageEnd 均无）时的放行兜底：10s 后允许直载，
           // 避免 pendingLoad 永久排队（正常设备此前早已提交并清除本计时器）
           if (this.initialDocFallbackTimer === -1) {
-            this.initialDocFallbackTimer = setTimeout((): void => {
+            this.initialDocFallbackTimer = this.timers.schedule((): void => {
               this.initialDocFallbackTimer = -1
               if (!this.initialDocSeen) {
                 this.initialDocSeen = true
@@ -1064,9 +1122,7 @@ export struct TabWeb {
             return
           }
           this.homeDocAlive = false
-          // 目标页开始加载：离开主页呈现态
-          this.tab.leavingHome = false
-          HomeDocSource.getInstance().pageProbe = null
+          this.releasePageProbe()
           // 不过滤就会把已恢复的 tab.url 顶成主页。
           // 注意 onPageBegin 出现时 about:blank 尚未 commit：真机日志（2026-12-07
           // MateBook）在 begin 补载的 loadUrl 9ms 后仍被 commit 以 ERR_ABORTED 打掉，
@@ -1140,7 +1196,7 @@ export struct TabWeb {
           this.homeDocAlive = false
           this.tab.url = event.url
           // blob 传输来源页变化检测
-          BlobDownloader.getInstance().onPageEnd(this.tab.id, event.url)
+          BlobDownloader.getInstance().onPageEnd(this.tab.pageId, event.url)
           this.tabStore.snapshot(this.settings)
           this.tab.loading = false
           this.tab.progress = 100
@@ -1179,7 +1235,12 @@ export struct TabWeb {
         // 但会新增/切换历史项。不回填 canBack/canForward 的话，单页应用里按钮状态永远停在旧值。
         // 点击路径本身已改为实时查 accessBackward()/accessForward()，
         // 此回调只负责让「状态变量」与其保持同步（横滑方向闸、UI 依赖方使用）。
-        .onNavigationEntryCommitted((_details: LoadCommittedDetails) => {
+        .onNavigationEntryCommitted((details: LoadCommittedDetails) => {
+          if (!this.clearHistoryOnce && details.isMainFrame &&
+            details.navigationType === WebNavigationType.MAIN_FRAME_NEW_ENTRY &&
+            !details.didReplaceEntry && isStrictHttp(details.url)) {
+            this.tabStore.discardForwardPages(this.tab)
+          }
           this.updateNavState()
         })
         .onTitleReceive((event: OnTitleReceiveEvent) => {
@@ -1204,7 +1265,7 @@ export struct TabWeb {
             const domain = msg.substring(prefix.length).trim().toLowerCase()
             if (domain !== '') {
               this.settings.addRule(domain, false)
-              this.adBlocker.rebuildCustomRules()
+              this.adBlocker.refresh()
               try {
                 this.tab.controller.refresh()
               } catch (error) {
@@ -1224,8 +1285,6 @@ export struct TabWeb {
             this.tab.isError = true
             this.tab.errorDesc = event.error.getErrorInfo()
             this.tab.loading = false
-            // 目标页加载出错：退出主页呈现态，按错误页呈现
-            this.tab.leavingHome = false
           }
         })
         .onPermissionRequest((event: OnPermissionRequestEvent) => {
@@ -1293,7 +1352,7 @@ export struct TabWeb {
         // 每个请求只有一个处理入口，证书解析与用户交互共享同一份待处理记录。
         .onSslErrorEvent((event: SslErrorEvent): void => {
           const ui = this.getUIContext()
-          sslSession.request(event, this.tab.id, (): number => this.settings.sslWarningMask,
+          sslSession.request(event, this.tab.pageId, (): number => this.settings.sslWarningMask,
             (warning: SslWarning): (() => void) => showSslWarning(ui, warning))
         })
         // 站点 geoMode / 全局 geoAskFirst 分流：禁止→立即拒绝；允许→直接放行+系统定位权限；
@@ -1499,7 +1558,7 @@ export struct TabWeb {
             }
             const html = buildBlockedPageHtml(requestUrl, filter.toRuleString(),
               this.resourceText('block_page_blocked'), this.resourceText('block_page_reason'),
-              this.resourceText('block_page_continue'))
+              this.resourceText('block_page_continue'), this.settings.isNightActive())
             const response: WebResourceResponse = new WebResourceResponse()
             response.setResponseCode(200)
             response.setReasonMessage('OK')
@@ -2146,7 +2205,7 @@ export struct TabWeb {
   }
 
   private isCurrentTab(): boolean {
-    return !this.tab.isClosed() && this.tabStore.tabs[this.tabStore.currentIndex]?.id === this.tab.id
+    return !this.tab.isClosed() && this.tabStore.current() === this.tab
   }
 
   // 命中询问时弹 Snackbar：
@@ -2158,7 +2217,7 @@ export struct TabWeb {
       ? this.redirectAskText('orig_redirect_ask', '允许页面重定向吗？')
       : this.redirectAskText('orig_redirect_ask_host', '允许页面重定向到 %s 吗？').replace('%s', targetKey)
     AppStorage.setOrCreate('uia_redirect_request', JSON.stringify({
-      'tabId': this.tab.id,
+      'tabId': this.tab.pageId,
       'url': url,
       'message': message,
       'action': this.redirectAskText('orig_redirect_allow_once', '允许一次')
@@ -2499,11 +2558,11 @@ export struct TabWeb {
   }
 
   private webHostId(): string {
-    return `uia_tabweb_${this.tab.id}`
+    return `uia_tabweb_${this.tab.pageId}`
   }
 
   private ctxOwner(): string {
-    return `tab_${this.tab.id}`
+    return `tab_${this.tab.pageId}`
   }
 
   private recordTouchAnchor(event: TouchEvent): void {
@@ -2970,7 +3029,7 @@ export struct TabWeb {
   private downloadLink(link: string): void {
     // 下载链接与网页下载同走确认弹层
     const pageUa = this.settings.uaForHost(hostOf(this.tab.url)) ?? ''
-      DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa, '', this.tab.id)
+      DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa, '', this.tab.pageId)
   }
 
   // 复制图片到剪贴板 →「已复制图片」toast
@@ -3029,18 +3088,25 @@ export struct TabWeb {
     }
   }
 
-  // uifont 非空注入自定义字体脚本，路径 "/"+字体名
+  // 文档开始和加载完成时共用同一路径。无效名称只跳过字体，不影响其余脚本。
+  private customFontScript(): string {
+    const name = this.settings.uiFont
+    if (name === '') {
+      return ''
+    }
+    try {
+      const encoded = encodeURIComponent(name).replace(/'/g, '%27')
+      return CUSTOM_FONT_JS.replace('__PATH__', `/${encoded}`)
+    } catch (error) {
+      return ''
+    }
+  }
+
   private injectCustomFont(): void {
-    if (this.settings.uiFont === '') {
+    const js = this.customFontScript()
+    if (js === '') {
       return
     }
-    let encoded = this.settings.uiFont
-    try {
-      encoded = encodeURIComponent(this.settings.uiFont)
-    } catch (error) {
-      // 编码失败时按原名注入
-    }
-    const js = CUSTOM_FONT_JS.replace('__PATH__', `/${encoded}`)
     this.tab.controller.runJavaScript(js).catch(() => {
       console.error('inject custom font failed')
     })
@@ -3146,7 +3212,7 @@ export struct TabWeb {
   private scheduleColorSample(): void {
     const tab = this.tab
     const url = tab.url
-    if (this.colorTimer !== -1 || !this.firstPageCommitted || this.homeDocAlive || tab.isHomeShown() ||
+    if (this.colorTimer !== -1 || !this.firstPageCommitted || this.homeDocAlive || tab.isHomePage() ||
       tab.isError || tab.readerActive || this.settings.isNightActive() || tab.themeColor !== '' ||
       ThemeColorCache.keyOf(url) === '') {
       return
@@ -3284,10 +3350,7 @@ export struct TabWeb {
   private refreshPrivacyScripts(url: string): void {
     // 桥 JS 始终在文档开始注入，隐私脚本按需拼接；
     // 自定义字体同样在文档开始注入，首帧即按所选字体渲染
-    let script = this.buildPrivacyScript(url) + DOCUMENT_BRIDGE_JS
-    if (this.settings.uiFont !== '') {
-      script += CUSTOM_FONT_JS.replace('__PATH__', `/${encodeURIComponent(this.settings.uiFont)}`)
-    }
+    const script = this.buildPrivacyScript(url) + DOCUMENT_BRIDGE_JS + this.customFontScript()
     this.privacyScripts = [{ script: script, scriptRules: ['*'] }]
   }
 
@@ -3444,7 +3507,7 @@ export struct TabWeb {
   private registerDocument(id: string, from: string, top: boolean): void {
     if (top) {
       this.tab.pageText.cancel()
-      BlobDownloader.getInstance().releaseDocument(this.tab.id, '')
+      BlobDownloader.getInstance().releaseDocument(this.tab.pageId, '')
       this.documentCommands.clear()
       this.tab.marker.resetForDocument()
     }
@@ -3486,7 +3549,7 @@ export struct TabWeb {
             this.activeVideoArea = 0
             this.activeVideoPaused = true
           }
-          blobs.releaseDocument(this.tab.id, top ? '' : id)
+          blobs.releaseDocument(this.tab.pageId, top ? '' : id)
           return
         }
         if (parsed.action === 'markerReady') {
@@ -3505,12 +3568,12 @@ export struct TabWeb {
           return
         }
         if (parsed.action === 'blobUrl' && typeof parsed.url === 'string') {
-          blobs.trackUrl(this.tab.id, id, top, parsed.url, parsed.remove === true)
+          blobs.trackUrl(this.tab.pageId, id, top, parsed.url, parsed.remove === true)
           return
         }
         if (parsed.action === 'updateDownloadFilename' && typeof parsed.url === 'string' &&
           typeof parsed.name === 'string') {
-          DownloadCoordinator.getInstance().rememberFilename(this.tab.id, parsed.url, parsed.name)
+          DownloadCoordinator.getInstance().rememberFilename(this.tab.pageId, parsed.url, parsed.name)
           return
         }
         if (parsed.action === 'videoState' && typeof parsed.paused === 'boolean') {
@@ -3558,7 +3621,7 @@ export struct TabWeb {
       } else if ((parsed.action === 'requestSuggestions' || parsed.action === 106) && top) {
         this.pushHomeSuggestions(typeof parsed.text === 'string' ? parsed.text : '')
       } else if (parsed.action === 'blobDownload' || parsed.action === 120) {
-        blobs.onPageMessage(this.tab.id, msg)
+        blobs.onPageMessage(this.tab.pageId, msg)
       } else if (parsed.action === 'freeSelect' || parsed.action === 121) {
         if (typeof parsed.text === 'string' && parsed.text !== '') {
           FreeSelectState.getInstance().open(parsed.text)

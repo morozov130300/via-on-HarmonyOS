@@ -4,7 +4,7 @@ import { ClosedTabsStore, ClosedBatchResult, ClosedSingleResult } from './Closed
 import { emitter } from '@kit.BasicServicesKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { hostOf } from './SearchEngines'
-import { normalizeBookmarkletUrl } from './DeepLink'
+import { isStrictHttp, normalizeBookmarkletUrl } from './DeepLink'
 import { HomeDocFile, HOME_DOC_REQUEST_EVENT_ID } from './HomePageDoc'
 
 const BLANK_URL: string = 'about:blank'
@@ -16,10 +16,92 @@ export const OPEN_BOOKMARKS_EVENT_ID: number = 10008
 // 10010 空闲（10002-10009/10012/10013 已占用，30001/30002 另段）
 export const PRELOAD_TAB_EVENT_ID: number = 10010
 
+// 一个标签可包含多个独立的 Web 容器，各自保留站内访问历史。
+@ObservedV2
+export class TabStack {
+  readonly id: number
+  @Trace private pages: TabItem[]
+  @Trace private index: number = 0
+
+  constructor(first: TabItem) {
+    this.id = first.id
+    this.pages = [first]
+  }
+
+  current(): TabItem {
+    return this.pages[this.index]
+  }
+
+  @Computed
+  get mounted(): TabItem[] {
+    return this.pages.slice(Math.max(0, this.index - 3), this.index + 3)
+      .filter((page: TabItem): boolean => !page.parked)
+  }
+
+  canStep(delta: number): boolean {
+    const target = this.index + delta
+    return target >= 0 && target < this.pages.length
+  }
+
+  step(delta: number): void {
+    const previous = this.current()
+    previous.setPageActive(false)
+    const target = this.index + delta
+    this.pages[target].parked = false
+    this.index = target
+    this.current().setPageActive(true)
+    // 只让前三页、当前页和后两页常驻，离开窗口时保存内核历史。
+    const evicted = target + (delta > 0 ? -4 : 3)
+    this.pages[evicted]?.park()
+  }
+
+  discardForward(): void {
+    this.current().forwardLimit = -1
+    if (this.canStep(1)) {
+      this.pages.splice(this.index + 1).forEach((page: TabItem) => page.close())
+    }
+  }
+
+  retainCurrent(): void {
+    const active = this.current()
+    this.pages.forEach((page: TabItem) => {
+      if (page !== active) {
+        page.close()
+      }
+    })
+    this.index = 0
+    this.pages = [active]
+  }
+
+  push(page: TabItem): void {
+    this.discardForward()
+    const previous = this.current()
+    if (previous.initialDocCommitted) {
+      try {
+        if (previous.controller.accessForward()) {
+          previous.forwardLimit = previous.controller.getBackForwardEntries().currentIndex
+        }
+      } catch {
+        console.warn('read forward history failed')
+      }
+    }
+    this.pages.push(page)
+    this.step(1)
+  }
+
+  close(): void {
+    this.pages.forEach((page: TabItem) => page.close())
+  }
+}
+
 @ObservedV2
 export class TabStore {
   private static instance: TabStore | null = null
-  @Trace tabs: TabItem[] = []
+  @Trace stacks: TabStack[] = []
+  @Computed
+  get tabs(): TabItem[] {
+    return this.stacks.map((stack: TabStack): TabItem => stack.current())
+  }
   @Trace currentIndex: number = 0
   // 隐身为全局会话模型：true 时菜单显示「退出隐身浏览」
   @Trace sessionIncognito: boolean = false
@@ -30,14 +112,13 @@ export class TabStore {
   //   「刚关过标签且 URL 非空」→ 前进到底时可重开
   //   重开 = 取 URL 建新标签
   //   作废 = （成功前进 / 新页面落定后清空，防误重开）
-  // 原实现代次字段只用于异步回调防乱序；本端关闭流程是同步的，
-  // 直接覆盖即为「最后一次关闭生效」，故不引入代次。
+  // 关闭操作同步执行，只保留最后一次关闭的地址。
   private lastClosedUrl: string = ''
 
   readonly closeCustomTab?: (openInBrowser: boolean) => void
 
   private constructor(initialTab?: TabItem, closeCustomTab?: (openInBrowser: boolean) => void) {
-    this.tabs.push(initialTab ?? new TabItem(this.nextTabId++, false))
+    this.stacks.push(new TabStack(initialTab ?? new TabItem(this.nextTabId++, false)))
     this.closeCustomTab = closeCustomTab
   }
 
@@ -56,10 +137,9 @@ export class TabStore {
   async init(settings: AppSettings): Promise<void> {
     // 启动中途切到后台时，不能用初始空页覆盖尚未读取的会话。
     this.snapshotReady = false
-    const closed = ClosedTabsStore.getInstance()
-    await closed.ensureInit()
-    const flags = await closed.consumeQuitFlags()
-    const mode = flags[0] && !flags[1] ? 1 : settings.restoreTabsMode
+    await ClosedTabsStore.getInstance().ensureInit()
+    // 冷启动只按恢复设置读取快照，异常退出不能覆盖用户选择。
+    const mode = this.sessionIncognito ? 0 : settings.restoreTabsMode
     if (mode === 1 || mode === 2) {
       const saved = await settings.readTabsSnapshot()
       if (this.hasRestorableTabs(saved)) {
@@ -108,7 +188,8 @@ export class TabStore {
     if (tabs.length === 0) {
       return
     }
-    this.tabs = tabs
+    this.stacks.forEach((stack: TabStack) => stack.close())
+    this.stacks = tabs.map((tab: TabItem): TabStack => new TabStack(tab))
     if (restoredActiveIndex < 0 || restoredActiveIndex >= tabs.length) {
       restoredActiveIndex = tabs.length - 1
     }
@@ -153,7 +234,7 @@ export class TabStore {
   }
 
   current(): TabItem {
-    return this.tabs[this.currentIndex]
+    return this.stacks[this.currentIndex]?.current()
   }
 
   // 关闭首个标签时索引可能不变，当前文档的身份仍会变化。
@@ -162,10 +243,24 @@ export class TabStore {
     return this.current()?.id ?? -1
   }
 
+  @Computed
+  get activePageId(): number {
+    return this.current()?.pageId ?? -1
+  }
+
+  private stackFor(tab: TabItem): TabStack | undefined {
+    const selected = this.stacks[this.currentIndex]
+    return selected?.current() === tab ? selected :
+      this.stacks.find((stack: TabStack): boolean => stack.current() === tab)
+  }
+
   // 可后退/可前进**每次实时查询 WebView**，不读缓存标志位。
   // 缓存值只在 onPageBegin/onPageEnd 更新，同文档导航（pushState/锚点/replaceState）不触发这两个回调，
   // 用缓存值会导致单页应用里按钮与横滑「该亮不亮、点了没反应」。
-  canGoBack(tab: TabItem): boolean {
+  private canGoBackInPage(tab: TabItem): boolean {
+    if (!tab.initialDocCommitted) {
+      return false
+    }
     try {
       return tab.controller.accessBackward()
     } catch (error) {
@@ -173,12 +268,23 @@ export class TabStore {
     }
   }
 
-  canGoForward(tab: TabItem): boolean {
+  private canGoForwardInPage(tab: TabItem): boolean {
     try {
+      if (tab.forwardLimit >= 0 && tab.controller.getBackForwardEntries().currentIndex >= tab.forwardLimit) {
+        return false
+      }
       return tab.controller.accessForward()
     } catch (error) {
-      return tab.canForward
+      return tab.forwardLimit < 0 && tab.canForward
     }
+  }
+
+  canGoBack(tab: TabItem): boolean {
+    return this.canGoBackInPage(tab) || this.stackFor(tab)?.canStep(-1) === true
+  }
+
+  canGoForward(tab: TabItem): boolean {
+    return this.canGoForwardInPage(tab) || this.stackFor(tab)?.canStep(1) === true
   }
 
   // 右滑后退可用 = 可后退 || 当前不是主页（退到底会关标签，仍算有动作）
@@ -232,8 +338,11 @@ export class TabStore {
   //   可后退 → 加载中先 stopLoading 再 goBack；
   //   不可后退 → 主页/内部页则什么都不做，否则关闭当前标签。
   goBack(tab: TabItem): boolean {
-    if (this.canGoBack(tab)) {
-      // q() = progress < 100 → s() = stopLoading
+    const stack = this.stackFor(tab)
+    if (!stack) {
+      return false
+    }
+    if (this.canGoBackInPage(tab)) {
       if (tab.progress < 100) {
         try {
           tab.controller.stop()
@@ -253,6 +362,11 @@ export class TabStore {
         console.error('backward failed')
         return false
       }
+    }
+    if (stack.canStep(-1)) {
+      stack.step(-1)
+      this.snapshot(AppSettings.getInstance())
+      return true
     }
     if (tab.isHomePage()) {
       return false
@@ -276,7 +390,17 @@ export class TabStore {
   //   不可前进 → 重开最近关闭的标签；可前进 → 加载中先 stopLoading 再 goForward，
   //   前进成功后作废「最近关闭」记录（避免后续误重开）。
   goForward(tab: TabItem): boolean {
-    if (!this.canGoForward(tab)) {
+    const stack = this.stackFor(tab)
+    if (!stack) {
+      return false
+    }
+    if (!this.canGoForwardInPage(tab)) {
+      if (stack.canStep(1)) {
+        stack.step(1)
+        this.invalidateLastClosed()
+        this.snapshot(AppSettings.getInstance())
+        return true
+      }
       return this.reopenLastClosed()
     }
     if (tab.progress < 100) {
@@ -323,8 +447,8 @@ export class TabStore {
         emitter.emit({ eventId: OPEN_BOOKMARKS_EVENT_ID, priority: emitter.EventPriority.HIGH })
       }
     }
-    this.tabs.push(tab)
-    this.currentIndex = this.tabs.length - 1
+    this.stacks.push(new TabStack(tab))
+    this.currentIndex = this.stacks.length - 1
     return true
   }
 
@@ -363,9 +487,9 @@ export class TabStore {
       return opened
     }
     const tab = this.createUrlTab(url)
-    this.tabs.push(tab)
+    this.stacks.push(new TabStack(tab))
     if (!background) {
-      this.currentIndex = this.tabs.length - 1
+      this.currentIndex = this.stacks.length - 1
     } else {
       // 后台标签请求宿主预构建：Tabs/TabContent 懒构建，不预构建则 Web 永不挂载、
       // 页面不在此处加载，后台标签照常加载。
@@ -382,7 +506,7 @@ export class TabStore {
     const tab = this.createUrlTab(url)
     // 插入到当前标签之后并选中
     const insertAt = Math.min(this.currentIndex + 1, this.tabs.length)
-    this.tabs.splice(insertAt, 0, tab)
+    this.stacks.splice(insertAt, 0, new TabStack(tab))
     this.currentIndex = insertAt
     return true
   }
@@ -414,12 +538,12 @@ export class TabStore {
     const closed = this.tabs[index]
     const info = this.closeInfoOf(closed)
     const wasCurrent = index === this.currentIndex
-    closed.close()
-    this.tabs.splice(index, 1)
-    if (this.tabs.length === 0) {
+    this.stacks[index].close()
+    this.stacks.splice(index, 1)
+    if (this.stacks.length === 0) {
       const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(''))
       this.nextTabId = this.nextTabId + 1
-      this.tabs.push(tab)
+      this.stacks.push(new TabStack(tab))
       this.currentIndex = 0
       this.snapshot(AppSettings.getInstance())
       return info
@@ -457,7 +581,7 @@ export class TabStore {
     if (index < 0 || index >= this.tabs.length) {
       return null
     }
-    const kept = this.tabs[index]
+    const kept = this.stacks[index]
     const removed: TabItem[] = []
     for (let i = 0; i < this.tabs.length; i++) {
       if (i !== index) {
@@ -465,10 +589,12 @@ export class TabStore {
       }
     }
     const info = this.batchInfoOf(removed)
-    for (let i = 0; i < removed.length; i++) {
-      removed[i].close()
-    }
-    this.tabs = [kept]
+    this.stacks.forEach((stack: TabStack) => {
+      if (stack !== kept) {
+        stack.close()
+      }
+    })
+    this.stacks = [kept]
     this.currentIndex = 0
     this.snapshot(AppSettings.getInstance())
     return info
@@ -477,13 +603,10 @@ export class TabStore {
   // 关闭所有标签页删除全部，随后留空白新页
   closeAll(): ClosedBatchResult | null {
     const info = this.batchInfoOf(this.tabs)
-    for (let i = 0; i < this.tabs.length; i++) {
-      this.tabs[i].close()
-    }
-    this.tabs = []
+    this.stacks.forEach((stack: TabStack) => stack.close())
     const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(''))
     this.nextTabId = this.nextTabId + 1
-    this.tabs.push(tab)
+    this.stacks = [new TabStack(tab)]
     this.currentIndex = 0
     this.snapshot(AppSettings.getInstance())
     return info
@@ -496,8 +619,7 @@ export class TabStore {
     }
     const removed = this.tabs.slice(0, index)
     const info = this.batchInfoOf(removed)
-    removed.forEach((tab: TabItem) => tab.close())
-    this.tabs = this.tabs.slice(index)
+    this.stacks.splice(0, index).forEach((stack: TabStack) => stack.close())
     this.currentIndex = this.currentIndex >= index ? this.currentIndex - index : 0
     this.snapshot(AppSettings.getInstance())
     return info
@@ -510,8 +632,7 @@ export class TabStore {
     }
     const removed = this.tabs.slice(index + 1)
     const info = this.batchInfoOf(removed)
-    removed.forEach((tab: TabItem) => tab.close())
-    this.tabs = this.tabs.slice(0, index + 1)
+    this.stacks.splice(index + 1).forEach((stack: TabStack) => stack.close())
     if (this.currentIndex > index) {
       this.currentIndex = index
     }
@@ -536,9 +657,9 @@ export class TabStore {
       tab.url = url
       // 同 restoreSaved：丢弃被 about:blank 初始文档污染的标题
       tab.title = result.titles[i] === 'about:blank' ? '' : result.titles[i]
-      this.tabs.push(tab)
+      this.stacks.push(new TabStack(tab))
       if (i === 0) {
-        this.currentIndex = this.tabs.length - 1
+        this.currentIndex = this.stacks.length - 1
       }
     }
     // 撤销后从恢复库移除已重建条目（恢复的标签加载后移除对应条目）
@@ -557,9 +678,7 @@ export class TabStore {
   }
 
   // 标签重复：副本插到源标签之后并切前台。
-  // 恢复标签状态，激活时恢复页面数据。
-  // 还原 WebView 状态）+ 切换到副本；ArkWeb 无 WebView 状态保存/恢复 API，
-  // 状态恢复不可达，以 initialUrl 按 URL 重载为等效降级，标题沿用源标签保存值。
+  // 副本只打开当前地址，沿用源标签保存的标题。
   duplicateTab(index: number): void {
     if (index < 0 || index >= this.tabs.length) {
       return
@@ -570,7 +689,7 @@ export class TabStore {
     copy.initialUrl = src.url
     copy.url = src.url
     copy.title = src.title
-    this.tabs.splice(index + 1, 0, copy)
+    this.stacks.splice(index + 1, 0, new TabStack(copy))
     this.currentIndex = index + 1
     this.snapshot(AppSettings.getInstance())
   }
@@ -608,10 +727,10 @@ export class TabStore {
       return
     }
     const currentId = this.tabs[this.currentIndex].id
-    const moved = this.tabs.splice(from, 1)[0]
-    this.tabs.splice(to, 0, moved)
+    const moved = this.stacks.splice(from, 1)[0]
+    this.stacks.splice(to, 0, moved)
     for (let i = 0; i < this.tabs.length; i++) {
-      if (this.tabs[i].id === currentId) {
+      if (this.stacks[i].id === currentId) {
         this.currentIndex = i
         break
       }
@@ -631,11 +750,17 @@ export class TabStore {
       this.navigate(settings.homeUrl)
       return
     }
+    if (settings.homepageMode === 0 && !tab.isHomePage()) {
+      const home = new TabItem(tab.id, tab.incognito)
+      home.startupHomeUrl = HomeDocFile.getInstance().url()
+      this.stacks[this.currentIndex].push(home)
+      this.snapshot(settings)
+      return
+    }
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
     tab.url = settings.homepageMode === 2 ? BLANK_URL : ''
-    tab.leavingHome = false
     tab.title = ''
     tab.loading = false
     tab.progress = 100
@@ -683,7 +808,7 @@ export class TabStore {
       return
     }
     if (!tab || tab.isClosed() || !tab.initialDocCommitted ||
-      !AppSettings.getInstance().siteJavaScriptEnabled(hostOf(tab.isHomeShown() ? '' : tab.url))) {
+      !AppSettings.getInstance().siteJavaScriptEnabled(hostOf(tab.isHomePage() ? '' : tab.url))) {
       return
     }
     try {
@@ -697,15 +822,43 @@ export class TabStore {
     }
   }
 
+  // 离开内置主页时立即切换容器，保留主页文档和滚动位置。
+  openFromHome(tab: TabItem, url: string): boolean {
+    if (this.closeCustomTab || tab.pendingWindow || !tab.isHomePage() ||
+      !isStrictHttp(url) || AppSettings.getInstance().homepageMode !== 0) {
+      return false
+    }
+    const stack = this.stackFor(tab)
+    if (!stack) {
+      return false
+    }
+    const target = new TabItem(tab.id, tab.incognito)
+    target.initialUrl = url
+    target.url = url
+    target.loading = true
+    target.directStart = true
+    stack.push(target)
+    this.invalidateLastClosed()
+    this.snapshot(AppSettings.getInstance())
+    return true
+  }
+
+  discardForwardPages(tab: TabItem): void {
+    this.stackFor(tab)?.discardForward()
+  }
+
   navigate(url: string): void {
     const tab = this.current()
+    if (this.openFromHome(tab, url)) {
+      return
+    }
+    if (isStrictHttp(url)) {
+      this.discardForwardPages(tab)
+    }
     tab.isError = false
     tab.errorDesc = ''
     tab.initialUrl = ''
     tab.pendingWindow = false
-    // 加载新址时 url 需即刻落定（数据/快照随之切换），视图在目标页开始加载前仍按主页呈现
-    //（WebView 内此间显示的仍是主页文档），由 leavingHome 标记。
-    tab.leavingHome = tab.isHomePage()
     tab.url = url
     // PC 冷启动窗口：Web 初始 about:blank 文档尚未真实提交（提交晚于 attach 数秒），
     // 此刻 loadUrl 会被排队中的空白文档 abort（ERR_ABORTED，MateBook 真机日志复现）；
@@ -740,8 +893,8 @@ export class TabStore {
     const saved: SavedTab[] = []
     // -1 = 当前标签未入快照（主页/隐身/空白），恢复时选末位
     let activeIndex = -1
-    for (let i = 0; i < this.tabs.length; i++) {
-      const tab = this.tabs[i]
+    for (let i = 0; i < this.stacks.length; i++) {
+      const tab = this.stacks[i].current()
       if (this.isPrivateForRecords(tab) || tab.isHomePage() || tab.url === '' || tab.url === 'about:blank' || tab.pendingWindow) {
         continue
       }
@@ -764,6 +917,7 @@ export class TabStore {
       const incognito = this.isIncognitoForUrl(tab.url)
       if (tab.incognito !== incognito) {
         const url = tab.url
+        this.stacks[i].retainCurrent()
         tab.resetController()
         tab.initialUrl = url
         tab.pendingLoad = ''
@@ -790,7 +944,7 @@ export class TabStore {
     tab.pendingWindow = true
     // 新窗口标签插在当前标签之后并立即选中
     const insertAt = Math.min(this.currentIndex + 1, this.tabs.length)
-    this.tabs.splice(insertAt, 0, tab)
+    this.stacks.splice(insertAt, 0, new TabStack(tab))
     this.currentIndex = insertAt
     return tab
   }
@@ -798,10 +952,10 @@ export class TabStore {
   exitIncognitoSession(closeAll: boolean): void {
     if (closeAll) {
       this.privateIncognitoCleanup = true
-      const oldTabs = this.tabs
+      const oldTabs = this.stacks
       const replacement = new TabItem(this.nextTabId, false)
       this.nextTabId = this.nextTabId + 1
-      this.tabs = [replacement]
+      this.stacks = [new TabStack(replacement)]
       this.currentIndex = 0
       for (let i = oldTabs.length - 1; i >= 0; i--) {
         oldTabs[i].close()

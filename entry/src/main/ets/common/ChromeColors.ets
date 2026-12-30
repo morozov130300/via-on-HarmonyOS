@@ -56,7 +56,7 @@ export function chromeForeground(tab: TabItem, settings: AppSettings, icon: bool
 
 // 空白页和等待目标地址的新窗口不使用主页底色、壁纸或遮罩。
 export function usesHomeColors(tab: TabItem, settings: AppSettings): boolean {
-  return tab.isHomeShown() && !tab.pendingWindow && settings.homepageMode !== 2
+  return tab.isHomePage() && !tab.pendingWindow && settings.homepageMode !== 2
 }
 
 export function homeWallpaperThrough(tab: TabItem, settings: AppSettings): boolean {
@@ -81,7 +81,7 @@ export function toolbarBackgroundColor(tab: TabItem, settings: AppSettings): str
   if (usesHomeColors(tab, settings)) {
     return homeWallpaperThrough(tab, settings) ? '#00000000' : homeBackgroundColor(settings)
   }
-  if (settings.toolbarColorAdapt && !settings.isNightActive() && !tab.isHomeShown() &&
+  if (settings.toolbarColorAdapt && !settings.isNightActive() && !tab.isHomePage() &&
     !tab.pendingWindow && !tab.isError && tab.themeColor !== '') {
     return tab.themeColor
   }

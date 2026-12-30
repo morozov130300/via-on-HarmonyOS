@@ -1,12 +1,13 @@
 import { zlib } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
+import { BackupCrypto } from './BackupCrypto'
 
 export async function encodeSyncScript(text: string): Promise<string> {
-  const bytes = new util.TextEncoder().encodeInto(text)
+  const bytes = BackupCrypto.utf8Encode(text)
   const zip = await zlib.createZip()
   const output = new ArrayBuffer(await zip.compressBound(bytes.length) + 32)
   const stream: zlib.ZStream = {
-    nextIn: bytes.buffer as ArrayBuffer, availableIn: bytes.length,
+    nextIn: bytes.length === 0 ? new ArrayBuffer(1) : bytes.buffer as ArrayBuffer, availableIn: bytes.length,
     nextOut: output, availableOut: output.byteLength
   }
   await zip.deflateInit2(stream, zlib.CompressLevel.COMPRESS_LEVEL_DEFAULT_COMPRESSION,
@@ -16,7 +17,11 @@ export async function encodeSyncScript(text: string): Promise<string> {
     if (await zip.deflate(stream, zlib.CompressFlushMode.FINISH) !== zlib.ReturnStatus.STREAM_END) {
       throw new Error('Cannot encode script')
     }
-    return new util.Base64Helper().encodeToStringSync(new Uint8Array(output, 0, stream.totalOut ?? 0))
+    const written = (await zip.getZStream()).totalOut ?? 0
+    if (written < 18 || written > output.byteLength) {
+      throw new Error('Invalid compressed script size')
+    }
+    return new util.Base64Helper().encodeToStringSync(new Uint8Array(output, 0, written))
   } finally {
     await zip.deflateEnd(stream)
   }
@@ -40,10 +45,10 @@ export async function decodeSyncScript(text: string): Promise<string> {
   await zip.inflateInit2(stream, 31)
   try {
     if (await zip.inflate(stream, zlib.CompressFlushMode.FINISH) !== zlib.ReturnStatus.STREAM_END ||
-      stream.totalOut !== size) {
+      (await zip.getZStream()).totalOut !== size) {
       throw new Error('Invalid compressed script')
     }
-    return new util.TextDecoder('utf-8').decodeToString(new Uint8Array(output, 0, size)).trim()
+    return BackupCrypto.utf8Decode(new Uint8Array(output, 0, size))
   } finally {
     await zip.inflateEnd(stream)
   }

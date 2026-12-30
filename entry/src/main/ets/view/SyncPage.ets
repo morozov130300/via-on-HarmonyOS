@@ -5,6 +5,7 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
+import { CloudAction } from '../common/CloudPreferences'
 import { AppSettings } from '../common/Settings'
 import { dialogTransition } from '../common/Transitions'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
@@ -134,7 +135,6 @@ export struct SyncPage {
     .onReady((ctx: NavDestinationContext) => {
       this.navPathStack = ctx.pathStack
       this.pageMotion.attach(ctx, this.getUIContext())
-      this.bindAppBar()
       // 搜索定位：syncMode 0=云同步 1=WebDAV
       const param = typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : ''
       if (param !== '') {
@@ -146,6 +146,7 @@ export struct SyncPage {
         } catch (e) {
         }
       }
+      this.bindAppBar()
       this.consumeTarget(param)
     })
     .onWillAppear(() => {
@@ -162,9 +163,7 @@ export struct SyncPage {
   @Builder
   CloudPanel() {
     Column() {
-      // 豁免：保留 HarmonyOS 华为云同步；WebDAV 作为并存渠道，不替换此能力。
-      // 不提供旧 Via 云数据迁移入口。
-      Text('书签、主页收藏、浏览历史与设置（含用户脚本、订阅和外观文件）将通过华为云空间在登录同一华为账号的设备间自动同步。')
+      Text('书签、主页收藏、浏览历史和设置（含用户脚本、订阅和外观文件）可通过同一华为账号同步。')
         .fontSize(13)
         .fontColor($r('app.color.fg_secondary'))
         .width('100%')
@@ -173,9 +172,12 @@ export struct SyncPage {
       SettingNavRow({ rowLabel: '跳转到华为云空间', searchId: 'mark_via_settings_AccountFragment_4', rowValue: '在系统云空间中管理同步数据', onTapRow: () => {
         this.openCloudSpace()
       } })
-      SettingNavRow({ rowLabel: '立即备份', rowValue: this.syncing ? '正在同步…' : '手动同步书签、历史与设置', searchId: 'mark_via_settings_AccountFragment_5', onTapRow: () => {
-        this.syncNow()
-      } })
+      SettingNavRow({ rowLabel: '覆盖云空间', searchId: 'mark_via_settings_AccountFragment_5',
+        rowValue: '用本地数据替换云空间中的数据', onTapRow: () => this.confirmOverwrite(CloudAction.Upload) })
+      SettingNavRow({ rowLabel: '和云空间合并', searchId: 'mark_via_settings_AccountFragment_6',
+        rowValue: '合并两端的更改，同时更新本地和云空间', onTapRow: () => this.syncNow(CloudAction.Sync) })
+      SettingNavRow({ rowLabel: '从云空间恢复', searchId: 'mark_via_settings_AccountFragment_7',
+        rowValue: '选择合并或覆盖本地数据', onTapRow: () => this.chooseRestore() })
 
       Column() {
         Text('说明')
@@ -183,7 +185,7 @@ export struct SyncPage {
           .fontColor($r('app.color.fg_secondary'))
           .width('100%')
           .padding({ left: 16, top: 16, bottom: 6 })
-        Text('· 需 HarmonyOS 6.1 及以上版本，并在"设置-云空间"中开启本应用的同步开关\n· 设置冲突时以较新的修改为准\n· 密码由系统密码保险箱保护，不参与同步')
+        Text('· 请在系统设置的云空间中开启本应用的同步开关。\n· 进入前台时自动合并，距上次成功至少 15 分钟。删除也会同步。\n· 密码不参与同步。')
           .fontSize(13)
           .fontColor($r('app.color.fg_secondary'))
           .width('100%')
@@ -213,10 +215,10 @@ export struct SyncPage {
       SettingNavRow({ rowLabel: 'Digest 认证', rowValue: this.settings.webdavDigestAuth ? '开启' : '关闭', onTapRow: () => {
         this.settings.setWebdavDigestAuth(!this.settings.webdavDigestAuth)
       } })
-      SettingCheckRow({ rowLabel: $r('app.string.auto_sync'), isChecked: this.settings.webdavAutoSync, onCheckRow: (isOn: boolean) => {
+      SettingCheckRow({ rowLabel: $r('app.string.auto_sync'), searchId: 'webdav_auto', isChecked: this.settings.webdavAutoSync, onCheckRow: (isOn: boolean) => {
         this.settings.setWebdavAutoSync(isOn)
       } })
-      SettingNavRow({ rowLabel: $r('app.string.sync_data'), rowValue: this.syncDataSummary(), onTapRow: () => {
+      SettingNavRow({ rowLabel: $r('app.string.sync_data'), searchId: 'webdav_data', rowValue: this.syncDataSummary(), onTapRow: () => {
         this.openDataSelectDialog()
       } })
       SettingNavRow({ rowLabel: $r('app.string.sync_manually'), searchId: 'mark_via_syncing_SyncingFragment_4', rowValue: this.manualSyncStatus(), onTapRow: () => {
@@ -244,23 +246,53 @@ export struct SyncPage {
     }
   }
 
-  private syncNow(): void {
+  private chooseRestore(): void {
+    if (this.syncing) {
+      return
+    }
+    showViaConfirm(this.getUIContext(), {
+      title: '从云空间恢复',
+      message: '合并会保留仅在本地的数据，冲突时采用云端版本。本次恢复不会上传。',
+      primaryButton: { value: '合并本地数据', action: () => this.syncNow(CloudAction.RestoreMerge) },
+      secondaryButton: { value: '覆盖本地数据', action: () => this.confirmOverwrite(CloudAction.RestoreReplace) }
+    })
+  }
+
+  private confirmOverwrite(action: CloudAction): void {
+    if (this.syncing) {
+      return
+    }
+    const upload = action === CloudAction.Upload
+    showViaConfirm(this.getUIContext(), {
+      title: action,
+      message: upload ? '云空间现有数据将被本地数据替换，仅在云端的数据会被删除。确定覆盖吗？' :
+        '本地书签、主页收藏、历史和同步范围内的设置将被云端数据替换，仅在本地的数据会被删除。确定覆盖吗？',
+      primaryButton: { value: $r('app.string.cancel') },
+      secondaryButton: { value: '覆盖', action: () => this.syncNow(action) }
+    })
+  }
+
+  private async syncNow(action: CloudAction): Promise<void> {
     if (this.syncing) {
       return
     }
     this.syncing = true
+    this.cloudAction = action
     this.showCloudSyncProgress()
-    this.settings.cloudSyncNow().then(() => {
+    let message = action + '完成'
+    try {
+      await this.settings.cloudSyncNow(action)
+    } catch (error) {
+      const reason = (error as Error).message
+      message = reason.startsWith('云空间') ? reason : action + '失败，请检查网络、云空间开关和附件后重试。'
+    } finally {
       this.syncing = false
       this.closeCloudSyncProgress()
-      this.showCloudSyncResult(true)
-    }).catch(() => {
-      this.syncing = false
-      this.closeCloudSyncProgress()
-      this.showCloudSyncResult(false)
-    })
+    }
+    this.showCloudSyncResult(message)
   }
 
+  @Local cloudAction: CloudAction = CloudAction.Sync
   @Local cloudProgressDialogId: number = -1
   @Local cloudResultDialogId: number = -1
 
@@ -281,6 +313,9 @@ export struct SyncPage {
       maskColor: 'rgba(0,0,0,0.4)'
     }).then((dialogId: number) => {
       this.cloudProgressDialogId = dialogId
+      if (!this.syncing) {
+        this.closeCloudSyncProgress()
+      }
     }).catch((error: BusinessError) => {
       console.error(`open cloud sync progress failed: ${error.message}`)
     })
@@ -301,7 +336,7 @@ export struct SyncPage {
         .width(36)
         .height(36)
         .color($r('app.color.fg_secondary'))
-      Text('稍等片刻…')
+      Text(this.cloudAction + '…')
         .fontSize(14)
         .fontColor($r('app.color.fg'))
     }
@@ -313,11 +348,11 @@ export struct SyncPage {
     .transition(ImmersiveLight.current ? TransitionEffect.IDENTITY : dialogTransition())
   }
 
-  private showCloudSyncResult(success: boolean): void {
+  private showCloudSyncResult(message: string): void {
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
       builder: (): void => {
-        this.CloudSyncResultDialog(success)
+        this.CloudSyncResultDialog(message)
       },
       isModal: true,
       backgroundColor: ImmersiveLight.hostColor,
@@ -333,15 +368,15 @@ export struct SyncPage {
   }
 
   @Builder
-  CloudSyncResultDialog(success: boolean) {
+  CloudSyncResultDialog(message: string) {
     Column({ space: 12 }) {
-      Text('立即备份')
+      Text(this.cloudAction)
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.fg'))
         .width('100%')
         .padding({ left: 20, right: 20, top: 24 })
-      Text(success ? $r('app.string.sync_done') : $r('app.string.sync_failed'))
+      Text(message)
         .fontSize(14)
         .fontColor($r('app.color.fg_secondary'))
         .width('100%')

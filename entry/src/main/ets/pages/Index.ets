@@ -11,10 +11,10 @@ import { SkinStore } from '../common/SkinStore'
 import { ensureBuiltinTranslateScript } from '../common/BuiltinScripts'
 import { LogFileService } from '../common/LogFileService'
 import Logger from '../common/Logger'
-import { AdBlocker } from '../common/AdBlock'
+import { AdBlocker } from '../common/AdBlocker'
 import { RuleSubManager } from '../common/RuleSubscriptions'
 import { BrowserDb } from '../common/Database'
-import { TabStore, OPEN_BOOKMARKS_EVENT_ID, PRELOAD_TAB_EVENT_ID } from '../common/TabStore'
+import { TabStack, TabStore, OPEN_BOOKMARKS_EVENT_ID, PRELOAD_TAB_EVENT_ID } from '../common/TabStore'
 import { DownloadCoordinator, DOWNLOAD_CONFIRM_EVENT_ID } from '../common/Downloads'
 import { guessFileName, extOfMime, headerValue, parseLong, sniffDataUrlMime, dataUrlSizeEstimate, dataUrlRandomName } from '../common/DownloadEngine'
 import { fileSizeText } from '../common/FileSize'
@@ -72,7 +72,8 @@ import { hostOf, buildSearchUrl, isUrlLike, extractUrlsFromText } from '../commo
 import lazy { ScanAttempt, ScanOutcome, resolveScanTarget, scanWithSystem } from '../common/ScanLauncher'
 import { parseUiaDeepLink, parseAppLaunch, UiaCmdKind, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID, UIA_SITE_CONF_CHANGED_EVENT_ID, isStrictHttp, isJavaScriptUrl } from '../common/DeepLink'
 import { dispatchAppLaunch } from '../components/AppLaunch'
-import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchThreeKeyNavigation } from '../common/Immersive'
+import { UiInsets, applyStatusBarVisible, applySystemBarContentColor, applyWindowBackgroundColor, watchWindowInsets } from '../common/Immersive'
+import { PageTimers } from '../common/PageTimers'
 import { wallpaperAlpha, systemBarDarkContent, homeWallpaperThrough, toolbarBackgroundColor,
   homeBackgroundColor, defaultToolbarColor, usesHomeColors } from '../common/ChromeColors'
 import { ThemeColorCache } from '../common/ThemeColorCache'
@@ -173,6 +174,13 @@ struct Index {
   @Local settingsStackVisible: boolean = false
   @Local ready: boolean = false
   private startupGeneration: number = 0
+  private timers: PageTimers = new PageTimers()
+  private pageCleanup: Array<() => void> = []
+
+  private listen(eventId: number, callback: (event: emitter.EventData) => void): void {
+    emitter.on({ eventId: eventId }, callback)
+    this.pageCleanup.push((): void => emitter.off(eventId, callback))
+  }
   @Local showSearch: boolean = false
   @Local searchInitialText: string = ''
   @Local showTabPanel: boolean = false
@@ -380,7 +388,7 @@ struct Index {
     })
   }
 
-  @Monitor('tabStore.activeTabId')
+  @Monitor('tabStore.activePageId')
   onCurrentTabChange(): void {
     // 切标签时关闭上一个标签的触点菜单（菜单宿主在根层，不随标签容器隐藏）
     ContextMenuState.getInstance().hide()
@@ -407,8 +415,8 @@ struct Index {
     this.loadBar.feed(((tab.isHomePage() ? 100 : webProgress) + 20) * 10, false)
   }
 
-  private syncVolumeKeyConsumers(): void {
-    const pageFlipEnabled = this.settings.volumePageFlip && !this.settings.gameMode
+  private syncVolumeKeyConsumers(active: boolean = true): void {
+    const pageFlipEnabled = active && this.settings.volumePageFlip && !this.settings.gameMode
     if (pageFlipEnabled && !this.volumeKeyConsumed) {
       try {
         const up: inputConsumer.KeyPressedConfig = {
@@ -428,17 +436,19 @@ struct Index {
           this.scrollCurrentPage(1)
         }
         inputConsumer.on('keyPressed', up, this.volumeUpFunc)
-        inputConsumer.on('keyPressed', down, this.volumeDownFunc)
         this.volumeKeyConsumed = true
+        inputConsumer.on('keyPressed', down, this.volumeDownFunc)
       } catch (error) {
         console.error('subscribe volume key failed')
+        this.syncVolumeKeyConsumers(false)
       }
     } else if (!pageFlipEnabled && this.volumeKeyConsumed) {
-      try {
-        inputConsumer.off('keyPressed', this.volumeUpFunc)
-        inputConsumer.off('keyPressed', this.volumeDownFunc)
-      } catch (error) {
-        console.error('unsubscribe volume key failed')
+      for (const callback of [this.volumeUpFunc, this.volumeDownFunc]) {
+        try {
+          inputConsumer.off('keyPressed', callback)
+        } catch (error) {
+          console.error('unsubscribe volume key failed')
+        }
       }
       this.volumeKeyConsumed = false
     }
@@ -544,15 +554,15 @@ struct Index {
         console.error(`display.on foldStatusChange failed: ${error}`)
       }
     }
-    emitter.on({ eventId: EXTERNAL_LINK_EVENT_ID }, this.onEntryUrl)
+    this.listen(EXTERNAL_LINK_EVENT_ID, this.onEntryUrl)
     // 热启动 uia:// 内部命令（EntryAbility.onNewWant → AppStorage 'uia_internal_cmd'）
-    emitter.on({ eventId: UIA_CMD_EVENT_ID }, () => {
+    this.listen(UIA_CMD_EVENT_ID, () => {
       this.handleInternalCmd()
     })
     // 跨源重定向需询问时，TabWeb 拦住导航并投递请求，
     // 宿主层用 Snackbar 呈现「允许页面重定向到 %s 吗？」+「允许一次」。
     // 点击动作：放行该次并 loadUrl 目标。
-    emitter.on({ eventId: UIA_REDIRECT_EVENT_ID }, () => {
+    this.listen(UIA_REDIRECT_EVENT_ID, () => {
       const raw = AppStorage.get<string>('uia_redirect_request')
       if (typeof raw !== 'string' || raw === '') {
         return
@@ -582,7 +592,7 @@ struct Index {
     //      但 .javaScriptAccess/.imageAccess/.textZoomRatio 等均为响应式属性，settings 变更即重建；
     //   2. 重新应用站点设置（UA 由 onLoadIntercept/onPageBegin 的 applyUa 重设）；
     //   3. reload() 让新设置立刻生效。
-    emitter.on({ eventId: UIA_SITE_CONF_CHANGED_EVENT_ID }, () => {
+    this.listen(UIA_SITE_CONF_CHANGED_EVENT_ID, () => {
       const tabs = this.tabStore.tabs
       for (let i = 0; i < tabs.length; i++) {
         if (tabs[i].isHomePage()) {
@@ -595,7 +605,7 @@ struct Index {
         }
       }
     })
-    emitter.on({ eventId: DOWNLOAD_CONFIRM_EVENT_ID }, (event: emitter.EventData) => {
+    this.listen(DOWNLOAD_CONFIRM_EVENT_ID, (event: emitter.EventData) => {
       const data = event.data as Record<string, Object>
       const kind = data['kind']
       const guid = data['guid']
@@ -628,7 +638,7 @@ struct Index {
         typeof size === 'number' ? size : 0,
         sourceTab === null ? '' : sourceTab.url,
         kind === 'web' ? pageUa : '',
-        sourceTab === null ? -1 : sourceTab.id,
+        sourceTab === null ? -1 : sourceTab.pageId,
         typeof mime === 'string' ? mime : ''
       )
       // 下载接管时来源标签进入下载地址的普通页状态：
@@ -644,13 +654,13 @@ struct Index {
       }
     })
     // 主页模式=书签：新标签打开书签页
-    emitter.on({ eventId: OPEN_BOOKMARKS_EVENT_ID }, () => {
+    this.listen(OPEN_BOOKMARKS_EVENT_ID, () => {
       this.openPage('bookmarks')
     })
     // 后台新开标签：TabStore 发来预构建请求，强制构建该 TabContent，
     // 让 Web 挂载并后台加载，
     // 页面标题经 @Trace 实时刷新页签面板行。
-    emitter.on({ eventId: PRELOAD_TAB_EVENT_ID }, (event: emitter.EventData) => {
+    this.listen(PRELOAD_TAB_EVENT_ID, (event: emitter.EventData) => {
       const data = event.data as Record<string, Object>
       const tabId = data['tabId']
       if (typeof tabId !== 'number') {
@@ -659,7 +669,7 @@ struct Index {
       this.preloadTabById(tabId, 0)
     })
     // blob 传输 toast（开始/错误码 B00-B07）
-    emitter.on({ eventId: BLOB_TOAST_EVENT_ID }, (event: emitter.EventData) => {
+    this.listen(BLOB_TOAST_EVENT_ID, (event: emitter.EventData) => {
       const data = event.data as Record<string, Object>
       const key = data['key']
       const code = data['code']
@@ -674,7 +684,7 @@ struct Index {
         message: blobToastText(context as common.UIAbilityContext, key, typeof code === 'number' ? code : -1)})
     })
     // 下载通知点击：打开下载页
-    emitter.on({ eventId: OPEN_DOWNLOADS_EVENT_ID }, () => {
+    this.listen(OPEN_DOWNLOADS_EVENT_ID, () => {
       this.openPage('downloads')
     })
     // 朗读任务监听
@@ -683,7 +693,17 @@ struct Index {
 
   aboutToDisappear(): void {
     this.startupGeneration++
-    emitter.off(EXTERNAL_LINK_EVENT_ID, this.onEntryUrl)
+    this.timers.clear()
+    this.fabLongPressTimer = -1
+    this.snackbarTimer = -1
+    this.snackbarCallback = null
+    for (const release of this.pageCleanup.splice(0)) {
+      try {
+        release()
+      } catch (error) {
+        Logger.error('Index', 'release page listener failed')
+      }
+    }
     this.settingsSwipeReveal.reset()
     this.loadBar.reset()
     this.cancelToolbarAnimator()
@@ -703,7 +723,7 @@ struct Index {
     }
     this.readAloudController.removeListener(this.readAloudListener)
     ReadAloudEngine.getInstance().shutdown()
-    this.syncVolumeKeyConsumers()
+    this.syncVolumeKeyConsumers(false)
     this.tabStore.snapshot(this.settings)
     this.settings.persistAdBlockTotal()
   }
@@ -897,7 +917,7 @@ struct Index {
             pageUa = ''
           }
           const sourceTab = this.tabStore.current()
-          this.downloads.requestUrlDownload(link, sourceTab.url, pageUa, '', sourceTab.id)
+          this.downloads.requestUrlDownload(link, sourceTab.url, pageUa, '', sourceTab.pageId)
         }
         break
       }
@@ -940,16 +960,6 @@ struct Index {
     })
   }
 
-  private async readBuiltinRules(context: common.Context): Promise<string[]> {
-    try {
-      const rawRules = await context.resourceManager.getRawFileContent('simple.txt')
-      return util.TextDecoder.create('utf-8').decodeToString(rawRules).split('\n')
-    } catch (error) {
-      console.error(`load builtin ad rules failed: ${error instanceof Error ? error.message : String(error)}`)
-      return []
-    }
-  }
-
   // 可选服务初始化失败时保留后续步骤，日志只记录服务名和错误码。
   private startService(name: string, start: () => void): void {
     try {
@@ -964,11 +974,10 @@ struct Index {
     if (!context) {
       throw new Error('host context unavailable')
     }
-    // 设置快照依赖基础表，完整迁移与本地偏好读取并行。
+    // 本地偏好读取与数据库初始化并行。
     this.db.init(context).catch((error: BusinessError) => {
       console.error(`database initialization failed: ${error.message}`)
     })
-    const builtinRules = this.readBuiltinRules(context)
     await this.settings.init(context)
     if (generation !== this.startupGeneration) {
       return
@@ -982,7 +991,7 @@ struct Index {
     })
     Logger.setVerboseGate((): boolean => LogFileService.getInstance().isVerbose())
     this.syncVolumeKeyConsumers()
-    this.setupImmersiveWindow()
+    this.startService('immersive window', () => this.setupImmersiveWindow())
     // 点击隐藏模式下初始化工具栏
     this.initFabPosition()
     applyOrientationSetting(context)
@@ -994,6 +1003,9 @@ struct Index {
       return
     }
     this.onWebDebugChange()
+    // 规则在后台建好后整体生效，首个 Web 无需等待订阅读取。
+    const adBlocker = AdBlocker.getInstance()
+    this.startService('ad rules', () => adBlocker.init(context, this.settings))
     this.startService('proxy', () => ProxyManager.getInstance().applyOnStartup(context))
     this.startService('downloads', () => this.downloads.register(context))
     this.startService('blob downloads', () => BlobDownloader.getInstance().register(context))
@@ -1016,19 +1028,6 @@ struct Index {
         }
       })
     }
-    // 恢复标签只准备数据，首次创建 Web 前装好全部本地规则。
-    const adBlocker = AdBlocker.getInstance()
-    const builtin = await builtinRules
-    if (generation !== this.startupGeneration) {
-      return
-    }
-    try {
-      const subscriptions = RuleSubManager.getInstance().readEnabledLines(context, this.settings.ruleSubscriptions)
-      adBlocker.init(this.settings, builtin, subscriptions)
-    } catch (error) {
-      console.error(`load subscription rules failed: ${error instanceof Error ? error.message : String(error)}`)
-      this.startService('local rules', () => adBlocker.init(this.settings, builtin, []))
-    }
     this.handleInternalCmd()
     this.askPendingRestore()
     if (AppStorage.get<boolean>('uia_open_downloads') === true) {
@@ -1037,6 +1036,7 @@ struct Index {
     }
     this.ready = true
     maybeAutoWebDavSync()
+    this.settings.maybeAutoCloudSync()
     this.updateSubscriptionRules(context, adBlocker).catch((error: BusinessError) => {
       console.error(`update subscription rules failed: ${error.message}`)
     })
@@ -1083,7 +1083,16 @@ struct Index {
 
   private sourceTabById(id: number): TabItem | null {
     const temporary = this.currentCustomTab()?.current()
-    return temporary?.id === id ? temporary : this.tabStore.tabs.find((tab: TabItem): boolean => tab.id === id) ?? null
+    if (temporary?.pageId === id) {
+      return temporary
+    }
+    for (const stack of this.tabStore.stacks) {
+      const source = stack.mounted.find((page: TabItem): boolean => page.pageId === id)
+      if (source) {
+        return source
+      }
+    }
+    return null
   }
 
   private async returnToCaller(): Promise<void> {
@@ -1124,7 +1133,7 @@ struct Index {
     const updated = await manager.maybeAutoUpdate(
       context, this.settings.ruleSubscriptions, this.settings.ruleAutoUpdate)
     if (updated) {
-      await manager.loadEnabledInto(context, this.settings.ruleSubscriptions, adBlocker)
+      adBlocker.refresh()
     }
   }
 
@@ -1220,10 +1229,12 @@ struct Index {
     if (index < 0) {
       return
     }
+    const generation = this.startupGeneration
     try {
-      this.tabsController.preloadItems([index]).then(() => {
-      }).catch((error: BusinessError) => {
-        this.retryPreloadTab(tabId, attempt, error)
+      this.tabsController.preloadItems([index]).catch((error: BusinessError) => {
+        if (generation === this.startupGeneration) {
+          this.retryPreloadTab(tabId, attempt, error)
+        }
       })
     } catch (error) {
       this.retryPreloadTab(tabId, attempt, error as BusinessError)
@@ -1235,7 +1246,7 @@ struct Index {
       console.error(`preload tab ${tabId} failed: ${error.code} ${error.message}`)
       return
     }
-    setTimeout(() => {
+    this.timers.schedule(() => {
       this.preloadTabById(tabId, attempt + 1)
     }, 50)
   }
@@ -1265,7 +1276,7 @@ struct Index {
         pageUa = ''
       }
       const sourceTab = this.tabStore.current()
-      this.downloads.requestUrlDownload(cmd.url, '', pageUa, '', sourceTab.id)
+      this.downloads.requestUrlDownload(cmd.url, '', pageUa, '', sourceTab.pageId)
       return
     }
     if (cmd.kind === UiaCmdKind.SCHEME_IGNORED) {
@@ -1302,23 +1313,15 @@ struct Index {
     this.syncSystemBarsForToolbar(this.systemBarsHiddenByToolbar)
     // 系统栏内容明暗跟随工具栏实际背景亮度（夜间态强制白）
     this.syncSystemBarContentColor()
-    this.insets.refresh(win)
-    // 三键导航贴侧避让：观察 float_navigation_info，旋转（avoidAreaChange）时重跑 adapt 兜底
-    const adaptThreeKey = watchThreeKeyNavigation(win)
-    try {
-      win.on('avoidAreaChange', () => {
-        this.insets.refresh(win)
-        adaptThreeKey()
-      })
-    } catch (error) {
-      console.error('watch avoidAreaChange failed')
-    }
+    this.pageCleanup.push(watchWindowInsets(win))
     // 夜间切换后窗口背景随 colorMode 重新解析（page_bg base/dark 两套）
-    this.settings.addNightListener(() => {
+    const onNightChange = (): void => {
       applyWindowBackgroundColor(win)
       // 夜间态变化同帧刷新系统栏内容明暗
       this.syncSystemBarContentColor()
-    })
+    }
+    this.settings.addNightListener(onNightChange)
+    this.pageCleanup.push((): void => this.settings.removeNightListener(onNightChange))
   }
 
   // 系统栏显隐统一入口（状态栏+导航栏整体切换）。仅当期望值变化时才调用窗口接口。
@@ -1420,9 +1423,8 @@ struct Index {
       this.tabStore.closeTab(this.tabStore.currentIndex)
       return true
     }
-    if (!tab.isHomePage()) {
-      // 非主页：可后退则后退（加载中先 stop）；
-      // 不可后退且非主页 → 关闭当前标签
+    if (this.tabStore.canNavigateBack(tab)) {
+      // 有历史时先后退，非主页退到底才关闭当前标签。
       this.tabStore.goBack(tab)
       return true
     }
@@ -2226,7 +2228,7 @@ struct Index {
   // 悬浮球常驻开关——开启时非主页始终显示（点击显示工具栏、四向动作、长按拖动吸附）
   private fabBallActive(): boolean {
     return this.settings.fabEnabled && !this.settings.gameMode
-      && !this.tabStore.current().isHomeShown()
+      && !this.tabStore.current().isHomePage()
   }
 
   // 显示工具栏时 FAB 淡出（alpha→0 位移-32dp 160ms 后隐藏）
@@ -2450,7 +2452,7 @@ struct Index {
       this.fabFreeDrag = false
       this.fabAlpha = 1
       // 300ms 后进入自由拖动
-      this.fabLongPressTimer = setTimeout(() => {
+      this.fabLongPressTimer = this.timers.schedule(() => {
         this.fabFreeDrag = true
         this.fabAlpha = 0.5
       }, 300)
@@ -2482,7 +2484,7 @@ struct Index {
     }
     // UP / CANCEL
     if (this.fabLongPressTimer >= 0) {
-      clearTimeout(this.fabLongPressTimer)
+      this.timers.cancel(this.fabLongPressTimer)
       this.fabLongPressTimer = -1
     }
     if (action === 3) {
@@ -3115,44 +3117,37 @@ struct Index {
         Stack() {
           if (this.ready) {
           Tabs({ index: this.tabStore.currentIndex, controller: this.tabsController }) {
-            ForEach(this.tabStore.tabs, (tab: TabItem) => {
+            ForEach(this.tabStore.stacks, (stack: TabStack) => {
               TabContent() {
                 Stack() {
-                  TabWeb({
-                    tab: tab,
-                    isPageVisible: (): boolean => this.mainNavStack.size() === 0,
-                    // Web 获焦时按键先经宿主处理
-                    onPcKey: (event: KeyEvent): boolean => this.handlePcKey(event),
-                    // 页面加载/标题落定时确保 FAB 在场
-                    onPageSettle: (): void => this.maybeShowFab(),
-                    // 网页进度 → 顶部加载进度条
-                    onLoadProgress: (webProgress: number): void => this.onTabLoadProgress(tab, webProgress),
-                    onReaderReady: (): void => { this.onReaderReady(tab) },
-                    // 长按菜单「定制菜单」等条目跳转设置页
-                    onOpenPage: (page: string): void => {
-                      this.openPage(page)
-                    },
-                    // 划词菜单「查找」→ 打开查找条预填划词文本
-                    onFindInPage: (text: string): void => {
-                      this.openFindBar(text)
-                    },
-                    // 触摸事件全量喂竖滑状态机（action 0=down 1=up 2=move 3=cancel）
-                    onAutoHideTouch: (action: number, x: number, y: number): void => {
-                      if (action === 0 && this.insets.gestureBottom > 0 &&
-                        y >= this.windowHeightVp() - this.insets.gestureBottom) {
-                        this.autoHideGesture.reset()
-                        return
+                  ForEach(stack.mounted, (tab: TabItem) => {
+                    TabWeb({
+                      tab: tab,
+                      isPageVisible: (): boolean => stack.current() === tab && this.mainNavStack.size() === 0,
+                      onPcKey: (event: KeyEvent): boolean => this.handlePcKey(event),
+                      onPageSettle: (): void => {
+                        if (this.tabStore.current() === tab) {
+                          this.maybeShowFab()
+                        }
+                      },
+                      onLoadProgress: (webProgress: number): void => this.onTabLoadProgress(tab, webProgress),
+                      onReaderReady: (): void => { this.onReaderReady(tab) },
+                      onOpenPage: (page: string): void => { this.openPage(page) },
+                      onFindInPage: (text: string): void => { this.openFindBar(text) },
+                      onAutoHideTouch: (action: number, x: number, y: number): void => {
+                        if (action === 0 && this.insets.gestureBottom > 0 &&
+                          y >= this.windowHeightVp() - this.insets.gestureBottom) {
+                          this.autoHideGesture.reset()
+                          return
+                        }
+                        this.autoHideGesture.onTouch(action, x, y)
                       }
-                      this.autoHideGesture.onTouch(action, x, y)
-                    }
-                  })
-                  // 主页内容是同一 WebView 内加载的主页文档（file:// 生成页）。
-                  // 覆盖层只承载主页收藏的长按菜单、编辑对话框与收藏管理弹层，自身不接收触摸。
-                  // 新建窗口标签目标页落定前不按主页呈现（pendingWindow 的空 URL 标签不放覆盖层）。
-                  // 空白页主页（homepageMode=2）无主页文档。
-                  if (tab.isHomePage() && !tab.pendingWindow && this.settings.homepageMode !== 2) {
+                    })
+                      .visibility(stack.current() === tab ? Visibility.Visible : Visibility.Hidden)
+                  }, (tab: TabItem) => `${tab.pageId}_${tab.webGeneration}`)
+                  if (stack.current().isHomePage() && !stack.current().pendingWindow && this.settings.homepageMode !== 2) {
                     HomeFavHost({
-                      ownerKey: `tab_${tab.id}`,
+                      ownerKey: `tab_${stack.current().pageId}`,
                       // 长按收藏菜单「定制菜单」跳转设置页
                       onOpenPage: (page: string): void => {
                         this.openPage(page)
@@ -3161,8 +3156,8 @@ struct Index {
                   }
                 }
               }
-              .onWillHide((): void => tab.marker.stop())
-            }, (tab: TabItem) => `${tab.id}_${tab.webGeneration}`)
+              .onWillHide((): void => stack.current().marker.stop())
+            }, (stack: TabStack) => stack.id.toString())
           }
           .scrollable(false)
           .barHeight(0)
@@ -3623,7 +3618,7 @@ struct Index {
                 this.snackbarIcon = null
                 this.snackbarCallback = null
                 if (this.snackbarTimer >= 0) {
-                  clearTimeout(this.snackbarTimer)
+                  this.timers.cancel(this.snackbarTimer)
                   this.snackbarTimer = -1
                 }
                 if (cb !== null) {
@@ -3713,15 +3708,15 @@ struct Index {
   private async onReaderReady(tab: TabItem): Promise<void> {
     const version = tab.readerDocumentVersion
     const url = tab.url
-    if (!this.isCurrentReaderDocument(tab, version, url) || this.readerActions.get(tab.id) === version) {
+    if (!this.isCurrentReaderDocument(tab, version, url) || this.readerActions.get(tab.pageId) === version) {
       return
     }
     const state = await Reader.checkState(tab)
-    if (!this.isCurrentReaderDocument(tab, version, url) || this.readerActions.get(tab.id) === version) {
+    if (!this.isCurrentReaderDocument(tab, version, url) || this.readerActions.get(tab.pageId) === version) {
       return
     }
     if (state === READER_STATE_AVAILABLE && !tab.readerActive) {
-      emitter.emit({ eventId: 30001 }, { data: { tabId: tab.id } })
+      emitter.emit({ eventId: 30001 }, { data: { tabId: tab.pageId } })
     } else if (state === READER_STATE_AUTO_ENTER) {
       await this.toggleReader(true)
     } else if (state === READER_STATE_IN_READER && !tab.readerActive) {
@@ -3748,10 +3743,10 @@ struct Index {
       showViaToastOptions(this.getUIContext(), { message: $r('app.string.read_aloud_js_disabled') })
       return
     }
-    if (this.readerActions.get(tab.id) === version) {
+    if (this.readerActions.get(tab.pageId) === version) {
       return
     }
-    this.readerActions.set(tab.id, version)
+    this.readerActions.set(tab.pageId, version)
     try {
       const inReader = autoEnter ? false : await Reader.isInReader(tab)
       if (!this.isCurrentReaderDocument(tab, version, url)) {
@@ -3792,8 +3787,8 @@ struct Index {
         }
       }
     } finally {
-      if (this.readerActions.get(tab.id) === version) {
-        this.readerActions.delete(tab.id)
+      if (this.readerActions.get(tab.pageId) === version) {
+        this.readerActions.delete(tab.pageId)
       }
     }
   }
@@ -3962,11 +3957,11 @@ struct Index {
   }
 
   // 重定向放行在宿主层分派：
-  // 点击「允许一次」时当前标签 id 与询问时一致才放行并 loadUrl 目标
+  // 点击「允许一次」时当前页面与询问时一致才放行并加载目标。
   // （中途切换/关闭标签则放弃）；放行后由 RedirectControl 标记消费这一次重放。
   private applyRedirectAllowOnce(tabId: number, targetUrl: string): void {
     const current = (this.currentCustomTab() ?? this.tabStore).current()
-    if (!current || current.id !== tabId) {
+    if (!current || current.pageId !== tabId) {
       return
     }
     RedirectControl.getInstance().allow(targetUrl)
@@ -3984,9 +3979,9 @@ struct Index {
     this.snackbarIcon = icon
     this.snackbarCallback = onAction
     if (this.snackbarTimer >= 0) {
-      clearTimeout(this.snackbarTimer)
+      this.timers.cancel(this.snackbarTimer)
     }
-    this.snackbarTimer = setTimeout(() => {
+    this.snackbarTimer = this.timers.schedule(() => {
       this.snackbarText = ''
       this.snackbarActionText = ''
       this.snackbarIcon = null
@@ -4010,7 +4005,7 @@ struct Index {
       attachment.content = await Reader.extractText(tab)
     }
     const current = this.tabStore.current()
-    if (request !== this.aiOpenRequest || this.showAi || current.id !== tab.id ||
+    if (request !== this.aiOpenRequest || this.showAi || current !== tab ||
       current.url !== url || current.webGeneration !== webGeneration) {
       return
     }
@@ -4569,7 +4564,7 @@ struct DownloadConfirmOverlay {
         return
       }
       BlobDownloader.getInstance().startTransfer(
-        source.id, source.url, source.controller, this.info.url, this.fileName)
+        source.pageId, source.url, source.controller, this.info.url, this.fileName)
     } else {
       this.coordinator.confirmUrlDownload(this.info.guid, this.fileName)
     }

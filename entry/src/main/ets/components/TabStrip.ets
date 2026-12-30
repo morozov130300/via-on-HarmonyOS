@@ -279,7 +279,7 @@ export struct TabStrip {
             }
             .translate({ x: this.draggedId === tab.id ? this.dragOffset : 0 })
             .zIndex(this.draggedId === tab.id ? 1 : 0)
-          }, (tab: TabItem): string => tab.id.toString())
+          }, (tab: TabItem): string => tab.pageId.toString())
         }
         .listDirection(Axis.Horizontal)
         .scrollBar(BarState.Off)

@@ -7,7 +7,7 @@ import { RuleSubEntry, RULE_SUB_PRESETS } from '../common/Types'
 import { relativeTimeLabel } from '../common/DateFormat'
 import { AppSettings } from '../common/Settings'
 import { RuleSubManager, RuleUpdate } from '../common/RuleSubscriptions'
-import { AdBlocker } from '../common/AdBlock'
+import { AdBlocker } from '../common/AdBlocker'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
@@ -330,11 +330,7 @@ export struct SettingsRuleSubPage {
   }
 
   private reloadBlocker(): void {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    RuleSubManager.getInstance().loadEnabledInto(context, this.settings.ruleSubscriptions, AdBlocker.getInstance())
+    AdBlocker.getInstance().refresh()
   }
 
   // 复制链接（toast：已复制链接）

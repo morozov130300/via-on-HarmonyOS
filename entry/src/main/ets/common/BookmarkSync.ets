@@ -736,6 +736,16 @@ function loadLocalTree(entries: SyncBookmarkEntry[]): BmTree {
 
 async function applyTreeToLocal(tree: BmTree, expected: SyncBookmarkEntry[]): Promise<void> {
   const list: SyncBookmarkEntry[] = []
+  const previous = new Map<string, SyncBookmarkEntry>()
+  const siblings = new Map<string, SyncBookmarkEntry[]>()
+  for (const item of expected) {
+    previous.set(item.uuid, item)
+    const key = (item.url === null ? 'f:' : 'b:') + item.parentUuid
+    const group = siblings.get(key) ?? []
+    group.push(item)
+    siblings.set(key, group)
+  }
+  const incoming = new Map<string, SyncBookmarkEntry[]>()
   const keys = Array.from(tree.entries.keys())
   for (let i = 0; i < keys.length; i++) {
     const e = tree.entries.get(keys[i]) as BmEntry
@@ -745,8 +755,33 @@ async function applyTreeToLocal(tree: BmTree, expected: SyncBookmarkEntry[]): Pr
     se.url = e.url
     se.order = e.order
     se.created = e.created * 1000
-    se.updated = e.updated * 1000
+    const old = previous.get(e.uuid)
+    // 同步时间精度为秒。同一秒的记录沿用本地毫秒值。
+    se.updated = old && Math.floor(old.updated / 1000) === e.updated ? old.updated : e.updated * 1000
     list.push(se)
+    const key = (se.url === null ? 'f:' : 'b:') + se.parentUuid
+    const group = incoming.get(key) ?? []
+    group.push(se)
+    incoming.set(key, group)
+  }
+  // HTML 使用连续序号。目录和书签分别比较同级顺序，未重排时保留本地排序值。
+  for (const key of incoming.keys()) {
+    const before = siblings.get(key)
+    const after = incoming.get(key) as SyncBookmarkEntry[]
+    if (before === undefined || before.length !== after.length) {
+      continue
+    }
+    before.sort((a: SyncBookmarkEntry, b: SyncBookmarkEntry): number => a.order - b.order)
+    after.sort((a: SyncBookmarkEntry, b: SyncBookmarkEntry): number => a.order - b.order)
+    if (before.every((item: SyncBookmarkEntry, i: number): boolean => item.uuid === after[i].uuid)) {
+      for (let i = 0; i < after.length; i++) {
+        after[i].order = before[i].order
+      }
+    }
+  }
+  if (list.length === expected.length && list.every((entry: SyncBookmarkEntry): boolean =>
+    JSON.stringify(entry) === JSON.stringify(previous.get(entry.uuid)))) {
+    return
   }
   await BrowserDb.getInstance().applyBookmarkSyncTree(list, expected)
 }

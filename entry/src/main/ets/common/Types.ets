@@ -66,7 +66,10 @@ export class NetworkLogEntry {
 
 @ObservedV2
 export class TabItem {
+  private static nextPageId: number = 1
+  // 同一标签的各个文档容器共用标签编号，控制器及其回调按页面编号隔离。
   readonly id: number
+  readonly pageId: number = TabItem.nextPageId++
   @Trace incognito: boolean
   @Trace webGeneration: number = 0
   @Trace title: string
@@ -99,9 +102,11 @@ export class TabItem {
   // 目标页落定前不呈现主页覆盖层（否则闪主页）。
   // 首个真实页面 commit 后即清除。
   @Trace pendingWindow: boolean = false
-  // 已从主页发起离开主页的导航、目标页尚未开始加载：界面仍按主页呈现
-  //（目标页开始加载或加载出错时清除）
-  @Trace leavingHome: boolean = false
+  savedWebState?: Uint8Array
+  // 从网页进入另一个容器时，旧的前进分支在当前位置截断。
+  forwardLimit: number = -1
+  directStart: boolean = false
+  parked: boolean = false
   // ArkWeb 初始 about:blank 文档「真实提交」标记（PC 自由窗口下提交晚于 onControllerAttached
   // 数秒）。提交前宿主 loadUrl 会被仍在排队的空白文档 abort（ERR_ABORTED），表现为冷启动后
   // 立刻搜索无响应；未提交期间 TabStore.navigate/gotoHome 先把目标记入 pendingLoad 排队，
@@ -153,15 +158,54 @@ export class TabItem {
       console.warn(`stop tab ${this.id} before privacy switch failed`)
     }
     this.webController = undefined
+    this.savedWebState = undefined
+    this.forwardLimit = -1
+  }
+
+  setPageActive(active: boolean): void {
+    if (!this.webController || !this.prepareNavigation) {
+      return
+    }
+    try {
+      if (active) {
+        this.webController.onActive()
+      } else {
+        this.marker.stop()
+        sslSession.cancelTab(this.pageId)
+        this.webController.onInactive()
+      }
+    } catch {
+      console.warn('change web page activity failed')
+    }
+  }
+
+  // 远离当前页的历史项只保留访问栈。超过内核建议的恢复大小时按地址重载。
+  park(): void {
+    if (this.parked) {
+      return
+    }
+    this.parked = true
+    if (this.webController && !this.isHomePage() && !this.loading && !this.isError) {
+      try {
+        const state = this.webController.serializeWebState()
+        if (state.length > 0 && state.length <= 512 * 1024) {
+          this.savedWebState = state
+        }
+      } catch {
+        console.warn('save page history failed')
+      }
+    }
+    this.initialUrl = this.url
+    this.initialDocCommitted = false
+    this.pendingLoad = ''
+    if (!this.savedWebState) {
+      this.forwardLimit = -1
+    }
+    this.webController = undefined
   }
 
   isHomePage(): boolean {
     return this.url === '' || this.url === 'about:blank'
-  }
-
-  // 主页呈现态：标签在主页，或离开主页的导航已发起但目标页尚未开始加载（WebView 内仍是主页文档）
-  isHomeShown(): boolean {
-    return this.isHomePage() || this.leavingHome
   }
 
   isClosed(): boolean {
@@ -173,7 +217,8 @@ export class TabItem {
       return
     }
     this.closed = true
-    sslSession.detach(this.id)
+    this.savedWebState = undefined
+    sslSession.detach(this.pageId)
     // ArkWeb 通过移除对应 TabContent 释放 Web 节点；不可调用未提供的 controller destroy API。
     // 主动停止关闭标签仍在进行的导航，避免移除后继续消耗资源。
     try {

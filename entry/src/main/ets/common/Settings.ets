@@ -7,8 +7,8 @@ import { ConfigurationConstant, common } from '@kit.AbilityKit'
 import { resourceManager, i18n } from '@kit.LocalizationKit'
 import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from './Types'
 import { builtinEngineId, SearchEngineDef } from './SearchEngines'
+import { CloudAction, CloudPreferences } from './CloudPreferences'
 import { BrowserDb } from './Database'
-import { CloudPreferences } from './CloudPreferences'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
 import { skipsAdBlocking } from './SiteRules'
 import { MENU_INITIAL_DISPLAYED } from './MenuItems'
@@ -85,7 +85,11 @@ const SYNC_KEYS: string[] = [
 const BACKUP_KEYS: string[] = SYNC_KEYS.concat(['ruleSubscriptions'])
 const CLOUD_KEYS: string[] = BACKUP_KEYS.filter((key: string): boolean =>
   key !== 'searchHistory' && key !== 'syncMode')
-const SNAPSHOT_DEBOUNCE_MS: number = 1500
+const SITE_RELOAD_KEYS: string[] = [
+  'siteSettings', 'siteFontZooms', 'jsEnabled', 'noImage', 'wifiOnlyImages', 'desktopAllSites',
+  'uaKey', 'customUa', 'desktopUaKey', 'desktopCustomUa', 'simplifyUa',
+  'scriptEnabled', 'userScripts', 'adBlockOn', 'disableWebRtc', 'doNotTrack', 'doNotSell', 'privacyProxy'
+]
 const AD_BLOCK_ESTIMATED_BYTES: number = 20 * 1024
 
 export class SavedTab {
@@ -202,9 +206,8 @@ export class AppSettings {
   @Trace gesturetoolbarleft: number = 10
   @Trace gesturetoolbarright: number = 11
   private nightListeners: Array<() => void> = []
-  private snapshotTimer: number = -1
   private cloud: CloudPreferences | null = null
-  private restoreChanged: string[] = []
+  private cloudBusy: boolean = false
   mutationRevision: number = 0
 
   @Trace engineKey: string = 'baidu'
@@ -474,18 +477,9 @@ export class AppSettings {
       this.systemDark = this.readSystemDark()
       this.hasSystemDarkValue = true
       this.store = await preferences.getPreferences(context, 'uia_settings')
-      const db = BrowserDb.getInstance()
-      this.cloud = new CloudPreferences(this.store, context.filesDir, CLOUD_KEYS)
-      try {
-        await this.cloud.reconcile(false)
-      } catch (error) {
-        console.error('Could not load cloud settings')
-      }
+      this.cloud = new CloudPreferences(context, this.store, CLOUD_KEYS)
       await this.migrateBookmarkDisplay(context)
       await this.loadFields()
-      db.addDataChangeListener(() => {
-        this.reconcileCloud(false).catch(() => console.error('Could not apply cloud changes'))
-      })
     } catch (error) {
       const err = error as BusinessError
       console.error(`settings init failed: ${err.code} ${err.message}`)
@@ -929,36 +923,47 @@ export class AppSettings {
     }
   }
 
-  private async reconcileCloud(write: boolean): Promise<void> {
-    if (this.cloud === null || this.restoreBefore !== null) {
-      throw new Error('Cloud settings not ready')
+  async cloudSyncNow(action: CloudAction): Promise<void> {
+    if (this.cloudBusy || this.store === null || this.cloud === null || this.restoreBefore !== null) {
+      throw new Error('云空间正在同步或数据尚未就绪，请稍后重试。')
     }
+    this.cloudBusy = true
     const language = this.appLanguage
-    if (await this.cloud.reconcile(write)) {
-      this.mutationRevision++
-      await this.loadFields(true)
-      if (this.appLanguage !== language) {
-        this.applyLanguage(this.appLanguage)
+    try {
+      await this.menuLayoutWrite
+      await this.store.flush()
+      await this.cloud.run(action, async (): Promise<void> => {
+        await this.loadFields(true)
+      }, (): Promise<void> => this.beginRestore(), (ok: boolean): Promise<void> => this.finishRestore(ok))
+      if (action !== CloudAction.Upload) {
+        if (this.appLanguage !== language) {
+          this.applyLanguage(this.appLanguage)
+        }
+        this.refreshSettingsBackgroundVisible()
+        this.adBlockRulesRefresh?.()
       }
-      this.refreshSettingsBackgroundVisible()
-      this.adBlockRulesRefresh?.()
-      this.notifySiteConfChanged()
+    } finally {
+      this.cloudBusy = false
     }
   }
 
-  async cloudSyncNow(): Promise<void> {
-    await this.menuLayoutWrite
-    if (this.store === null) {
-      throw new Error('Settings unavailable')
+  async maybeAutoCloudSync(): Promise<void> {
+    if (this.cloud === null || this.cloudBusy || this.restoreBefore !== null) {
+      return
     }
-    if (this.snapshotTimer >= 0) {
-      clearTimeout(this.snapshotTimer)
-      this.snapshotTimer = -1
+    try {
+      const db = await BrowserDb.getInstance().localStore()
+      const rows = await db.querySql('SELECT last_success FROM cloud_state WHERE id=1')
+      const last = rows.goToFirstRow() ? rows.getDouble(0) : 0
+      rows.close()
+      const elapsed = Date.now() - last
+      if (last !== 0 && elapsed >= 0 && elapsed < 900000) {
+        return
+      }
+      await this.cloudSyncNow(CloudAction.Sync)
+    } catch (error) {
+      console.error('Automatic cloud sync failed: ' + (error as Error).message)
     }
-    await this.store.flush()
-    await this.reconcileCloud(true)
-    await BrowserDb.getInstance().cloudSyncNow()
-    await this.reconcileCloud(false)
   }
 
   private restoreBefore: Record<string, preferences.ValueType> | null = null
@@ -968,7 +973,6 @@ export class AppSettings {
     if (this.store === null || this.restoreBefore !== null) {
       throw new Error('Settings unavailable for restore')
     }
-    this.restoreChanged = []
     this.restoreBefore = this.store.getAllSync() as Record<string, preferences.ValueType>
   }
 
@@ -978,8 +982,8 @@ export class AppSettings {
     if (previous === null || this.store === null) {
       return
     }
+    const current = this.store.getAllSync() as Record<string, preferences.ValueType>
     if (!success) {
-      const current = this.store.getAllSync() as Record<string, preferences.ValueType>
       const language = this.appLanguage
       for (const key of BACKUP_KEYS.concat(['saved_passwords'])) {
         if (current[key] !== previous[key]) {
@@ -996,10 +1000,11 @@ export class AppSettings {
         this.applyLanguage(this.appLanguage)
       }
       this.adBlockRulesRefresh?.()
+    } else if (SITE_RELOAD_KEYS.some((key: string): boolean => previous[key] !== current[key])) {
+      // 网页刷新完成会写入浏览历史。仅在恢复已提交且网页配置变化时刷新。
       this.notifySiteConfChanged()
     }
-    this.scheduleSnapshot(success ? this.restoreChanged : [])
-    this.restoreChanged = []
+    this.mutationRevision++
   }
 
   async applyBackupKv(kv: Record<string, Object>): Promise<void> {
@@ -1017,9 +1022,6 @@ export class AppSettings {
     if (kv['adBlockBuiltin'] !== undefined || kv['ruleSubscriptions'] !== undefined ||
       kv['customRulesText'] !== undefined || kv['adBlockOn'] !== undefined) {
       this.adBlockRulesRefresh?.()
-    }
-    if (kv['siteSettings'] !== undefined || kv['jsEnabled'] !== undefined || kv['uaKey'] !== undefined) {
-      this.notifySiteConfChanged()
     }
   }
 
@@ -1067,27 +1069,10 @@ export class AppSettings {
       const revision = this.mutationRevision
       await this.loadFields(importing)
       if (this.mutationRevision === revision) {
-        this.scheduleSnapshot(changed)
         return importing || revision === committed ? this.mutationRevision : -1
       }
     }
     throw new Error('Local settings changed during synchronization')
-  }
-
-  private scheduleSnapshot(keys: string[]): void {
-    this.mutationRevision++
-    if (this.restoreBefore !== null) {
-      this.restoreChanged = this.restoreChanged.concat(keys)
-      return
-    }
-    this.cloud?.mark(keys)
-    if (this.snapshotTimer >= 0) {
-      clearTimeout(this.snapshotTimer)
-    }
-    this.snapshotTimer = setTimeout(() => {
-      this.snapshotTimer = -1
-      this.reconcileCloud(true).catch(() => console.error('Could not persist cloud settings'))
-    }, SNAPSHOT_DEBOUNCE_MS)
   }
 
   private flushKey(key: string, value: preferences.ValueType): void {
@@ -1096,7 +1081,7 @@ export class AppSettings {
     }
     this.store.putSync(key, value)
     if (BACKUP_KEYS.includes(key)) {
-      this.scheduleSnapshot([key])
+      this.mutationRevision++
     }
     this.store.flush().catch((error: BusinessError) => {
       console.error(`settings flush failed: ${error.message}`)
@@ -2035,7 +2020,7 @@ export class AppSettings {
       console.error('save css preference failed')
       return false
     }
-    this.scheduleSnapshot([key])
+    this.mutationRevision++
     return true
   }
 
@@ -2087,7 +2072,7 @@ export class AppSettings {
       await this.store.put('menuOrder', JSON.stringify(order))
       await this.store.put('menuHidden', JSON.stringify(hidden))
       await this.store.flush()
-      this.scheduleSnapshot(['menuOrder', 'menuHidden'])
+      this.mutationRevision++
     })
     this.menuLayoutWrite = write
     return write
@@ -2331,7 +2316,7 @@ export class AppSettings {
       this.store.flushSync()
     }
     this.skin = name
-    this.scheduleSnapshot(['skin'])
+    this.mutationRevision++
   }
 
   resetHomeStyle(): void {

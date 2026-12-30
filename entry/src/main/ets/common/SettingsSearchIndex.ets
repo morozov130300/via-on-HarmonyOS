@@ -65,11 +65,10 @@ function g_hb_b4_e4(): SettingsIndexEntry[] {
 function g_hb_u_k3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.sync'), $r('app.string.orig_tm')]
   return [
-    new SettingsIndexEntry('从云端同步', 'syncPage', crumbs, [] as string[], 'mark_via_settings_AccountFragment_4', '{"syncMode":0}'),
-    new SettingsIndexEntry('上传到云端', 'syncPage', crumbs, [] as string[], 'mark_via_settings_AccountFragment_5', '{"syncMode":0}'),
-    new SettingsIndexEntry('注销账号', 'syncPage', crumbs, [] as string[], 'mark_via_settings_AccountFragment_6', '{"syncMode":0}'),
-    new SettingsIndexEntry('登录/注册', 'syncPage', crumbs, [] as string[], 'mark_via_settings_AccountFragment_1', '{"syncMode":0}'),
-    new SettingsIndexEntry('云同步服务器', 'syncPage', crumbs, [] as string[], 'mark_via_settings_AccountFragment_3', '{"syncMode":0}'),
+    new SettingsIndexEntry('跳转到华为云空间', 'syncPage', crumbs, ['华为云'], 'mark_via_settings_AccountFragment_4', undefined, '{"syncMode":0}'),
+    new SettingsIndexEntry('覆盖云空间', 'syncPage', crumbs, ['上传', '备份'], 'mark_via_settings_AccountFragment_5', undefined, '{"syncMode":0}'),
+    new SettingsIndexEntry('和云空间合并', 'syncPage', crumbs, ['双向同步'], 'mark_via_settings_AccountFragment_6', undefined, '{"syncMode":0}'),
+    new SettingsIndexEntry('从云空间恢复', 'syncPage', crumbs, ['下载', '合并本地数据', '覆盖本地数据'], 'mark_via_settings_AccountFragment_7', undefined, '{"syncMode":0}'),
   ]
 }
 
@@ -77,10 +76,10 @@ function g_hb_u_k3(): SettingsIndexEntry[] {
 function g_nb_n_h3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.general'), $r('app.string.sync'), 'WebDAV']
   return [
-    new SettingsIndexEntry('WebDAV', 'syncPage', crumbs, [] as string[], 'mark_via_syncing_SyncingFragment_2', '{"syncMode":1}'),
-    new SettingsIndexEntry('自动同步', 'syncPage', crumbs, [] as string[], 'mark_via_syncing_SyncingFragment_3', '{"syncMode":1}'),
-    new SettingsIndexEntry('同步的数据', 'syncPage', crumbs, [] as string[], 'mark_via_syncing_SyncingFragment_4', '{"syncMode":1}'),
-    new SettingsIndexEntry('手动同步', 'syncPage', crumbs, [] as string[], 'mark_via_syncing_SyncingFragment_5', '{"syncMode":1}'),
+    new SettingsIndexEntry('服务器地址', 'syncPage', crumbs, ['WebDAV'], 'mark_via_syncing_SyncingFragment_2', undefined, '{"syncMode":1}'),
+    new SettingsIndexEntry('自动同步', 'syncPage', crumbs, [] as string[], 'webdav_auto', undefined, '{"syncMode":1}'),
+    new SettingsIndexEntry('同步的数据', 'syncPage', crumbs, [] as string[], 'webdav_data', undefined, '{"syncMode":1}'),
+    new SettingsIndexEntry('手动同步', 'syncPage', crumbs, [] as string[], 'mark_via_syncing_SyncingFragment_4', undefined, '{"syncMode":1}'),
   ]
 }
 

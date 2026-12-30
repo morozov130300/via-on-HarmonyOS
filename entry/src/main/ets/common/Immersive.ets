@@ -48,16 +48,16 @@ export class UiInsets {
  *   region = [x, y, 宽, 高]（px），region[2] < region[3] 表示横屏时三键贴屏幕侧边。
  * 贴侧时取键区宽 region[2] 作为避让值写入 UiInsets.right（px→vp），
  * 由根布局右侧 padding 消费；其余形态避让值为 0。
- * 返回 adapt 回调，调用方可在 avoidAreaChange（旋转）时重跑兜底。
+ * 旋转时重新计算避让，返回当前窗口的监听清理函数。
  */
-export function watchThreeKeyNavigation(win: window.Window): () => void {
+export function watchWindowInsets(win: window.Window): () => void {
   const ctx = win.getUIContext().getHostContext()
-  if (ctx === undefined) {
-    return (): void => {
-    }
-  }
   const insets = UiInsets.getInstance()
+  let active = true
   const adapt = (): void => {
+    if (!active || !ctx) {
+      return
+    }
     try {
       const data = settings.getValueSync(ctx, 'float_navigation_info', '', settings.domainName.USER_PROPERTY)
       let adaptPx = 0
@@ -75,15 +75,41 @@ export function watchThreeKeyNavigation(win: window.Window): () => void {
       console.error('adapt three-key navigation failed')
     }
   }
-  adapt()
-  try {
-    settings.registerKeyObserver(ctx, 'float_navigation_info', settings.domainName.USER_PROPERTY, (): void => {
+  const refresh = (): void => {
+    if (active) {
+      insets.refresh(win)
       adapt()
-    })
+    }
+  }
+  refresh()
+  let observingKeys = false
+  try {
+    if (ctx) {
+      observingKeys = settings.registerKeyObserver(ctx, 'float_navigation_info', settings.domainName.USER_PROPERTY, adapt)
+    }
   } catch (error) {
     console.error('watch float_navigation_info failed')
   }
-  return adapt
+  try {
+    win.on('avoidAreaChange', refresh)
+  } catch (error) {
+    console.error('watch avoidAreaChange failed')
+  }
+  return (): void => {
+    active = false
+    try {
+      win.off('avoidAreaChange', refresh)
+    } catch (error) {
+      console.error('unwatch avoidAreaChange failed')
+    }
+    if (observingKeys && ctx) {
+      try {
+        settings.unregisterKeyObserver(ctx, 'float_navigation_info', settings.domainName.USER_PROPERTY)
+      } catch (error) {
+        console.error('unwatch float_navigation_info failed')
+      }
+    }
+  }
 }
 
 /**
@@ -137,18 +163,15 @@ export function applySystemBarContentColor(win: window.Window, darkContent: bool
       navigationBarColor: '#00000000',
       statusBarContentColor: darkContent ? '#000000' : '#FFFFFF',
       navigationBarContentColor: darkContent ? '#000000' : '#FFFFFF'
+    }).catch(() => {
+      console.error('setWindowSystemBarProperties failed')
     })
   } catch (error) {
     console.error('setWindowSystemBarProperties failed')
   }
 }
 
-// 系统栏整体沉浸：
-//   z10=true  → insetsController.hide(WindowInsets.Type.systemBars())
-//               （状态栏 + 导航栏 **一起**隐藏，setSystemBarsBehavior(2) 滑动唤出）
-//   z10=false → show(systemBars())（i10>=31 用 behavior 1）
-// 本端等价：setSpecificSystemBarEnabled('status') + ('navigation')，两者必须同时切换，
-// 只隐藏状态栏会留下导航栏、且与「系统栏整体沉浸」不符。
+// 进入或退出全屏时，状态栏和导航栏一起切换。
 export function applyStatusBarVisible(win: window.Window, visible: boolean): void {
   try {
     win.setSpecificSystemBarEnabled('status', visible).catch(() => {

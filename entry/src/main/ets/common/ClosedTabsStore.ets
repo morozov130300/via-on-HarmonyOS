@@ -73,11 +73,6 @@ export const OPEN_CLOSED_TABS_EVENT_ID: number = 10006
 
 const PREF_NAME: string = 'uia_closed_tabs'
 const KEY_ENTRIES: string = 'entries'
-// 异常退出标记（RESTORED_TABS 崩溃快照存在检测的等价实现）。
-// EntryAbility 退出时 markCleanQuit() 写 true；TabStore.init 读取后置回 false——
-// 下次启动读到 false 即判定异常退出，强制恢复快照（不受 restoreTabsMode 约束）
-const KEY_QUIT_FLAG_WRITTEN: string = 'quitFlagWritten'
-const KEY_LAST_QUIT_CLEAN: string = 'lastQuitClean'
 
 // 关闭标签持久库（preferences 持久化 JSON 数组）。
 // 同 URL 旧条目先移除再入新条目；返回全量，页面按时间倒序展示
@@ -257,50 +252,5 @@ export class ClosedTabsStore {
       }
     }
     return result
-  }
-
-  // 崩溃标记读取；written=false 表示 EntryAbility 尚未接线（保持原行为）
-  async readQuitFlags(): Promise<boolean[]> {
-    if (this.store === null) {
-      return [false, false]
-    }
-    try {
-      const written = await this.store.get(KEY_QUIT_FLAG_WRITTEN, false)
-      const clean = await this.store.get(KEY_LAST_QUIT_CLEAN, false)
-      return [typeof written === 'boolean' && written, typeof clean === 'boolean' && clean]
-    } catch (error) {
-      const err = error as BusinessError
-      console.error(`read quit flags failed: ${err.code} ${err.message}`)
-      return [false, false]
-    }
-  }
-
-  // 消费标记：读取后置回 false（本次会话视为未正常退出，直到下次 markCleanQuit）
-  async consumeQuitFlags(): Promise<boolean[]> {
-    const flags = await this.readQuitFlags()
-    if (this.store !== null && flags[0]) {
-      try {
-        this.store.putSync(KEY_LAST_QUIT_CLEAN, false)
-        this.store.flushSync()
-      } catch (error) {
-        const err = error as BusinessError
-        console.error(`reset quit flag failed: ${err.code} ${err.message}`)
-      }
-    }
-    return flags
-  }
-
-  markCleanQuit(): void {
-    if (this.store === null) {
-      return
-    }
-    try {
-      this.store.putSync(KEY_QUIT_FLAG_WRITTEN, true)
-      this.store.putSync(KEY_LAST_QUIT_CLEAN, true)
-      this.store.flushSync()
-    } catch (error) {
-      const err = error as BusinessError
-      console.error(`mark clean quit failed: ${err.code} ${err.message}`)
-    }
   }
 }

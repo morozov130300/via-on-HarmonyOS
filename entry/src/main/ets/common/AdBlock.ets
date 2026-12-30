@@ -1,5 +1,7 @@
-import { AppSettings } from './Settings'
-import { hostOf } from './SearchEngines'
+import { collections } from '@kit.ArkTS'
+import { abpWildcardMatch, allSubstrings, foldHost, hasFivePlainChars, hostOfUrl, isThirdParty, padWithStars,
+  splitSkipEmpty, TYPE_ALL_MASK, TYPE_DOCUMENT, TYPE_DTD, TYPE_FONT, TYPE_IMAGE, TYPE_MEDIA, TYPE_OTHER,
+  TYPE_POPUP, TYPE_SCRIPT, TYPE_STYLESHEET, TYPE_SUBDOCUMENT, TYPE_WEBSOCKET, TYPE_XHR } from './AdRuleUtils'
 
 // ===== 广告拦截引擎 =====
 // 网络规则（类型位掩码/第三方/域名数组/异常位）→ Filter
@@ -8,206 +10,12 @@ import { hostOf } from './SearchEngines'
 // 工具（host 折叠、第三方判定、通配匹配、子串扫描）
 // 组合装载（custom + 内建 + 订阅）→ AdBlocker
 
-// ---- 工具 ----
+export { TYPE_ALL_MASK, TYPE_DOCUMENT } from './AdRuleUtils'
 
-// 取 URL host（去 scheme、路径、端口）
-function hostOfUrl(url: string): string {
-  if (url === '') {
-    return ''
-  }
-  let str = url
-  const schemeIndex = str.indexOf('://')
-  if (schemeIndex >= 0) {
-    str = str.substring(schemeIndex + 3)
-  }
-  const slashIndex = str.indexOf('/')
-  if (slashIndex > 0) {
-    str = str.substring(0, slashIndex)
-  }
-  const colonIndex = str.lastIndexOf(':')
-  return colonIndex > 0 ? str.substring(0, colonIndex) : str
-}
-
-// 域名折叠到主域（处理 com/net/org/gov/co 双级后缀）
-function foldHost(host: string): string {
-  if (host === '') {
-    return host
-  }
-  const lastDot = host.lastIndexOf('.')
-  if (lastDot < 0) {
-    return host
-  }
-  const secondDot = host.lastIndexOf('.', lastDot - 1)
-  if (secondDot < 0) {
-    return host
-  }
-  let cut = secondDot
-  if ('|com|net|org|gov|co|'.includes(`|${host.substring(secondDot + 1, lastDot)}|`)) {
-    cut = host.lastIndexOf('.', secondDot - 1)
-  }
-  return host.substring(cut + 1)
-}
-
-// 第三方判定（host 与 pageHost 不同域）
-function isThirdParty(host: string, pageHost: string): boolean {
-  return host !== '' && pageHost !== '' && host !== pageHost && !host.includes(foldHost(pageHost))
-}
-
-// URL 主体是否含 ≥5 连续普通字符（复杂规则判定用）
-function hasFivePlainChars(url: string): boolean {
-  if (url.length < 5) {
-    return false
-  }
-  const schemeIndex = url.indexOf('://')
-  let start = schemeIndex < 0 ? 0 : schemeIndex + 3
-  const dollarIndex = url.indexOf('$', start)
-  const end = dollarIndex < 0 ? url.length : dollarIndex
-  let run = 0
-  while (start < end) {
-    const c = url.charAt(start)
-    if (c === '@' || c === '|' || c === '*' || c === '^') {
-      run = 0
-    } else {
-      run++
-      if (run >= 5) {
-        return true
-      }
-    }
-    start++
-  }
-  return false
-}
-
-// URL 主体全部 5 字符子串（域名域规则索引键）
-function allSubstrings(url: string): string[] | null {
-  if (url.length < 5) {
-    return null
-  }
-  const schemeIndex = url.indexOf('://')
-  let start = schemeIndex < 0 ? 0 : schemeIndex + 3
-  const dollarIndex = url.indexOf('$')
-  const end = dollarIndex === -1 ? url.length : dollarIndex
-  if (end - start < 5) {
-    return null
-  }
-  const result: string[] = []
-  const limit = end - 5
-  while (start <= limit) {
-    let broken = false
-    for (let i = 0; i < 5; i++) {
-      const c = url.charAt(start + i)
-      if (c === '@' || c === '|' || c === '*' || c === '^') {
-        start += i + 1
-        broken = true
-        break
-      }
-    }
-    if (broken) {
-      continue
-    }
-    result.push(url.substring(start, start + 5))
-    start++
-  }
-  return result.length === 0 ? null : result
-}
-
-// 按分隔符切分（跳过空段）
-function splitSkipEmpty(text: string, sep: string): string[] {
-  if (text.length === 0) {
-    return []
-  }
-  const result: string[] = []
-  let current = ''
-  for (let i = 0; i < text.length; i++) {
-    if (text.charAt(i) === sep) {
-      if (current !== '') {
-        result.push(current)
-        current = ''
-      }
-    } else {
-      current += text.charAt(i)
-    }
-  }
-  if (current !== '') {
-    result.push(current)
-  }
-  return result
-}
-
-// ^ 通配可匹配的非 URL 字符
-function isSeparatorChar(c: string): boolean {
-  return c === '/' || c === '.'
-}
-
-// ^ 可匹配字符判定
-function isWildcardStopChar(c: string): boolean {
-  return !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-    c === '_' || c === '-' || c === '.' || c === '%')
-}
-
-// 规则首尾补 *
-function padWithStars(pattern: string): string {
-  let str = pattern
-  if (str.charAt(0) !== '*') {
-    str = `*${str}`
-  }
-  if (str.charAt(str.length - 1) !== '*') {
-    str = `${str}*`
-  }
-  return str
-}
-
-// ABP 通配匹配（^ 分隔符、| 斜杠点、* 任意）
-function abpWildcardMatch(pattern: string, url: string): boolean {
-  let p = 0
-  let u = 0
-  let starP = -1
-  let starU = -1
-  while (u < url.length) {
-    if (p < pattern.length && ((pattern.charAt(p) === '^' && isWildcardStopChar(url.charAt(u)))
-      || (pattern.charAt(p) === '|' && isSeparatorChar(url.charAt(u)))
-      || pattern.charAt(p) === url.charAt(u))) {
-      u++
-      p++
-    } else if (p < pattern.length && pattern.charAt(p) === '*') {
-      starP = p
-      p++
-      starU = u
-    } else {
-      if (starP === -1) {
-        return false
-      }
-      p = starP + 1
-      starU++
-      u = starU
-    }
-  }
-  while (p < pattern.length && pattern.charAt(p) === '*') {
-    p++
-  }
-  return p === pattern.length
-}
-
-// ---- 网络规则 ----
-
-// 类型位映射
-const TYPE_SCRIPT = 32
-const TYPE_OTHER = 16
-const TYPE_IMAGE = 64
-const TYPE_STYLESHEET = 128
-const TYPE_SUBDOCUMENT = 256
-export const TYPE_DOCUMENT = 512
-const TYPE_MEDIA = 1024
-const TYPE_FONT = 2048
-const TYPE_POPUP = 4096
-const TYPE_WEBSOCKET = 8192
-const TYPE_XHR = 16384
-const TYPE_DTD = 16
-export const TYPE_ALL_MASK = 32752
-
+@Sendable
 export class NetFilter {
   content: string | null = null
-  domains: string[] | null = null
+  domains: collections.Array<string> | null = null
   flags: number = 0
 
   // 解析一行网络规则；不合法返回 null
@@ -317,7 +125,7 @@ export class NetFilter {
             break
           default:
             if (text.startsWith('domain=', i)) {
-              filter.domains = splitSkipEmpty(text.substring(i + 7, commaIndex), '|')
+              filter.domains = collections.Array.from(splitSkipEmpty(text.substring(i + 7, commaIndex), '|'))
             } else {
               if (text.indexOf('=', i) > 0) {
                 // 带值未知选项（rewrite= 等）→ 丢弃整条
@@ -619,13 +427,10 @@ export class CosmeticFilter {
 }
 
 // domain → 选择器集合
+@Sendable
 class CosmeticStore {
   // key '' = 通用；'~domain' = 异常；domain = 域名限定
-  private map: Map<string, string[]> = new Map()
-
-  clear(): void {
-    this.map.clear()
-  }
+  private map: collections.Map<string, collections.Set<string>> = new collections.Map()
 
   add(filter: CosmeticFilter): void {
     if (filter.domains === null || filter.domains.length === 0) {
@@ -640,54 +445,16 @@ class CosmeticStore {
     }
   }
 
-  remove(filter: CosmeticFilter): void {
-    if (filter.domains === null || filter.domains.length === 0) {
-      this.removeInternal(filter.content, '')
-      return
-    }
-    for (let i = 0; i < filter.domains.length; i++) {
-      const domain = filter.domains[i]
-      if (domain === null || domain.length <= 2) {
-        return
-      }
-      this.removeInternal(filter.content, domain)
-    }
-  }
-
   private addInternal(selector: string, key: string): void {
     if (selector === '') {
       return
     }
     let list = this.map.get(key)
     if (list === undefined) {
-      list = []
+      list = new collections.Set<string>()
       this.map.set(key, list)
     }
-    if (list.indexOf(selector) < 0) {
-      list.push(selector)
-    }
-  }
-
-  private removeInternal(selector: string, key: string): void {
-    const list = this.map.get(key)
-    if (list === undefined) {
-      return
-    }
-    const index = list.indexOf(selector)
-    if (index >= 0) {
-      list.splice(index, 1)
-    }
-    if (list.length === 0) {
-      this.map.delete(key)
-    }
-  }
-
-  private getOf(key: string): string[] | null {
-    const list = this.map.get(key)
-    if (list === undefined || list.length === 0) {
-      return null
-    }
-    return list
+    list.add(selector)
   }
 
   // 按 host 生成元素隐藏 CSS（每 100 条一组 {display:none!important}）
@@ -710,112 +477,51 @@ class CosmeticStore {
 
   // 域名限定 ∪ 通用 - 异常
   private selectorsFor(host: string): string[] | null {
-    const hostSelectors = this.getOf(host)
     const folded = foldHost(host)
-    const foldedSelectors = host !== folded ? this.getOf(folded) : null
-    const generic = this.getOf('')
-    if ((hostSelectors === null) && (foldedSelectors === null) && (generic === null)) {
-      return null
-    }
-    const hostExceptions = this.getOf(`~${host}`)
-    const foldedExceptions = host === folded ? null : this.getOf(`~${folded}`)
-    const result: string[] = []
-    const push = (list: string[] | null): void => {
-      if (list === null) {
-        return
-      }
-      for (let i = 0; i < list.length; i++) {
-        if (result.indexOf(list[i]) < 0) {
-          result.push(list[i])
+    const result = new Set<string>()
+    const include = (key: string): void => {
+      const list = this.map.get(key)
+      if (list) {
+        for (const selector of list) {
+          result.add(selector)
         }
       }
     }
-    const drop = (list: string[] | null): void => {
-      if (list === null) {
-        return
-      }
-      for (let i = 0; i < list.length; i++) {
-        const index = result.indexOf(list[i])
-        if (index >= 0) {
-          result.splice(index, 1)
+    const exclude = (key: string): void => {
+      const list = this.map.get(key)
+      if (list) {
+        for (const selector of list) {
+          result.delete(selector)
         }
       }
     }
-    push(hostSelectors)
-    push(foldedSelectors)
-    push(generic)
-    drop(hostExceptions)
-    drop(foldedExceptions)
-    return result.length === 0 ? null : result
+    include(host)
+    if (host !== folded) {
+      include(folded)
+    }
+    include('')
+    exclude(`~${host}`)
+    if (host !== folded) {
+      exclude(`~${folded}`)
+    }
+    return result.size === 0 ? null : Array.from(result)
   }
 }
 
 // ---- 匹配引擎 ----
 
+@Sendable
 class FilterEngine {
-  // 5 字符子串 → 规则（例外/拦截）
-  private allowSubstr: Map<string, NetFilter> = new Map()
-  private blockSubstr: Map<string, NetFilter> = new Map()
-  // 域名限定规则（domain= 单域名展开后）
-  private domainAllow: Map<string, NetFilter> = new Map()
-  private domainBlock: Map<string, NetFilter> = new Map()
-  // ||host^ 简单域名规则
-  private hostSet: Set<string> = new Set()
-  // 批量装载暂存
-  private pending: Set<NetFilter> | null = null
-
-  clear(): void {
-    this.allowSubstr.clear()
-    this.blockSubstr.clear()
-    this.domainAllow.clear()
-    this.domainBlock.clear()
-    this.hostSet.clear()
-    this.pending = null
-  }
-
-  // 开始批量装载
-  beginBatch(): void {
-    if (this.pending !== null) {
-      return
-    }
-    this.pending = new Set()
-    for (const filter of this.allowSubstr.values()) {
-      this.pending.add(filter)
-    }
-    this.allowSubstr.clear()
-    for (const filter of this.blockSubstr.values()) {
-      this.pending.add(filter)
-    }
-    this.blockSubstr.clear()
-    for (const filter of this.domainAllow.values()) {
-      this.pending.add(filter)
-    }
-    this.domainAllow.clear()
-    for (const filter of this.domainBlock.values()) {
-      this.pending.add(filter)
-    }
-    this.domainBlock.clear()
-  }
-
-  // 结束批量装载
-  endBatch(): void {
-    if (this.pending === null) {
-      return
-    }
-    for (const filter of this.pending) {
-      this.addToIndex(filter)
-    }
-    this.pending = null
-  }
+  private allowSubstr: collections.Map<string, NetFilter> = new collections.Map()
+  private blockSubstr: collections.Map<string, NetFilter> = new collections.Map()
+  private domainAllow: collections.Map<string, NetFilter> = new collections.Map()
+  private domainBlock: collections.Map<string, NetFilter> = new collections.Map()
+  private hostSet: collections.Set<string> = new collections.Set()
 
   add(filter: NetFilter): void {
     const host = this.simpleHostOf(filter)
     if (host !== null) {
       this.hostSet.add(host)
-      return
-    }
-    if (this.pending !== null) {
-      this.pending.add(filter)
       return
     }
     this.addToIndex(filter)
@@ -851,7 +557,7 @@ class FilterEngine {
       for (let i = 0; i < filter.domains.length; i++) {
         const split = new NetFilter()
         split.content = filter.content
-        split.domains = [filter.domains[i]]
+        split.domains = new collections.Array<string>(filter.domains[i])
         split.flags = filter.flags
         this.addToDomainIndex(split)
       }
@@ -1019,8 +725,7 @@ export function isValidRuleLine(line: string): boolean {
 // ---- 拦截页 HTML ----
 
 export function buildBlockedPageHtml(pageUrl: string, rule: string, blockedText: string, reasonText: string,
-  continueText: string): string {
-  const dark = AppSettings.getInstance().isNightActive()
+  continueText: string, dark: boolean): string {
   const bg = dark ? '#000' : '#fff'
   const codeBg = dark ? '#303030' : '#e0e0e6'
   const fg = dark ? '#fff' : '#000'
@@ -1046,137 +751,27 @@ export function buildBlockedPageHtml(pageUrl: string, rule: string, blockedText:
     `<div class="op"><a class="btn" href="${jump}">${continueText}</a></div></body></html>`
 }
 
-// ---- 组合门面 ----
+// 在同一个后台任务中构建两个索引，发布后只读。
+@Sendable
+export class AdRuleIndex {
+  readonly engine: FilterEngine = new FilterEngine()
+  readonly cosmetic: CosmeticStore = new CosmeticStore()
+}
 
-export class AdBlocker {
-  private static instance: AdBlocker | null = null
-  private settings: AppSettings | null = null
-  private engine: FilterEngine = new FilterEngine()
-  private cosmetic: CosmeticStore = new CosmeticStore()
-  // 会话级放行 host（点「继续加载」后加入）
-  private bypassHosts: Set<string> = new Set()
-  // 规则来源缓存
-  private builtinLines: string[] = []
-  private subLines: string[] = []
-  private loaded: boolean = false
-
-  private constructor() {
-  }
-
-  static getInstance(): AdBlocker {
-    if (AdBlocker.instance === null) {
-      AdBlocker.instance = new AdBlocker()
+export function addRuleText(index: AdRuleIndex, text: string, subscription: boolean = false): void {
+  let start = 0
+  while (start < text.length) {
+    const newline = text.indexOf('\n', start)
+    const line = text.substring(start, newline < 0 ? text.length : newline).trim()
+    start = newline < 0 ? text.length : newline + 1
+    if (subscription && line.startsWith('[')) {
+      continue
     }
-    return AdBlocker.instance
-  }
-
-  // 首次加载按自定义、内置、订阅的顺序一次建好索引。
-  init(settings: AppSettings, builtinLines: string[], subLines: string[]): void {
-    this.settings = settings
-    settings.setAdBlockRulesRefresh((): void => {
-      this.rebuild()
-    })
-    this.builtinLines = builtinLines
-    this.setSubscriptionRules(subLines)
-  }
-
-  // 更新订阅规则
-  setSubscriptionRules(lines: string[]): void {
-    this.subLines = lines
-    this.rebuild()
-  }
-
-  // 自定义规则文本变化后重编
-  rebuildCustomRules(): void {
-    this.rebuild()
-  }
-
-  // 全量重装载（custom + 内建 + 订阅）
-  private rebuild(): void {
-    this.engine.clear()
-    this.cosmetic.clear()
-    if (this.settings === null) {
-      return
+    const parsed = parseRuleLine(line)
+    if (parsed instanceof NetFilter) {
+      index.engine.add(parsed)
+    } else if (parsed !== null) {
+      index.cosmetic.add(parsed)
     }
-    this.engine.beginBatch()
-    const addLines = (lines: string[]): void => {
-      for (let i = 0; i < lines.length; i++) {
-        const parsed = parseRuleLine(lines[i])
-        if (parsed instanceof NetFilter) {
-          this.engine.add(parsed)
-        } else if (parsed instanceof NetFilter === false && parsed !== null) {
-          this.cosmetic.add(parsed as CosmeticFilter)
-        }
-      }
-    }
-    // 自定义规则
-    const text = this.settings.customRulesText
-    if (text !== '') {
-      addLines(text.split('\n'))
-    }
-    // 旧版结构化规则兼容 → ||host^ / @@||host^
-    for (let i = 0; i < this.settings.customRules.length; i++) {
-      const domain = this.settings.customRules[i].domain.trim().toLowerCase()
-      if (domain === '') {
-        continue
-      }
-      addLines([this.settings.customRules[i].isAllow ? `@@||${domain}^` : `||${domain}^`])
-    }
-    // 仅在内置规则启用时加入 simple.txt
-    if (this.settings.adBlockBuiltin) {
-      addLines(this.builtinLines)
-    }
-    // 订阅
-    addLines(this.subLines)
-    this.engine.endBatch()
-    this.loaded = true
-  }
-
-  // 「继续加载」加入会话级放行
-  addBypassHost(host: string): void {
-    if (host !== '') {
-      this.bypassHosts.add(host)
-    }
-  }
-
-  hasBypassHost(host: string): boolean {
-    return this.bypassHosts.has(host)
-  }
-
-  // 匹配入口：返回命中的拦截/例外规则（供占位与拦截页区分）
-  matchFilter(url: string, requestBits: number, pageUrl: string): NetFilter | null {
-    if (this.settings === null || !this.settings.siteAdBlockEnabled(hostOf(pageUrl)) || !this.loaded) {
-      return null
-    }
-    return this.engine.match(url, requestBits, pageUrl)
-  }
-
-  // 是否拦截（例外规则命中返回 null）
-  shouldBlock(url: string, requestBits: number, pageUrl: string): NetFilter | null {
-    const filter = this.matchFilter(url, requestBits, pageUrl)
-    if (filter === null || filter.isException()) {
-      return null
-    }
-    return filter
-  }
-
-  // 元素隐藏 CSS（uia_inject_blocker.css 等价）
-  cssForPage(pageUrl: string): string {
-    if (this.settings === null || !this.settings.siteAdBlockEnabled(hostOf(pageUrl))) {
-      return ''
-    }
-    return this.cosmetic.cssForHost(hostOf(pageUrl))
-  }
-
-  // 元素隐藏 CSS 注入脚本
-  cssInjectScript(pageUrl: string): string {
-    const css = this.cssForPage(pageUrl)
-    if (css === '') {
-      return ''
-    }
-    const escaped = css.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$')
-    return `(function(){var s=document.getElementById('uia_inject_blocker');` +
-      `if(!s){s=document.createElement('style');s.id='uia_inject_blocker';document.head.appendChild(s);}` +
-      `s.textContent=\`${escaped}\`;})();`
   }
 }

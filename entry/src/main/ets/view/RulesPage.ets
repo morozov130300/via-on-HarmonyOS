@@ -1,7 +1,8 @@
 import { ImmersiveLight } from '../common/ImmersiveLight'
 import { AppSettings } from '../common/Settings'
 import { dialogTransition } from '../common/Transitions'
-import { AdBlocker, isValidRuleLine } from '../common/AdBlock'
+import { isValidRuleLine } from '../common/AdBlock'
+import { AdBlocker } from '../common/AdBlocker'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -127,7 +128,7 @@ export struct RulesPage {
   private doSave(): void {
     // 保存无 toast（写盘 + 重载）
     this.settings.setCustomRulesText(this.rulesDraft)
-    AdBlocker.getInstance().rebuildCustomRules()
+    AdBlocker.getInstance().refresh()
     this.dirty = false
     this.bindAppBar()
   }

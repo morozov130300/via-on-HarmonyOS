@@ -89,7 +89,7 @@ export struct AddressBar {
   private readerHintTimer: number = -1
   private pulseEventId: number = 30001
   private onPulse: (event: emitter.EventData) => void = (event: emitter.EventData): void => {
-    if (event.data?.['tabId'] === this.tab.id && !this.tab.readerActive) {
+    if (event.data?.['tabId'] === this.tab.pageId && !this.tab.readerActive) {
       this.playReaderPulse()
     }
   }
@@ -465,7 +465,7 @@ export struct AddressBar {
 
   // 页内 history 导航可只改变路径，读取时以当前文档而非上次加载事件为准。
   private currentSiteUrl(): string {
-    if (this.tab.isClosed() || this.tab.isHomeShown()) {
+    if (this.tab.isClosed() || this.tab.isHomePage()) {
       return ''
     }
     try {
