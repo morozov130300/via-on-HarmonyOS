@@ -507,7 +507,7 @@ export struct SettingsGeneralPage {
     try {
       const documentPicker = new picker.DocumentViewPicker()
       // 支持 ZIP 备份和 JSON 文本。
-      documentPicker.select({ fileSuffixFilters: ['.zip', '.json'] }).then((uris: Array<string>) => {
+      documentPicker.select({ fileSuffixFilters: ['.zip', '.json', '.txt'] }).then((uris: Array<string>) => {
         if (!this.importPageActive || uris.length === 0) {
           return
         }
@@ -588,14 +588,12 @@ export struct SettingsGeneralPage {
     }
   }
 
-  // 导出数据六项多选，默认勾选前五项（位表 0→2 1→4 2→8 3→16 4→1 5→32）
-  private static readonly EXPORT_ITEMS: string[] =
-    ['书签', '主页收藏', '历史', '关闭的标签页', '设置', '保存的密码']
-  private static readonly EXPORT_BITS: number[] = [2, 4, 8, 16, 1, 32]
+  private static readonly EXPORT_ITEMS: string[] = ['书签', '主页收藏', '历史', '设置', '保存的密码']
+  private static readonly EXPORT_BITS: number[] = [2, 4, 8, 1, 32]
 
   @Local exportSelection: boolean[] = []
   private exportDialogId: number = -1
-  // 导出密码弹窗（hb/c4.F4）
+  // 导出密码弹窗
   private pendingExportFlags: number = 0
   // 导入 ZIP 含 pass.enc 时的重试 URI（密码弹窗复用：有值=导入模式，-1=导出模式）
   private importRetryUri: string = ''
@@ -603,8 +601,8 @@ export struct SettingsGeneralPage {
   private passwordDialogId: number = -1
 
   private exportData(): void {
-    // 先弹导出范围多选弹窗，确定后按位打包 ZIP
-    this.exportSelection = [true, true, true, true, true, false]
+    this.importRetryUri = ''
+    this.exportSelection = [true, true, true, true, false]
     this.getUIContext().getPromptAction().openCustomDialog({
       width: computeDialogWidthVp(),
       builder: (): void => {
@@ -717,52 +715,26 @@ export struct SettingsGeneralPage {
     const now = new Date()
     const ymd = formatDateStamp(now)
     const fileName = `Uia_导出数据_${ymd}.zip`
-    try {
-      const documentPicker = new picker.DocumentViewPicker(context)
+    BackupManager.getInstance().buildZipBackup(flags, context, password).then(async (writer) => {
+      const pickerView = new picker.DocumentViewPicker(context)
       const options = new picker.DocumentSaveOptions()
       options.newFileNames = [fileName]
       options.fileSuffixChoices = ['.zip']
-      documentPicker.save(options).then((uris: Array<string>) => {
-        if (uris.length === 0) {
-          return
-        }
-        BackupManager.getInstance().buildZipBackup(flags, context, password).then((writer) => {
-          try {
-            const destination = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
-            let writtenBytes = 0
-            try {
-              writtenBytes = writer.writeToFd(destination.fd)
-            } finally {
-              fileIo.closeSync(destination)
-            }
-            if (writtenBytes <= 0) {
-              throw new Error('generated backup zip is empty')
-            }
-            const verifyFile = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY)
-            let destinationSize = 0
-            try {
-              destinationSize = fileIo.statSync(verifyFile.fd).size
-            } finally {
-              fileIo.closeSync(verifyFile)
-            }
-            if (destinationSize !== writtenBytes) {
-              throw new Error(`backup size mismatch: ${writtenBytes} != ${destinationSize}`)
-            }
-            showViaToastOptions(this.getUIContext(), { message: $r('app.string.export_done')})
-          } catch (error) {
-            console.error(`write export zip failed: ${(error as BusinessError).message}`)
-            showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_failed')})
-          }
-        }).catch((error: BusinessError) => {
-          console.error(`build zip backup failed: ${error.message}`)
-          showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_failed')})
-        })
-      }).catch((error: BusinessError) => {
-        console.error(`save export file failed: ${error.message}`)
-      })
-    } catch (error) {
-      console.error('open save picker failed')
-    }
+      const uris = await pickerView.save(options)
+      if (uris.length === 0) {
+        return
+      }
+      const destination = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
+      try {
+        writer.writeToFd(destination.fd)
+      } finally {
+        fileIo.closeSync(destination)
+      }
+      writer.verifyFile(uris[0])
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.export_done') })
+    }).catch(() => {
+      showViaToastOptions(this.getUIContext(), { message: $r('app.string.backup_failed') })
+    })
   }
 
   @Builder

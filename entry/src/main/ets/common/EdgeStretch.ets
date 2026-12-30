@@ -15,6 +15,8 @@ const DAMPING_RATIO: number = 0.75
 const DECAY: number = Math.sqrt(STIFFNESS) * DAMPING_RATIO
 const FREQUENCY: number = Math.sqrt(STIFFNESS - DECAY * DECAY)
 const RETURN_MS: number = 600
+// 回弹越过零点或结束时仍按视口裁剪；清空裁剪会让滚动内容越界绘制。
+const VIEWPORT_CLIP: RectShape = new RectShape({ width: '100%', height: '100%' })
 
 // 每个滚动视口独立跟踪触点和惯性，变换只更新当前节点，不改滚动位置。
 export class EdgeStretch extends AttributeUpdater<StretchTarget> {
@@ -148,10 +150,10 @@ export class EdgeStretch extends AttributeUpdater<StretchTarget> {
     const inset = this.anchorStart ? 0 : this.extent - span
     if (this.horizontal) {
       node.scale({ x: scale, y: 1, centerX: pivot })
-      node.clipShape(amount > 0 ? new RectShape({ width: span, height: '100%' }).offset({ x: inset, y: 0 }) : undefined)
+      node.clipShape(amount > 0 ? new RectShape({ width: span, height: '100%' }).offset({ x: inset, y: 0 }) : VIEWPORT_CLIP)
     } else {
       node.scale({ x: 1, y: scale, centerY: pivot })
-      node.clipShape(amount > 0 ? new RectShape({ width: '100%', height: span }).offset({ x: 0, y: inset }) : undefined)
+      node.clipShape(amount > 0 ? new RectShape({ width: '100%', height: span }).offset({ x: 0, y: inset }) : VIEWPORT_CLIP)
     }
   }
 

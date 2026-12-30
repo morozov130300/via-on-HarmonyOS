@@ -1,3 +1,9 @@
 {
-  "allowToBackupRestore": true
+  "allowToBackupRestore": true,
+  "excludes": [
+    "data/storage/el2/base/preferences/uia_settings*",
+    "data/storage/el2/base/haps/*/preferences/uia_settings*",
+    "data/storage/el2/base/files/webdav_*.json",
+    "data/storage/el2/base/haps/*/files/webdav_*.json"
+  ]
 }

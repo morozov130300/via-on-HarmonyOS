@@ -1,3 +1,4 @@
+import { favoriteAsset } from './CloudFiles'
 import { relationalStore } from '@kit.ArkData'
 import { BookmarkRec, BookmarkFolderRec, HistoryRec, DownloadRec, HomeFavRec } from './Types'
 import { SyncFavorite, syncValue } from './WebDavRecords'
@@ -23,8 +24,17 @@ const SQL_CREATE_DOWNLOAD_CHUNKS: string = 'CREATE TABLE IF NOT EXISTS download_
 const SQL_CREATE_HOME_FAVS: string = 'CREATE TABLE IF NOT EXISTS home_favs ' +
   '(id INTEGER PRIMARY KEY, title TEXT, url TEXT, icon TEXT DEFAULT \'\', position INTEGER)'
 
-const SYNC_TABLES: string[] = ['bookmarks', 'bookmark_folders', 'history', 'settings']
-const SETTINGS_SNAPSHOT_ID: number = 1
+const SYNC_TABLES: string[] = ['bookmarks', 'bookmark_folders', 'history', 'settings', 'home_favs']
+
+export class CloudRow {
+  data: string
+  files: relationalStore.Assets
+
+  constructor(data: string, files: relationalStore.Assets = []) {
+    this.data = data
+    this.files = files
+  }
+}
 
 let syncUuidSeq: number = 0
 
@@ -101,6 +111,8 @@ export class BrowserDb {
   private initPromise: Promise<void> | null = null
   private baseTables: Promise<void> | null = null
   private idSeq: number = 0
+  private filesDir: string = ''
+  private cloudReady: boolean = false
   private dataChangeListeners: (() => void)[] = []
 
   static getInstance(): BrowserDb {
@@ -135,6 +147,7 @@ export class BrowserDb {
       name: 'uia.db',
       securityLevel: relationalStore.SecurityLevel.S1
     }
+    this.filesDir = context.filesDir
     this.rdb = await relationalStore.getRdbStore(context, config)
     // 新安装必须先建基础表，再检查旧结构与补列；否则空库 ALTER TABLE 会中断启动。
     await this.rdb.executeSql(SQL_CREATE_BOOKMARKS)
@@ -143,6 +156,21 @@ export class BrowserDb {
     await this.rdb.executeSql(SQL_CREATE_DOWNLOADS)
     await this.rdb.executeSql(SQL_CREATE_SETTINGS)
     await this.rdb.executeSql(SQL_CREATE_HOME_FAVS)
+    await this.addColumnIfMissing('settings', 'attachments', 'ASSETS')
+    if (await this.addColumnIfMissing('home_favs', 'picture', 'ASSET')) {
+      const rows = await this.rdb.querySql("SELECT id,icon FROM home_favs WHERE icon <> ''")
+      try {
+        while (rows.goToNextRow()) {
+          const picture = favoriteAsset(this.filesDir, rows.getString(1))
+          if (picture !== null) {
+            await this.rdb.update({ picture: picture },
+              new relationalStore.RdbPredicates('home_favs').equalTo('id', rows.getDouble(0)))
+          }
+        }
+      } finally {
+        rows.close()
+      }
+    }
     await this.rdb.executeSql('CREATE TABLE IF NOT EXISTS favorite_sync_receipts (state_key TEXT PRIMARY KEY, operation_id TEXT NOT NULL)')
   }
 
@@ -164,10 +192,11 @@ export class BrowserDb {
       }
       await this.rdb.setDistributedTables(SYNC_TABLES,
         relationalStore.DistributedType.DISTRIBUTED_CLOUD, distributedConfig)
-      this.rdb.on('dataChange', relationalStore.SubscribeType.SUBSCRIBE_TYPE_REMOTE,
+      this.rdb.on('dataChange', relationalStore.SubscribeType.SUBSCRIBE_TYPE_CLOUD,
         (devices: Array<string>) => {
           this.notifyDataChange()
         })
+      this.cloudReady = true
     } catch (error) {
       console.error(`register cloud sync failed: ${JSON.stringify(error)}`)
     }
@@ -190,7 +219,7 @@ export class BrowserDb {
     await this.addColumnIfMissing('bookmarks', 'folder_id', 'INTEGER DEFAULT 0')
     // bookmark_items.last_updated_at
     await this.addColumnIfMissing('bookmarks', 'updated_at', 'INTEGER DEFAULT 0')
-await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT 0')
+    await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT 0')
     // bookmark_items.ordering：文件夹内排序；老数据按 created 排名回填
     const addedOrdering = await this.addColumnIfMissing('bookmarks', 'ordering', 'INTEGER DEFAULT 0')
     if (addedOrdering) {
@@ -322,62 +351,107 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
 
   cloudSyncNow(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      if (this.rdb === null) {
-        reject(new Error('db not ready'))
+      if (this.rdb === null || !this.cloudReady) {
+        reject(new Error('Cloud registration unavailable'))
         return
+      }
+      let accepted = false
+      let finished = false
+      const timeout = setTimeout(() => reject(new Error('Cloud sync timed out')), 120000)
+      const finish = (error?: Error): void => {
+        if (error !== undefined) {
+          clearTimeout(timeout)
+          reject(error)
+        } else if (accepted && finished) {
+          clearTimeout(timeout)
+          resolve()
+        }
       }
       try {
         this.rdb.cloudSync(relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, SYNC_TABLES,
           (progress: relationalStore.ProgressDetails) => {
-            console.info(`cloud sync progress: ${JSON.stringify(progress)}`)
-          }, (error: BusinessError, result: void) => {
-            if (error) {
-              console.error(`cloud sync failed: ${error.code} ${error.message}`)
-              reject(error)
+            if (progress.schedule !== relationalStore.Progress.SYNC_FINISH) {
               return
             }
-            resolve()
+            if (progress.code !== relationalStore.ProgressCode.SUCCESS) {
+              finish(new Error('Cloud sync status ' + progress.code))
+              return
+            }
+            for (const name of SYNC_TABLES) {
+              const table = progress.details?.[name]
+              if (table === undefined) {
+                finish(new Error('Missing cloud sync table ' + name))
+                return
+              }
+              if (table.upload.failed || table.download.failed || table.upload.remained || table.download.remained) {
+                finish(new Error('Incomplete cloud transfer for ' + name))
+                return
+              }
+            }
+            finished = true
+            finish()
+          }, (error: BusinessError) => {
+            if (error) {
+              finish(new Error('Cloud sync request failed ' + error.code))
+              return
+            }
+            accepted = true
+            finish()
           })
       } catch (error) {
-        reject(error as BusinessError)
+        finish(error as Error)
       }
     })
   }
 
-  async saveSettingsSnapshot(json: string): Promise<void> {
-    if (this.rdb === null) {
+  async saveSettingsRows(rows: Map<number, CloudRow>): Promise<void> {
+    if (rows.size === 0) {
       return
     }
-    const predicates = new relationalStore.RdbPredicates('settings')
-    predicates.equalTo('id', SETTINGS_SNAPSHOT_ID)
-    const bucket: relationalStore.ValuesBucket = {
-      'id': SETTINGS_SNAPSHOT_ID,
-      'data': json
-    }
-    const updated = await this.rdb.update(bucket, predicates)
-    if (updated <= 0) {
-      await this.rdb.insert('settings', bucket)
-    }
+    await this.restoreTransaction(async (tx: relationalStore.Transaction): Promise<void> => {
+      for (const id of Array.from(rows.keys())) {
+        const row = rows.get(id) as CloudRow
+        const bucket: relationalStore.ValuesBucket = {
+          id: id, data: row.data, attachments: row.files.length > 0 ? row.files : null
+        }
+        const where = new relationalStore.RdbPredicates('settings').equalTo('id', id)
+        if (await tx.update(bucket, where) === 0) {
+          await tx.insert('settings', bucket)
+        }
+      }
+    })
   }
 
-  async loadSettingsSnapshot(): Promise<string> {
+  async loadSettingsRows(): Promise<Map<number, CloudRow>> {
     if (this.baseTables !== null) {
-      try {
-        await this.baseTables
-      } catch (error) {
-        return ''
-      }
+      await this.baseTables
     }
     if (this.rdb === null) {
-      return ''
+      throw new Error('Settings database unavailable')
     }
-    const predicates = new relationalStore.RdbPredicates('settings')
-    predicates.equalTo('id', SETTINGS_SNAPSHOT_ID)
-    const resultSet = await this.rdb.query(predicates)
+    const rows = new Map<number, CloudRow>()
+    const result = await this.rdb.querySql('SELECT id, data, attachments FROM settings')
     try {
-      return resultSet.goToNextRow() ? resultSet.getString(resultSet.getColumnIndex('data')) : ''
+      while (result.goToNextRow()) {
+        rows.set(result.getDouble(0), new CloudRow(result.getString(1), result.isColumnNull(2) ? [] : result.getAssets(2)))
+      }
     } finally {
-      resultSet.close()
+      result.close()
+    }
+    return rows
+  }
+
+  async restoreTransaction(action: (tx: relationalStore.Transaction) => Promise<void>): Promise<void> {
+    if (this.rdb === null) {
+      throw new Error('Database unavailable')
+    }
+    const tx = await this.rdb.createTransaction()
+    try {
+      await action(tx)
+      await tx.commit()
+    } catch (error) {
+      await tx.rollback()
+      throw error as Error
     }
   }
 
@@ -435,15 +509,16 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   }
 
   // 备份导出用：全量文件夹（查询 bookmark_folders 全表）
-  async listAllBookmarkFolders(): Promise<BookmarkFolderRec[]> {
+  async listAllBookmarkFolders(tx?: relationalStore.Transaction): Promise<BookmarkFolderRec[]> {
     const result: BookmarkFolderRec[] = []
-    if (this.rdb === null) {
+    const source = tx ?? this.rdb
+    if (source === null) {
       return result
     }
     const predicates = new relationalStore.RdbPredicates('bookmark_folders')
     predicates.orderByAsc('parent_id')
     predicates.orderByAsc('ordering')
-    const resultSet = await this.rdb.query(predicates)
+    const resultSet = await source.query(predicates)
     while (resultSet.goToNextRow()) {
       result.push(readBookmarkFolder(resultSet))
     }
@@ -650,8 +725,9 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   }
 
   // 已有目录原位更新以保留同步身份，新目录一次写入完整记录并返回主键。
-  async replaceBookmarkFolderById(rec: BookmarkFolderRec): Promise<number> {
-    if (this.rdb === null) {
+  async replaceBookmarkFolderById(rec: BookmarkFolderRec, tx?: relationalStore.Transaction): Promise<number> {
+    const source = tx ?? this.rdb
+    if (source === null) {
       throw new Error('Bookmark store unavailable')
     }
     const bucket: relationalStore.ValuesBucket = {
@@ -664,24 +740,25 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     if (rec.id < 0) {
       bucket['id'] = this.genId()
       bucket['uuid'] = genSyncUuid()
-      return await this.rdb.insert('bookmark_folders', bucket)
+      return await source.insert('bookmark_folders', bucket)
     }
     const predicates = new relationalStore.RdbPredicates('bookmark_folders')
     predicates.equalTo('id', rec.id)
-    if (await this.rdb.update(bucket, predicates) === 0) {
+    if (await source.update(bucket, predicates) === 0) {
       throw new Error('Bookmark folder no longer exists')
     }
     return rec.id
   }
 
   // 书签替换：按 url delete + insert 全字段（保留 ordering/created/updated_at）
-  async replaceBookmarkByUrl(rec: BookmarkRec): Promise<void> {
-    if (this.rdb === null) {
+  async replaceBookmarkByUrl(rec: BookmarkRec, tx?: relationalStore.Transaction): Promise<void> {
+    const source = tx ?? this.rdb
+    if (source === null) {
       return
     }
     const predicates = new relationalStore.RdbPredicates('bookmarks')
     predicates.equalTo('url', rec.url)
-    await this.rdb.delete(predicates)
+    await source.delete(predicates)
     const bucket: relationalStore.ValuesBucket = {
       'id': rec.id >= 0 ? rec.id : this.genId(),
       'uuid': genSyncUuid(),
@@ -693,20 +770,21 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       'created': rec.created,
       'updated_at': rec.updatedAt
     }
-    await this.rdb.insert('bookmarks', bucket)
+    await source.insert('bookmarks', bucket)
   }
 
   // ===== 书签同步树（WebDAV 三方合并用；时间毫秒、父以 uuid 表示） =====
 
   // 读取本地书签树（文件夹 + 书签，uuid 身份）
-  async listBookmarkSyncTree(): Promise<SyncBookmarkEntry[]> {
+  async listBookmarkSyncTree(tx?: relationalStore.Transaction): Promise<SyncBookmarkEntry[]> {
     const result: SyncBookmarkEntry[] = []
     if (this.rdb === null) {
-      return result
+      throw new Error('Database unavailable')
     }
+    const source = tx ?? this.rdb
     const folderIdToUuid = new Map<number, string>()
-    const folders = await this.rdb.querySql(
-      'SELECT id, uuid, parent_id, title, ordering, created, updated_at FROM bookmark_folders')
+    const folders = await source.querySql(
+      'SELECT id, uuid, parent_id, title, ordering, created, updated_at FROM bookmark_folders ORDER BY id')
     const folderRows: number[][] = []
     const folderMeta: string[][] = []
     while (folders.goToNextRow()) {
@@ -730,8 +808,8 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       e.updated = folderRows[i][4]
       result.push(e)
     }
-    const bookmarks = await this.rdb.querySql(
-      'SELECT uuid, folder_id, title, url, ordering, created, updated_at FROM bookmarks')
+    const bookmarks = await source.querySql(
+      'SELECT uuid, folder_id, title, url, ordering, created, updated_at FROM bookmarks ORDER BY id')
     while (bookmarks.goToNextRow()) {
       const e = new SyncBookmarkEntry(bookmarks.getString(bookmarks.getColumnIndex('uuid')))
       e.parentUuid = folderIdToUuid.get(bookmarks.getDouble(bookmarks.getColumnIndex('folder_id'))) ?? ''
@@ -747,10 +825,18 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   }
 
   // 应用合并结果：按 uuid upsert、缺失删除、保留 click_times；父先于子处理
-  async applyBookmarkSyncTree(entries: SyncBookmarkEntry[]): Promise<void> {
-    if (this.rdb === null) {
-      return
-    }
+  async applyBookmarkSyncTree(entries: SyncBookmarkEntry[], expected: SyncBookmarkEntry[]): Promise<void> {
+    await this.restoreTransaction(async (tx: relationalStore.Transaction): Promise<void> => {
+      const current = await this.listBookmarkSyncTree(tx)
+      if (JSON.stringify(current) !== JSON.stringify(expected)) {
+        throw new Error('Local bookmarks changed during sync')
+      }
+      await this.writeBookmarkTree(tx, entries)
+    })
+    this.notifyDataChange()
+  }
+
+  private async writeBookmarkTree(tx: relationalStore.Transaction, entries: SyncBookmarkEntry[]): Promise<void> {
     const folderEntries: SyncBookmarkEntry[] = []
     const bookmarkEntries: SyncBookmarkEntry[] = []
     for (let i = 0; i < entries.length; i++) {
@@ -766,7 +852,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     }
     // 现有文件夹 uuid → id；删除不在结果中的文件夹
     const existingFolderIds = new Map<string, number>()
-    const folderRs = await this.rdb.querySql('SELECT id, uuid FROM bookmark_folders')
+    const folderRs = await tx.querySql('SELECT id, uuid FROM bookmark_folders')
     const staleFolderIds: number[] = []
     while (folderRs.goToNextRow()) {
       const id = folderRs.getDouble(folderRs.getColumnIndex('id'))
@@ -779,12 +865,9 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     }
     folderRs.close()
     for (let i = 0; i < staleFolderIds.length; i++) {
-      const bookmarkPredicates = new relationalStore.RdbPredicates('bookmarks')
-      bookmarkPredicates.equalTo('folder_id', staleFolderIds[i])
-      await this.rdb.delete(bookmarkPredicates)
       const predicates = new relationalStore.RdbPredicates('bookmark_folders')
       predicates.equalTo('id', staleFolderIds[i])
-      await this.rdb.delete(predicates)
+      await tx.delete(predicates)
     }
     // 文件夹 upsert（循环处理父先于子；无法推进则挂到根，防死循环）
     const folderUuidToId = new Map<string, number>(existingFolderIds)
@@ -810,21 +893,13 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
         if (existingId !== undefined) {
           const predicates = new relationalStore.RdbPredicates('bookmark_folders')
           predicates.equalTo('id', existingId)
-          await this.rdb.update(bucket, predicates)
+          await tx.update(bucket, predicates)
         } else {
-          bucket['id'] = this.genId()
+          const newId = this.genId()
+          bucket['id'] = newId
           bucket['uuid'] = e.uuid
           bucket['created'] = e.created
-          bucket['parent_id'] = parentId ?? 0
-          bucket['ordering'] = e.order
-          await this.rdb.insert('bookmark_folders', bucket)
-          const rs = await this.rdb.querySql(
-            `SELECT id FROM bookmark_folders WHERE uuid = '${e.uuid}'`)
-          let newId = 0
-          while (rs.goToNextRow()) {
-            newId = rs.getDouble(rs.getColumnIndex('id'))
-          }
-          rs.close()
+          await tx.insert('bookmark_folders', bucket)
           folderUuidToId.set(e.uuid, newId)
         }
         pending.splice(i, 1)
@@ -842,11 +917,11 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
         'created': e.created,
         'updated_at': e.updated
       }
-      await this.rdb.insert('bookmark_folders', bucket)
+      await tx.insert('bookmark_folders', bucket)
     }
     // 现有书签 uuid → id；删除不在结果中的书签
     const existingBookmarkIds = new Map<string, number>()
-    const bookmarkRs = await this.rdb.querySql('SELECT id, uuid FROM bookmarks')
+    const bookmarkRs = await tx.querySql('SELECT id, uuid FROM bookmarks')
     const staleBookmarkIds: number[] = []
     while (bookmarkRs.goToNextRow()) {
       const id = bookmarkRs.getDouble(bookmarkRs.getColumnIndex('id'))
@@ -861,7 +936,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     for (let i = 0; i < staleBookmarkIds.length; i++) {
       const predicates = new relationalStore.RdbPredicates('bookmarks')
       predicates.equalTo('id', staleBookmarkIds[i])
-      await this.rdb.delete(predicates)
+      await tx.delete(predicates)
     }
     // 书签 upsert（保留 click_times：update 不触碰该列）
     for (let i = 0; i < bookmarkEntries.length; i++) {
@@ -879,7 +954,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       if (existingId !== undefined) {
         const predicates = new relationalStore.RdbPredicates('bookmarks')
         predicates.equalTo('id', existingId)
-        await this.rdb.update(bucket, predicates)
+        await tx.update(bucket, predicates)
       } else {
         bucket['id'] = this.genId()
         bucket['uuid'] = e.uuid
@@ -887,10 +962,9 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
         bucket['created'] = e.created
         bucket['folder_id'] = folderId
         bucket['ordering'] = e.order
-        await this.rdb.insert('bookmarks', bucket)
+        await tx.insert('bookmarks', bucket)
       }
     }
-    this.notifyDataChange()
   }
 
   private historyWhere(query: string): string {
@@ -936,20 +1010,21 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
   }
 
   // 按 url delete + insert，保留记录内 updated_at（秒）
-  async addHistoryWithTime(title: string, url: string, visited: number): Promise<void> {
-    if (this.rdb === null) {
+  async addHistoryWithTime(title: string, url: string, visited: number, tx?: relationalStore.Transaction): Promise<void> {
+    const source = tx ?? this.rdb
+    if (source === null) {
       return
     }
     const predicates = new relationalStore.RdbPredicates('history')
     predicates.equalTo('url', url)
-    await this.rdb.delete(predicates)
+    await source.delete(predicates)
     const bucket: relationalStore.ValuesBucket = {
       'id': this.genId(),
       'title': title,
       'url': url,
       'visited': visited
     }
-    await this.rdb.insert('history', bucket)
+    await source.insert('history', bucket)
   }
 
   async deleteHistory(id: number): Promise<void> {
@@ -1218,6 +1293,13 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       rec.title = resultSet.getString(resultSet.getColumnIndex('title'))
       rec.url = resultSet.getString(resultSet.getColumnIndex('url'))
       rec.icon = resultSet.getString(resultSet.getColumnIndex('icon'))
+      const picture = resultSet.getColumnIndex('picture')
+      if (!resultSet.isColumnNull(picture)) {
+        const item = resultSet.getAsset(picture)
+        if (item.path.startsWith(this.filesDir + '/') && !item.path.includes('/../')) {
+          rec.icon = 'file://' + item.path
+        }
+      }
       rec.position = resultSet.getDouble(resultSet.getColumnIndex('position'))
       result.push(rec)
     }
@@ -1234,6 +1316,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       'title': title,
       'url': url,
       'icon': icon,
+      'picture': favoriteAsset(this.filesDir, icon),
       'position': position
     }
     return await this.rdb.insert('home_favs', bucket)
@@ -1289,7 +1372,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
         const previous = current.find((entry: HomeFavRec): boolean => entry.url === item.url)
         const values: relationalStore.ValuesBucket = {
           id: previous?.id ?? this.genId(), title: item.title, url: item.url,
-          icon: previous?.icon ?? '', position: item.order
+          icon: previous?.icon ?? '', position: item.order, picture: favoriteAsset(this.filesDir, previous?.icon ?? '')
         }
         this.rdb.insertSync('home_favs', values)
       }
@@ -1310,7 +1393,8 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     const bucket: relationalStore.ValuesBucket = {
       'title': title,
       'url': url,
-      'icon': icon
+      'icon': icon,
+      'picture': favoriteAsset(this.filesDir, icon)
     }
     const predicates = new relationalStore.RdbPredicates('home_favs')
     predicates.equalTo('id', id)
@@ -1345,46 +1429,50 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       return
     }
     const bucket: relationalStore.ValuesBucket = {
-      'icon': ''
+      'icon': '', 'picture': null
     }
     await this.rdb.update(bucket, new relationalStore.RdbPredicates('home_favs'))
   }
 
   // icons.zip 导入后：仅当派生路径图标文件存在时回写 icon 列
   // （对齐渲染期按文件存在性探测图标的语义）
-  async setHomeFavIconByUrl(url: string, icon: string): Promise<void> {
-    if (this.rdb === null) {
+  async setHomeFavIconByUrl(url: string, icon: string, tx?: relationalStore.Transaction): Promise<void> {
+    const source = tx ?? this.rdb
+    if (source === null) {
       return
     }
     const bucket: relationalStore.ValuesBucket = {
-      'icon': icon
+      'icon': icon,
+      'picture': favoriteAsset(this.filesDir, icon)
     }
     const predicates = new relationalStore.RdbPredicates('home_favs')
     predicates.equalTo('url', url)
-    await this.rdb.update(bucket, predicates)
+    await source.update(bucket, predicates)
   }
 
   // favorites 导入 mode 0：按 url delete + insert 合并（保留已有 icon）
-  async replaceHomeFavByUrl(title: string, url: string, position: number): Promise<void> {
-    if (this.rdb === null) {
+  async replaceHomeFavByUrl(title: string, url: string, position: number, tx?: relationalStore.Transaction): Promise<void> {
+    const source = tx ?? this.rdb
+    if (source === null) {
       return
     }
     let icon = ''
     const queryPredicates = new relationalStore.RdbPredicates('home_favs')
     queryPredicates.equalTo('url', url)
-    const resultSet = await this.rdb.query(queryPredicates)
+    const resultSet = await source.query(queryPredicates)
     while (resultSet.goToNextRow()) {
       icon = resultSet.getString(resultSet.getColumnIndex('icon'))
     }
     resultSet.close()
-    await this.rdb.delete(queryPredicates)
+    await source.delete(queryPredicates)
     const bucket: relationalStore.ValuesBucket = {
       'id': this.genId(),
       'title': title,
       'url': url,
       'icon': icon,
+      'picture': favoriteAsset(this.filesDir, icon),
       'position': position
     }
-    await this.rdb.insert('home_favs', bucket)
+    await source.insert('home_favs', bucket)
   }
 }

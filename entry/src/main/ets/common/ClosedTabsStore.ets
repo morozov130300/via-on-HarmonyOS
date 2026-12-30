@@ -233,6 +233,13 @@ export class ClosedTabsStore {
     }
   }
 
+  async restoreEntries(previous: ClosedTabEntry[]): Promise<void> {
+    this.entries = previous
+    if (!await this.persist()) {
+      throw new Error('Could not restore closed tabs')
+    }
+  }
+
   // url/title 模糊搜索
   search(query: string, limit: number): ClosedTabEntry[] {
     const keyword = query.trim().toLowerCase()

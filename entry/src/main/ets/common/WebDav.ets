@@ -119,6 +119,27 @@ export class WebDavClient {
     return WebDavClient.instance
   }
 
+  private identity: string = ''
+
+  private currentIdentity(): string {
+    const s = AppSettings.getInstance()
+    return JSON.stringify([this.baseUrl(), this.basePath(), s.webdavUser])
+  }
+
+  beginSync(): void {
+    this.identity = this.currentIdentity()
+  }
+
+  endSync(): void {
+    this.identity = ''
+  }
+
+  checkIdentity(): void {
+    if (this.identity !== '' && this.currentIdentity() !== this.identity) {
+      throw new Error('WebDAV account changed during sync')
+    }
+  }
+
   private baseUrl(): string {
     let base = AppSettings.getInstance().webdavUrl.trim()
     while (base.endsWith('/')) {
@@ -150,6 +171,7 @@ export class WebDavClient {
 
   private async request(path: string, method: http.RequestMethod, data?: string,
     customMethod?: string, extraHeaders?: Record<string, string>): Promise<http.HttpResponse> {
+    this.checkIdentity()
     const client = http.createHttp()
     try {
       const settings = AppSettings.getInstance()
@@ -264,6 +286,7 @@ export class WebDavClient {
     customMethod?: string, extraHeaders?: Record<string, string>): Promise<http.HttpResponse> {
     const settings = AppSettings.getInstance()
     const response = await this.request(path, method, data, customMethod, extraHeaders)
+    this.checkIdentity()
     if (!settings.webdavDigestAuth || response.responseCode !== 401) {
       return response
     }
@@ -275,6 +298,7 @@ export class WebDavClient {
     const headers: Record<string, string> = { 'Authorization': await this.digestAuthorization(path, actualMethod, challenge) }
     applyExtraHeaders(headers, extraHeaders)
     const retried = await this.request(path, method, data, customMethod, headers)
+    this.checkIdentity()
     if (retried.responseCode === 401) {
       throw new WebDavError(customMethod ?? method.toString(), 401)
     }

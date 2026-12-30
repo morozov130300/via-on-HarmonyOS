@@ -1,5 +1,5 @@
 import { RuleCache } from './RuleCache'
-import { AppSettings, CustomEngineRec, applyOrientationSetting } from './Settings'
+import { AppSettings, CustomEngineRec, applyOrientationSetting, isBackupSettingKey } from './Settings'
 import { SiteSetting, UserScriptRec, RuleSubEntry, parseUserScriptMeta, parseJsonArray } from './Types'
 import { CustomUaEntry } from './UaTable'
 import { engineIdFromKey, builtinKeyById } from './SearchEngines'
@@ -614,7 +614,7 @@ export class BackupSettings {
       }
       // 已添加订阅列表：启用中或已有规则文件的订阅视为已添加
       const ruleContent = RuleCache.read(context, sub.key)
-      if (!sub.enabled && ruleContent === '' && (!forSync || sub.isPreset)) {
+      if (!sub.enabled && ruleContent === '' && sub.isPreset) {
         continue
       }
       const rec: Record<string, Object> = {}
@@ -753,18 +753,44 @@ export class BackupSettings {
     }
   }
 
-  // 导入 settings.txt；readFile 读取 ZIP 内附属文件（script-*.txt / filters-*.txt /
-  // filters-custom.txt）
-  static async applySettingsTxt(txt: string, readFile: (name: string) => string | null,
+  private static mergeSettings(settings: Record<string, Object>, record: Record<string, Object>,
+    local?: Record<string, Object>): void {
+    for (const key of Object.keys(record)) {
+      const value = record[key]
+      if (typeof value === 'string' || typeof value === 'boolean' ||
+        (typeof value === 'number' && Number.isSafeInteger(value))) {
+        settings[key] = value
+        if (local !== undefined && isBackupSettingKey(key)) {
+          local[key] = value
+        }
+      }
+    }
+  }
+
+  // 独立 JSON 和 settings.txt 共用字段转换。仅 ZIP 可通过 readFile 读取附件。
+  static async applySettingsTxt(source: string | Record<string, Object>, readFile: (name: string) => string | null,
     s: AppSettings, context?: Context, forSync: boolean = false, expectedRevision: number = -1,
     receiptKey: string = '', operationId: string = '',
-    restoreImage?: (name: string, logo: boolean) => Promise<string>): Promise<number> {
+    restoreImage?: (name: string, logo: boolean) => Promise<string>,
+    beforeFileWrite?: (path: string) => void): Promise<number> {
     const settings: Record<string, Object> = {}
+    const kv: Record<string, Object> = {}
+    if (typeof source !== 'string') {
+      // 本机快照直接恢复。混合记录保留本机字段，再合并转换结果，一次提交。
+      if (Object.keys(source).length === 0) {
+        throw new Error('Empty settings record')
+      }
+      if (Object.keys(source).every(isBackupSettingKey)) {
+        await s.applyBackupKv(source)
+        return -1
+      }
+      BackupSettings.mergeSettings(settings, source, kv)
+    }
     const settingsData: Record<string, Object>[] = []
     const siteConfLines: Record<string, Object>[] = []
     const scriptLines: Record<string, Object>[] = []
     const filterLines: Record<string, Object>[] = []
-    const lines = txt.split('\n')
+    const lines = typeof source === 'string' ? source.split('\n') : []
     for (let i = 0; i < lines.length; i++) {
       const lineText = lines[i].trim()
       if (lineText === '') {
@@ -783,13 +809,7 @@ export class BackupSettings {
         }
         const obj = inner as Record<string, Object>
         if (type === 'settings') {
-          for (const key of Object.keys(obj)) {
-            const value = obj[key]
-            if (value !== null && (typeof value === 'string' || typeof value === 'boolean' ||
-              (typeof value === 'number' && Number.isSafeInteger(value)))) {
-              settings[key] = value
-            }
-          }
+          BackupSettings.mergeSettings(settings, obj)
         } else if (type === 'settingsData') {
           settingsData.push(obj)
         } else if (type === 'siteConf') {
@@ -800,7 +820,7 @@ export class BackupSettings {
           filterLines.push(obj)
         }
       } catch (error) {
-        console.error(`settings.txt line parse failed: ${(error as Error).message}`)
+        throw new Error('Invalid settings record')
       }
     }
     const customFilters = readFile('filters-custom.txt')
@@ -812,8 +832,6 @@ export class BackupSettings {
       }
       return -1
     }
-    const kv: Record<string, Object> = {}
-
     // ---- settings 行 ----
     if (st !== null) {
       BackupSettings.mergeSharedFlags(st, s)
@@ -1303,14 +1321,14 @@ export class BackupSettings {
             try {
               code = await decodeSyncScript(inline)
             } catch (error) {
-              if (forSync) {
-                throw error as Error
-              }
-              console.error('Invalid script attachment')
+              throw new Error('Invalid script attachment')
             }
           }
           if (code === '' && path !== '') {
             code = readFile(path) ?? ''
+            if (code === '') {
+              throw new Error('Missing script attachment')
+            }
           }
           if (code === '' && forSync) {
             code = previous !== null && previous.downloadUrl === url ? previous.code :
@@ -1397,9 +1415,10 @@ export class BackupSettings {
       let ruleContent = ''
       if (path !== '') {
         const fileContent = readFile(path)
-        if (fileContent !== null) {
-          ruleContent = fileContent
+        if (fileContent === null) {
+          throw new Error('Missing filter attachment')
         }
+        ruleContent = fileContent
       }
       let targetIdx = -1
       for (let j = 0; j < subscriptions.length; j++) {
@@ -1415,6 +1434,7 @@ export class BackupSettings {
           subsChanged = true
         }
         if (context !== undefined && ruleContent !== '' && (forSync || sub.lastUpdate < (lastUpdated || 1))) {
+          beforeFileWrite?.(RuleCache.textPath(context, sub.key))
           RuleCache.write(context, sub.key, ruleContent)
           sub.lastUpdate = lastUpdated
           sub.ruleCount = BackupSettings.getNumber(lineObj, 'size', 0)
@@ -1427,6 +1447,7 @@ export class BackupSettings {
           ruleContent !== '' ? BackupSettings.getNumber(lineObj, 'size', 0) : 0, ruleContent !== '' ? lastUpdated : 0, false)
         subscriptions.push(entry)
         if (context !== undefined && ruleContent !== '') {
+          beforeFileWrite?.(RuleCache.textPath(context, key))
           RuleCache.write(context, key, ruleContent)
         }
         subsChanged = true
@@ -1461,6 +1482,13 @@ export class BackupSettings {
 
     if (forSync) {
       return await s.applySyncedKv(kv, expectedRevision, receiptKey, operationId)
+    }
+    if (Object.keys(kv).length === 0) {
+      if (filterLines.length > 0 && filterLines.every((line: Record<string, Object>): boolean =>
+        typeof line['url'] === 'string' && line['url'] !== '')) {
+        return -1
+      }
+      throw new Error('No supported settings in backup')
     }
     const orientation = s.orientation
     await s.applyBackupKv(kv)

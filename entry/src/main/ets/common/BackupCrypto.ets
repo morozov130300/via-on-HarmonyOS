@@ -1,23 +1,16 @@
 import { util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 
-// 备份加密体系（已亲自核实）：
-// - z8/w0.j（:217-227）：PBKDF2WithHmacSHA1(password, salt=UTF-8(uuid), 10000, 256bit)
-// - z8/w0.h（:174-206）：AES/CBC/PKCS5Padding，输出 = IV(16 随机字节) || 密文
-// - ZipBackupManager.f（:314-332）/d（:221-252）：info.enc = uuid 字符串
-//   UTF-8 字节 XOR {90,60,127,-89}（0x5A,0x3C,0x7F,0xA7 循环）
-// - ZipBackupManager.b（:150-151）：uuid = UUID.randomUUID().toString().replace("-","")
-// - Android Base64 flag 0：76 字符换行 + 尾部换行（l9/* 全部 base64 输出）
-// - u4/a.c（:53-76）filters 文件名 / m9/l.d（:263）：md5 hex（z8/v0.g，小写）
+// 备份使用 UTF-8、每行 76 字符的 Base64 和带 IV 的 AES-CBC。
 export class BackupCrypto {
   private static readonly XOR_KEY: number[] = [90, 60, 127, 167]
 
   static utf8Encode(text: string): Uint8Array {
-    return new util.TextEncoder().encodeInto(text)
+    return text.length === 0 ? new Uint8Array(0) : new util.TextEncoder().encodeInto(text)
   }
 
   static utf8Decode(bytes: Uint8Array): string {
-    return new util.TextDecoder('utf-8').decodeToString(bytes)
+    return bytes.length === 0 ? '' : new util.TextDecoder('utf-8').decodeToString(bytes)
   }
 
   static randomBytes(count: number): Uint8Array {
@@ -129,7 +122,7 @@ export class BackupCrypto {
     return BackupCrypto.sha1(outer)
   }
 
-  // z8/w0.j：PBKDF2-HMAC-SHA1（10000 次、256bit）
+  // PBKDF2-HMAC-SHA1（10000 次、256bit）
   static pbkdf2Sha1(password: string, salt: Uint8Array, iterations: number, dkLen: number): Uint8Array {
     const pw = BackupCrypto.utf8Encode(password)
     const blocks = Math.ceil(dkLen / 20)
@@ -156,6 +149,9 @@ export class BackupCrypto {
 
   // Android Base64 flag 0：76 字符换行 + 尾部换行
   static base64Wrap76(bytes: Uint8Array): string {
+    if (bytes.length === 0) {
+      return ''
+    }
     const helper = new util.Base64Helper()
     const raw = helper.encodeToStringSync(bytes)
     let out = ''
@@ -168,10 +164,10 @@ export class BackupCrypto {
   // 解码兼容带/不带换行
   static base64Decode(text: string): Uint8Array {
     const cleaned = text.replace(/\s/g, '')
-    return new util.Base64Helper().decodeSync(cleaned)
+    return cleaned === '' ? new Uint8Array(0) : new util.Base64Helper().decodeSync(cleaned)
   }
 
-  // ZipBackupManager.f：uuid UTF-8 字节 XOR {0x5A,0x3C,0x7F,0xA7}
+  // uuid UTF-8 字节 XOR {0x5A,0x3C,0x7F,0xA7}
   static xorInfo(uuid: string): Uint8Array {
     const bytes = BackupCrypto.utf8Encode(uuid)
     for (let i = 0; i < bytes.length; i++) {
@@ -180,7 +176,7 @@ export class BackupCrypto {
     return bytes
   }
 
-  // ZipBackupManager.f 的逆操作（d）
+  // 解码备份标识
   static xorInfoDecode(bytes: Uint8Array): string {
     const copy = new Uint8Array(bytes)
     for (let i = 0; i < copy.length; i++) {
@@ -189,7 +185,7 @@ export class BackupCrypto {
     return BackupCrypto.utf8Decode(copy)
   }
 
-  // z8/w0.h：AES-256-CBC-PKCS7 加密（Java PKCS5Padding 对 16 字节块等价 PKCS7）
+  // AES-256-CBC-PKCS7 加密（Java PKCS5Padding 对 16 字节块等价 PKCS7）
   static async aesCbcEncrypt(key: Uint8Array, plain: Uint8Array): Promise<Uint8Array> {
     const iv = BackupCrypto.randomBytes(16)
     const cipher = cryptoFramework.createCipher('AES256|CBC|PKCS7')
@@ -207,7 +203,7 @@ export class BackupCrypto {
     return out
   }
 
-  // z8/w0.c：解密 pass.enc（前 16 字节 IV）
+  // 解密 pass.enc（前 16 字节 IV）
   static async aesCbcDecrypt(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
     const iv = data.subarray(0, 16)
     const body = data.subarray(16)

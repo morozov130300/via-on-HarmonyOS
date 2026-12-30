@@ -1,11 +1,9 @@
 import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 
-// 自写 STORE（不压缩）ZIP writer：替换 zlib.compressFile
-// java.util.zip 默认可压缩，条目名与顺序由
-// ZipBackupManager.b 决定（info.enc 最先、data-for-older-versions 最后、平铺无目录）。
-// zlib.compressFile 只能整目录打包且条目带目录前缀，无法满足平铺布局，
-// 故按 ZIP 规范自实现（本地文件头 + 中央目录 + EOCD，STORE 方法 + CRC32）。
+// STORE 模式保持平铺目录和条目顺序。每个条目带 CRC32。
+export const BACKUP_SIZE_LIMIT: number = 64 * 1024 * 1024
+
 class ZipEntry {
   name: string
   data: Uint8Array
@@ -22,6 +20,8 @@ class ZipEntry {
 
 export class ZipStoreWriter {
   private entries: ZipEntry[] = []
+  private length: number = 22
+  private written: Uint8Array | null = null
 
   private static crcTable(): number[] {
     const table: number[] = []
@@ -74,15 +74,20 @@ export class ZipStoreWriter {
   }
 
   addText(name: string, text: string): void {
-    this.addBytes(name, new util.TextEncoder().encodeInto(text))
+    this.addBytes(name, text === '' ? new Uint8Array(0) : new util.TextEncoder().encodeInto(text))
   }
 
   addBytes(name: string, data: Uint8Array): void {
+    this.length += 76 + 2 * new util.TextEncoder().encodeInto(name).length + data.length
+    if (this.length > BACKUP_SIZE_LIMIT || this.entries.length >= 65535) {
+      throw new Error('Backup exceeds import limit')
+    }
     this.entries.push(new ZipEntry(name, data, ZipStoreWriter.crc32(data), -1))
   }
 
   // 文件写入和嵌套打包共用完整 ZIP 字节序列。
   private serialize(): Uint8Array {
+    this.ensureNotEmpty()
     const now = new Date()
     const localParts: Uint8Array[] = []
     const centralParts: Uint8Array[] = []
@@ -156,16 +161,53 @@ export class ZipStoreWriter {
     return this.serialize()
   }
 
+  verifyFile(uri: string): void {
+    const expected = this.written
+    this.written = null
+    if (expected === null) {
+      throw new Error('No written archive')
+    }
+    const file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY)
+    try {
+      if (fileIo.statSync(file.fd).size !== expected.length) {
+        throw new Error('Incomplete backup')
+      }
+      const buffer = new Uint8Array(64 * 1024)
+      let offset = 0
+      while (offset < expected.length) {
+        const n = fileIo.readSync(file.fd, buffer.buffer)
+        if (n <= 0) {
+          throw new Error('Short backup read')
+        }
+        for (let i = 0; i < n; i++) {
+          if (buffer[i] !== expected[offset++]) {
+            throw new Error('Backup content mismatch')
+          }
+        }
+      }
+    } finally {
+      fileIo.closeSync(file)
+    }
+  }
+
+  ensureNotEmpty(): void {
+    if (!this.entries.some((entry: ZipEntry): boolean => entry.data.length > 0 && entry.name !== 'info.enc')) {
+      throw new Error('No data to export')
+    }
+  }
+
   writeToFd(fd: number): number {
     const bytes = this.serialize()
     let writtenTotal = 0
     while (writtenTotal < bytes.length) {
-      const written = fileIo.writeSync(fd, bytes.buffer, { offset: writtenTotal, length: bytes.length - writtenTotal })
+      const part = writtenTotal === 0 ? bytes : bytes.slice(writtenTotal)
+      const written = fileIo.writeSync(fd, part.buffer)
       if (written <= 0) {
         throw new Error('failed to write backup zip')
       }
       writtenTotal += written
     }
+    this.written = bytes
     return writtenTotal
   }
 }

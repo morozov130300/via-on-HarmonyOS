@@ -8,6 +8,7 @@ import { resourceManager, i18n } from '@kit.LocalizationKit'
 import { SiteSetting, RuleEntry, UserScriptRec, RuleSubEntry, RULE_SUB_PRESETS, SITE_MODE_DEFAULT, SITE_MODE_ON, SITE_MODE_OFF, SITE_PERM_ASK } from './Types'
 import { builtinEngineId, SearchEngineDef } from './SearchEngines'
 import { BrowserDb } from './Database'
+import { CloudPreferences } from './CloudPreferences'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
 import { skipsAdBlocking } from './SiteRules'
 import { MENU_INITIAL_DISPLAYED } from './MenuItems'
@@ -43,7 +44,6 @@ export const UA_MODE_PC: number = 1
 export const UA_MODE_MOBILE: number = 2
 export const UA_MODE_CUSTOM: number = 3
 
-const SNAPSHOT_TS_KEY: string = 'uia_snapshot_ts'
 const JSON_SETTING_KEYS: string[] = [
   'customEngines', 'customUaList', 'searchHistory', 'customRules', 'userScripts', 'siteSettings',
   'siteExceptions', 'siteFontZooms', 'menuHidden', 'menuOrder', 'longPressHidden', 'toolbarHidden'
@@ -82,6 +82,9 @@ const SYNC_KEYS: string[] = [
   'clipboardState', 'openAppState', 'geoAskFirst', 'cameraAskFirst', 'micAskFirst',
   'redirectAskFirst', 'backReloadEnabled'
 ]
+const BACKUP_KEYS: string[] = SYNC_KEYS.concat(['ruleSubscriptions'])
+const CLOUD_KEYS: string[] = BACKUP_KEYS.filter((key: string): boolean =>
+  key !== 'searchHistory' && key !== 'syncMode')
 const SNAPSHOT_DEBOUNCE_MS: number = 1500
 const AD_BLOCK_ESTIMATED_BYTES: number = 20 * 1024
 
@@ -118,6 +121,10 @@ export function defaultEngineKeyForSystem(): string {
 }
 
 // 旧快照把缺失项写成了空串。结构化设置用 [] 或 {} 表示显式清空，文本设置允许空串。
+export function isBackupSettingKey(key: string): boolean {
+  return BACKUP_KEYS.includes(key)
+}
+
 function hasSettingValue(key: string, value: Object | undefined): boolean {
   return value !== undefined && value !== null && !(value === '' && JSON_SETTING_KEYS.includes(key))
 }
@@ -196,7 +203,8 @@ export class AppSettings {
   @Trace gesturetoolbarright: number = 11
   private nightListeners: Array<() => void> = []
   private snapshotTimer: number = -1
-  private applyingSnapshot: boolean = false
+  private cloud: CloudPreferences | null = null
+  private restoreChanged: string[] = []
   mutationRevision: number = 0
 
   @Trace engineKey: string = 'baidu'
@@ -340,7 +348,7 @@ export class AppSettings {
   @Trace webdavPwd: string = ''
   @Trace webdavPath: string = ''
   @Trace webdavDigestAuth: boolean = false
-  @Trace webdavAutoSync: boolean = false
+  @Trace webdavAutoSync: boolean = true
   @Trace webdavSyncFlags: number = 81
   @Trace webdavLastSyncTime: number = 0
   private webdavBookmarkPushTime: number = 0
@@ -467,14 +475,16 @@ export class AppSettings {
       this.hasSystemDarkValue = true
       this.store = await preferences.getPreferences(context, 'uia_settings')
       const db = BrowserDb.getInstance()
-      const remote = await this.parseRemoteSnapshot()
-      if (remote !== null) {
-        await this.applySnapshot(remote)
+      this.cloud = new CloudPreferences(this.store, context.filesDir, CLOUD_KEYS)
+      try {
+        await this.cloud.reconcile(false)
+      } catch (error) {
+        console.error('Could not load cloud settings')
       }
       await this.migrateBookmarkDisplay(context)
       await this.loadFields()
       db.addDataChangeListener(() => {
-        this.onCloudDataChange()
+        this.reconcileCloud(false).catch(() => console.error('Could not apply cloud changes'))
       })
     } catch (error) {
       const err = error as BusinessError
@@ -691,7 +701,7 @@ export class AppSettings {
       this.webdavUser = fields.readString('webdavUser', '')
       this.webdavPath = fields.readString('webdavPath', '')
       this.webdavDigestAuth = fields.readBoolean('webdavDigestAuth', false)
-      this.webdavAutoSync = fields.readBoolean('webdavAutoSync', false)
+      this.webdavAutoSync = fields.readBoolean('webdavAutoSync', this.webdavUrl === '')
       this.webdavSyncFlags = fields.readNumber('webdavSyncFlags', 81)
       this.webdavLastSyncTime = fields.readNumber('webdavLastSyncTime', 0)
       this.webdavBookmarkPushTime = fields.readNumber('webdavBookmarkPushTime', 0)
@@ -919,67 +929,77 @@ export class AppSettings {
     }
   }
 
-  private async parseRemoteSnapshot(): Promise<Record<string, Object> | null> {
-    try {
-      // 云端快照读取或解析失败时仍加载本机设置。
-      const raw = await BrowserDb.getInstance().loadSettingsSnapshot()
-      if (raw === '') {
-        return null
+  private async reconcileCloud(write: boolean): Promise<void> {
+    if (this.cloud === null || this.restoreBefore !== null) {
+      throw new Error('Cloud settings not ready')
+    }
+    const language = this.appLanguage
+    if (await this.cloud.reconcile(write)) {
+      this.mutationRevision++
+      await this.loadFields(true)
+      if (this.appLanguage !== language) {
+        this.applyLanguage(this.appLanguage)
       }
-      const parsed = JSON.parse(raw) as Record<string, Object>
-      const ts = parsed['ts']
-      if (typeof ts !== 'number') {
-        return null
-      }
-      const localTs = await this.readNumber(SNAPSHOT_TS_KEY, 0)
-      if (ts <= localTs) {
-        return null
-      }
-      return parsed
-    } catch (error) {
-      console.error('read remote settings snapshot failed')
-      return null
+      this.refreshSettingsBackgroundVisible()
+      this.adBlockRulesRefresh?.()
+      this.notifySiteConfChanged()
     }
   }
 
-  private async applySnapshot(snapshot: Record<string, Object>): Promise<void> {
+  async cloudSyncNow(): Promise<void> {
+    await this.menuLayoutWrite
     if (this.store === null) {
+      throw new Error('Settings unavailable')
+    }
+    if (this.snapshotTimer >= 0) {
+      clearTimeout(this.snapshotTimer)
+      this.snapshotTimer = -1
+    }
+    await this.store.flush()
+    await this.reconcileCloud(true)
+    await BrowserDb.getInstance().cloudSyncNow()
+    await this.reconcileCloud(false)
+  }
+
+  private restoreBefore: Record<string, preferences.ValueType> | null = null
+
+  async beginRestore(): Promise<void> {
+    await this.menuLayoutWrite.catch(() => {})
+    if (this.store === null || this.restoreBefore !== null) {
+      throw new Error('Settings unavailable for restore')
+    }
+    this.restoreChanged = []
+    this.restoreBefore = this.store.getAllSync() as Record<string, preferences.ValueType>
+  }
+
+  async finishRestore(success: boolean): Promise<void> {
+    const previous = this.restoreBefore
+    this.restoreBefore = null
+    if (previous === null || this.store === null) {
       return
     }
-    this.applyingSnapshot = true
-    try {
-      const kv = snapshot['kv']
-      if (typeof kv === 'object' && kv !== null) {
-        const pairs = kv as Record<string, Object>
-        for (let i = 0; i < SYNC_KEYS.length; i++) {
-          const key = SYNC_KEYS[i]
-          const value = pairs[key]
-          if (hasSettingValue(key, value)) {
-            await this.store.put(key, value as preferences.ValueType)
+    if (!success) {
+      const current = this.store.getAllSync() as Record<string, preferences.ValueType>
+      const language = this.appLanguage
+      for (const key of BACKUP_KEYS.concat(['saved_passwords'])) {
+        if (current[key] !== previous[key]) {
+          if (previous[key] === undefined) {
+            this.store.deleteSync(key)
+          } else {
+            this.store.putSync(key, previous[key])
           }
         }
-        const ts = snapshot['ts']
-        if (typeof ts === 'number') {
-          await this.store.put(SNAPSHOT_TS_KEY, ts)
-        }
-        await this.store.flush()
       }
-    } catch (error) {
-      console.error('apply snapshot failed')
-    } finally {
-      this.applyingSnapshot = false
+      this.store.flushSync()
+      await this.loadFields(true)
+      if (language !== this.appLanguage) {
+        this.applyLanguage(this.appLanguage)
+      }
+      this.adBlockRulesRefresh?.()
+      this.notifySiteConfChanged()
     }
-  }
-
-  private async onCloudDataChange(): Promise<void> {
-    if (this.applyingSnapshot) {
-      return
-    }
-    const remote = await this.parseRemoteSnapshot()
-    if (remote !== null) {
-      await this.applySnapshot(remote)
-      await this.loadFields()
-    }
+    this.scheduleSnapshot(success ? this.restoreChanged : [])
+    this.restoreChanged = []
   }
 
   async applyBackupKv(kv: Record<string, Object>): Promise<void> {
@@ -1018,7 +1038,7 @@ export class AppSettings {
     const previous = this.store.getAllSync() as Record<string, preferences.ValueType>
     const changed: string[] = []
     try {
-      for (const key of SYNC_KEYS.concat(['ruleSubscriptions'])) {
+      for (const key of BACKUP_KEYS) {
         if (hasSettingValue(key, kv[key]) && previous[key] !== kv[key]) {
           this.store.putSync(key, kv[key] as preferences.ValueType)
           changed.push(key)
@@ -1028,10 +1048,6 @@ export class AppSettings {
         const key = `webdavReceipt_${receiptKey}`
         this.store.putSync(key, operationId)
         changed.push(key)
-      }
-      if (importing) {
-        this.store.putSync(SNAPSHOT_TS_KEY, Date.now())
-        changed.push(SNAPSHOT_TS_KEY)
       }
       this.store.flushSync()
     } catch (error) {
@@ -1051,73 +1067,40 @@ export class AppSettings {
       const revision = this.mutationRevision
       await this.loadFields(importing)
       if (this.mutationRevision === revision) {
-        this.scheduleSnapshot()
+        this.scheduleSnapshot(changed)
         return importing || revision === committed ? this.mutationRevision : -1
       }
     }
     throw new Error('Local settings changed during synchronization')
   }
 
-  private scheduleSnapshot(): void {
+  private scheduleSnapshot(keys: string[]): void {
     this.mutationRevision++
+    if (this.restoreBefore !== null) {
+      this.restoreChanged = this.restoreChanged.concat(keys)
+      return
+    }
+    this.cloud?.mark(keys)
     if (this.snapshotTimer >= 0) {
       clearTimeout(this.snapshotTimer)
     }
     this.snapshotTimer = setTimeout(() => {
       this.snapshotTimer = -1
-      this.writeSnapshot()
+      this.reconcileCloud(true).catch(() => console.error('Could not persist cloud settings'))
     }, SNAPSHOT_DEBOUNCE_MS)
-  }
-
-  private async writeSnapshot(): Promise<void> {
-    if (this.store === null || this.applyingSnapshot) {
-      return
-    }
-    try {
-      const kv = await this.buildSyncKv()
-      const ts = Date.now()
-      kv[SNAPSHOT_TS_KEY] = ts
-      await this.store.put(SNAPSHOT_TS_KEY, ts)
-      await this.store.flush()
-      const snapshot: Record<string, Object> = {}
-      snapshot['ts'] = ts
-      snapshot['kv'] = kv
-      await BrowserDb.getInstance().saveSettingsSnapshot(JSON.stringify(snapshot))
-    } catch (error) {
-      console.error('write snapshot failed')
-    }
-  }
-
-  async buildSyncKv(): Promise<Record<string, Object>> {
-    const kv: Record<string, Object> = {}
-    if (this.store === null) {
-      return kv
-    }
-    const values = await this.store.getAll() as Record<string, preferences.ValueType>
-    for (const key of SYNC_KEYS) {
-      const value = values[key]
-      if (hasSettingValue(key, value)) {
-        kv[key] = value
-      }
-    }
-    return kv
   }
 
   private flushKey(key: string, value: preferences.ValueType): void {
     if (this.store === null) {
       return
     }
-    this.store.put(key, value).catch((error: BusinessError) => {
-      console.error(`settings put ${key} failed: ${error.message}`)
-    })
+    this.store.putSync(key, value)
+    if (BACKUP_KEYS.includes(key)) {
+      this.scheduleSnapshot([key])
+    }
     this.store.flush().catch((error: BusinessError) => {
       console.error(`settings flush failed: ${error.message}`)
     })
-    if (SYNC_KEYS.indexOf(key) >= 0) {
-      this.scheduleSnapshot()
-    } else if (key === 'ruleSubscriptions') {
-      this.mutationRevision++
-    }
   }
 
   setEngineKey(key: string): void {
@@ -2052,7 +2035,7 @@ export class AppSettings {
       console.error('save css preference failed')
       return false
     }
-    this.scheduleSnapshot()
+    this.scheduleSnapshot([key])
     return true
   }
 
@@ -2104,7 +2087,7 @@ export class AppSettings {
       await this.store.put('menuOrder', JSON.stringify(order))
       await this.store.put('menuHidden', JSON.stringify(hidden))
       await this.store.flush()
-      await this.writeSnapshot()
+      this.scheduleSnapshot(['menuOrder', 'menuHidden'])
     })
     this.menuLayoutWrite = write
     return write
@@ -2142,12 +2125,27 @@ export class AppSettings {
     this.flushKey('syncMode', mode)
   }
 
+  webdavConfigured(): boolean {
+    return this.webdavUrl.trim() !== '' && this.webdavUser.trim() !== '' && this.webdavPwd !== ''
+  }
+
+  private resetWebDavTimes(): void {
+    this.setWebdavLastSyncTime(0)
+    this.writeWebDavSyncState(0, 0, 0)
+  }
+
   setWebdavUrl(url: string): void {
+    if (this.webdavUrl !== url) {
+      this.resetWebDavTimes()
+    }
     this.webdavUrl = url
     this.flushKey('webdavUrl', url)
   }
 
   setWebdavUser(user: string): void {
+    if (this.webdavUser !== user) {
+      this.resetWebDavTimes()
+    }
     this.webdavUser = user
     this.flushKey('webdavUser', user)
   }
@@ -2159,6 +2157,9 @@ export class AppSettings {
   }
 
   setWebdavPath(path: string): void {
+    if (this.webdavPath !== path) {
+      this.resetWebDavTimes()
+    }
     this.webdavPath = path
     this.flushKey('webdavPath', path)
   }
@@ -2330,7 +2331,7 @@ export class AppSettings {
       this.store.flushSync()
     }
     this.skin = name
-    this.scheduleSnapshot()
+    this.scheduleSnapshot(['skin'])
   }
 
   resetHomeStyle(): void {

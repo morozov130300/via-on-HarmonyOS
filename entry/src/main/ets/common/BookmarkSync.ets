@@ -8,6 +8,7 @@ import { AppSettings } from './Settings'
 import { AppContextHolder } from './Reader'
 import { syncWebDavData } from './WebDavDataSync'
 import { writeAtomicText } from './AtomicText'
+import { BackupCrypto } from './BackupCrypto'
 
 // 同步模式：自动合并、推送、合并、拉取。
 export enum SyncOpMode {
@@ -551,16 +552,16 @@ interface SyncStateFile {
   op: SyncOpState | null
 }
 
-function stateFilePath(): string {
+async function stateFilePath(remote: string): Promise<string> {
   const context = AppContextHolder.getContext()
   if (context === null) {
-    return ''
+    throw new Error('application context unavailable')
   }
-  return `${context.filesDir}/webdav_bookmark_state.json`
+  const key = await BackupCrypto.md5Hex(`${remote}\n${AppSettings.getInstance().webdavUser}`)
+  return `${context.filesDir}/webdav_bookmark_${key}.json`
 }
 
-function readSyncState(): SyncStateFile {
-  const path = stateFilePath()
+function readSyncState(path: string): SyncStateFile {
   if (path === '' || !fs.accessSync(path)) {
     return { base: null, op: null }
   }
@@ -596,8 +597,7 @@ function readSyncState(): SyncStateFile {
   }
 }
 
-function writeSyncState(state: SyncStateFile): void {
-  const path = stateFilePath()
+function writeSyncState(path: string, state: SyncStateFile): void {
   if (path === '') {
     throw new Error('application context unavailable')
   }
@@ -622,7 +622,7 @@ function writeSyncState(state: SyncStateFile): void {
 // ===== SHA-256（远端内容指纹） =====
 
 async function sha256Hex(text: string): Promise<string> {
-  const md = cryptoFramework.createMd('SHA-256')
+  const md = cryptoFramework.createMd('SHA256')
   const bytes = new util.TextEncoder().encodeInto(text)
   await md.update({ data: bytes })
   const result = await md.digest()
@@ -718,9 +718,8 @@ class RemoteBookmarkLock {
 
 // ===== 本地树读写（DB 毫秒 ↔ 合并秒） =====
 
-async function loadLocalTree(): Promise<BmTree> {
+function loadLocalTree(entries: SyncBookmarkEntry[]): BmTree {
   const tree = new BmTree()
-  const entries = await BrowserDb.getInstance().listBookmarkSyncTree()
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]
     const be = new BmEntry(e.uuid)
@@ -735,7 +734,7 @@ async function loadLocalTree(): Promise<BmTree> {
   return tree
 }
 
-async function applyTreeToLocal(tree: BmTree): Promise<void> {
+async function applyTreeToLocal(tree: BmTree, expected: SyncBookmarkEntry[]): Promise<void> {
   const list: SyncBookmarkEntry[] = []
   const keys = Array.from(tree.entries.keys())
   for (let i = 0; i < keys.length; i++) {
@@ -749,7 +748,7 @@ async function applyTreeToLocal(tree: BmTree): Promise<void> {
     se.updated = e.updated * 1000
     list.push(se)
   }
-  await BrowserDb.getInstance().applyBookmarkSyncTree(list)
+  await BrowserDb.getInstance().applyBookmarkSyncTree(list, expected)
 }
 
 // WebDAV 书签同步事务。
@@ -812,7 +811,16 @@ export class WebDavBookmarkSync {
 
   private async transact(client: WebDavClient, bookmarksPath: string, mode: SyncOpMode,
     retry: SyncResultError | null, lock: RemoteBookmarkLock | null): Promise<SyncResultError | null> {
+    const statePath = await stateFilePath(bookmarksPath)
     const remote = await client.getRemoteFile(bookmarksPath)
+    if (remote.exists && mode !== SyncOpMode.PUSH) {
+      const opens = remote.body.match(/<dl\b[^>]*>/ig) ?? []
+      const closes = remote.body.match(/<\/dl\s*>/ig) ?? []
+      if (opens.length === 0 || opens.length !== closes.length ||
+        !/<!(?:DOCTYPE\s+NETSCAPE-Bookmark-file-1|--- highestId)/i.test(remote.body)) {
+        throw new SyncResultError(301, 'Invalid or incomplete bookmark file')
+      }
+    }
     // 冲突重试：远端或本地已变化 → 302
     if (retry !== null) {
       const remoteSha = await sha256Hex(remote.body)
@@ -823,22 +831,21 @@ export class WebDavBookmarkSync {
     if (!remote.exists && mode !== SyncOpMode.SYNC && mode !== SyncOpMode.PUSH) {
       throw new SyncResultError(301, 'Remote bookmarks are missing')
     }
-    const localTree = await loadLocalTree()
+    const expected = await BrowserDb.getInstance().listBookmarkSyncTree()
+    const localTree = loadLocalTree(expected)
     if (retry !== null && retry.localTree !== null && !treesEqual(localTree, retry.localTree, false)) {
       return new SyncResultError(302, 'local bookmarks changed')
     }
-    const state = readSyncState()
-    let base = state.base === null ? new BmTree() : state.base
+    const state = readSyncState(statePath)
+    const base = state.base === null ? new BmTree() : state.base
     let recovered = new BmTree()
     if (state.op !== null) {
       const op = state.op
       const remoteSha = remote.exists ? await sha256Hex(remote.body) : ''
-      const safe = op.confirmed || !remote.exists || remoteSha === op.after
-      if (safe) {
-        base = op.baseline
-        recovered = op.baseline
-      } else if (mode === SyncOpMode.SYNC && remoteSha === op.before) {
-        base = op.observed
+      // 中断时本地可能尚未提交。恢复映射只用于认领远端 ID，删除判定始终沿用两端已提交的基线。
+      if (op.confirmed || remoteSha === op.after) {
+        recovered = op.target
+      } else if (!remote.exists || remoteSha === op.before) {
         recovered = op.observed
       } else {
         if (mode === SyncOpMode.SYNC) {
@@ -871,12 +878,15 @@ export class WebDavBookmarkSync {
             }
           }
         }
-        base = op.observed
         recovered = op.observed
       }
     }
     const remoteDoc = remote.exists ? parseBookmarksHtmlSync(remote.body) : null
-    const firstSync = state.base === null && state.op === null
+    if (remoteDoc !== null && mode !== SyncOpMode.PUSH &&
+      remoteDoc.entries.length !== (remote.body.match(/<(?:a|h3)\b[^>]*>/ig) ?? []).length) {
+      throw new SyncResultError(301, 'Incomplete bookmark records')
+    }
+    const firstSync = state.base === null
     const remoteNorm = normalizeRemoteTree(remoteDoc, base, localTree, recovered, firstSync,
       Math.floor(remote.mtime / 1000))
     const effectiveMode = remote.exists ? mode : SyncOpMode.PUSH
@@ -892,8 +902,10 @@ export class WebDavBookmarkSync {
       throw new SyncResultError(
         mode === SyncOpMode.PULL ? 301 : (mode === SyncOpMode.PUSH ? 201 : 101), message)
     }
-    // 本地应用合并结果
-    await applyTreeToLocal(merged)
+    if (mode === SyncOpMode.SYNC && localTree.entries.size > 0 && merged.entries.size === 0) {
+      throw new SyncResultError(101, 'Empty remote bookmarks require confirmation', true, remote.mtime,
+        await sha256Hex(remote.body), localTree)
+    }
     if (effectiveMode === SyncOpMode.SYNC || effectiveMode === SyncOpMode.PUSH) {
       if (lock === null) {
         throw new SyncResultError(201, 'bookmark lock missing')
@@ -908,13 +920,17 @@ export class WebDavBookmarkSync {
         before: remote.exists ? await sha256Hex(remote.body) : '',
         after: await sha256Hex(html)
       }
-      writeSyncState({ base: base, op: op })
+      writeSyncState(statePath, { base: state.base, op: op })
       await client.putRemoteFile(bookmarksPath, html, 'text/html',
         remote.exists ? WebDavClient.conditionalHeaders(remote) : { 'If-None-Match': '*' })
-      writeSyncState({ base: merged, op: null })
-    } else {
-      writeSyncState({ base: remoteNorm, op: null })
+      op.confirmed = true
+      writeSyncState(statePath, { base: state.base, op: op })
     }
+    client.checkIdentity()
+    if (mode !== SyncOpMode.PUSH && !treesEqual(localTree, merged, false)) {
+      await applyTreeToLocal(merged, expected)
+    }
+    writeSyncState(statePath, { base: lock === null ? remoteNorm : merged, op: null })
     return null
   }
 }
@@ -962,15 +978,23 @@ let webDavSyncRunning: boolean = false
 
 export async function runWebDavSync(mode: SyncOpMode, flags: number,
   retry: SyncResultError | null): Promise<WebDavSyncReport> {
+  if (!AppSettings.getInstance().webdavConfigured() || (flags & 112) === 0) {
+    const invalid = new WebDavSyncReport()
+    invalid.issues.push(new WebDavSyncIssue(101, webDavText('webdav_not_configured')))
+    return invalid
+  }
   if (webDavSyncRunning) {
     const busy = new WebDavSyncReport()
     busy.issues.push(new WebDavSyncIssue(302, 'sync already running'))
     return busy
   }
   webDavSyncRunning = true
+  const client = WebDavClient.getInstance()
+  client.beginSync()
   try {
     return await runWebDavSyncTransaction(mode, flags, retry)
   } finally {
+    client.endSync()
     webDavSyncRunning = false
   }
 }
@@ -1020,7 +1044,8 @@ async function runWebDavSyncTransaction(mode: SyncOpMode, flags: number,
         error instanceof Error ? error.message : 'settings sync failed', error instanceof WebDavError))
     }
   }
-  if (report.conflict === null && report.issues.length === 0) {
+  if (report.succeeded > 0 && report.conflict === null && report.issues.length === 0) {
+    WebDavClient.getInstance().checkIdentity()
     settings.setWebdavLastSyncTime(Date.now())
   }
   return report
@@ -1033,7 +1058,7 @@ export function maybeAutoWebDavSync(): void {
   if (!settings.webdavAutoSync) {
     return
   }
-  if (settings.webdavUrl.trim() === '') {
+  if (!settings.webdavConfigured()) {
     return
   }
   if ((settings.webdavSyncFlags & (16 | 32 | 64)) === 0) {

@@ -1,3 +1,4 @@
+import { maybeAutoWebDavSync } from '../common/BookmarkSync'
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want, bundleManager, systemConfiguration } from '@kit.AbilityKit';
 import Logger from '../common/Logger'
 import { tag } from '@kit.ConnectivityKit';
@@ -448,7 +449,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
-    // Ability has brought to foreground
+    maybeAutoWebDavSync()
     Logger.info('testTag', 'Ability onForeground');
     try {
       this.context.getApplicationContext().onSystemConfigurationUpdated(this.systemConfigurationCallback)

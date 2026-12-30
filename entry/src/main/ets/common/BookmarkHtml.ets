@@ -502,12 +502,9 @@ export function escapeAttrValue(str: string | null): string {
   return sb
 }
 
-// 属性值解码：\" → "
-function decodeAttrQuotes(str: string): string {
-  if (str === null || str.length < 2 || str.indexOf('\\"') < 0) {
-    return str
-  }
-  return str.split('\\"').join('"')
+// 同步文档的属性与写入端成对转义。最后处理 &amp;，保留网址中本来就有的实体文本。
+function decodeSyncAttribute(str: string): string {
+  return decodeNamedRefs(replaceAllStr(str.split('\\"').join('"'), '&#039;', "'"))
 }
 
 // 标题处理：实体解码 + \r 丢弃 + 空白折叠为单空格
@@ -589,7 +586,7 @@ export function parseBookmarksHtmlSync(html: string): ParsedSyncDoc {
         textToken = ''
         if (openTag === 'a') {
           const rawHref = tok.attr('href')
-          let url: string | null = rawHref === null ? null : decodeAttrQuotes(rawHref)
+          let url: string | null = rawHref === null ? null : decodeSyncAttribute(rawHref)
           if (url !== null && url.length > 0) {
             url = url.trim()
           }
@@ -598,9 +595,9 @@ export function parseBookmarksHtmlSync(html: string): ParsedSyncDoc {
           openUrl = null
         }
         const rawId = tok.attr('id')
-        openId = rawId === null ? '' : decodeAttrQuotes(rawId)
+        openId = rawId === null ? '' : decodeSyncAttribute(rawId)
         const rawTags = tok.attr('tags')
-        openTags = rawTags === null ? '' : decodeAttrQuotes(rawTags)
+        openTags = rawTags === null ? '' : decodeSyncAttribute(rawTags)
         const addDate = tok.attr('add_date')
         const v = addDate === null ? null : parseLongSafe(addDate)
         openCreated = v !== null && v !== 0 ? v : Math.floor(Date.now() / 1000)

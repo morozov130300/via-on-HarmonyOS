@@ -2,7 +2,7 @@
   "app": {
     "bundleName": "cn.edu.whut.uia",
     "vendor": "example",
-    "versionCode": 77000053,
+    "versionCode": 77000060,
     "versionName": "7.7.0",
     "buildVersion": "1",
     "icon": "$media:layered_image",

@@ -124,7 +124,7 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
     const current = await snapshot(kind)
     const remote = await client.getRemoteFile(path)
     if (mode === 'pull' && !remote.exists) {
-      return
+      throw new WebDavError('GET', 404)
     }
     const before = remote.exists ? remote.body : ''
     if (kind === 'settings' && remote.exists && mode !== 'push' &&
@@ -151,6 +151,9 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
     }
     const target = mode === 'push' ? current.text : mode === 'pull' ? before : !remote.exists ? local :
       merge(kind, base, local, before, pending === null ? state.remote : base)
+    if (kind === 'favorites' && mode === 'sync' && current.favorites.length > 0 && target.trim() === '') {
+      throw new Error('Empty favorites require explicit download')
+    }
     const fingerprint = canonical(kind, target)
     const upload = mode !== 'pull' && (!remote.exists || fingerprint !== remoteFingerprint)
     const unchanged = mode === 'sync' && pending === null && kind === 'settings' &&
@@ -191,6 +194,7 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
       journal.write(next)
     }
     let localBase = applyLocal ? target : current.text
+    client.checkIdentity()
     if (applyLocal) {
       if (kind === 'favorites') {
         if (!db.applySyncedHomeFavs(current.favorites, Array.from(parseSyncFavorites(target).values()), journal.key, operationId)) {
@@ -228,6 +232,7 @@ export async function syncWebDavData(kind: string, mode: string): Promise<void> 
     if (upload || applyLocal || pending !== null || state.local !== localBase || state.remote !== target) {
       journal.write({ local: localBase, remote: target, operation: null })
     }
+    client.checkIdentity()
     const times = settings.readWebDavSyncState()
     settings.writeWebDavSyncState(times['bookmarks'], kind === 'favorites' ? Date.now() : times['favorites'],
       kind === 'settings' ? Date.now() : times['settings'])

@@ -5,7 +5,6 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
-import { BrowserDb } from '../common/Database'
 import { AppSettings } from '../common/Settings'
 import { dialogTransition } from '../common/Transitions'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
@@ -20,7 +19,6 @@ const CLOUD_SPACE_LINK: string = 'hicloud://cloudDrive/getInfo?path=MainActivity
 
 @ComponentV2
 export struct SyncPage {
-  private db: BrowserDb = BrowserDb.getInstance()
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
@@ -166,7 +164,7 @@ export struct SyncPage {
     Column() {
       // 豁免：保留 HarmonyOS 华为云同步；WebDAV 作为并存渠道，不替换此能力。
       // 不提供旧 Via 云数据迁移入口。
-      Text('书签、历史与设置将通过华为云空间在登录同一华为账号的设备间自动同步。')
+      Text('书签、主页收藏、浏览历史与设置（含用户脚本、订阅和外观文件）将通过华为云空间在登录同一华为账号的设备间自动同步。')
         .fontSize(13)
         .fontColor($r('app.color.fg_secondary'))
         .width('100%')
@@ -252,7 +250,7 @@ export struct SyncPage {
     }
     this.syncing = true
     this.showCloudSyncProgress()
-    this.db.cloudSyncNow().then(() => {
+    this.settings.cloudSyncNow().then(() => {
       this.syncing = false
       this.closeCloudSyncProgress()
       this.showCloudSyncResult(true)
@@ -516,7 +514,7 @@ export struct SyncPage {
     if (this.working) {
       return ''
     }
-    if (this.settings.webdavUrl.trim() === '') {
+    if (!this.settings.webdavConfigured()) {
       return $r('app.string.webdav_no_configuration')
     }
     if (this.settings.webdavLastSyncTime <= 0) {
@@ -606,7 +604,7 @@ export struct SyncPage {
     if (this.working) {
       return
     }
-    if (this.settings.webdavUrl.trim() === '') {
+    if (!this.settings.webdavConfigured()) {
       showViaToastOptions(this.getUIContext(), { message: $r('app.string.webdav_not_configured')})
       return
     }

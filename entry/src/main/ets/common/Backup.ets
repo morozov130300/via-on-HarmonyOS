@@ -3,16 +3,17 @@ import { util } from '@kit.ArkTS'
 import { homeImageColor } from './HomeImageColor'
 import { notifyHomeFavsChanged } from './HomePageDoc'
 import zlib from '@ohos.zlib'
-import { BusinessError } from '@kit.BasicServicesKit'
-import { preferences } from '@kit.ArkData'
+import { preferences, relationalStore } from '@kit.ArkData'
 import { AppContextHolder } from './Reader'
 import { BrowserDb } from './Database'
 import { AppSettings } from './Settings'
 import { BackupSettings } from './BackupSettings'
 import { ClosedTabsStore, ClosedTabEntry } from './ClosedTabsStore'
-import { ZipStoreWriter } from './ZipWriter'
+import { LegacyBackup } from './LegacyBackup'
+import { SyncFavorite, parseSyncFavorites } from './WebDavRecords'
+import { BACKUP_SIZE_LIMIT, ZipStoreWriter } from './ZipWriter'
 import { BackupCrypto } from './BackupCrypto'
-import { favIconBaseName } from './FavIcons'
+import { favIconBaseName, pageIconByBase, probeFaviconByBase } from './FavIcons'
 import { BookmarkRec, BookmarkFolderRec } from './Types'
 import { parseBookmarksHtml, buildBookmarksHtml, remapForMerge, flattenForLegacyExport,
   ParsedBookmarkTree } from './BookmarkHtml'
@@ -113,24 +114,42 @@ function parseTimedLinks(text: string, trimLines: boolean): TimedLink[] {
   return result
 }
 
-// 全量导出与还原
-// - 导出条目顺序 info.enc → bookmarks.html → favorites.txt → icons.zip →
-//   history.txt → tabs.txt → settings.txt(+附件) → pass.enc → data-for-older-versions.txt
-// - 还原 handler 序 bookmarks,favorites,history,tabs,settings（mode 0），
-//   pass.enc 仅在提供密码时解密，data-for-older 不恢复
-// - bookmarks.html 导出条件：文件夹+书签非全空；导入 mode0 =
-//   重映射 + 合并，无 clear）
-// - favorites.txt + icons.zip；导入：空行/坏行跳过、必需字段校验、url 为空跳过
-// - history.txt；导入：空行/坏 JSON/非法时间跳过、url 为空跳过、mode0 无 clear
-// - tabs.txt；导入：空行/坏 JSON 跳过、url 为空跳过、追加去重
-// - pass.csv 表头 name,url,username,password,note → AES → pass.enc
-// - (flags&31)==31 时写 data-for-older-versions.txt
-//   JSON 序列化
-// - 七键值；值均为 base64(trim(...))
-// - 图标文件名：空=untitled、http(s) 取 host 小写、其余 md5hex(小写)
+class RestorePlan {
+  tree: ParsedBookmarkTree = new ParsedBookmarkTree()
+  bookmarks: BookmarkRec[] = []
+  favorites: SyncFavorite[] = []
+  history: TimedLink[] = []
+  tabs: ClosedTabEntry[] = []
+  settings: string | Record<string, Object> | null = null
+  readText: (name: string) => string | null = (): string | null => null
+  image?: (name: string, logo: boolean) => Promise<string>
+  icons: Map<string, string> = new Map<string, string>()
+  csv: string = ''
+  private previous: Map<string, string> = new Map<string, string>()
 
-// 时间制：导出 /1000、导入 *1000（秒↔毫秒）；history 例外——
-// 本工程 history.visited 即秒，导出原样、导入原样）
+  protect(path: string, dir: string): void {
+    if (this.previous.has(path)) {
+      return
+    }
+    let copy = ''
+    if (fileIo.accessSync(path)) {
+      copy = dir + '/restore_previous_' + this.previous.size
+      fileIo.copyFileSync(path, copy)
+    }
+    this.previous.set(path, copy)
+  }
+
+  rollback(): void {
+    this.previous.forEach((copy: string, path: string) => {
+      if (copy !== '') {
+        fileIo.copyFileSync(copy, path)
+      } else if (fileIo.accessSync(path)) {
+        fileIo.unlinkSync(path)
+      }
+    })
+  }
+}
+
 export class BackupManager {
   private static instance: BackupManager | null = null
 
@@ -141,82 +160,131 @@ export class BackupManager {
     return BackupManager.instance
   }
 
-  // 豁免项12：云备份(JSON)恢复必须是合并语义——书签按 url replaceBookmarkByUrl
-  //（云端覆盖同 url、本地独有保留），历史按 url 去重追加（addHistoryWithTime 同款
-  // delete+insert 语义），文件夹结构保留；禁止清空重插完全按云端推翻本地数据。
   async applyBackupJson(raw: string, context?: Context): Promise<void> {
     const parsed = JSON.parse(raw) as Record<string, Object>
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed) ||
-      (!Array.isArray(parsed['bookmarks']) && !Array.isArray(parsed['history']) &&
-        (parsed['settings'] === null || typeof parsed['settings'] !== 'object' || Array.isArray(parsed['settings'])))) {
-      throw new Error('No readable data in backup')
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Invalid backup data')
     }
-    const db = BrowserDb.getInstance()
-    const bookmarkRaw = parsed['bookmarks']
-    if (Array.isArray(bookmarkRaw)) {
-      const items = bookmarkRaw as Object[]
-      for (let i = 0; i < items.length; i++) {
-        const element = items[i] as Record<string, Object>
-        if (element === null || typeof element !== 'object') {
-          continue
+    const plan = new RestorePlan()
+    const legacy = LegacyBackup.decode(parsed)
+    plan.tree = legacy.tree
+    plan.favorites = Array.from(parseSyncFavorites(legacy.favorites).values())
+    if (legacy.settings !== '' || Object.keys(legacy.files).length > 0) {
+      plan.settings = legacy.settings
+      plan.readText = (key: string): string | null => legacy.files[key] ?? null
+    }
+    for (const field of ['bookmarks', 'history']) {
+      const items = parsed[field]
+      if (!Array.isArray(items)) {
+        continue
+      }
+      for (const item of items as Record<string, Object>[]) {
+        if (item === null || typeof item['title'] !== 'string' || typeof item['url'] !== 'string' ||
+          item['url'] === '') {
+          throw new Error('Invalid link in backup')
         }
-        const title = element['title']
-        const url = element['url']
-        if (typeof title === 'string' && typeof url === 'string' && url !== '') {
+        const title = item['title'] as string
+        const url = item['url'] as string
+        if (field === 'history') {
+          plan.history.push({ title: title, url: url, updatedAt: Number(item['visited']) || 0 })
+        } else {
           const rec = new BookmarkRec()
           rec.title = title
           rec.url = url
-          const folder = element['folder']
-          rec.folder = typeof folder === 'string' ? folder : ''
-          const folderId = element['folderId']
-          rec.folderId = typeof folderId === 'number' ? folderId : 0
-          const ordering = element['ordering']
-          rec.ordering = typeof ordering === 'number' ? ordering : 0
-          const created = element['created']
-          rec.created = typeof created === 'number' ? created : Math.floor(Date.now() / 1000)
-          const updatedAt = element['updatedAt']
-          rec.updatedAt = typeof updatedAt === 'number' ? updatedAt : rec.created
+          rec.folder = typeof item['folder'] === 'string' ? item['folder'] as string : ''
+          rec.folderId = Number(item['folderId']) || 0
+          rec.ordering = Number(item['ordering']) || 0
+          rec.created = Number(item['created']) || Date.now()
+          rec.updatedAt = Number(item['updatedAt']) || rec.created
           rec.id = -1
-          await db.replaceBookmarkByUrl(rec)
-        }
-      }
-    }
-    const historyRaw = parsed['history']
-    if (Array.isArray(historyRaw)) {
-      const items = historyRaw as Object[]
-      for (let i = 0; i < items.length; i++) {
-        const element = items[i] as Record<string, Object>
-        if (element === null || typeof element !== 'object') {
-          continue
-        }
-        const title = element['title']
-        const url = element['url']
-        if (typeof title === 'string' && typeof url === 'string' && url !== '') {
-          const visited = element['visited']
-          await db.addHistoryWithTime(title, url, typeof visited === 'number' ? visited : Math.floor(Date.now() / 1000))
+          plan.bookmarks.push(rec)
         }
       }
     }
     const kv = parsed['settings']
     if (typeof kv === 'object' && kv !== null && !Array.isArray(kv)) {
-      const settings = AppSettings.getInstance()
-      const values = kv as Record<string, Object>
-      if (typeof values['appui2'] === 'number' || typeof values['webflag'] === 'number' ||
-        typeof values['appflag'] === 'number') {
-        await BackupSettings.applySettingsTxt(JSON.stringify({ 'settings': values } as Record<string, Object>),
-          (): string | null => null, settings, context)
-      } else {
-        await settings.applyBackupKv(values)
+      plan.settings = kv as Record<string, Object>
+    }
+    await this.restore(plan, context, '')
+  }
+
+  private async restore(plan: RestorePlan, context: Context | undefined, dir: string): Promise<void> {
+    if (plan.tree.folders.length + plan.tree.bookmarks.length + plan.bookmarks.length +
+      plan.favorites.length + plan.history.length + plan.tabs.length === 0 && plan.settings === null &&
+      plan.csv.trim().split('\n').length < 2) {
+      throw new Error('No readable data in backup')
+    }
+    const db = BrowserDb.getInstance()
+    const s = AppSettings.getInstance()
+    const tabs = ClosedTabsStore.getInstance()
+    if (plan.tabs.length > 0) {
+      await tabs.ensureInit()
+    }
+    const previousTabs = tabs.entries
+    const changesSettings = plan.settings !== null || plan.csv !== ''
+    if (changesSettings) {
+      await s.beginRestore()
+    }
+    let committed = false
+    try {
+      await db.restoreTransaction(async (tx: relationalStore.Transaction): Promise<void> => {
+        if (plan.tree.folders.length + plan.tree.bookmarks.length > 0) {
+          await this.mergeParsedBookmarkTree(plan.tree, tx)
+        }
+        for (const rec of plan.bookmarks) {
+          await db.replaceBookmarkByUrl(rec, tx)
+        }
+        for (const item of plan.favorites) {
+          await db.replaceHomeFavByUrl(item.title, item.url, item.order, tx)
+          const icon = plan.icons.get(item.url)
+          if (icon !== undefined && context !== undefined) {
+            const dest = context.filesDir + '/icon/' + (await favIconBaseName(item.url)) + '.png'
+            plan.protect(dest, dir)
+            fileIo.copyFileSync(icon, dest)
+            await db.setHomeFavIconByUrl(item.url, 'file://' + dest, tx)
+          }
+        }
+        let visited = Math.floor(Date.now() / 1000) - plan.history.length
+        for (const link of plan.history) {
+          await db.addHistoryWithTime(link.title, link.url, link.updatedAt || visited++, tx)
+        }
+        if (plan.settings !== null) {
+          await BackupSettings.applySettingsTxt(plan.settings, plan.readText, s, context, false,
+            -1, '', '', plan.image, (path: string): void => plan.protect(path, dir))
+        }
+        if (plan.csv !== '' && plan.csv.trim().split('\n').length > 1) {
+          if (await BackupManager.importPassCsv(plan.csv) === 0) {
+            throw new Error('Invalid encrypted records')
+          }
+        }
+        if (plan.tabs.length > 0) {
+          await tabs.addAllDedup(plan.tabs)
+        }
+      })
+      committed = true
+    } finally {
+      try {
+        if (!committed) {
+          plan.rollback()
+          if (plan.tabs.length > 0 && tabs.entries !== previousTabs) {
+            await tabs.restoreEntries(previousTabs)
+          }
+        }
+      } finally {
+        if (changesSettings) {
+          await s.finishRestore(committed)
+        }
       }
+    }
+    if (plan.favorites.length > 0) {
+      notifyHomeFavsChanged()
     }
   }
 
-  // 位表：0→2书签 1→4主页收藏 2→8历史 3→16关闭的标签页 4→1设置 5→32保存的密码
   static readonly EXPORT_BIT_SETTINGS: number = 1
   static readonly EXPORT_BIT_BOOKMARKS: number = 2
   static readonly EXPORT_BIT_FAVORITES: number = 4
   static readonly EXPORT_BIT_HISTORY: number = 8
-  static readonly EXPORT_BIT_TABS: number = 16
   static readonly EXPORT_BIT_PASSWORDS: number = 32
 
   // 生成不带连字符的 UUID。
@@ -229,11 +297,6 @@ export class BackupManager {
       s += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16)
     }
     return s
-  }
-
-  // 图标文件基名（逻辑在 FavIcons.favIconBaseName 共用）
-  private async iconBaseName(url: string): Promise<string> {
-    return favIconBaseName(url)
   }
 
   // 按标志位打包 ZIP，包含密码时需提供加密口令。
@@ -278,25 +341,25 @@ export class BackupManager {
         writer.addText('favorites.txt', favText)
         // 仅收集存在的图标文件，至少有一个条目才写入 icons.zip。
         const iconWriter = new ZipStoreWriter()
-        let iconCount = 0
-        for (let i = 0; i < favs.length; i++) {
-          const item = favs[i]
-          if (item.icon === '') {
+        const icons = new Set<string>()
+        for (const item of favs) {
+          const base = await favIconBaseName(item.url)
+          const name = base + '.png'
+          if (base === '' || /[\\/]/.test(base) || icons.has(name)) {
             continue
           }
-          const iconPath = item.icon.startsWith('file://') ? item.icon.substring(7) : item.icon
-          try {
-            if (!fileIo.statSync(iconPath).isFile()) {
-              continue
-            }
-          } catch (error) {
+          let iconPath = item.icon.replace(/^file:\/\//, '')
+          if (!iconPath.startsWith(context.filesDir + '/') || !fileIo.accessSync(iconPath)) {
+            iconPath = (probeFaviconByBase(base, context.filesDir) ||
+              pageIconByBase(base, context.filesDir)).replace(/^file:\/\//, '')
+          }
+          if (iconPath === '' || !fileIo.statSync(iconPath).isFile()) {
             continue
           }
-          const name = `${await this.iconBaseName(item.url)}.png`
+          icons.add(name)
           iconWriter.addBytes(name, this.readFileBytes(iconPath))
-          iconCount++
         }
-        if (iconCount > 0) {
+        if (icons.size > 0) {
           writer.addBytes('icons.zip', iconWriter.toBytes())
         }
       }
@@ -317,23 +380,6 @@ export class BackupManager {
       }
       if (historyText !== '') {
         writer.addText('history.txt', historyText)
-      }
-    }
-
-    // ---- tabs.txt（数据源 = 最近关闭标签库，非当前打开标签）----
-    if ((flags & BackupManager.EXPORT_BIT_TABS) !== 0) {
-      await ClosedTabsStore.getInstance().ensureInit()
-      const closed = ClosedTabsStore.getInstance().entries
-      let tabsText = ''
-      for (let i = 0; i < closed.length; i++) {
-        const entry = closed[i]
-        if (entry.url === '' || entry.url === 'about:blank') {
-          continue
-        }
-        tabsText += timedLinkLine(entry.title, entry.url, entry.time)
-      }
-      if (tabsText !== '') {
-        writer.addText('tabs.txt', tabsText)
       }
     }
 
@@ -373,8 +419,8 @@ export class BackupManager {
       writer.addBytes('pass.enc', enc)
     }
 
-    // ---- data-for-older-versions.txt（(flags&31)==31 才产出）----
-    if ((flags & 31) === 31) {
+    // 四项基础数据齐选时附带兼容文本。
+    if ((flags & 15) === 15) {
       const values: Record<string, Object> = {}
       const s = AppSettings.getInstance()
       const state = BackupSettings.collectExportState(s)
@@ -407,6 +453,9 @@ export class BackupManager {
       let scriptText = ''
       for (let i = s.userScripts.length - 1; i >= 0; i--) {
         const script = s.userScripts[i]
+        if (script.id < 0) {
+          continue
+        }
         const obj: Record<string, Object> = {}
         obj['scriptId'] = String(script.id)
         obj['enabled'] = script.enabled
@@ -436,6 +485,7 @@ export class BackupManager {
         JSON.stringify(javaHashMapOrderedRecord(values)))
     }
 
+    writer.ensureNotEmpty()
     return writer
   }
 
@@ -443,8 +493,13 @@ export class BackupManager {
     const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
     try {
       const stat = fileIo.statSync(file.fd)
+      if (stat.size > BACKUP_SIZE_LIMIT) {
+        throw new Error('Attachment too large')
+      }
       const buf = new ArrayBuffer(stat.size)
-      fileIo.readSync(file.fd, buf)
+      if (fileIo.readSync(file.fd, buf) !== stat.size) {
+        throw new Error('Short attachment read')
+      }
       return new Uint8Array(buf)
     } finally {
       fileIo.closeSync(file)
@@ -462,13 +517,16 @@ export class BackupManager {
   // 以合并方式还原 ZIP 备份。
   // password：勾选「保存的密码」位且 ZIP 含 pass.enc 时由调用方弹窗索取（豁免项5 导出空库的对称导入侧）。
   async restoreFromZipBackup(uri: string, context: Context, password?: string): Promise<number> {
-    let result: number = BackupManager.RESTORE_SUCCESS
+    const plan = new RestorePlan()
     const stamp = Date.now().toString()
     const zipPath = `${context.cacheDir}/backup_import_${stamp}.zip`
     const outDir = `${context.cacheDir}/backup_import_${stamp}`
     try {
       const srcFile = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY)
       try {
+        if (fileIo.statSync(srcFile.fd).size > BACKUP_SIZE_LIMIT) {
+          throw new Error('Backup too large')
+        }
         fileIo.copyFileSync(srcFile.fd, zipPath)
       } finally {
         fileIo.closeSync(srcFile)
@@ -502,149 +560,97 @@ export class BackupManager {
         .some((name: string): boolean => entryPath(name) !== null)) {
         return BackupManager.RESTORE_FAILED
       }
-      const restoreImage = async (name: string, logo: boolean): Promise<string> => {
-        const path = entryPath(name)
-        if (path === null) {
-          return ''
-        }
-        const dir = `${context.filesDir}/home`
-        const suffix = name.match(/\.(?:jpe?g|png|webp|gif|bmp|heic|heif|img)$/i)
-        const destination = `${dir}/${logo ? 'logo' : 'bg'}_${stamp}${suffix === null ? '.img' : suffix[0]}`
-        try {
-          await homeImageColor(path)
-          if (!fileIo.accessSync(dir)) {
-            fileIo.mkdirSync(dir, true)
-          }
-          fileIo.copyFileSync(path, destination)
-          return destination
-        } catch (error) {
-          console.error('Invalid backup image')
-          return ''
-        }
-      }
-      const db = BrowserDb.getInstance()
-      await db.init(context)
-
-      // ---- bookmarks.html 解析 + 重映射 + 合并（mode 0）----
-      const bookmarksHtml = readEntryText('bookmarks.html')
-      if (bookmarksHtml !== null) {
-        await this.importBookmarksHtml(bookmarksHtml)
-      }
-
-      // ---- favorites.txt 合并，随后 icons.zip 解压（mode 0）----
-      const favText = readEntryText('favorites.txt')
-      if (favText !== null) {
-        const favs: Record<string, Object>[] = []
-        const lines = favText.split('\n')
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i].trim()
-          if (line === '') {
-            continue
-          }
-          try {
-            const obj = JSON.parse(line) as Record<string, Object>
-            const title = obj['title']
-            const url = obj['url']
-            const order = obj['order']
-            const orderText = typeof order === 'number' ? order.toString() :
-              typeof order === 'string' ? order : ''
-            if (typeof title === 'string' && typeof url === 'string' && url !== '' &&
-              isIntegerString(orderText)) {
-              const orderValue = Number(orderText)
-              if (!Number.isSafeInteger(orderValue) || orderValue < -2147483648 || orderValue > 2147483647) {
-                continue
-              }
-              const rec: Record<string, Object> = {}
-              rec['title'] = title
-              rec['url'] = url
-              rec['order'] = orderValue
-              favs.push(rec)
-            }
-          } catch (error) {
-            continue
-          }
-        }
-        for (let i = 0; i < favs.length; i++) {
-          await db.replaceHomeFavByUrl(favs[i]['title'] as string, favs[i]['url'] as string,
-            favs[i]['order'] as number)
-        }
-        // 解压后按文件名匹配收藏并回写图标路径。
-        const iconsEntry = entryPath('icons.zip')
-        if (iconsEntry !== null) {
-          try {
-            await this.restoreIconsZip(iconsEntry, context)
-          } catch (error) {
-            // 图标是独立附件，损坏时仍需继续恢复历史和设置。
-            console.error('Could not restore favorite icons')
-            result = BackupManager.RESTORE_FAILED
-          }
-        }
-        if (favs.length > 0 || iconsEntry !== null) {
-          notifyHomeFavsChanged()
-        }
-      }
-
-      // ---- history.txt 逐行合并，空行/坏行跳过（mode 0）----
-      const historyText = readEntryText('history.txt')
-      if (historyText !== null) {
-        const historyItems = parseTimedLinks(historyText, true)
-        const defaultVisited = Math.floor(Date.now() / 1000) - historyItems.length
-        for (let i = 0; i < historyItems.length; i++) {
-          const item = historyItems[i]
-          const visited = item.updatedAt
-          await db.addHistoryWithTime(item.title, item.url, visited === 0 ? defaultVisited + i : visited)
-        }
-      }
-
-      // ---- tabs.txt 逐行收集，追加去重 ----
-      const tabsText = readEntryText('tabs.txt')
-      if (tabsText !== null) {
-        const saved = parseTimedLinks(tabsText, false)
-        if (saved.length > 0) {
-          // 解析后入最近关闭标签库（按 URL 去重），非当前标签
-          const closedItems: ClosedTabEntry[] = []
-          for (let i = 0; i < saved.length; i++) {
-            closedItems.push(new ClosedTabEntry('', saved[i].url, saved[i].title, saved[i].updatedAt))
-          }
-          const tabs = ClosedTabsStore.getInstance()
-          await tabs.ensureInit()
-          await tabs.addAllDedup(closedItems)
-        }
-      }
-
-      // ---- settings.txt 恢复（含附件 script-*/filters-* 读取）----
-      const settingsText = readEntryText('settings.txt')
-      if (settingsText !== null) {
-        await BackupSettings.applySettingsTxt(settingsText, readEntryText,
-          AppSettings.getInstance(), context, false, -1, '', '', restoreImage)
-      }
-      // 仅在提供密码时解密并导入 pass.enc。
-      // 链路：info.enc XOR 解出 uuid → PBKDF2-HMAC-SHA1(password, uuid, 10000, 256)
-      // → AES-256-CBC（前 16 字节 IV）解出 pass.csv → CSV 逐行（头 name,url,username,password,note）
       const passEntry = entryPath('pass.enc')
       if (passEntry !== null) {
-        if (password === undefined || password === '') {
-          result = BackupManager.RESTORE_SKIPPED
-        } else {
-          const infoPath = entryPath('info.enc')
-          if (infoPath === null) {
-            result = BackupManager.RESTORE_FAILED
-          } else {
-            const uuid = BackupCrypto.xorInfoDecode(this.readFileBytes(infoPath))
-            const key = BackupCrypto.pbkdf2Sha1(password, BackupCrypto.utf8Encode(uuid), 10000, 32)
-            try {
-              const plain = await BackupCrypto.aesCbcDecrypt(key, this.readFileBytes(passEntry))
-              const csv = BackupCrypto.utf8Decode(plain)
-              const imported = await BackupManager.importPassCsv(csv)
-              result = imported > 0 ? BackupManager.RESTORE_SUCCESS : BackupManager.RESTORE_SKIPPED
-            } catch (error) {
-              console.error(`pass.enc decrypt failed: ${(error as BusinessError).message}`)
-              result = BackupManager.RESTORE_FAILED
-            }
+        const info = entryPath('info.enc')
+        if (info === null) {
+          return BackupManager.RESTORE_FAILED
+        }
+        if (!password) {
+          return BackupManager.RESTORE_SKIPPED
+        }
+        try {
+          const uuid = BackupCrypto.xorInfoDecode(this.readFileBytes(info))
+          const key = BackupCrypto.pbkdf2Sha1(password, BackupCrypto.utf8Encode(uuid), 10000, 32)
+          plan.csv = BackupCrypto.utf8Decode(await BackupCrypto.aesCbcDecrypt(key, this.readFileBytes(passEntry)))
+          if (!/^name,url,username,password,note(\r?\n|$)/.test(plan.csv)) {
+            return BackupManager.RESTORE_FAILED
           }
+        } catch (error) {
+          return BackupManager.RESTORE_FAILED
         }
       }
-      // data-for-older-versions.txt：导入不恢复
+      plan.readText = readEntryText
+      plan.image = async (name: string, logo: boolean): Promise<string> => {
+        const path = entryPath(name)
+        if (path === null) {
+          throw new Error('Missing image attachment')
+        }
+        const dir = context.filesDir + '/home'
+        const suffix = name.match(/\.(?:jpe?g|png|webp|gif|bmp|heic|heif|img)$/i)
+        const destination = dir + (logo ? '/logo_' : '/bg_') + stamp + (suffix === null ? '.img' : suffix[0])
+        await homeImageColor(path)
+        if (!fileIo.accessSync(dir)) {
+          fileIo.mkdirSync(dir, true)
+        }
+        plan.protect(destination, outDir)
+        fileIo.copyFileSync(path, destination)
+        return destination
+      }
+      const html = readEntryText('bookmarks.html')
+      if (html !== null) {
+        plan.tree = parseBookmarksHtml(html)
+        if (plan.tree.folders.length + plan.tree.bookmarks.length === 0) {
+          throw new Error('Invalid bookmarks')
+        }
+      }
+      const favorites = readEntryText('favorites.txt')
+      if (favorites !== null) {
+        plan.favorites = Array.from(parseSyncFavorites(favorites).values())
+        if (plan.favorites.length === 0) {
+          throw new Error('Invalid favorites')
+        }
+      }
+      const icons = entryPath('icons.zip')
+      if (icons !== null) {
+        const extracted = outDir + '/icons'
+        fileIo.mkdirSync(extracted, true)
+        await zlib.decompressFile(icons, extracted)
+        if (!fileIo.accessSync(context.filesDir + '/icon')) {
+          fileIo.mkdirSync(context.filesDir + '/icon', true)
+        }
+        for (const fav of plan.favorites) {
+          const base = await favIconBaseName(fav.url)
+          const src = extracted + '/' + base + '.png'
+          if (base !== '' && !/[\\/]/.test(base) && fileIo.accessSync(src)) {
+            await homeImageColor(src)
+            plan.icons.set(fav.url, src)
+          }
+        }
+        if (plan.icons.size === 0) {
+          throw new Error('No matching favorite icons')
+        }
+      }
+      for (const file of ['history.txt', 'tabs.txt']) {
+        const body = readEntryText(file)
+        if (body === null) {
+          continue
+        }
+        const links = parseTimedLinks(body, file === 'history.txt')
+        if (links.length === 0 || links.length !== body.split('\n').filter((l: string): boolean => l.trim() !== '').length) {
+          throw new Error('Invalid link records')
+        }
+        if (file === 'history.txt') {
+          plan.history = links
+        } else {
+          plan.tabs = links.map((item: TimedLink): ClosedTabEntry =>
+            new ClosedTabEntry('', item.url, item.title, item.updatedAt))
+        }
+      }
+      plan.settings = readEntryText('settings.txt')
+      await BrowserDb.getInstance().init(context)
+      await this.restore(plan, context, outDir)
+      return BackupManager.RESTORE_SUCCESS
     } finally {
       try {
         fileIo.unlinkSync(zipPath)
@@ -652,7 +658,6 @@ export class BackupManager {
       }
       this.removeImportTree(outDir)
     }
-    return result
   }
 
   private removeImportTree(path: string): void {
@@ -753,49 +758,14 @@ export class BackupManager {
     return items.length
   }
 
-  // icons.zip 还原：解压到临时目录，把文件复制到 filesDir/icon/，
-  // 按派生文件名匹配收藏并回写图标路径。
-  private async restoreIconsZip(iconsZipPath: string, context: Context): Promise<void> {
-    const stamp = Date.now().toString()
-    const tempZip = `${context.cacheDir}/icons_import_${stamp}.zip`
-    const extractDir = `${context.cacheDir}/icons_import_${stamp}`
-    const destDir = `${context.filesDir}/icon`
-    try {
-      fileIo.copyFileSync(iconsZipPath, tempZip)
-      fileIo.mkdirSync(extractDir, true)
-      await zlib.decompressFile(tempZip, extractDir)
-      if (!fileIo.accessSync(destDir)) {
-        fileIo.mkdirSync(destDir, true)
-      }
-      const db = BrowserDb.getInstance()
-      const favs = await db.listHomeFavs()
-      const entries = new Set<string>(fileIo.listFileSync(extractDir))
-      for (const fav of favs) {
-        const name = `${await this.iconBaseName(fav.url)}.png`
-        if (!entries.has(name)) {
-          continue
-        }
-        const srcPath = `${extractDir}/${name}`
-        if (fileIo.statSync(srcPath).isFile()) {
-          const destPath = `${destDir}/${name}`
-          fileIo.copyFileSync(srcPath, destPath)
-          await db.setHomeFavIconByUrl(fav.url, `file://${destPath}`)
-        }
-      }
-    } finally {
-      try {
-        fileIo.unlinkSync(tempZip)
-      } catch (error) {
-      }
-      this.removeImportTree(extractDir)
-    }
-  }
-
   // 使用同一个解码器处理跨段 UTF-8 字符，两个导入入口共用一次文件读取和解析。
   async importTextFile(uri: string, bookmarks: boolean, context: Context): Promise<number> {
     const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY)
     const parts: string[] = []
     try {
+      if (fileIo.statSync(file.fd).size > BACKUP_SIZE_LIMIT) {
+        throw new Error('Backup too large')
+      }
       const buffer = new ArrayBuffer(64 * 1024)
       const decoder = util.TextDecoder.create('utf-8')
       let length = await fileIo.read(file.fd, buffer)
@@ -809,29 +779,20 @@ export class BackupManager {
     }
     await BrowserDb.getInstance().init(context)
     if (bookmarks) {
-      return this.importBookmarksHtml(parts.join(''), true)
+      const plan = new RestorePlan()
+      plan.tree = parseBookmarksHtml(parts.join(''))
+      await this.restore(plan, context, '')
+      return plan.tree.bookmarks.length
     }
     await this.applyBackupJson(parts.join(''), context)
     return 0
   }
 
-  private async importBookmarksHtml(html: string, standalone: boolean = false): Promise<number> {
-    const tree = parseBookmarksHtml(html)
-    if (tree.folders.length === 0 && tree.bookmarks.length === 0) {
-      if (standalone) {
-        throw new Error('No bookmarks in file')
-      }
-      return 0
-    }
-    await this.mergeParsedBookmarkTree(tree)
-    return tree.bookmarks.length
-  }
-
   // 合并时先按标题和父目录匹配已有文件夹。
   // 文件夹按 ID 更新，书签按 URL 合并；新目录登记 ID，时间由秒转为毫秒。
-  private async mergeParsedBookmarkTree(tree: ParsedBookmarkTree): Promise<void> {
+  private async mergeParsedBookmarkTree(tree: ParsedBookmarkTree, tx: relationalStore.Transaction): Promise<void> {
     const db = BrowserDb.getInstance()
-    const existing = await db.listAllBookmarkFolders()
+    const existing = await db.listAllBookmarkFolders(tx)
     remapForMerge(tree, existing)
     // 解析 id → 实际落库 id（'f'+序号 新建后登记；数字 id 原样）
     const idMap: Record<string, number> = {}
@@ -848,7 +809,7 @@ export class BackupManager {
       rec.ordering = pf.ordering
       rec.created = pf.created * 1000
       rec.updatedAt = pf.updatedAt * 1000
-      idMap[pf.id] = await db.replaceBookmarkFolderById(rec)
+      idMap[pf.id] = await db.replaceBookmarkFolderById(rec, tx)
     }
     for (let i = 0; i < tree.bookmarks.length; i++) {
       const pb = tree.bookmarks[i]
@@ -861,7 +822,7 @@ export class BackupManager {
       rec.ordering = pb.ordering
       rec.created = pb.created * 1000
       rec.updatedAt = pb.updatedAt * 1000
-      await db.replaceBookmarkByUrl(rec)
+      await db.replaceBookmarkByUrl(rec, tx)
     }
   }
 

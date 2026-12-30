@@ -26,8 +26,12 @@ export class RuleCache {
     return parts.join('\n')
   }
 
+  static textPath(context: Context, key: string): string {
+    return RuleCache.base(context, key) + '.txt'
+  }
+
   static write(context: Context, key: string, text: string): boolean {
-    const path = RuleCache.base(context, key) + '.txt'
+    const path = RuleCache.textPath(context, key)
     const dir = `${context.filesDir}/rulesubs`
     if (!fileIo.accessSync(dir)) {
       fileIo.mkdirSync(dir)
