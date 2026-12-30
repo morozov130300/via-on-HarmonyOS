@@ -59,10 +59,10 @@
   }
 
   const overlay = document.createElement('div')
-  overlay.className = 'uia-reader-body'
+  overlay.className = 'uia-reader-body via-reader-body'
   const page = document.createElement('div')
   const header = document.createElement('div')
-  header.className = 'uia-reader-header'
+  header.className = 'uia-reader-header via-reader-header'
   const title = document.createElement('h1')
   title.textContent = article.title || ''
   const metadata = document.createElement('div')
@@ -70,7 +70,7 @@
   header.append(title, metadata)
 
   const content = document.createElement('div')
-  content.className = 'uia-reader-content'
+  content.className = 'uia-reader-content via-reader-content'
   content.innerHTML = article.content
   for (const container of [metadata, document.createElement('p')]) {
     addLink(container, '目录', contents, false)

@@ -71,7 +71,6 @@ export function homeDocSettingsSignature(s: AppSettings): string {
     s.urlbarcolor, s.colorEpoch])
 }
 
-// 用户 CSS 是否给 body/html/#content 指定了背景图（有则主页按「背景图」取色）
 function favSize(s: AppSettings): number {
   if (s.homeFavWidth !== 0) {
     return s.homeFavWidth
@@ -294,7 +293,7 @@ export function buildHomeHtml(s: AppSettings, items: HomeDocFavs, bookmarksTitle
     '<meta content="text/html; charset=utf-8" http-equiv="Content-Type"/>' +
     '<meta name="color-scheme" content="light dark">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, minimal-ui">' +
-    `<title>Uia</title><link rel="stylesheet" href="${HOME_CSS}"></head>` +
+    `<title>Uia</title><link id="uia_home_style" rel="stylesheet" href="${HOME_CSS}"></head>` +
     '<body><div class=\'frosted-glass\' id=\'gesture-indicator\'></div><div id="content">' +
     '<div class="search_part">' +
     `<a class="logo" href="via://bookmarks" title="${attrEscape(bookmarksTitle)}">${logoTagHome(s)}</a>` +
@@ -451,6 +450,21 @@ export class HomeDocFile {
   // 当前主页文档地址（尚未生成时为空串）
   url(): string {
     return this.dir === '' ? '' : `file://${this.dir}/${HOME_HTML}`
+  }
+
+  // 只响应本应用生成的主页样式表，预览和主页都读取最近写入的完整内容。
+  styleResponse(url: string): WebResourceResponse | null {
+    if (this.dir === '' || url !== `file://${this.dir}/${HOME_CSS}` || this.cssSignature === '') {
+      return null
+    }
+    const response = new WebResourceResponse()
+    response.setResponseCode(200)
+    response.setReasonMessage('OK')
+    response.setResponseMimeType('text/css')
+    response.setResponseEncoding('utf-8')
+    response.setResponseHeader([{ headerKey: 'Cache-Control', headerValue: 'no-cache' }])
+    response.setResponseData(this.cssSignature)
+    return response
   }
 
   // 外部要求重写（如收藏变更后签名恰好未变）

@@ -1402,9 +1402,12 @@ export class AppSettings {
     this.flushKey('readerFontSize', size)
   }
 
-  setReaderCustomCss(css: string): void {
+  setReaderCustomCss(css: string): boolean {
+    if (!this.persistCss('readerCustomCss', css, this.readerCustomCss)) {
+      return false
+    }
     this.readerCustomCss = css
-    this.flushKey('readerCustomCss', css)
+    return true
   }
 
   setAppLayout(layout: number): void {
@@ -2021,9 +2024,37 @@ export class AppSettings {
     this.flushKey('homeSearchPosition', index)
   }
 
-  setCustomCss(css: string): void {
-    this.customCss = css
-    this.flushKey('customCss', css)
+  // 编辑器只在写入成功后退出，失败时保留草稿和上次生效的样式。
+  private persistCss(key: string, css: string, previous: string): boolean {
+    if (css === previous) {
+      return true
+    }
+    if (this.store === null) {
+      return false
+    }
+    try {
+      this.store.putSync(key, css)
+      this.store.flushSync()
+    } catch (error) {
+      try {
+        this.store.putSync(key, previous)
+      } catch (restoreError) {
+        console.error('restore css preference failed')
+      }
+      console.error('save css preference failed')
+      return false
+    }
+    this.scheduleSnapshot()
+    return true
+  }
+
+  setCustomCss(css: string): boolean {
+    const value = css.trim()
+    if (!this.persistCss('customCss', value, this.customCss)) {
+      return false
+    }
+    this.customCss = value
+    return true
   }
 
   // 语言切换：i18n.System.setAppPreferredLanguage(language)

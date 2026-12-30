@@ -127,12 +127,12 @@
     },
     {
       "name": "readerCss",
-      "pageSourceFile": "src/main/ets/view/ReaderCssPage.ets",
+      "pageSourceFile": "src/main/ets/view/CssEditorPage.ets",
       "buildFunction": "ReaderCssPageBuilder"
     },
     {
       "name": "homeCss",
-      "pageSourceFile": "src/main/ets/view/HomeCssPage.ets",
+      "pageSourceFile": "src/main/ets/view/CssEditorPage.ets",
       "buildFunction": "HomeCssPageBuilder"
     },
     {

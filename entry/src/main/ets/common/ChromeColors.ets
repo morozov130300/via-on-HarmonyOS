@@ -1,6 +1,5 @@
 import { TabItem } from './Types'
 import { AppSettings } from './Settings'
-import { parseHomeCss } from './HomeCss'
 import { hex6, hexByte } from './ColorHex'
 
 // 工具栏/地址栏按背景亮度二分支，图标与文字各一套色。
@@ -61,13 +60,8 @@ export function usesHomeColors(tab: TabItem, settings: AppSettings): boolean {
 }
 
 export function homeWallpaperThrough(tab: TabItem, settings: AppSettings): boolean {
-  if (!usesHomeColors(tab, settings)) {
-    return false
-  }
-  if (settings.homeBgImage !== '') {
-    return true
-  }
-  return parseHomeCss(settings.customCss).urlValue(['body', 'html', '#content']) !== ''
+  // CSS 背景由网页按层叠规则绘制，只有单独设置的壁纸需要原生层透出。
+  return usesHomeColors(tab, settings) && settings.homeBgImage !== ''
 }
 
 export function defaultToolbarColor(settings: AppSettings): string {

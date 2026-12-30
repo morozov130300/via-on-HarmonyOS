@@ -63,7 +63,7 @@ import { isJavaScriptUrl, isStrictHttp, UIA_CMD_EVENT_ID, UIA_REDIRECT_EVENT_ID,
 // 按档位分发拉起外部应用（openLink/makeCall/startAbility）
 import { dispatchAppLaunch } from './AppLaunch'
 // 主页文档（file:// 加载的生成页）与主页收藏长按菜单事件
-import { HomeDocSource, isHomeDocUrl, homeDocSettingsSignature, parseHomeFavId, HOME_FAV_MENU_EVENT_ID,
+import { HomeDocFile, HomeDocSource, isHomeDocUrl, homeDocSettingsSignature, parseHomeFavId, HOME_FAV_MENU_EVENT_ID,
   HOME_DOC_REQUEST_EVENT_ID } from '../common/HomePageDoc'
 import { SuggestRequest, suggestSourceKeyOf, pushSuggestionsJs } from '../common/SearchSuggest'
 
@@ -350,7 +350,11 @@ export struct TabWeb {
     // 主页文档无站点：先恢复系统默认 UA
     this.resetUaForHome()
     try {
-      this.tab.controller.loadUrl(url === '' ? 'about:blank' : url)
+      if (this.homeDocAlive && url !== '' && this.tab.controller.getUrl() === url) {
+        this.tab.controller.refresh()
+      } else {
+        this.tab.controller.loadUrl(url === '' ? 'about:blank' : url)
+      }
       // 组件自带的初始空白文档也在历史栈里，首次加载主页文档后清一次
       if (url !== '' && !this.homeDocLoaded) {
         this.homeDocLoaded = true
@@ -1447,6 +1451,12 @@ export struct TabWeb {
         .onInterceptRequest((event: OnInterceptRequestEvent) => {
           const request = event.request
           const requestUrl = request.getRequestUrl()
+          if (requestUrl.startsWith('file:///') && !request.isMainFrame()) {
+            const style = HomeDocFile.getInstance().styleResponse(requestUrl)
+            if (style !== null) {
+              return style
+            }
+          }
           if (requestUrl.startsWith('file:///') && request.isMainFrame() && requestUrl === this.tab.url &&
             LOCAL_TEXT_EXTENSIONS.includes(urlExtension(requestUrl))) {
             return this.localTextResponse(requestUrl)

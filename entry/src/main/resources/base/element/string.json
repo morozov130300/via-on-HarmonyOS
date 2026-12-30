@@ -1373,10 +1373,6 @@
       "value": "操作失败"
     },
     {
-      "name": "home_css_hint",
-      "value": "此处添加的 CSS 会追加到主页样式表末尾，仅作用于网页版主页。"
-    },
-    {
       "name": "copy",
       "value": "复制"
     },

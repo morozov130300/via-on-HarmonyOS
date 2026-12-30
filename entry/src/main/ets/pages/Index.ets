@@ -28,7 +28,6 @@ import { initGmRuntime } from '../common/GmRuntime'
 import { ProxyManager } from '../common/ProxyConfig'
 import { clearBrowsingData } from '../common/BrowsingData'
 import { ContextMenuPopup, ContextMenuState } from '../components/ContextMenuPopup'
-import { parseHomeCss } from '../common/HomeCss'
 import { AddressBar } from '../components/AddressBar'
 import { Toolbar } from '../components/Toolbar'
 import lazy { SearchOverlay } from '../components/SearchOverlay'
@@ -3132,8 +3131,7 @@ struct Index {
     // 顶栏/底栏悬浮其上，用 translationY 收放 —— 网页不位移，隐藏时自然扩到全屏。
     Stack() {
       // 主页和设置共用一张全窗壁纸，出入设置栈时保留已解码的图像。
-      if (this.barBgThrough() || (this.showSettingsBackground() &&
-        (this.settings.homeBgImage !== '' || this.homeCssBackgroundUrl() !== ''))) {
+      if (this.barBgThrough() || (this.showSettingsBackground() && this.settings.homeBgImage !== '')) {
         Image(this.homeBackgroundImageUrl())
           .width('100%')
           .height('100%')
@@ -3889,10 +3887,6 @@ struct Index {
       ? this.homeWidthVp * (1 - this.settingsSwipeReveal.progress) : this.homeWidthVp
   }
 
-  private homeCssBackgroundUrl(): string {
-    return parseHomeCss(this.settings.customCss).urlValue(['body', 'html', '#content'])
-  }
-
   // 主页底色：主页标签的 WebView 透明，背景色由外壳在其下方绘制。
   // 窗口待定标签目标页落定前、空白页主页不绘制；有背景图时透明露出壁纸
   private homeBackColorActive(): boolean {
@@ -3905,7 +3899,7 @@ struct Index {
   }
 
   private homeBackgroundImageUrl(): string {
-    const path = this.settings.homeBgImage !== '' ? this.settings.homeBgImage : this.homeCssBackgroundUrl()
+    const path = this.settings.homeBgImage
     return path.startsWith('file://') ? path : `file://${path}`
   }
 
