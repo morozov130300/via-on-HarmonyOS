@@ -735,11 +735,10 @@ export class BackupManager {
     const destDir = `${context.filesDir}/icon`
     try {
       fileIo.copyFileSync(iconsZipPath, tempZip)
+      fileIo.mkdirSync(extractDir, true)
       await zlib.decompressFile(tempZip, extractDir)
-      try {
-        fileIo.accessSync(destDir)
-      } catch (error) {
-        fileIo.mkdirSync(destDir)
+      if (!fileIo.accessSync(destDir)) {
+        fileIo.mkdirSync(destDir, true)
       }
       const db = BrowserDb.getInstance()
       const favs = await db.listHomeFavs()
@@ -770,10 +769,7 @@ export class BackupManager {
         fileIo.unlinkSync(tempZip)
       } catch (error) {
       }
-      try {
-        fileIo.rmdirSync(extractDir)
-      } catch (error) {
-      }
+      this.removeImportTree(extractDir)
     }
   }
 
