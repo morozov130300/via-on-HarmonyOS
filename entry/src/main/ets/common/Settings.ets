@@ -10,7 +10,7 @@ import { builtinEngineId, SearchEngineDef } from './SearchEngines'
 import { BrowserDb } from './Database'
 import { uaByKey, simplifyUaString, CustomUaEntry } from './UaTable'
 import { skipsAdBlocking } from './SiteRules'
-import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN } from './MenuItems'
+import { MENU_INITIAL_DISPLAYED } from './MenuItems'
 import { emitter } from '@kit.BasicServicesKit'
 import { fileShare } from '@kit.CoreFileKit'
 import { UIA_SITE_CONF_CHANGED_EVENT_ID } from './DeepLink'
@@ -19,10 +19,9 @@ import { SecureStore } from './SecureStore'
 // orientation 存 1..4（1=跟随系统 2=自动 3=竖屏 4=横屏）
 // 鸿蒙枚举对照（官方 bpta-multi-device-window-direction）：
 //   跟随系统(1) = AUTO_ROTATION_RESTRICTED(8)：四向跟随传感器旋转、受控制中心旋转锁开关控制
-//     —— 与安卓 screenOrientation 未设置行为一致。
 //     不用 UNSPECIFIED(0)：那是「跟随桌面显示策略」，手机桌面竖屏锁定 → 应用恒竖屏（X7 真机实测）。
 //     不用 AUTO_ROTATION_UNSPECIFIED(12)：可旋转方向「受系统判定」，折叠机内屏展开态被系统判死竖屏（X7 真机实测）。
-//   自动(2) = AUTO_ROTATION(5)：跟随传感器旋转、不受旋转锁开关控制（等价安卓 fullSensor）。
+//   自动(2) = AUTO_ROTATION(5)：跟随传感器旋转、不受旋转锁开关控制。
 export function applyOrientationSetting(context: Context): void {
   const settings = AppSettings.getInstance()
   window.getLastWindow(context).then((win: window.Window) => {
@@ -45,10 +44,15 @@ export const UA_MODE_MOBILE: number = 2
 export const UA_MODE_CUSTOM: number = 3
 
 const SNAPSHOT_TS_KEY: string = 'uia_snapshot_ts'
+const JSON_SETTING_KEYS: string[] = [
+  'customEngines', 'customUaList', 'searchHistory', 'customRules', 'userScripts', 'siteSettings',
+  'siteExceptions', 'siteFontZooms', 'menuHidden', 'menuOrder', 'longPressHidden', 'toolbarHidden'
+]
 const SYNC_KEYS: string[] = [
-  'engineKey', 'customEngineTemplate', 'customEngines', 'searchsuggestion', 'adBlockOn', 'textZoom', 'nightMode2', 'nightFilter', 'nightCss',
+  ...JSON_SETTING_KEYS,
+  'engineKey', 'customEngineTemplate', 'searchsuggestion', 'adBlockOn', 'adBlockBuiltin', 'textZoom', 'nightMode2', 'nightFilter', 'nightCss',
   'uaMode', 'customUa', 'noImage', 'homepageMode', 'homeUrl',
-  'ruleSubUrl', 'scriptEnabled', 'doNotTrack', 'disableWebRtc', 'doNotSell', 'privacyProxy',
+  'ruleSubUrl', 'ruleAutoUpdate', 'scriptEnabled', 'doNotTrack', 'disableWebRtc', 'doNotSell', 'privacyProxy',
   'autoSniffButton', 'allowDebugWeb', 'disableCustomTabs',
   'homeBgColor', 'homeLogoText', 'homeLogoType', 'homeLogoSize', 'homeLogoStyle',
   'homeLogoWidth', 'homeLogoHeight', 'homeLogoCorner', 'homeBgImage',
@@ -58,13 +62,11 @@ const SYNC_KEYS: string[] = [
   'homeFavWidth', 'homeFavHeight',
   'homeBgOpacity', 'homeThemeColor', 'homeIconEpoch',
   'homeAdvEffect', 'homeAdvArea', 'homeSearchPosition',
-  'customCss', 'appLanguage', 'menuHidden', 'longPressHidden',
-  'menuOrder', 'toolbarHidden', 'scriptautoupdate', 'lastScriptUpdate', 'aibackend', 'aimodel',
+  'customCss', 'appLanguage', 'scriptautoupdate', 'lastScriptUpdate', 'aibackend', 'aimodel',
   'readerConfirm', 'readerTheme', 'readerFontSize', 'readerCustomCss',
   'appLayout', 'toolbarAutoHide', 'tabBarEnabled', 'addressBarContent', 'toolbarColorAdapt',
-  'searchHistory', 'customRules', 'userScripts', 'siteSettings',
-  'customRulesText', 'siteExceptions', 'desktopAllSites', 'forceZoom', 'siteFontZooms',
-  'uaKey', 'customUaList', 'desktopUaKey', 'desktopCustomUa', 'simplifyUa',
+  'customRulesText', 'desktopAllSites', 'forceZoom',
+  'uaKey', 'desktopUaKey', 'desktopCustomUa', 'simplifyUa',
   'syncMode', 'orientation', 'orientationV2', 'videoPlayer', 'dlManager', 'clearOnExit',
   'volumePageFlip', 'swipeSwitchTab', 'videoGesture', 'videoorientation', 'uifont', 'undoCloseToast', 'showStatusBar',
   'skin',
@@ -115,6 +117,11 @@ export function defaultEngineKeyForSystem(): string {
   return 'bing'
 }
 
+// 旧快照把缺失项写成了空串。结构化设置用 [] 或 {} 表示显式清空，文本设置允许空串。
+function hasSettingValue(key: string, value: Object | undefined): boolean {
+  return value !== undefined && value !== null && !(value === '' && JSON_SETTING_KEYS.includes(key))
+}
+
 // 一次加载只使用一份偏好快照，避免多次跨线程取值。单键读取和后续加载不共享快照。
 class SettingsFields {
   readonly store: preferences.Preferences
@@ -138,7 +145,7 @@ class SettingsFields {
 
   readString(key: string, fallback: string): string {
     const value = this.value(key, fallback)
-    return typeof value === 'string' ? value : fallback
+    return typeof value === 'string' && hasSettingValue(key, value) ? value : fallback
   }
 
   readNumber(key: string, fallback: number): number {
@@ -309,11 +316,11 @@ export class AppSettings {
   // language：0=跟随系统，1=简体中文，2=English
   @Trace appLanguage: number = 0
   @Trace menuHidden: string[] = []
-  @Trace menuOrderInitialized: boolean = false
+  menuOrderInitialized: boolean = false
+  menuHiddenInitialized: boolean = false
   private menuLayoutWrite: Promise<void> = Promise.resolve()
-  // 菜单条目显示顺序（id 数组，仅含当前在菜单里的条目；
-  // 空数组 = 从未定制过，使用 MenuItems.MENU_DEFAULT_ORDER 兜底）
-  @Trace menuOrder: string[] = []
+  // 仅未设置时使用默认顺序，显式保存的空列表要保留。
+  @Trace menuOrder: string[] = MENU_INITIAL_DISPLAYED.slice()
   @Trace longPressHidden: string[] = []
   @Trace toolbarHidden: string[] = []
   @Trace scriptAutoUpdate: number = 0
@@ -372,11 +379,9 @@ export class AppSettings {
   // searchshortcuts：搜索快捷词 JSON 串（{"<引擎id>":"<快捷词>"}，如 {"-1":"gg","-3":"bn"}）；
   // 本工程功能未实施，仅备份互通存储
   @Trace searchshortcuts: string = ''
-  // bookmarksviewmode：书签视图 0=列表 1=网格，默认 0；
-  // 本工程书签页功能未实施，仅备份互通存储
+  // 书签视图 0=紧凑，1=显示细节。
   @Trace bookmarksviewmode: number = 0
-  // bookmarksorder：书签排序方式，默认 0；
-  // 本工程书签页功能未实施，仅备份互通存储
+  // 书签排序 0=最旧优先，1=最新优先，2=按名称。
   @Trace bookmarksorder: number = 0
   // fab：悬浮球布局位标志，默认 80（水平居中+垂直底部）；
   // 位语义：bit0+bit1(3)=左、bit0+bit2(5)=右、否则居中；
@@ -396,7 +401,7 @@ export class AppSettings {
   // fabdownaction：悬浮球下滑动作 id，默认 1；未实施仅存储
   @Trace fabdownaction: number = 1
   @Trace fabmiddleaction: number = 4
-  // urlbarcolor：地址栏自定义颜色（Android ARGB 负数 int），
+  // urlbarcolor：地址栏自定义颜色（ARGB 有符号整数），
   // 默认 -1（未设置，非负旧值迁移为 -1）；本工程地址栏自定义色未实施，仅备份互通存储
   @Trace urlbarcolor: number = -1
   // ---- 网站设定全局态（webflag 位，默认 96495261）----
@@ -466,6 +471,7 @@ export class AppSettings {
       if (remote !== null) {
         await this.applySnapshot(remote)
       }
+      await this.migrateBookmarkDisplay(context)
       await this.loadFields()
       db.addDataChangeListener(() => {
         this.onCloudDataChange()
@@ -476,7 +482,42 @@ export class AppSettings {
     }
   }
 
-  private async loadFields(): Promise<void> {
+  private async migrateBookmarkDisplay(context: Context): Promise<void> {
+    const store = this.store
+    if (store === null) {
+      return
+    }
+    try {
+      const sortMissing = typeof store.getSync('bookmarksorder', '') !== 'number'
+      const detailMissing = typeof store.getSync('bookmarksviewmode', '') !== 'number'
+      if (!sortMissing && !detailMissing) {
+        return
+      }
+      const old = await preferences.getPreferences(context, 'uia_bookmark_ui')
+      if (sortMissing) {
+        const order = old.getSync('bookmarkSortMode', 0)
+        store.putSync('bookmarksorder', order === 1 || order === 2 ? order : 0)
+      }
+      if (detailMissing) {
+        store.putSync('bookmarksviewmode', old.getSync('bookmarkDetailMode', false) === true ? 1 : 0)
+      }
+      await store.flush()
+    } catch (error) {
+      console.error('Could not migrate bookmark display preferences')
+    }
+  }
+
+  setBookmarkOrder(mode: number): void {
+    this.bookmarksorder = mode
+    this.flushKey('bookmarksorder', mode)
+  }
+
+  setBookmarkDetails(show: boolean): void {
+    this.bookmarksviewmode = show ? 1 : 0
+    this.flushKey('bookmarksviewmode', this.bookmarksviewmode)
+  }
+
+  private async loadFields(strict: boolean = false): Promise<void> {
     if (this.store === null) {
       return
     }
@@ -612,21 +653,13 @@ export class AppSettings {
       this.addressBarContent = fields.readNumber('addressBarContent', 0)
       this.toolbarColorAdapt = fields.readBoolean('toolbarColorAdapt', true)
       this.appLanguage = fields.readNumber('appLanguage', 0)
-      this.menuHidden = this.parseStringArray(fields.readString('menuHidden', '[]'), 'menuHidden')
-      const menuOrderUnset: string = '__uia_menu_order_unset__'
-      const storedMenuOrder: string = fields.readString('menuOrder', menuOrderUnset)
-      this.menuOrderInitialized = storedMenuOrder !== menuOrderUnset
+      const storedMenuHidden = fields.readString('menuHidden', '')
+      this.menuHiddenInitialized = storedMenuHidden !== ''
+      this.menuHidden = this.menuHiddenInitialized ? this.parseStringArray(storedMenuHidden, 'menuHidden') : []
+      const storedMenuOrder = fields.readString('menuOrder', '')
+      this.menuOrderInitialized = storedMenuOrder !== ''
       this.menuOrder = this.menuOrderInitialized
         ? this.parseStringArray(storedMenuOrder, 'menuOrder') : MENU_INITIAL_DISPLAYED.slice()
-      const legacySettingsOnly: boolean = this.menuOrder.length === 1 &&
-        this.menuOrder[0] === 'settings' && this.menuHidden.length === MENU_DEFAULT_ORDER.length - 1 &&
-        this.menuHidden.indexOf('settings') < 0
-      if (!this.menuOrderInitialized || legacySettingsOnly) {
-        this.menuOrder = MENU_INITIAL_DISPLAYED.slice()
-        this.menuHidden = MENU_INITIAL_HIDDEN.slice()
-        this.menuOrderInitialized = true
-        await this.setMenuLayout(this.menuOrder, this.menuHidden)
-      }
       // hiddenctxmenus 默认 {6,29,39}（保存图片/复制链接文本/复制图片）
       this.longPressHidden = this.parseStringArray(
         fields.readString('longPressHidden', '["save_image","copy_link_text","copy_image"]'),
@@ -766,6 +799,9 @@ export class AppSettings {
     } catch (error) {
       const err = error as BusinessError
       console.error(`settings load failed: ${err.code} ${err.message}`)
+      if (strict) {
+        throw error as Error
+      }
     }
   }
 
@@ -918,7 +954,7 @@ export class AppSettings {
         for (let i = 0; i < SYNC_KEYS.length; i++) {
           const key = SYNC_KEYS[i]
           const value = pairs[key]
-          if (value !== undefined) {
+          if (hasSettingValue(key, value)) {
             await this.store.put(key, value as preferences.ValueType)
           }
         }
@@ -947,11 +983,24 @@ export class AppSettings {
   }
 
   async applyBackupKv(kv: Record<string, Object>): Promise<void> {
-    const snapshot: Record<string, Object> = {}
-    snapshot['ts'] = Date.now()
-    snapshot['kv'] = kv
-    await this.applySnapshot(snapshot)
-    await this.loadFields()
+    // 导入与同步共用一次提交，避免逐键等待时穿插其他写入或静默漏掉后续字段。
+    await this.menuLayoutWrite.catch(() => {})
+    const language = this.appLanguage
+    const revision = await this.applySyncedKv(kv, this.mutationRevision, '', '', true)
+    if (revision < 0) {
+      throw new Error('Settings changed during import')
+    }
+    if (language !== this.appLanguage) {
+      this.applyLanguage(this.appLanguage)
+    }
+    this.refreshSettingsBackgroundVisible()
+    if (kv['adBlockBuiltin'] !== undefined || kv['ruleSubscriptions'] !== undefined ||
+      kv['customRulesText'] !== undefined || kv['adBlockOn'] !== undefined) {
+      this.adBlockRulesRefresh?.()
+    }
+    if (kv['siteSettings'] !== undefined || kv['jsEnabled'] !== undefined || kv['uaKey'] !== undefined) {
+      this.notifySiteConfChanged()
+    }
   }
 
   hasSettingsSyncReceipt(key: string, operationId: string): boolean {
@@ -959,7 +1008,7 @@ export class AppSettings {
   }
 
   async applySyncedKv(kv: Record<string, Object>, expectedRevision: number,
-    receiptKey: string = '', operationId: string = ''): Promise<number> {
+    receiptKey: string = '', operationId: string = '', importing: boolean = false): Promise<number> {
     if (this.store === null) {
       throw new Error('settings unavailable')
     }
@@ -970,7 +1019,7 @@ export class AppSettings {
     const changed: string[] = []
     try {
       for (const key of SYNC_KEYS.concat(['ruleSubscriptions'])) {
-        if (kv[key] !== undefined && previous[key] !== kv[key]) {
+        if (hasSettingValue(key, kv[key]) && previous[key] !== kv[key]) {
           this.store.putSync(key, kv[key] as preferences.ValueType)
           changed.push(key)
         }
@@ -979,6 +1028,10 @@ export class AppSettings {
         const key = `webdavReceipt_${receiptKey}`
         this.store.putSync(key, operationId)
         changed.push(key)
+      }
+      if (importing) {
+        this.store.putSync(SNAPSHOT_TS_KEY, Date.now())
+        changed.push(SNAPSHOT_TS_KEY)
       }
       this.store.flushSync()
     } catch (error) {
@@ -996,10 +1049,10 @@ export class AppSettings {
     const committed = this.mutationRevision
     for (let attempt = 0; attempt < 3; attempt++) {
       const revision = this.mutationRevision
-      await this.loadFields()
+      await this.loadFields(importing)
       if (this.mutationRevision === revision) {
         this.scheduleSnapshot()
-        return revision === committed ? this.mutationRevision : -1
+        return importing || revision === committed ? this.mutationRevision : -1
       }
     }
     throw new Error('Local settings changed during synchronization')
@@ -1040,10 +1093,12 @@ export class AppSettings {
     if (this.store === null) {
       return kv
     }
-    for (let i = 0; i < SYNC_KEYS.length; i++) {
-      const key = SYNC_KEYS[i]
-      const value = await this.store.get(key, '')
-      kv[key] = value as Object
+    const values = await this.store.getAll() as Record<string, preferences.ValueType>
+    for (const key of SYNC_KEYS) {
+      const value = values[key]
+      if (hasSettingValue(key, value)) {
+        kv[key] = value
+      }
     }
     return kv
   }
@@ -1266,11 +1321,15 @@ export class AppSettings {
     return result
   }
 
-  saveRuleSubs(): void {
-    const payload = this.ruleSubscriptions.map((s: RuleSubEntry): Record<string, Object> => {
+  serializeRuleSubs(subscriptions: RuleSubEntry[]): string {
+    const payload = subscriptions.map((s: RuleSubEntry): Record<string, Object> => {
       return { 'key': s.key, 'name': s.name, 'url': s.url, 'enabled': s.enabled, 'ruleCount': s.ruleCount, 'lastUpdate': s.lastUpdate, 'isPreset': s.isPreset } as Record<string, Object>
     })
-    this.flushKey('ruleSubscriptions', JSON.stringify(payload))
+    return JSON.stringify(payload)
+  }
+
+  saveRuleSubs(): void {
+    this.flushKey('ruleSubscriptions', this.serializeRuleSubs(this.ruleSubscriptions))
   }
 
   // 单条开关切换。
@@ -2015,6 +2074,10 @@ export class AppSettings {
   setAppLanguage(index: number): void {
     this.appLanguage = index
     this.flushKey('appLanguage', index)
+    this.applyLanguage(index)
+  }
+
+  private applyLanguage(index: number): void {
     let language: string = 'default'
     if (index === 1) {
       language = 'zh-Hans'
@@ -2033,6 +2096,7 @@ export class AppSettings {
     this.menuOrder = order
     this.menuHidden = hidden
     this.menuOrderInitialized = true
+    this.menuHiddenInitialized = true
     const write = this.menuLayoutWrite.catch(() => {}).then(async (): Promise<void> => {
       if (this.store === null) {
         return
@@ -2720,7 +2784,13 @@ export class AppSettings {
   setCustomRulesText(text: string): void {
     this.customRulesText = text
     this.flushKey('customRulesText', text)
+    this.customRules = this.rulesFromText(text)
+    this.persistRules()
+  }
+
+  rulesFromText(text: string): RuleEntry[] {
     const next: RuleEntry[] = []
+    const seen = new Set<string>()
     const lines = text.split('\n')
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim()
@@ -2741,22 +2811,14 @@ export class AppSettings {
         }
       }
       if (host !== '' && host.indexOf('*') < 0 && host.indexOf('.') > 0) {
-        let duplicated = false
-        for (let j = 0; j < next.length; j++) {
-          if (next[j].domain === host && next[j].isAllow === isAllow) {
-            duplicated = true
-            break
-          }
-        }
-        if (!duplicated) {
+        const key = (isAllow ? '+' : '-') + host
+        if (!seen.has(key)) {
+          seen.add(key)
           next.push(new RuleEntry(host, isAllow))
         }
       }
     }
-    this.customRules = next
-    this.flushKey('customRules', JSON.stringify(next.map((r: RuleEntry): Record<string, Object> => {
-      return { 'domain': r.domain, 'isAllow': r.isAllow } as Record<string, Object>
-    })))
+    return next
   }
 
   setDesktopAllSites(value: number): void {
@@ -2922,28 +2984,7 @@ export class AppSettings {
   }
 
   private persistScripts(): void {
-    const payload: Record<string, Object>[] = []
-    for (let i = 0; i < this.userScripts.length; i++) {
-      const item = this.userScripts[i]
-      const entry: Record<string, Object> = {}
-      entry['id'] = item.id
-      entry['name'] = item.name
-      entry['code'] = item.code
-      entry['enabled'] = item.enabled
-      entry['includes'] = item.includes
-      entry['excludes'] = item.excludes
-      entry['runAt'] = item.runAt
-      entry['grantBits'] = item.grantBits
-      entry['unwrap'] = item.unwrap
-      entry['downloadUrl'] = item.downloadUrl
-      entry['homepageUrl'] = item.homepageUrl
-      entry['version'] = item.version
-      entry['requires'] = item.requires
-      entry['noframes'] = item.noframes
-      entry['scriptId'] = item.scriptId
-      payload.push(entry)
-    }
-    this.flushKey('userScripts', JSON.stringify(payload))
+    this.flushKey('userScripts', JSON.stringify(this.userScripts))
     this.flushKey('scriptNextId', this.scriptNextId)
   }
 

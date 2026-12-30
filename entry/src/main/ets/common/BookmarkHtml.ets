@@ -4,7 +4,7 @@ import { BookmarkRec, BookmarkFolderRec } from './Types'
 // - 解析 / 导出 / 合并重映射 / 旧版展平 / 实体转义
 // - HTML tokenizer（0=首调 1=EOF 2=开标签 3=闭标签 4=文本）
 // - 文件夹/书签模型（标题 setter 套空白规整）
-// - 合并落库（文件夹按 _id 删+插、书签按 url 删+插）
+// - 合并落库（文件夹按父目录和标题匹配，书签按 URL 合并）
 // - 标题空白规整（NBSP→空格、\r 丢弃、其余空白→单空格）
 // - data-for-older-versions 展平行键序 title,url,folder,order,updated_at,created_at
 // 时间制：导出毫秒 floor/1000，解析结果为秒（落库时 *1000）
@@ -317,77 +317,67 @@ export class ParsedBookmarkTree {
 }
 
 // ===== 解析 =====
-// id 采用 'f'+序号 / 'b'+序号（本工程文件夹 id 为数字，'f'/'b' 前缀避免与既有 id 冲突；
-// 落库时 Number(id.slice(1)) 还原序号）。时间为秒（落库时 *1000）。
+// 用 'f' 和 'b' 前缀区分解析临时 ID 与现有记录的数字 ID。时间单位为秒。
 export function parseBookmarksHtml(html: string): ParsedBookmarkTree {
   const tree = new ParsedBookmarkTree()
   const tok = new BookmarkHtmlTokenizer(html)
-  const stack: ParsedBookmarkFolder[] = []
+  // 每层列表独立记录父目录和书签序号。只有打开子列表后才进入刚读到的文件夹。
+  const parents: string[] = ['']
+  const orders: number[] = [0]
+  let folder: ParsedBookmarkFolder | null = null
+  let pendingFolder = ''
+  let bookmark: ParsedBookmarkItem | null = null
+  let text = ''
   let folderSeq = 0
   let bookmarkSeq = 0
-  let curBookmark: ParsedBookmarkItem | null = null
-  let textToken: string | null = null
-  let done = false
-  while (!done) {
-    // 外层每轮重置书签序号（</DL> break 后归零）
-    let bookmarkOrder = 0
-    let breakInner = false
-    while (!breakInner) {
-      const t = tok.next()
-      if (t === 1) {
-        done = true
-        break
+  while (true) {
+    const type = tok.next()
+    if (type === 1) {
+      break
+    }
+    const token = tok.current()
+    const level = parents.length - 1
+    if (type === 2) {
+      if (/^<dl[ >]/i.test(token)) {
+        parents.push(pendingFolder || parents[level])
+        orders.push(0)
+        pendingFolder = ''
+      } else if (/^<h3[ >]/i.test(token)) {
+        folder = new ParsedBookmarkFolder('f' + (++folderSeq), parents[level], folderSeq, 0, 0)
+        readBookmarkDates(tok, folder)
+        text = ''
+      } else if (/^<a /i.test(token)) {
+        pendingFolder = ''
+        const href = tok.attr('href')
+        const url = href === null ? '' : decodeHrefValue(href).trim()
+        bookmark = null
+        if (!isInvalidUrl(url)) {
+          bookmark = new ParsedBookmarkItem('b' + (++bookmarkSeq), parents[level], ++orders[level], 0, 0)
+          bookmark.url = url
+          readBookmarkDates(tok, bookmark)
+        }
+        text = ''
       }
-      if (t === 2) {
-        const token = tok.current()
-        if (token.startsWith('<A ') || token.startsWith('<a ')) {
-          bookmarkSeq++
-          const bm = new ParsedBookmarkItem('b' + bookmarkSeq, '', bookmarkOrder, 0, 0)
-          const rawHref = tok.attr('href')
-          let url: string | null = rawHref === null ? null : decodeHrefValue(rawHref)
-          if (url !== null && url.length > 0) {
-            url = url.trim()
-          }
-          bm.url = url ?? ''
-          if (isInvalidUrl(url)) {
-            curBookmark = null
-          } else {
-            bm.parent = stack.length === 0 ? '' : stack[stack.length - 1].id
-            readBookmarkDates(tok, bm)
-            bookmarkOrder++
-            bm.ordering = bookmarkOrder
-            curBookmark = bm
-          }
-        } else if (token.startsWith('<H3') || token.startsWith('<h3')) {
-          folderSeq++
-          const folder = new ParsedBookmarkFolder('f' + folderSeq, '', folderSeq, 0, 0)
-          readBookmarkDates(tok, folder)
-          if (stack.length > 0) {
-            folder.parent = stack[stack.length - 1].id
-          }
-          stack.push(folder)
+    } else if (type === 3) {
+      const lower = token.toLowerCase()
+      if (lower === '</dl>') {
+        pendingFolder = ''
+        if (level > 0) {
+          parents.pop()
+          orders.pop()
         }
-      } else if (t === 3) {
-        const token = tok.current()
-        const lower = token.toLowerCase()
-        if (lower === '</dl>') {
-          breakInner = true
-        } else if (lower === '</a>') {
-          if (curBookmark !== null) {
-            curBookmark.title = normalizeTitle(decodeNumericRefs(textToken ?? ''))
-            tree.bookmarks.push(curBookmark)
-            curBookmark = null
-          }
-        } else if (lower === '</h3>' && stack.length > 0) {
-          const folder = stack[stack.length - 1]
-          folder.title = normalizeTitle(decodeNumericRefs(textToken ?? ''))
-          tree.folders.push(folder)
-        }
-      } else if (t === 4) {
-        if (curBookmark !== null || stack.length > 0) {
-          textToken = decodeNamedRefs(tok.current())
-        }
+      } else if (lower === '</a>' && bookmark !== null) {
+        bookmark.title = normalizeTitle(decodeNumericRefs(text))
+        tree.bookmarks.push(bookmark)
+        bookmark = null
+      } else if (lower === '</h3>' && folder !== null) {
+        folder.title = normalizeTitle(decodeNumericRefs(text))
+        pendingFolder = folder.id
+        tree.folders.push(folder)
+        folder = null
       }
+    } else if (type === 4 && (bookmark !== null || folder !== null)) {
+      text += decodeNamedRefs(token)
     }
   }
   return tree
@@ -459,69 +449,30 @@ export function buildBookmarksHtml(folders: BookmarkFolderRec[], bookmarks: Book
 
 // ===== 合并重映射（导入时按 标题+父目录 匹配既有目录）=====
 
-// existingFolderId=0 表示根；parsedParentId='' 表示解析树的根子节点
-function remapLevel(tree: ParsedBookmarkTree, existing: BookmarkFolderRec[],
-  existingFolderId: number, parsedParentId: string): void {
-  // 既有目录中 parent==当前目录 的 标题→id
-  const titleToId = new Map<string, number>()
-  for (let i = 0; i < existing.length; i++) {
-    const ef = existing[i]
-    if (ef.parentId === existingFolderId) {
-      titleToId.set(ef.title, ef.id)
-    }
-  }
-  if (titleToId.size === 0) {
-    return
-  }
-  // 解析树中同父目录且标题命中的 解析id→既有id
-  const parsedToExisting = new Map<string, number>()
-  for (let i = 0; i < tree.folders.length; i++) {
-    const pf = tree.folders[i]
-    if (pf.parent === parsedParentId) {
-      const ex = titleToId.get(pf.title)
-      if (ex !== undefined) {
-        parsedToExisting.set(pf.id, ex)
-      }
-    }
-  }
-  if (parsedToExisting.size === 0) {
-    return
-  }
-  // 书签父目录重映射
-  for (let i = 0; i < tree.bookmarks.length; i++) {
-    const bm = tree.bookmarks[i]
-    const ex = parsedToExisting.get(bm.parent)
-    if (ex !== undefined) {
-      bm.parent = String(ex)
-    }
-  }
-  // 命中目录本体 id/父目录重映射，随后递归
-  const matched: ParsedBookmarkFolder[] = []
-  for (let i = 0; i < tree.folders.length; i++) {
-    const pf = tree.folders[i]
-    const idEx = parsedToExisting.get(pf.id)
-    const parentEx = parsedToExisting.get(pf.parent)
-    if (idEx !== undefined || parentEx !== undefined) {
-      if (idEx !== undefined) {
-        pf.id = String(idEx)
-      }
-      if (parentEx !== undefined) {
-        pf.parent = String(parentEx)
-      }
-      matched.push(pf)
-    }
-  }
-  for (let i = 0; i < matched.length; i++) {
-    const pf = matched[i]
-    const exId = Number(pf.id)
-    if (Number.isFinite(exId)) {
-      remapLevel(tree, existing, exId, pf.id)
-    }
-  }
-}
-
+// 解析结果中父目录先于子目录，按父目录和标题查找一次即可。
 export function remapForMerge(tree: ParsedBookmarkTree, existingFolders: BookmarkFolderRec[]): void {
-  remapLevel(tree, existingFolders, 0, '')
+  const byParent = new Map<string, Map<string, string>>()
+  for (const existing of existingFolders) {
+    const parent = existing.parentId === 0 ? '' : String(existing.parentId)
+    let titles = byParent.get(parent)
+    if (titles === undefined) {
+      titles = new Map<string, string>()
+      byParent.set(parent, titles)
+    }
+    titles.set(existing.title, String(existing.id))
+  }
+  const mapped = new Map<string, string>()
+  for (const folder of tree.folders) {
+    folder.parent = mapped.get(folder.parent) ?? folder.parent
+    const match = byParent.get(folder.parent)?.get(folder.title)
+    if (match !== undefined) {
+      mapped.set(folder.id, match)
+      folder.id = match
+    }
+  }
+  for (const bookmark of tree.bookmarks) {
+    bookmark.parent = mapped.get(bookmark.parent) ?? bookmark.parent
+  }
 }
 
 // ===== 7.6.1 同步线格式（bookmarks.html 携带 ID/TAGS/highestId） =====

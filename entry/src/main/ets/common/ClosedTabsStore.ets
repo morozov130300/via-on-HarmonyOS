@@ -208,23 +208,28 @@ export class ClosedTabsStore {
   }
 
   // 备份导入批量入库，按 URL 去重（同 URL 旧条目移除后追加新条目）
-  addAllDedup(items: ClosedTabEntry[]): void {
-    let changed = false
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i]
+  async addAllDedup(items: ClosedTabEntry[]): Promise<void> {
+    const incoming = new Map<string, ClosedTabEntry>()
+    for (const item of items) {
       if (item.url === '') {
         continue
       }
-      for (let j = this.entries.length - 1; j >= 0; j--) {
-        if (this.entries[j].url === item.url) {
-          this.entries.splice(j, 1)
-        }
-      }
-      this.entries.push(new ClosedTabEntry(this.nextId(), item.url, item.title, item.time))
-      changed = true
+      // 重复网址按最后一次出现的位置排列。
+      incoming.delete(item.url)
+      incoming.set(item.url, new ClosedTabEntry(this.nextId(), item.url, item.title, item.time))
     }
-    if (changed) {
-      this.persist()
+    if (incoming.size === 0) {
+      return
+    }
+    const old = this.entries
+    const merged = old.filter((entry: ClosedTabEntry): boolean => !incoming.has(entry.url))
+      .concat(Array.from(incoming.values()))
+    this.entries = merged
+    if (!await this.persist()) {
+      if (this.entries === merged) {
+        this.entries = old
+      }
+      throw new Error('Could not save imported closed tabs')
     }
   }
 

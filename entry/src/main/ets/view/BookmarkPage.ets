@@ -19,10 +19,9 @@ import { AppIcon } from '../components/AppIcon'
 import { UiInsets } from '../common/Immersive'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
-import { util } from '@kit.ArkTS'
 import { fileIo, picker } from '@kit.CoreFileKit'
 import { shareTextUrl } from '../common/LinkShare'
-import { preferences } from '@kit.ArkData'
+import { AppSettings } from '../common/Settings'
 import { BookmarkEditParams, RecordBackController, sortBookmarkFolders } from './RecordTypes'
 
 // 书签页操作
@@ -38,10 +37,6 @@ import { BookmarkEditParams, RecordBackController, sortBookmarkFolders } from '.
 // - 视图：0=紧凑 / 1=细节（第二行显示主机名/文件夹内条目数）
 // - HTML 导入 → 计数提示「%1$d 个书签已导入」/「无法导入」；导出 →
 //   「Uia_书签_yyyyMMdd.html」→ 提示「书签备份到：%1$s」，0 书签提示「没有书签~」
-
-const UI_PREF_NAME: string = 'uia_bookmark_ui'
-const KEY_SORT_MODE: string = 'bookmarkSortMode'
-const KEY_DETAIL_MODE: string = 'bookmarkDetailMode'
 
 // 文件夹层级导航状态（标题「%1$s 文件夹」/ 选择文件夹）
 class FolderStackEntry {
@@ -78,10 +73,18 @@ export struct BookmarkPage {
   // 多选（选择器 + 「编辑」进入）
   @Local selecting: boolean = false
   @Local selectedKeys: string[] = []
-  // 视图模式为 0 时紧凑显示，为 1 时显示细节。
-  @Local detailMode: boolean = false
-  // 排序方式为 0 时最旧优先，1 时最新优先，2 时按名称。
-  @Local sortMode: number = 0
+  private settings: AppSettings = AppSettings.getInstance()
+  private importPageActive: boolean = false
+
+  @Computed
+  get detailMode(): boolean {
+    return this.settings.bookmarksviewmode === 1
+  }
+
+  @Computed
+  get sortMode(): number {
+    return this.settings.bookmarksorder
+  }
   // 弹层开关（锚定弹卡等价 bindPopup）：0=关 1=更多弹层 2=排序子弹层
   @Local menuLevel: number = 0
   // 导入/导出加载态（「稍等片刻…」非取消进度框）
@@ -90,9 +93,9 @@ export struct BookmarkPage {
   @Local showFolderPicker: boolean = false
   // favicon 加载失败回退（TabPanel 同款管线）
   @Local faviconFailed: Record<string, boolean> = {}
-  private uiStore: preferences.Preferences | null = null
 
   aboutToAppear(): void {
+    this.importPageActive = true
     // 先关闭行菜单，再依次处理多选、搜索和文件夹返回。
     this.backController.handlers.set(0, (): boolean => {
       const menu = ContextMenuState.getInstance()
@@ -122,10 +125,10 @@ export struct BookmarkPage {
     } else {
       this.reload()
     }
-    this.loadUiPrefs()
   }
 
   aboutToDisappear(): void {
+    this.importPageActive = false
     ContextMenuState.getInstance().hideIfOwner(ContextMenuState.BOOKMARK)
   }
 
@@ -482,8 +485,7 @@ export struct BookmarkPage {
       })
       this.MenuItem(this.detailMode ? '隐藏细节' : '显示细节', false, (): void => {
         this.menuLevel = 0
-        this.detailMode = !this.detailMode
-        this.persistUiPrefs()
+        this.settings.setBookmarkDetails(!this.detailMode)
       })
       if (this.currentFolderId === 0) {
         this.MenuItem('导入书签', false, (): void => {
@@ -528,8 +530,7 @@ export struct BookmarkPage {
   private applySortMode(mode: number): void {
     this.menuLevel = 0
     if (this.sortMode !== mode) {
-      this.sortMode = mode
-      this.persistUiPrefs()
+      this.settings.setBookmarkOrder(mode)
     }
   }
 
@@ -999,42 +1000,26 @@ export struct BookmarkPage {
     const docPicker = new picker.DocumentViewPicker(context as common.UIAbilityContext)
     const options = new picker.DocumentSelectOptions()
     options.maxSelectNumber = 1
-    docPicker.select(options).then((uris: string[]) => {
-      if (uris === undefined || uris === null || uris.length === 0) {
+    docPicker.select(options).then(async (uris: string[]) => {
+      if (!this.importPageActive || uris === undefined || uris === null || uris.length === 0) {
         return
       }
       this.loading = true
       try {
-        const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY)
-        let html = ''
-        try {
-          const stat = fileIo.statSync(file.fd)
-          const buf = new ArrayBuffer(stat.size)
-          fileIo.readSync(file.fd, buf)
-          html = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buf))
-        } finally {
-          fileIo.closeSync(file)
-        }
-        const tree = parseBookmarksHtml(html)
-        const count = tree.bookmarks.length
-        BackupManager.getInstance().importBookmarksHtml(html).then(() => {
-          this.loading = false
+        const count = await BackupManager.getInstance().importTextFile(uris[0], true, context)
+        if (this.importPageActive) {
           this.reload()
-          if (count > 0) {
-            this.toastMsg(`${count} 个书签已导入`)
-          } else {
-            this.toastMsg('无法导入')
-          }
-        }).catch((error: BusinessError) => {
-          this.loading = false
-          console.error(`import bookmarks failed: ${error.message}`)
-          this.toastMsg('无法导入')
-        })
+          this.toastMsg(count > 0 ? `${count} 个书签已导入` : '已导入书签文件夹')
+        }
       } catch (error) {
-        this.loading = false
-        const err = error as BusinessError
-        console.error(`read bookmark html failed: ${err.code} ${err.message}`)
-        this.toastMsg('无法导入')
+        console.error(`import bookmarks failed: ${(error as BusinessError).code}`)
+        if (this.importPageActive) {
+          this.toastMsg('无法导入')
+        }
+      } finally {
+        if (this.importPageActive) {
+          this.loading = false
+        }
       }
     }).catch((error: BusinessError) => {
       console.error(`pick bookmark html failed: ${error.message}`)
@@ -1178,43 +1163,6 @@ export struct BookmarkPage {
 
   private toastMsg(message: string): void {
     showViaToastOptions(this.getUIContext(), { message: message})
-  }
-
-  // 视图/排序持久化（viewMode/sortMode 设置位）
-  private async loadUiPrefs(): Promise<void> {
-    const context = this.getUIContext().getHostContext()
-    if (context === undefined) {
-      return
-    }
-    try {
-      this.uiStore = await preferences.getPreferences(context, UI_PREF_NAME)
-      const sort = await this.uiStore.get(KEY_SORT_MODE, 0)
-      const detail = await this.uiStore.get(KEY_DETAIL_MODE, false)
-      if (typeof sort === 'number') {
-        this.sortMode = sort
-      }
-      if (typeof detail === 'boolean') {
-        this.detailMode = detail
-      }
-    } catch (error) {
-      const err = error as BusinessError
-      console.error(`load bookmark ui prefs failed: ${err.message}`)
-    }
-  }
-
-  private persistUiPrefs(): void {
-    if (this.uiStore === null) {
-      return
-    }
-    this.uiStore.put(KEY_SORT_MODE, this.sortMode).catch((error: BusinessError) => {
-      console.error(`put sort mode failed: ${error.message}`)
-    })
-    this.uiStore.put(KEY_DETAIL_MODE, this.detailMode).catch((error: BusinessError) => {
-      console.error(`put detail mode failed: ${error.message}`)
-    })
-    this.uiStore.flush().catch((error: BusinessError) => {
-      console.error(`flush bookmark ui prefs failed: ${error.message}`)
-    })
   }
 
   @Builder

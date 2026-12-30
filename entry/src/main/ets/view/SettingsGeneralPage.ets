@@ -3,7 +3,6 @@ import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { showViaToastOptions, ViaToastOptions } from '../components/ViaToast'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { util } from '@kit.ArkTS'
 import { fileIo, fileShare, picker } from '@kit.CoreFileKit'
 import { AppSettings, applyOrientationSetting } from '../common/Settings'
 import { baseNameOrPath, decodeUriPart } from '../common/FileName'
@@ -24,6 +23,7 @@ export struct SettingsGeneralPage {
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
+  private importPageActive: boolean = false
 
   private bindAppBar(): void {
     this.pageBar.apply({
@@ -226,12 +226,14 @@ export struct SettingsGeneralPage {
       this.consumeTarget(typeof ctx.pathInfo.param === 'string' ? ctx.pathInfo.param : '')
     })
     .onWillAppear(() => {
+      this.importPageActive = true
       this.bindAppBar()
     })
     .onShown(() => {
       this.bindAppBar()
     })
     .onDisAppear(() => {
+      this.importPageActive = false
       this.pageMotion.detach()
     })
   }
@@ -489,7 +491,7 @@ export struct SettingsGeneralPage {
     try {
       const documentPicker = new picker.DocumentViewPicker()
       documentPicker.select({ fileSuffixFilters: ['.html', '.htm'] }).then((uris: Array<string>) => {
-        if (uris.length === 0) {
+        if (!this.importPageActive || uris.length === 0) {
           return
         }
         this.importTextFile(uris[0], true)
@@ -506,7 +508,7 @@ export struct SettingsGeneralPage {
       const documentPicker = new picker.DocumentViewPicker()
       // 支持 ZIP 备份和 JSON 文本。
       documentPicker.select({ fileSuffixFilters: ['.zip', '.json'] }).then((uris: Array<string>) => {
-        if (uris.length === 0) {
+        if (!this.importPageActive || uris.length === 0) {
           return
         }
         const uri = uris[0]
@@ -535,6 +537,9 @@ export struct SettingsGeneralPage {
             return
           }
           BackupManager.getInstance().restoreFromZipBackup(uri, context).then((result: number) => {
+            if (!this.importPageActive) {
+              return
+            }
             if (result === BackupManager.RESTORE_FAILED) {
               showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_failed')})
               return
@@ -563,6 +568,9 @@ export struct SettingsGeneralPage {
             showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_done')})
           }).catch((error: BusinessError) => {
             console.error(`import zip backup failed: ${error.message}`)
+            if (!this.importPageActive) {
+              return
+            }
             showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_failed')})
           })
           return
@@ -681,10 +689,16 @@ export struct SettingsGeneralPage {
         return
       }
       BackupManager.getInstance().restoreFromZipBackup(uri, context, password).then((result: number) => {
+        if (!this.importPageActive) {
+          return
+        }
         showViaToastOptions(this.getUIContext(), {
           message: result === BackupManager.RESTORE_FAILED
             ? $r('app.string.import_failed') : $r('app.string.import_done')})
       }).catch((error: BusinessError) => {
+        if (!this.importPageActive) {
+          return
+        }
         console.error(`retry import zip failed: ${error.message}`)
         showViaToastOptions(this.getUIContext(), { message: $r('app.string.import_failed')})
       })
@@ -815,39 +829,22 @@ export struct SettingsGeneralPage {
     }
   }
 
-  // 选择器授权的是文档 URI。按文件描述符分段读取，跨段的 UTF-8 字符交给同一个解码器处理。
-  private async readTextFile(uri: string): Promise<string> {
-    const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY)
-    try {
-      const buffer = new ArrayBuffer(64 * 1024)
-      const decoder = util.TextDecoder.create('utf-8')
-      const parts: string[] = []
-      let length = await fileIo.read(file.fd, buffer)
-      while (length > 0) {
-        parts.push(decoder.decodeToString(new Uint8Array(buffer, 0, length), { stream: true }))
-        length = await fileIo.read(file.fd, buffer)
-      }
-      parts.push(decoder.decodeToString(new Uint8Array(0)))
-      return parts.join('')
-    } finally {
-      await fileIo.close(file)
-    }
-  }
-
   private async importTextFile(uri: string, bookmarks: boolean): Promise<void> {
-    const ui = this.getUIContext()
+    const context = this.getUIContext().getHostContext()
+    if (context === undefined) {
+      return
+    }
+    let success = false
     try {
-      const content = await this.readTextFile(uri)
-      const backup = BackupManager.getInstance()
-      if (bookmarks) {
-        await backup.importBookmarksHtml(content)
-      } else {
-        await backup.applyBackupJson(content)
-      }
-      showViaToastOptions(ui, { message: $r('app.string.import_done') })
+      await BackupManager.getInstance().importTextFile(uri, bookmarks, context)
+      success = true
     } catch (error) {
       console.error(`text import failed: ${(error as BusinessError).code}`)
-      showViaToastOptions(ui, { message: $r('app.string.import_failed') })
+    }
+    if (this.importPageActive) {
+      showViaToastOptions(this.getUIContext(), {
+        message: success ? $r('app.string.import_done') : $r('app.string.import_failed')
+      })
     }
   }
 

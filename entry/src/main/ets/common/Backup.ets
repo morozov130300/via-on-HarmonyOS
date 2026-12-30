@@ -1,4 +1,7 @@
 import { fileIo } from '@kit.CoreFileKit'
+import { util } from '@kit.ArkTS'
+import { homeImageColor } from './HomeImageColor'
+import { notifyHomeFavsChanged } from './HomePageDoc'
 import zlib from '@ohos.zlib'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { preferences } from '@kit.ArkData'
@@ -141,14 +144,22 @@ export class BackupManager {
   // 豁免项12：云备份(JSON)恢复必须是合并语义——书签按 url replaceBookmarkByUrl
   //（云端覆盖同 url、本地独有保留），历史按 url 去重追加（addHistoryWithTime 同款
   // delete+insert 语义），文件夹结构保留；禁止清空重插完全按云端推翻本地数据。
-  async applyBackupJson(raw: string): Promise<void> {
+  async applyBackupJson(raw: string, context?: Context): Promise<void> {
     const parsed = JSON.parse(raw) as Record<string, Object>
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed) ||
+      (!Array.isArray(parsed['bookmarks']) && !Array.isArray(parsed['history']) &&
+        (parsed['settings'] === null || typeof parsed['settings'] !== 'object' || Array.isArray(parsed['settings'])))) {
+      throw new Error('No readable data in backup')
+    }
     const db = BrowserDb.getInstance()
     const bookmarkRaw = parsed['bookmarks']
     if (Array.isArray(bookmarkRaw)) {
       const items = bookmarkRaw as Object[]
       for (let i = 0; i < items.length; i++) {
         const element = items[i] as Record<string, Object>
+        if (element === null || typeof element !== 'object') {
+          continue
+        }
         const title = element['title']
         const url = element['url']
         if (typeof title === 'string' && typeof url === 'string' && url !== '') {
@@ -175,6 +186,9 @@ export class BackupManager {
       const items = historyRaw as Object[]
       for (let i = 0; i < items.length; i++) {
         const element = items[i] as Record<string, Object>
+        if (element === null || typeof element !== 'object') {
+          continue
+        }
         const title = element['title']
         const url = element['url']
         if (typeof title === 'string' && typeof url === 'string' && url !== '') {
@@ -184,8 +198,16 @@ export class BackupManager {
       }
     }
     const kv = parsed['settings']
-    if (typeof kv === 'object' && kv !== null) {
-      await AppSettings.getInstance().applyBackupKv(kv as Record<string, Object>)
+    if (typeof kv === 'object' && kv !== null && !Array.isArray(kv)) {
+      const settings = AppSettings.getInstance()
+      const values = kv as Record<string, Object>
+      if (typeof values['appui2'] === 'number' || typeof values['webflag'] === 'number' ||
+        typeof values['appflag'] === 'number') {
+        await BackupSettings.applySettingsTxt(JSON.stringify({ 'settings': values } as Record<string, Object>),
+          (): string | null => null, settings, context)
+      } else {
+        await settings.applyBackupKv(values)
+      }
     }
   }
 
@@ -282,13 +304,18 @@ export class BackupManager {
 
     // ---- history.txt（非空才产出）----
     if ((flags & BackupManager.EXPORT_BIT_HISTORY) !== 0) {
-      const history = await db.listHistory()
-      if (history.length > 0) {
-        let historyText = ''
-        for (let i = 0; i < history.length; i++) {
-          const item = history[i]
+      const pageSize = 1024
+      let historyText = ''
+      for (let offset = 0; ; offset += pageSize) {
+        const history = await db.listHistory(offset, pageSize)
+        for (const item of history) {
           historyText += timedLinkLine(item.title, item.url, item.visited)
         }
+        if (history.length < pageSize) {
+          break
+        }
+      }
+      if (historyText !== '') {
         writer.addText('history.txt', historyText)
       }
     }
@@ -313,11 +340,23 @@ export class BackupManager {
     // ---- settings.txt + 附件（settings.txt 条目最先，附件随后）----
     if ((flags & BackupManager.EXPORT_BIT_SETTINGS) !== 0) {
       const attachments: SettingsAttachment[] = []
+      const images: string[] = []
       const settingsTxt = await BackupSettings.buildSettingsTxt(AppSettings.getInstance(), context,
         (name: string, content: string): void => {
           attachments.push(new SettingsAttachment(name, content))
+        }, false, (path: string, logo: boolean): string => {
+          if (!path.startsWith(context.filesDir + '/home/') || !fileIo.accessSync(path)) {
+            return ''
+          }
+          const extension = path.match(/\.(?:jpe?g|png|webp|gif|bmp|heic|heif|img)$/i)
+          const name = (logo ? 'logo' : 'bg') + (extension === null ? '.img' : extension[0])
+          images.push(name, path)
+          return name
         })
       writer.addText('settings.txt', settingsTxt)
+      for (let i = 0; i < images.length; i += 2) {
+        writer.addBytes(images[i], this.readFileBytes(images[i + 1]))
+      }
       for (let i = 0; i < attachments.length; i++) {
         writer.addText(attachments[i].name, attachments[i].content)
       }
@@ -436,28 +475,21 @@ export class BackupManager {
       }
       fileIo.mkdirSync(outDir, true)
       await zlib.decompressFile(zipPath, outDir)
-      const entryPath = (name: string): string | null => {
-        // compressFile 打包目录时条目可能带一层目录前缀，根目录找不到时向下找一级
-        const candidates: string[] = [`${outDir}/${name}`]
-        try {
-          const entries = fileIo.listFileSync(outDir)
-          for (let i = 0; i < entries.length; i++) {
-            const entry = entries[i]
-            try {
-              if (fileIo.statSync(`${outDir}/${entry}`).isDirectory()) {
-                candidates.push(`${outDir}/${entry}/${name}`)
-              }
-            } catch (error) {
-            }
-          }
-        } catch (error) {
+      const roots = [outDir]
+      for (const name of fileIo.listFileSync(outDir)) {
+        const path = `${outDir}/${name}`
+        if (fileIo.statSync(path).isDirectory()) {
+          roots.push(path)
         }
-        for (let i = 0; i < candidates.length; i++) {
-          try {
-            if (fileIo.statSync(candidates[i]).isFile()) {
-              return candidates[i]
-            }
-          } catch (error) {
+      }
+      const entryPath = (name: string): string | null => {
+        if (!name || name === '.' || name === '..' || /[\\/\x00]/.test(name)) {
+          return null
+        }
+        for (const root of roots) {
+          const path = `${root}/${name}`
+          if (fileIo.accessSync(path) && fileIo.statSync(path).isFile()) {
+            return path
           }
         }
         return null
@@ -466,15 +498,37 @@ export class BackupManager {
         const path = entryPath(name)
         return path !== null ? fileIo.readTextSync(path) : null
       }
+      if (!['bookmarks.html', 'favorites.txt', 'history.txt', 'tabs.txt', 'settings.txt', 'pass.enc']
+        .some((name: string): boolean => entryPath(name) !== null)) {
+        return BackupManager.RESTORE_FAILED
+      }
+      const restoreImage = async (name: string, logo: boolean): Promise<string> => {
+        const path = entryPath(name)
+        if (path === null) {
+          return ''
+        }
+        const dir = `${context.filesDir}/home`
+        const suffix = name.match(/\.(?:jpe?g|png|webp|gif|bmp|heic|heif|img)$/i)
+        const destination = `${dir}/${logo ? 'logo' : 'bg'}_${stamp}${suffix === null ? '.img' : suffix[0]}`
+        try {
+          await homeImageColor(path)
+          if (!fileIo.accessSync(dir)) {
+            fileIo.mkdirSync(dir, true)
+          }
+          fileIo.copyFileSync(path, destination)
+          return destination
+        } catch (error) {
+          console.error('Invalid backup image')
+          return ''
+        }
+      }
       const db = BrowserDb.getInstance()
+      await db.init(context)
 
       // ---- bookmarks.html 解析 + 重映射 + 合并（mode 0）----
       const bookmarksHtml = readEntryText('bookmarks.html')
       if (bookmarksHtml !== null) {
-        const tree = parseBookmarksHtml(bookmarksHtml)
-        if (tree.folders.length > 0 || tree.bookmarks.length > 0) {
-          await this.mergeParsedBookmarkTree(tree)
-        }
+        await this.importBookmarksHtml(bookmarksHtml)
       }
 
       // ---- favorites.txt 合并，随后 icons.zip 解压（mode 0）----
@@ -517,7 +571,16 @@ export class BackupManager {
         // 解压后按文件名匹配收藏并回写图标路径。
         const iconsEntry = entryPath('icons.zip')
         if (iconsEntry !== null) {
-          await this.restoreIconsZip(iconsEntry, context)
+          try {
+            await this.restoreIconsZip(iconsEntry, context)
+          } catch (error) {
+            // 图标是独立附件，损坏时仍需继续恢复历史和设置。
+            console.error('Could not restore favorite icons')
+            result = BackupManager.RESTORE_FAILED
+          }
+        }
+        if (favs.length > 0 || iconsEntry !== null) {
+          notifyHomeFavsChanged()
         }
       }
 
@@ -543,8 +606,9 @@ export class BackupManager {
           for (let i = 0; i < saved.length; i++) {
             closedItems.push(new ClosedTabEntry('', saved[i].url, saved[i].title, saved[i].updatedAt))
           }
-          await ClosedTabsStore.getInstance().ensureInit()
-          ClosedTabsStore.getInstance().addAllDedup(closedItems)
+          const tabs = ClosedTabsStore.getInstance()
+          await tabs.ensureInit()
+          await tabs.addAllDedup(closedItems)
         }
       }
 
@@ -552,7 +616,7 @@ export class BackupManager {
       const settingsText = readEntryText('settings.txt')
       if (settingsText !== null) {
         await BackupSettings.applySettingsTxt(settingsText, readEntryText,
-          AppSettings.getInstance(), context)
+          AppSettings.getInstance(), context, false, -1, '', '', restoreImage)
       }
       // 仅在提供密码时解密并导入 pass.enc。
       // 链路：info.enc XOR 解出 uuid → PBKDF2-HMAC-SHA1(password, uuid, 10000, 256)
@@ -705,26 +769,17 @@ export class BackupManager {
       }
       const db = BrowserDb.getInstance()
       const favs = await db.listHomeFavs()
-      const entries = fileIo.listFileSync(extractDir)
-      for (let i = 0; i < entries.length; i++) {
-        const name = entries[i]
-        const srcPath = `${extractDir}/${name}`
-        try {
-          if (!fileIo.statSync(srcPath).isFile()) {
-            continue
-          }
-        } catch (error) {
+      const entries = new Set<string>(fileIo.listFileSync(extractDir))
+      for (const fav of favs) {
+        const name = `${await this.iconBaseName(fav.url)}.png`
+        if (!entries.has(name)) {
           continue
         }
-        for (let j = 0; j < favs.length; j++) {
-          const fav = favs[j]
-          const base = await this.iconBaseName(fav.url)
-          if (name === `${base}.png`) {
-            const destPath = `${destDir}/${name}`
-            fileIo.copyFileSync(srcPath, destPath)
-            await db.setHomeFavIconByUrl(fav.url, `file://${destPath}`)
-            break
-          }
+        const srcPath = `${extractDir}/${name}`
+        if (fileIo.statSync(srcPath).isFile()) {
+          const destPath = `${destDir}/${name}`
+          fileIo.copyFileSync(srcPath, destPath)
+          await db.setHomeFavIconByUrl(fav.url, `file://${destPath}`)
         }
       }
     } finally {
@@ -736,40 +791,64 @@ export class BackupManager {
     }
   }
 
-  // 导入书签 HTML（设置页「导入书签」入口）：与 zip 还原同款合并语义
-  async importBookmarksHtml(html: string): Promise<void> {
+  // 使用同一个解码器处理跨段 UTF-8 字符，两个导入入口共用一次文件读取和解析。
+  async importTextFile(uri: string, bookmarks: boolean, context: Context): Promise<number> {
+    const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY)
+    const parts: string[] = []
+    try {
+      const buffer = new ArrayBuffer(64 * 1024)
+      const decoder = util.TextDecoder.create('utf-8')
+      let length = await fileIo.read(file.fd, buffer)
+      while (length > 0) {
+        parts.push(decoder.decodeToString(new Uint8Array(buffer, 0, length), { stream: true }))
+        length = await fileIo.read(file.fd, buffer)
+      }
+      parts.push(decoder.decodeToString(new Uint8Array(0)))
+    } finally {
+      await fileIo.close(file)
+    }
+    await BrowserDb.getInstance().init(context)
+    if (bookmarks) {
+      return this.importBookmarksHtml(parts.join(''), true)
+    }
+    await this.applyBackupJson(parts.join(''), context)
+    return 0
+  }
+
+  private async importBookmarksHtml(html: string, standalone: boolean = false): Promise<number> {
     const tree = parseBookmarksHtml(html)
     if (tree.folders.length === 0 && tree.bookmarks.length === 0) {
-      return
+      if (standalone) {
+        throw new Error('No bookmarks in file')
+      }
+      return 0
     }
     await this.mergeParsedBookmarkTree(tree)
+    return tree.bookmarks.length
   }
 
   // 合并时先按标题和父目录匹配已有文件夹。
-  // 文件夹按 _id 删+插、书签按 url 删+插；新目录建 id 映射；时间秒→毫秒
+  // 文件夹按 ID 更新，书签按 URL 合并；新目录登记 ID，时间由秒转为毫秒。
   private async mergeParsedBookmarkTree(tree: ParsedBookmarkTree): Promise<void> {
     const db = BrowserDb.getInstance()
     const existing = await db.listAllBookmarkFolders()
     remapForMerge(tree, existing)
     // 解析 id → 实际落库 id（'f'+序号 新建后登记；数字 id 原样）
     const idMap: Record<string, number> = {}
-    // tree.folders 父先于子（</H3> 不弹栈、</DL> 仅 break），顺序处理即可
+    // 父目录先于子目录出现，新建后立即登记其数据库 ID。
     for (let i = 0; i < tree.folders.length; i++) {
       const pf = tree.folders[i]
       const parentId = this.resolveParsedParentId(pf.parent, idMap)
       const rec = new BookmarkFolderRec()
       if (isIntegerString(pf.id)) {
         rec.id = Number(pf.id)
-      } else {
-        // 新目录：addBookmarkFolder 返回 rowId（INTEGER PRIMARY KEY 即 id）
-        rec.id = await db.addBookmarkFolder(pf.title, parentId)
       }
       rec.title = pf.title
       rec.parentId = parentId
       rec.ordering = pf.ordering
       rec.created = pf.created * 1000
-      await db.replaceBookmarkFolderById(rec)
-      idMap[pf.id] = rec.id
+      rec.updatedAt = pf.updatedAt * 1000
+      idMap[pf.id] = await db.replaceBookmarkFolderById(rec)
     }
     for (let i = 0; i < tree.bookmarks.length; i++) {
       const pb = tree.bookmarks[i]

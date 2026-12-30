@@ -1,4 +1,4 @@
-// 定制菜单页（定制菜单 Fragment）
+// 定制菜单页
 // 结构：单个 5 列 Grid，扁平列表 =
 //   [提示行「按住并拖动即可重新排列条目」] + 当前菜单条目 + [提示行「按住并拖动或点击来添加条目」] + 可添加条目
 // 拖拽：仅菜单条目可拖；点击：菜单区点击=移到池区首位，
@@ -16,9 +16,9 @@ import { AppSettings } from '../common/Settings'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { AppBar, AppBarHeader } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
-import { menuKeyToNumericId } from '../common/MenuItems'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
-import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN, isMenuId, menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
+import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN, isMenuId, menuKeyToNumericId,
+  menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
@@ -38,6 +38,10 @@ const CELL_HEIGHT: number = 76
 
 // 注意：此处为 250ms + accelerate_decelerate，不是 220ms + EaseOut。
 const MENU_MOVE_DURATION: number = 250
+
+function compareMenuIds(a: string, b: string): number {
+  return menuKeyToNumericId(a) - menuKeyToNumericId(b)
+}
 
 class FlatMenuItem {
   kind: string
@@ -77,13 +81,11 @@ export struct SettingsMenuPage {
     await this.persistNow()
   }
 
-  // displayedmenus 顺序构建当前菜单区；hiddenmenus 构建池区；
-  // c() 集合里未出现在两表中的 id（新版新增条目）按升序补进池区尾部。
+  // 显示列表优先，保留可添加条目的排序，未记录的条目按编号追加。
   private loadFromSettings(): void {
     const active: string[] = []
     const pool: string[] = []
     const seen: Set<string> = new Set<string>()
-    // t0(): menuOrder 中的 id 进当前菜单区
     for (let i = 0; i < this.settings.menuOrder.length; i++) {
       const id = this.settings.menuOrder[i]
       if (isMenuId(id) && !seen.has(id)) {
@@ -91,7 +93,10 @@ export struct SettingsMenuPage {
         active.push(id)
       }
     }
-    // F2(): menuHidden 中的 id 进池区（保持用户排序）
+    if (!seen.has('settings')) {
+      seen.add('settings')
+      active.push('settings')
+    }
     for (let i = 0; i < this.settings.menuHidden.length; i++) {
       const id = this.settings.menuHidden[i]
       if (isMenuId(id) && !seen.has(id)) {
@@ -99,28 +104,8 @@ export struct SettingsMenuPage {
         pool.push(id)
       }
     }
-    // c() 集合剩余（从未写入 order/hidden 的新条目）：排序后补进池区
-    for (let i = 0; i < MENU_DEFAULT_ORDER.length; i++) {
-      const id = MENU_DEFAULT_ORDER[i]
-      if (!seen.has(id)) {
-        seen.add(id)
-        pool.push(id)
-      }
-    }
-    // 设置(id10)必须留在当前菜单区
-    if (active.indexOf('settings') < 0) {
-      active.push('settings')
-    }
-    const flat: FlatMenuItem[] = [new FlatMenuItem(KIND_SEPARATOR_TOP, '')]
-    for (let i = 0; i < active.length; i++) {
-      flat.push(new FlatMenuItem(KIND_ACTIVE, active[i]))
-    }
-    flat.push(new FlatMenuItem(KIND_SEPARATOR_BOTTOM, ''))
-    for (let i = 0; i < pool.length; i++) {
-      flat.push(new FlatMenuItem(KIND_POOL, pool[i]))
-    }
-    this.items = flat
-    this.refreshSeparatorIndex()
+    const missing = MENU_DEFAULT_ORDER.filter((id: string): boolean => !seen.has(id))
+    this.rebuildItems(active, pool.concat(missing.sort(compareMenuIds)))
   }
 
   private separatorIndexes(): number[] {
@@ -141,7 +126,7 @@ export struct SettingsMenuPage {
   }
 
   // active 移除后插入 pool 首位；pool 移除后追加 active，随后重建列表。
-  // 设置(id10)不可移出菜单区（g3 里 b()==10 直接 return）。
+  // 设置不可移出菜单区。
   private onCellClick(item: FlatMenuItem): void {
     if (item.id === 'settings') {
       return
@@ -291,10 +276,7 @@ export struct SettingsMenuPage {
 
   private resetToDefault(): void {
     const defaultOrder = MENU_INITIAL_DISPLAYED.slice()
-    const defaultHidden = MENU_INITIAL_HIDDEN.slice()
-    this.settings.menuOrder = defaultOrder
-    this.settings.menuHidden = defaultHidden
-    this.settings.menuOrderInitialized = true
+    const defaultHidden = MENU_INITIAL_HIDDEN.slice().sort(compareMenuIds)
     this.settings.setMenuLayout(defaultOrder, defaultHidden).catch((error: Error) => {
       console.error(`reset menu layout failed: ${error.message}`)
     })

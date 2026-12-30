@@ -24,7 +24,7 @@ import { ScanAttempt, ScanOutcome, resolveBookmarkTarget, resolveScanTarget, sca
 import { skipsMediaDetection, skipsAdBlocking } from '../common/SiteRules'
 import { launchLink } from '../common/LinkShare'
 import { scriptPatternMatches } from '../common/ScriptMatch'
-import { isMenuId, MENU_DEFAULT_ORDER, menuIcon, menuLabel, menuSkinIconName,
+import { isMenuId, menuIcon, menuLabel, menuSkinIconName,
   menuStateIcon, menuStateLabel, menuStateSkinIconName } from '../common/MenuItems'
 import { CustomUaEntry, UA_TABLE, UaDef, uaByKey } from '../common/UaTable'
 import { UiaIcon } from './UiaIcon'
@@ -376,22 +376,13 @@ export struct MenuSheet {
     })
   }
 
-  // 菜单条目顺序：定制菜单页写入的 settings.menuOrder 为主序，
-  // 旧数据/新增条目按 MENU_DEFAULT_ORDER 补齐；隐藏条目（menuHidden）不渲染
+  // 主菜单只使用显示列表。未列出的条目由定制菜单页补入可添加区域。
   private mainItemIds(): string[] {
     const ids: string[] = []
     for (const id of this.settings.menuOrder) {
-      if (isMenuId(id) && !this.hidden(id) && ids.indexOf(id) < 0) {
+      if (isMenuId(id) && ids.indexOf(id) < 0) {
         ids.push(id)
       }
-    }
-    for (const id of MENU_DEFAULT_ORDER) {
-      if (ids.indexOf(id) < 0 && !this.hidden(id)) {
-        ids.push(id)
-      }
-    }
-    if (ids.length === 0) {
-      return MENU_DEFAULT_ORDER.slice()
     }
     return ids
   }
@@ -2944,10 +2935,6 @@ export struct MenuSheet {
       console.error('refresh after pc mode toggle failed')
     }
     this.onClose()
-  }
-
-  private hidden(id: string): boolean {
-    return this.settings.menuHidden.indexOf(id) >= 0
   }
 
   private homePageGuard(): void {

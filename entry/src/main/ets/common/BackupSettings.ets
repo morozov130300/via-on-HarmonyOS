@@ -1,14 +1,14 @@
 import { RuleCache } from './RuleCache'
-import { AppSettings, CustomEngineRec } from './Settings'
-import { SiteSetting, UserScriptRec, RuleSubEntry, parseUserScriptMeta } from './Types'
+import { AppSettings, CustomEngineRec, applyOrientationSetting } from './Settings'
+import { SiteSetting, UserScriptRec, RuleSubEntry, parseUserScriptMeta, parseJsonArray } from './Types'
 import { CustomUaEntry } from './UaTable'
 import { engineIdFromKey, builtinKeyById } from './SearchEngines'
 import { BackupCrypto } from './BackupCrypto'
-import { MENU_DEFAULT_ORDER, menuKeysToIdCsv, menuIdCsvToKeys } from './MenuItems'
+import { menuKeysToIdCsv, menuIdCsvToKeys } from './MenuItems'
 import { encodeSyncScript, decodeSyncScript } from './SyncScriptCodec'
-import { CTX_SETTINGS_ID_OF } from '../components/ContextMenuPopup'
-import { scriptIdOf, loadScriptMeta } from './ScriptResources'
-import { fetchScriptText } from './ScriptUpdater'
+import { scriptIdOf, loadScriptMeta, prefetchScriptResources } from './ScriptResources'
+import { DAY_MS, fetchScriptText } from './ScriptUpdater'
+import { hex6 } from './ColorHex'
 
 // 导出时搜索引擎/UA 状态（settings 行与 ZIP 导出共用同一数据源）
 export interface SettingsExportState {
@@ -19,28 +19,10 @@ export interface SettingsExportState {
   skipUaRecordIdx: number
 }
 
-// settings.txt 导出
-// 行序：meta → settings → settingsData → siteConf → script → filters
-// 每行格式 {"<type>":{...}}\n
-//
-// 安卓端导出依据（已亲自核实）：
-// - 行序与各生成器（meta/settings/settingsData/siteConf/script/filters）
-// - settings 白名单导出/导入（boolean 白名单 [nightcss]；String 15 键；int 41 键；long 2 键）
-// - settingsData 序列化：id/title/content/note/flag/type/
-//   lastUpdatedAt/createdAt，putOpt 跳过 null
-// - type1 且 uachoice==id 的当前 UA 记录跳过；type2 且 search2==id 的
-//   当前引擎记录加 "selected":true
-// - siteConf 序列化：uastring?/uachoice?/enabled?/textsize?/flags
-// - 位集写法：S(1) 启用、Z(2) JS、X(4) 图像、M(16) 广告拦截
-// - 预设 UA id：0 默认 / -1..-8
-// - searchtoolbardisabled 默认 "-1,-10"、appflag 默认含 1024
-// - webflag 位布局（默认 96495261）、appflag（默认 1250）、
-//   webflag2 仅 bit0 = 自定义 UA 兼容规整
-// - filters 行遍历全部订阅（url 恒写、title?/enabled? 仅非空/true，
-//   规则文件存在时 path/size/lastUpdated 并打包文件；path = "filters-" + name 前缀
-//   + url 小写 md5hex + ".txt"）；custom 仅打包 filters-custom.txt 文件不写行
-// - data-for-older-versions 七键与订阅行：
-//   title/url/homepage/license/filePath/enabled?/size?
+const DENY_BITS: number[] = [64, 256, 65536, 8192, 2048]
+const ASK_BITS: number[] = [128, 512, 32768, 16384, 4096]
+
+// settings.txt 每行是按类型包装的 JSON，附件以压缩包中的文件名引用。
 export class BackupSettings {
   // 预设 UA id 表（键为本工程 uaKey）
   private static readonly UA_PRESET_CHOICE: Record<string, number> = {
@@ -133,20 +115,23 @@ export class BackupSettings {
     return state
   }
 
-  // settings 行对象（settings 行与 ZIP 导出同源复用）
-  static buildSettingsRecord(s: AppSettings, state: SettingsExportState): Record<string, Object> {
-    // webflag（默认 96495261）：
-    // bit0 菜单快捷开关 / bit8 JavaScript / bit16 显示图像 / bit128 不跟踪 /
-    // bit524288 强制缩放 / bit2048 电脑模式 / bit4096 允许调试网页 / bit65536 不出售 /
-    // bit8192 允许 Cookies / bit16384 允许第三方 Cookies /
-    // bit268435456 广告拦截总开关（置反）/ bit536870912 禁用 WebRTC
-    let webflag = 96495261
-    // bit0 是另一开关，不由本工程设置驱动；
-    // 广告拦截只由 bit268435456 表达（置反语义）。
-    webflag = BackupSettings.bit(webflag, 268435456, !s.adBlockOn)
+  private static webFlags(s: AppSettings): number {
+    let webflag = 96495257
+    webflag = BackupSettings.bit(webflag, 1, s.adBlockOn)
+    webflag = BackupSettings.bit(webflag, 268435456, !s.scriptEnabled)
+    webflag = BackupSettings.bit(webflag, 2, s.geoAskFirst)
     webflag = BackupSettings.bit(webflag, 8, s.jsEnabled)
     webflag = BackupSettings.bit(webflag, 16, !s.noImage)
-    webflag = BackupSettings.bit(webflag, 32, false)
+    webflag = BackupSettings.bit(webflag, 32, s.wifiOnlyImages)
+    webflag = BackupSettings.bit(webflag, 512, s.backReloadEnabled)
+    webflag = BackupSettings.bit(webflag, 32768, s.popupAskFirst)
+    webflag = BackupSettings.bit(webflag, 8388608, s.cameraAskFirst)
+    webflag = BackupSettings.bit(webflag, 16777216, s.micAskFirst)
+    webflag = BackupSettings.bit(webflag, 134217728, s.redirectAskFirst)
+    webflag = BackupSettings.bit(webflag, 131072, s.clipboardState === 2)
+    webflag = BackupSettings.bit(webflag, 262144, s.clipboardState === 3)
+    webflag = BackupSettings.bit(webflag, 33554432, s.openAppState === 2)
+    webflag = BackupSettings.bit(webflag, 67108864, s.openAppState === 3)
     webflag = BackupSettings.bit(webflag, 128, s.doNotTrack)
     webflag = BackupSettings.bit(webflag, 2048, s.desktopAllSites !== 0)
     webflag = BackupSettings.bit(webflag, 4096, s.allowDebugWeb)
@@ -154,17 +139,42 @@ export class BackupSettings {
     webflag = BackupSettings.bit(webflag, 16384, !s.cookiesBlockThirdParty)
     webflag = BackupSettings.bit(webflag, 524288, s.forceZoom)
     webflag = BackupSettings.bit(webflag, 65536, s.doNotSell)
-    webflag = BackupSettings.bit(webflag, 536870912, s.disableWebRtc)
+    return BackupSettings.bit(webflag, 536870912, s.disableWebRtc)
+  }
 
-    // 操作栏配色和独立标签栏分别占用 2、256。
+  private static appFlags(s: AppSettings): number {
     let appflag = 1250
+    appflag = BackupSettings.bit(appflag, 1, s.fullScreen)
+    appflag = BackupSettings.bit(appflag, 64, s.adBlockBuiltin)
+    appflag = BackupSettings.bit(appflag, 128, s.videoGesture)
     appflag = BackupSettings.bit(appflag, 2, s.toolbarColorAdapt)
     appflag = BackupSettings.bit(appflag, 256, s.tabBarEnabled)
+    appflag = BackupSettings.bit(appflag, 512, s.undoCloseToast)
+    appflag = BackupSettings.bit(appflag, 8192, s.readerConfirm)
+    appflag = BackupSettings.bit(appflag, 32768, !s.searchToolbarEnabled)
     appflag = BackupSettings.bit(appflag, 4, s.autoSniffButton)
     appflag = BackupSettings.bit(appflag, 262144, s.disableCustomTabs)
     appflag = BackupSettings.bit(appflag, 32, s.swipeSwitchTab)
-    appflag = BackupSettings.bit(appflag, 8, s.volumePageFlip)
+    return BackupSettings.bit(appflag, 8, s.volumePageFlip)
+  }
 
+  // 部分备份只共享掩码内的位，其余位保留同一条记录或本机的设置。
+  private static mergeSharedFlags(st: Record<string, Object>, s: AppSettings): void {
+    if (typeof st['sharedWebFlags'] === 'number') {
+      const base = BackupSettings.getNumber(st, 'webflag', BackupSettings.webFlags(s))
+      st['webflag'] = (base & ~25208955) | ((st['sharedWebFlags'] as number) & 25208955)
+    }
+    if (typeof st['sharedAppFlags'] === 'number') {
+      const base = BackupSettings.getNumber(st, 'appflag', BackupSettings.appFlags(s))
+      st['appflag'] = (base & ~42082) | ((st['sharedAppFlags'] as number) & 42082)
+    }
+    if (typeof st['sharedSuggestions'] === 'number') {
+      const base = BackupSettings.getNumber(st, 'searchsuggestion', s.searchSuggestion)
+      st['searchsuggestion'] = (base & ~63) | ((st['sharedSuggestions'] as number) & 63)
+    }
+  }
+
+  static buildSettingsRecord(s: AppSettings, state: SettingsExportState): Record<string, Object> {
     const st: Record<string, Object> = {}
     // boolean 白名单（[nightcss]）
     st['nightcss'] = s.nightCss
@@ -205,7 +215,7 @@ export class BackupSettings {
     }
     // 主页 logo 内容，pref 存 Base64(trim(内容))，
     // 仅 pref 存在才导；按当前 homeLogoType（=logochioce 0默认/1图片/2文字/3HTML/4无）取内容：
-    // 图片=e9/u.b3 "<img class=\"smaller\" src=\"...\" />"、无=d3 case4 "<br>"
+    // 图片使用 img 标签，无 Logo 时使用 <br>。
     let taghomeContent = ''
     if (s.homeLogoType === 1 && s.homeLogoImage !== '') {
       taghomeContent = `<img class="smaller" src="${s.homeLogoImage}" />`
@@ -236,22 +246,13 @@ export class BackupSettings {
     if (s.dlManager !== '' && s.dlManager !== 'builtin') {
       st['dlmanager'] = s.dlManager
     }
-    // 逗号数字串；
-    // 与默认顺序一致时不导（pref 仅定制后存在）
-    const orderCsv = menuKeysToIdCsv(s.menuOrder)
-    const defaultCsv = menuKeysToIdCsv(MENU_DEFAULT_ORDER)
-    if (orderCsv !== '' && orderCsv !== defaultCsv) {
-      st['displayedmenus'] = orderCsv
+    // 两份列表独立保存。已设置的空列表也要导出，缺失时保留接收端的设置。
+    if (s.menuOrderInitialized) {
+      st['displayedmenus'] = menuKeysToIdCsv(s.menuOrder)
     }
-    if (s.menuHidden.length > 0) {
+    if (s.menuHiddenInitialized) {
       st['hiddenmenus'] = menuKeysToIdCsv(s.menuHidden)
     }
-    st['hiddenctxmenus'] = s.longPressHidden.map((key: string): string => {
-      if (/^-10[0-9]$|^-110$/.test(key)) {
-        return key
-      }
-      return Object.keys(CTX_SETTINGS_ID_OF).find((id: string): boolean => CTX_SETTINGS_ID_OF[Number(id)] === key) ?? ''
-    }).filter((id: string): boolean => id !== '').join(',')
     // int 白名单（仅导出有对应值的键）
     st['search2'] = state.search2
     st['textsize'] = s.textZoom
@@ -271,11 +272,8 @@ export class BackupSettings {
     st['nightfilter'] = s.nightFilter
     st['readertextsize'] = s.readerFontSize
     st['readerthemecolor'] = s.readerTheme
-    // int 0/1；本工程 fullScreen bool，
-    // 默认（false=0）不导，「pref 未设置即默认」
-    if (s.fullScreen) {
-      st['fullscreenmode'] = 1
-    }
+    st['fullscreenmode'] = s.toolbarAutoHide
+    st['disabledvideogestures'] = (~s.videoGestureFlags) & 15
     // 1..4 直传（默认 1=跟随系统）
     if (s.orientation !== 1) {
       st['screenOrientation'] = s.orientation
@@ -292,17 +290,10 @@ export class BackupSettings {
     if (s.labFlag !== 0) {
       st['labflag'] = s.labFlag
     }
-    // 仅 pref 存在才导（默认 0）；
-    // 本工程书签页功能未实施，默认值不导
-    if (s.bookmarksviewmode !== 0) {
-      st['bookmarksviewmode'] = s.bookmarksviewmode
-    }
-    if (s.bookmarksorder !== 0) {
-      st['bookmarksorder'] = s.bookmarksorder
-    }
+    st['bookmarksviewmode'] = s.bookmarksviewmode
+    st['bookmarksorder'] = s.bookmarksorder
     // 主页收藏设计打包 int（默认 1638446）——
     // 宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 / 隐藏图标 bit21 / 无彩色 bit22；
-    // 安卓端首启即写四键 → pref 恒存在 → 恒导出；
     // 鸿蒙 homeFavIconStyle 1=文字（隐藏图标→bit21）、homeFavShadow 1=透明（无彩色→bit22）
     st['favinfo'] = (s.homeFavWidth & 127)
       | ((s.homeFavHeight & 127) << 7)
@@ -326,19 +317,12 @@ export class BackupSettings {
       | ((s.homePillStrokeOpacity & 127) << 14)
       | ((s.homePillStrokeWidth & 7) << 21)
       | (s.homePillStyle === 1 ? 16777216 : 0)
-    // 主页高级设计打包 int（默认 0）——
-    // 模糊 bit0 / 隐藏搜索区 bit1 / 背景不透明度 bits2-8；
-    // 鸿蒙 homeAdvEffect 0透明/1模糊 → bit0、homeAdvArea 0展示/1隐藏 → bit1；
-    // bits2-8 恒 0（无消费方），对齐写 0
     st['custominfo'] = (s.homeAdvEffect === 1 ? 1 : 0)
       | (s.homeAdvArea === 1 ? 2 : 0)
-    // 界面布局 0传统/1工具栏在上/2工具栏在下/3双行（默认 -1 自动）；
-    // -1 自动与 4 平板强制鸿蒙无对应，
-    // 非默认不导（鸿蒙 appLayout 0-3 同序，默认 0=传统）
-    if (s.appLayout !== 0) {
-      st['appui2'] = s.appLayout
-    }
-    // 地址栏内容 0标题/1地址/2域名（默认 0）；
+      | ((s.homeBgOpacity & 127) << 2)
+      | (s.homeSearchPosition === 1 ? 512 : 0)
+    // 0 是明确选择的传统布局，合并时必须能覆盖已有的其他布局。
+    st['appui2'] = s.appLayout
     // 鸿蒙 addressBarContent 0-2 同序，默认不导
     if (s.addressBarContent !== 0) {
       st['urlbox'] = s.addressBarContent
@@ -369,36 +353,18 @@ export class BackupSettings {
     if (s.urlbarcolor !== -1) {
       st['urlbarcolor'] = s.urlbarcolor
     }
-    // 偏好迁移版本 int（非应用版本号），
-    // 迁移链最高版本 = 14，安卓端导出恒为 14，
-    // 对齐写 14；导入忽略（本工程无偏好迁移系统）
-    st['version'] = 14
-    st['webflag'] = webflag
+    st['version'] = 15
+    st['webflag'] = BackupSettings.webFlags(s)
     st['webflag2'] = s.simplifyUa ? 1 : 0
-    st['appflag'] = appflag
-    // long 白名单：updater_filter_subscriptions = 最近一次订阅规则更新时间戳；
-    // 本工程取各订阅 lastUpdate 最大值。updater_scripts = 最近一次脚本自动更新时间戳，
-    // 本工程对应 Settings.lastScriptUpdate（Settings.ets:238，由 markScriptsUpdated() 写入，
-    // ScriptUpdater.ets:91 对等）——真实存在，必须导出以保证
-    // 安卓端 ↔ 鸿蒙端自动更新节流互认（拍板要求 settings.txt 真互通）。
-    let lastFilterUpdate = 0
-    for (let i = 0; i < s.ruleSubscriptions.length; i++) {
-      if (s.ruleSubscriptions[i].lastUpdate > lastFilterUpdate) {
-        lastFilterUpdate = s.ruleSubscriptions[i].lastUpdate
-      }
-    }
-    if (lastFilterUpdate > 0) {
-      st['updater_filter_subscriptions'] = lastFilterUpdate
-    }
-    // long 白名单第 2 项：updater_scripts（脚本自动更新最近时间戳）
-    if (s.lastScriptUpdate > 0) {
-      st['updater_scripts'] = s.lastScriptUpdate
-    }
+    st['appflag'] = BackupSettings.appFlags(s)
+    // 自动更新间隔以毫秒保存，0 表示关闭。
+    st['updater_filter_subscriptions'] = s.ruleAutoUpdate * DAY_MS
+    st['updater_scripts'] = s.scriptAutoUpdate * DAY_MS
     return st
   }
 
   // settingsData 记录（putOpt 跳过 null；时间戳 = Date.now()）
-  // mode 0 = settings.txt（跳过当前 UA 记录、当前引擎 selected）
+  // mode 0 = settings.txt，选中的 UA 和搜索引擎带 selected 标记。
   // mode 1 = data-for-older-versions kvdata（type1 id==uachoice 跳过、
   // type2 id==uachoice 加 selected，基准同为 uachoice）
   static settingsDataRecords(s: AppSettings, state: SettingsExportState, mode: number,
@@ -406,8 +372,7 @@ export class BackupSettings {
     const records: Record<string, Object>[] = []
     const now = Date.now()
     for (let i = 0; i < s.customUaList.length; i++) {
-      const skip = mode === 0 ? i === state.skipUaRecordIdx : (i + 1) === state.uachoice
-      if (skip && !forSync) {
+      if (mode === 1 && i + 1 === state.uachoice) {
         continue
       }
       const entry: CustomUaEntry = s.customUaList[i]
@@ -420,7 +385,8 @@ export class BackupSettings {
       if (!forSync) {
         rec['lastUpdatedAt'] = now
         rec['createdAt'] = now
-      } else if (i === state.skipUaRecordIdx) {
+      }
+      if (mode === 0 && i === state.skipUaRecordIdx) {
         rec['selected'] = true
       }
       records.push(rec)
@@ -464,21 +430,14 @@ export class BackupSettings {
     }
     let enabled = 0
     let flags = 0
-    // S(1)：启用总开关（ba/b.S）
     enabled = BackupSettings.bit(enabled, 1, site.enabled)
     flags = BackupSettings.bit(flags, 1, site.enabled)
-    // Z(2)：JavaScript
-    const jsOn = site.javaScriptMode !== 0 ? site.javaScriptMode === 1 : site.javaScript
-    enabled = BackupSettings.bit(enabled, 2, jsOn)
-    flags = BackupSettings.bit(flags, 2, jsOn)
-    // X(4)：图像
-    const imgOn = site.imageMode !== 0 ? site.imageMode === 1 : !site.noImage
-    enabled = BackupSettings.bit(enabled, 4, imgOn)
-    flags = BackupSettings.bit(flags, 4, imgOn)
-    // M(16)：广告拦截（allowAds=true 表示站点放行 → 清位）
-    const blockAds = site.adBlockMode !== 0 ? site.adBlockMode === 1 : !site.allowAds
-    enabled = BackupSettings.bit(enabled, 16, blockAds)
-    flags = BackupSettings.bit(flags, 16, blockAds)
+    enabled = BackupSettings.bit(enabled, 2, site.javaScriptMode !== 0)
+    flags = BackupSettings.bit(flags, 2, site.javaScriptMode === 1)
+    enabled = BackupSettings.bit(enabled, 4, site.imageMode !== 0)
+    flags = BackupSettings.bit(flags, 4, site.imageMode === 1)
+    enabled = BackupSettings.bit(enabled, 16, site.adBlockMode !== 0)
+    flags = BackupSettings.bit(flags, 16, site.adBlockMode === 1)
     // R(8)：电脑模式（ba/b bit8）
     if (site.desktopMode !== 0) {
       enabled = BackupSettings.bit(enabled, 8, true)
@@ -499,27 +458,15 @@ export class BackupSettings {
       enabled = BackupSettings.bit(enabled, 1024, true)
       flags = BackupSettings.bit(flags, 1024, site.redirectMode !== 1)
     }
-    // N(24576/16384/8192)：剪贴板三态（ba/b.N）
-    const clip = BackupSettings.clipboardBits(site.clipboardMode)
-    enabled = BackupSettings.bit(enabled, clip[0], true)
-    enabled = enabled & ~clip[1]
-    flags = BackupSettings.bit(flags, clip[2], true)
-    flags = flags & ~clip[3]
-    // O(192/128/64)：打开应用三态（ba/b.O）
-    const openApp = BackupSettings.openAppBits(site.openAppMode)
-    enabled = BackupSettings.bit(enabled, openApp[0], true)
-    enabled = enabled & ~openApp[1]
-    flags = BackupSettings.bit(flags, openApp[2], true)
-    flags = flags & ~openApp[3]
-    // 位置/摄像头/麦克风（jb/j2、t、u2）：site=3 优先询问 → 置位；site=1/2 → 清位
-    const askTri: number[] = [site.geoMode, site.cameraMode, site.micMode]
-    const askBitsArr: number[] = [2, 8388608, 16777216]
-    for (let i = 0; i < 3; i++) {
-      if (askTri[i] === 0) {
+    // 权限的拒绝位和询问位独立于 JavaScript、图片等开关。
+    const modes = [site.clipboardMode, site.openAppMode, site.geoMode, site.cameraMode, site.micMode]
+    for (let i = 0; i < modes.length; i++) {
+      if (modes[i] === 0) {
         continue
       }
-      enabled = BackupSettings.bit(enabled, askBitsArr[i], true)
-      flags = BackupSettings.bit(flags, askBitsArr[i], askTri[i] === 3)
+      const bit = modes[i] === 3 ? ASK_BITS[i] : DENY_BITS[i]
+      enabled |= bit
+      flags = BackupSettings.bit(flags, bit, modes[i] !== 1)
     }
     if (enabled !== 0) {
       conf['enabled'] = enabled
@@ -531,47 +478,15 @@ export class BackupSettings {
     return conf
   }
 
-  // 内置 UA key → 负索引（UA_TABLE 顺序即预设 UA 表顺序）
   private static uaIndex(key: string): number {
-    const keys = ['default', 'android_phone', 'android_tablet', 'win_chrome', 'win_ie11',
-      'mac', 'iphone', 'ipad', 'symbian']
-    const idx = keys.indexOf(key)
-    return idx < 0 ? 0 : idx
+    return -(BackupSettings.UA_PRESET_CHOICE[key] ?? 0)
   }
 
-  // 剪贴板三态，U(bit,on,val)=enabled写on/flags写val：
-  //   1 允许 → U(16384,false,false) + U(8192,true,false)
-  //   2 禁止 → U(16384,false,false) + U(8192,true,true)
-  //   3 询问 → U(16384,true,true) + U(8192,false,false)
-  // 返回 [enabled置位, enabled清位, flags置位, flags清位]
-  private static clipboardBits(mode: number): number[] {
-    if (mode === 1) {
-      return [8192, 16384, 0, 8192 | 16384]
-    }
-    if (mode === 2) {
-      return [8192, 16384, 8192, 16384]
-    }
-    if (mode === 3) {
-      return [16384, 8192, 16384, 8192]
-    }
-    return [0, 24576, 0, 24576]
+  private static presetKey(choice: number): string {
+    return Object.keys(BackupSettings.UA_PRESET_CHOICE).find((key: string): boolean =>
+      BackupSettings.UA_PRESET_CHOICE[key] === choice) ?? 'default'
   }
 
-  // 打开应用三态：位 64 允许 / 128 询问
-  private static openAppBits(mode: number): number[] {
-    if (mode === 1) {
-      return [64, 128, 0, 64 | 128]
-    }
-    if (mode === 2) {
-      return [64, 128, 64, 128]
-    }
-    if (mode === 3) {
-      return [128, 64, 128, 64]
-    }
-    return [0, 192, 0, 192]
-  }
-
-  // 全站 siteConf map（host → siteConf 记录）
   static siteConfMap(s: AppSettings): Record<string, Object> {
     const map: Record<string, Object> = {}
     for (let i = 0; i < s.siteSettings.length; i++) {
@@ -584,16 +499,15 @@ export class BackupSettings {
     return map
   }
 
-  // 订阅预览和备份共用同一份规则缓存。
-
   // 导出 settings.txt 全部内容；writeText 用于落盘附带文件
   // （script-*.txt 脚本代码、filters-*.txt 订阅规则、filters-custom.txt 自定义规则，
   // 与 settings.txt 平铺同目录）
   static async buildSettingsTxt(s: AppSettings, context: Context,
-    writeText: (name: string, content: string) => void, forSync: boolean = false): Promise<string> {
+    writeText: (name: string, content: string) => void, forSync: boolean = false,
+    exportImage?: (path: string, logo: boolean) => string): Promise<string> {
     let out = ''
 
-    // ---- meta（m9/l.e）----
+    // 数据版本
     const meta: Record<string, Object> = {}
     meta['dataVersion'] = 1
     meta['appVersion'] = 20261222
@@ -619,6 +533,18 @@ export class BackupSettings {
       st['searchtoolbarorder'] = s.searchToolbarOrder
       st['searchtoolbardisabled'] = s.searchToolbarDisabled
       st['searchshortcuts'] = s.searchshortcuts
+    }
+    if (!forSync && exportImage !== undefined) {
+      const background = exportImage(s.homeBgImage, false)
+      if (background !== '') {
+        st['backgroundPath'] = background
+      }
+      if (s.homeLogoType === 1) {
+        const logo = exportImage(s.homeLogoImage, true)
+        if (logo !== '') {
+          st['logoPath'] = logo
+        }
+      }
     }
     out += BackupSettings.line('settings', st)
 
@@ -653,6 +579,9 @@ export class BackupSettings {
       }
       const rec: Record<string, Object> = {}
       rec['scriptId'] = scriptIdOf(script)
+      if (script.userOverrides !== '') {
+        rec['userOverrides'] = script.userOverrides
+      }
       if (script.downloadUrl !== '') {
         rec['url'] = script.downloadUrl
       }
@@ -665,14 +594,14 @@ export class BackupSettings {
       if (forSync) {
         if (script.downloadUrl === '') {
           rec['code'] = await encodeSyncScript(script.code)
-          const updatedAt = loadScriptMeta(script.id)?.lastUpdatedAt ?? 0
+          const updatedAt = Math.max(script.lastUpdatedAt, loadScriptMeta(script.id)?.lastUpdatedAt ?? 0)
           if (updatedAt > 0) {
             rec['lastUpdated'] = updatedAt
           }
         }
       } else {
         rec['path'] = fileName
-        rec['lastUpdated'] = Date.now()
+        rec['lastUpdated'] = Math.max(script.lastUpdatedAt, loadScriptMeta(script.id)?.lastUpdatedAt ?? 0) || Date.now()
       }
       out += BackupSettings.line('script', rec)
     }
@@ -804,16 +733,6 @@ export class BackupSettings {
     }
   }
 
-  // enabledFlags(bit) 置位时读 flags(bit)，否则取默认
-  private static siteBit(enabled: number, flags: number, bit: number, def: boolean): boolean {
-    return (enabled & bit) !== 0 ? (flags & bit) !== 0 : def
-  }
-
-  // 位存在于 enabledFlags 才取 flags 值，否则用默认
-  private static siteBitRaw(enabled: number, flags: number, bit: number): boolean {
-    return (enabled & bit) !== 0 && (flags & bit) !== 0
-  }
-
   // 三态位 → 0 跟随 / 1 置位 / 2 清位
   private static siteTri(enabled: number, flags: number, bit: number): number {
     if ((enabled & bit) === 0) {
@@ -822,32 +741,25 @@ export class BackupSettings {
     return (flags & bit) !== 0 ? 1 : 2
   }
 
-  // 剪贴板/打开应用三态反解：bitAsk 置位 → 3 优先询问；bitAllow 置位 → 2；
-  // bitAllow 清位但位存在 → 1；都无 → 0 跟随
-  private static clipTri(enabled: number, flags: number, bitAllow: number, bitAsk: number): number {
-    if ((enabled & bitAsk) !== 0) {
-      return (flags & bitAsk) !== 0 ? 3 : 0
+  private static decodeText(value: string): string | null {
+    if (value === '') {
+      return ''
     }
-    if ((enabled & bitAllow) !== 0) {
-      return (flags & bitAllow) !== 0 ? 2 : 1
+    try {
+      return BackupCrypto.utf8Decode(BackupCrypto.base64Decode(value)).trim()
+    } catch (error) {
+      console.error('Invalid encoded backup text')
+      return null
     }
-    return 0
-  }
-
-  // 位置/摄像头/麦克风：位存在 → flags 置位 3（优先询问）/ 清位 2（已禁止）；无位 → 0
-  private static askTri(enabled: number, flags: number, bit: number): number {
-    if ((enabled & bit) === 0) {
-      return 0
-    }
-    return (flags & bit) !== 0 ? 3 : 2
   }
 
   // 导入 settings.txt；readFile 读取 ZIP 内附属文件（script-*.txt / filters-*.txt /
   // filters-custom.txt）
   static async applySettingsTxt(txt: string, readFile: (name: string) => string | null,
-    s: AppSettings, context: Context, forSync: boolean = false, expectedRevision: number = -1,
-    receiptKey: string = '', operationId: string = ''): Promise<number> {
-    const settingsLines: Record<string, Object>[] = []
+    s: AppSettings, context?: Context, forSync: boolean = false, expectedRevision: number = -1,
+    receiptKey: string = '', operationId: string = '',
+    restoreImage?: (name: string, logo: boolean) => Promise<string>): Promise<number> {
+    const settings: Record<string, Object> = {}
     const settingsData: Record<string, Object>[] = []
     const siteConfLines: Record<string, Object>[] = []
     const scriptLines: Record<string, Object>[] = []
@@ -866,12 +778,18 @@ export class BackupSettings {
         }
         const type = keys[0]
         const inner = parsed[type]
-        if (typeof inner !== 'object' || inner === null) {
+        if (typeof inner !== 'object' || inner === null || Array.isArray(inner)) {
           continue
         }
         const obj = inner as Record<string, Object>
         if (type === 'settings') {
-          settingsLines.push(obj)
+          for (const key of Object.keys(obj)) {
+            const value = obj[key]
+            if (value !== null && (typeof value === 'string' || typeof value === 'boolean' ||
+              (typeof value === 'number' && Number.isSafeInteger(value)))) {
+              settings[key] = value
+            }
+          }
         } else if (type === 'settingsData') {
           settingsData.push(obj)
         } else if (type === 'siteConf') {
@@ -885,39 +803,47 @@ export class BackupSettings {
         console.error(`settings.txt line parse failed: ${(error as Error).message}`)
       }
     }
-    if (settingsLines.length === 0 && settingsData.length === 0 && siteConfLines.length === 0
-      && scriptLines.length === 0 && filterLines.length === 0) {
+    const customFilters = readFile('filters-custom.txt')
+    const st = Object.keys(settings).length > 0 ? settings : null
+    if (st === null && settingsData.length === 0 && siteConfLines.length === 0 &&
+      scriptLines.length === 0 && filterLines.length === 0 && !customFilters) {
+      if (!forSync) {
+        throw new Error('No readable settings in backup')
+      }
       return -1
     }
-
-    // 最终写入通道：内部键名 kv → applyBackupKv（四组白名单回写）
     const kv: Record<string, Object> = {}
-    const st = settingsLines.length > 0 ? settingsLines[0] : null
 
     // ---- settings 行 ----
     if (st !== null) {
+      BackupSettings.mergeSharedFlags(st, s)
       if (typeof st['nightcss'] === 'boolean') {
         kv['nightCss'] = st['nightcss']
       }
       const home = BackupSettings.getString(st, 'home', '')
-      if (home !== '') {
+      if (typeof st['home'] === 'string') {
         if (home === 'about:blank') {
           kv['homepageMode'] = 2
         } else if (home === 'about:bookmarks') {
           kv['homepageMode'] = 3
-        } else if (home !== 'about:home') {
+        } else if (home === '' || home === 'about:home') {
+          kv['homepageMode'] = 0
+        } else {
           kv['homepageMode'] = 1
           kv['homeUrl'] = home
         }
       }
       const language = BackupSettings.getString(st, 'language', '')
-      if (language === 'zh-CN') {
+      if (language === 'zh-CN' || language === 'zh-Hans' || language === 'zh') {
         kv['appLanguage'] = 1
-      } else if (language === 'en-US') {
+      } else if (language === 'en-US' || language === 'en') {
         kv['appLanguage'] = 2
+      } else if (st['language'] === '' || language === 'default') {
+        kv['appLanguage'] = 0
       }
       if (typeof st['textsize'] === 'number') {
-        kv['textZoom'] = st['textsize'] as number
+        const size = st['textsize'] as number
+        kv['textZoom'] = size > 5 ? size : [100, 130, 115, 100, 85, 70][Math.max(0, size)]
       }
       if (typeof st['searchsuggestion'] === 'number') {
         kv['searchsuggestion'] = st['searchsuggestion'] as number
@@ -944,10 +870,16 @@ export class BackupSettings {
           kv[intKeys[androidKey]] = v
         }
       }
-      // ---- int 白名单中本工程有等价设置、需类型/语义转换的键 ----
-      // fullscreenmode（默认 0）：int 0/1 → 本工程 fullScreen bool
-      if (typeof st['fullscreenmode'] === 'number') {
-        kv['fullScreen'] = (st['fullscreenmode'] as number) !== 0
+      // 旧备份曾将全屏布尔值写到自动隐藏字段。
+      const legacy = st['version'] === 14 && typeof st['webflag2'] === 'number'
+      const hide = BackupSettings.getNumber(st, 'fullscreenmode', -1)
+      if (legacy && hide >= 0) {
+        kv['fullScreen'] = hide !== 0
+      } else if (hide >= 0 && hide <= 2) {
+        kv['toolbarAutoHide'] = hide
+      }
+      if (typeof st['disabledvideogestures'] === 'number') {
+        kv['videoGestureFlags'] = (~(st['disabledvideogestures'] as number)) & 15
       }
       // screenOrientation（默认 1）：1..4 直传（本工程 orientation 同语义）；
       // 同时写 orientationV2 标记跳过旧枚举迁移
@@ -955,7 +887,7 @@ export class BackupSettings {
         kv['orientation'] = st['screenOrientation'] as number
         kv['orientationV2'] = 1
       }
-      // favinfo（i9/c 位布局）：宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 /
+      // favinfo：宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 /
       // 隐藏图标 bit21 / 无彩色 bit22 → 鸿蒙分散键
       if (typeof st['favinfo'] === 'number') {
         const favinfo = st['favinfo'] as number
@@ -965,7 +897,7 @@ export class BackupSettings {
         kv['homeFavIconStyle'] = (favinfo & 2097152) !== 0 ? 1 : 0
         kv['homeFavShadow'] = (favinfo & 4194304) !== 0 ? 1 : 0
       }
-      // logoinfo2（i9/d 位布局）：宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 /
+      // logoinfo2：宽 bits0-6 / 高 bits7-13 / 圆角 bits14-20 /
       // 字号 bits21-26(6b) / 粗体 bit27 / 斜体 bit28 → 鸿蒙分散键（style 0常规/1粗体/2斜体/3粗斜体）
       if (typeof st['logoinfo2'] === 'number') {
         const logoinfo2 = st['logoinfo2'] as number
@@ -977,7 +909,7 @@ export class BackupSettings {
         const italic = (logoinfo2 & 268435456) !== 0
         kv['homeLogoStyle'] = (bold ? 1 : 0) + (italic ? 2 : 0)
       }
-      // searchinfo（i9/e 位布局）：圆角 bits0-6 / 不透明度 bits7-13 / 描边不透明度 bits14-20 /
+      // searchinfo：圆角 bits0-6 / 不透明度 bits7-13 / 描边不透明度 bits14-20 /
       // 描边宽 bits21-23(3b) / 线条样式 bit24 → 鸿蒙分散键
       if (typeof st['searchinfo'] === 'number') {
         const searchinfo = st['searchinfo'] as number
@@ -987,20 +919,18 @@ export class BackupSettings {
         kv['homePillStrokeWidth'] = (searchinfo >> 21) & 7
         kv['homePillStyle'] = (searchinfo & 16777216) !== 0 ? 1 : 0
       }
-      // custominfo（i9/b 位布局）：模糊 bit0 / 隐藏搜索区 bit1 /
-      // 背景不透明度 bits2-8（无消费方，忽略）→ 鸿蒙分散键
       if (typeof st['custominfo'] === 'number') {
         const custominfo = st['custominfo'] as number
-        kv['homeAdvEffect'] = (custominfo & 1) !== 0 ? 1 : 0
-        kv['homeAdvArea'] = (custominfo & 2) !== 0 ? 1 : 0
-      }
-      // appui2（默认 -1）：0传统/1工具栏在上/2工具栏在下/3双行；
-      // 鸿蒙 appLayout 0-3 同序；-1 自动与 4 平板强制鸿蒙无对应，忽略
-      if (typeof st['appui2'] === 'number') {
-        const appui2 = st['appui2'] as number
-        if (appui2 >= 0 && appui2 <= 3) {
-          kv['appLayout'] = appui2
+        kv['homeAdvEffect'] = custominfo & 1
+        kv['homeAdvArea'] = (custominfo >> 1) & 1
+        if (!legacy) {
+          kv['homeBgOpacity'] = Math.min(100, (custominfo >> 2) & 127)
+          kv['homeSearchPosition'] = (custominfo >> 9) & 1
         }
+      }
+      const layout = st['appui2']
+      if (typeof layout === 'number' && layout >= 0 && layout <= 3) {
+        kv['appLayout'] = layout
       }
       // urlbox（默认 0）：0标题/1地址/2域名；鸿蒙 addressBarContent 同序
       if (typeof st['urlbox'] === 'number') {
@@ -1017,9 +947,7 @@ export class BackupSettings {
           kv['homeLogoType'] = logochioce
         }
       }
-      // videoorientation / cleardata2 / labflag：键名与默认值（0/7/0）一致，直传
-      // bookmarksviewmode / bookmarksorder：键名与默认值（0/0）一致，直传（功能未实施仅存储）
-      // fab 族 / urlbarcolor：键名与默认值（80/12/13/23/1/-1）一致，直传（功能未实施仅存储）
+      // 使用相同键名的整数设置。
       const intDirectKeys: string[] = ['videoorientation', 'cleardata2', 'labflag',
         'bookmarksviewmode', 'bookmarksorder',
         'fab', 'fableftaction', 'fabrightaction', 'fabupaction', 'fabdownaction', 'fabmiddleaction', 'urlbarcolor']
@@ -1029,54 +957,61 @@ export class BackupSettings {
           kv[rawKey] = st[rawKey] as number
         }
       }
-      // csstheme（pref 存 Base64；导入解码+trim）
-      const csstheme = BackupSettings.getString(st, 'csstheme', '')
-      if (csstheme !== '') {
-        kv['customCss'] = BackupCrypto.utf8Decode(BackupCrypto.base64Decode(csstheme)).trim()
-      }
-      // readercustomcss（pref 存 Base64；导入解码）
-      const readercustomcss = BackupSettings.getString(st, 'readercustomcss', '')
-      if (readercustomcss !== '') {
-        kv['readerCustomCss'] = BackupCrypto.utf8Decode(BackupCrypto.base64Decode(readercustomcss)).trim()
-      }
-      // videoplayer / dlmanager：字符串直传（本工程内部键 videoPlayer/dlManager）
-      const videoplayer = BackupSettings.getString(st, 'videoplayer', '')
-      if (videoplayer !== '') {
-        kv['videoPlayer'] = videoplayer
-      }
-      const dlmanager = BackupSettings.getString(st, 'dlmanager', '')
-      if (dlmanager !== '') {
-        kv['dlManager'] = dlmanager
-      }
-      // displayedmenus / hiddenmenus（逗号数字串 → 本工程字符串 id 数组 JSON）
-      const displayedmenus = BackupSettings.getString(st, 'displayedmenus', '')
-      if (displayedmenus !== '') {
-        const keys = menuIdCsvToKeys(displayedmenus)
-        if (keys.length > 0) {
-          kv['menuOrder'] = JSON.stringify(keys)
+      const textFields: Record<string, string> = { 'csstheme': 'customCss', 'readercustomcss': 'readerCustomCss' }
+      for (const key of Object.keys(textFields)) {
+        if (typeof st[key] === 'string') {
+          const value = BackupSettings.decodeText(st[key] as string)
+          if (value !== null) {
+            kv[textFields[key]] = value
+          }
         }
       }
-      const hiddenmenus = BackupSettings.getString(st, 'hiddenmenus', '')
-      if (hiddenmenus !== '') {
-        kv['menuHidden'] = JSON.stringify(menuIdCsvToKeys(hiddenmenus))
+      if (typeof st['videoplayer'] === 'string') {
+        kv['videoPlayer'] = st['videoplayer']
       }
-      if (typeof st['hiddenctxmenus'] === 'string') {
-        kv['longPressHidden'] = JSON.stringify((st['hiddenctxmenus'] as string).split(',')
-          .map((id: string): string => /^-10[0-9]$|^-110$/.test(id) ? id : CTX_SETTINGS_ID_OF[Number(id)] ?? '')
-          .filter((id: string): boolean => id !== ''))
+      if (typeof st['dlmanager'] === 'string') {
+        kv['dlManager'] = st['dlmanager'] || 'builtin'
       }
-      // updater_filter_subscriptions（long 白名单）：订阅时间为逐条 lastUpdate，无单一
-      // 标量可回写，导入侧忽略（导出侧取最大值，足以让安卓端节流正确）。
-      // updater_scripts（long 白名单）：对应 Settings.lastScriptUpdate，单值可直接回写，
-      // 保证从安卓备份恢复到鸿蒙后自动更新节流不立刻重跑。
-      // updater_scripts → lastScriptUpdate 对等
-      if (typeof st['updater_scripts'] === 'number' && st['updater_scripts'] > 0) {
-        kv['lastScriptUpdate'] = st['updater_scripts'] as number
+      // displayedmenus / hiddenmenus（逗号数字串 → 本工程字符串 id 数组 JSON）
+      if (typeof st['displayedmenus'] === 'string') {
+        kv['menuOrder'] = JSON.stringify(menuIdCsvToKeys(st['displayedmenus'] as string))
+      }
+      if (typeof st['hiddenmenus'] === 'string') {
+        kv['menuHidden'] = JSON.stringify(menuIdCsvToKeys(st['hiddenmenus'] as string))
+      }
+      // 旧版本写入了上次检查的时间戳，不能将其作为更新间隔。
+      if (legacy) {
+        if (BackupSettings.getNumber(st, 'updater_scripts', 0) > 0) {
+          kv['lastScriptUpdate'] = st['updater_scripts']
+        }
+      } else {
+        const intervals: Record<string, string> = {
+          'updater_filter_subscriptions': 'ruleAutoUpdate',
+          'updater_scripts': 'scriptautoupdate'
+        }
+        for (const key of Object.keys(intervals)) {
+          const days = BackupSettings.getNumber(st, key, -1) / DAY_MS
+          if ([0, 1, 3, 7, 15].includes(days)) {
+            kv[intervals[key]] = days
+          }
+        }
       }
       // webflag 位分解
       if (typeof st['webflag'] === 'number') {
         const webflag = st['webflag'] as number
-        kv['adBlockOn'] = (webflag & 268435456) === 0
+        kv['adBlockOn'] = legacy ? (webflag & 268435456) === 0 : (webflag & 1) !== 0
+        if (!legacy) {
+          kv['scriptEnabled'] = (webflag & 268435456) === 0
+          kv['wifiOnlyImages'] = (webflag & 32) !== 0
+          kv['backReloadEnabled'] = (webflag & 512) !== 0
+          kv['popupAskFirst'] = (webflag & 32768) !== 0
+          kv['geoAskFirst'] = (webflag & 2) !== 0
+          kv['cameraAskFirst'] = (webflag & 8388608) !== 0
+          kv['micAskFirst'] = (webflag & 16777216) !== 0
+          kv['redirectAskFirst'] = (webflag & 134217728) !== 0
+          kv['clipboardState'] = (webflag & 262144) !== 0 ? 3 : (webflag & 131072) !== 0 ? 2 : 1
+          kv['openAppState'] = (webflag & 67108864) !== 0 ? 3 : (webflag & 33554432) !== 0 ? 2 : 1
+        }
         kv['jsEnabled'] = (webflag & 8) !== 0
         kv['noImage'] = (webflag & 16) === 0
         kv['doNotTrack'] = (webflag & 128) !== 0
@@ -1095,6 +1030,14 @@ export class BackupSettings {
       }
       if (typeof st['appflag'] === 'number') {
         const appflag = st['appflag'] as number
+        if (!legacy) {
+          kv['fullScreen'] = (appflag & 1) !== 0
+          kv['adBlockBuiltin'] = (appflag & 64) !== 0
+          kv['videoGesture'] = (appflag & 128) !== 0
+          kv['undoCloseToast'] = (appflag & 512) !== 0
+          kv['readerConfirm'] = (appflag & 8192) !== 0
+          kv['searchToolbarEnabled'] = (appflag & 32768) === 0
+        }
         kv['toolbarColorAdapt'] = (appflag & 2) !== 0
         kv['tabBarEnabled'] = (appflag & 256) !== 0
         kv['autoSniffButton'] = (appflag & 4) !== 0
@@ -1103,7 +1046,7 @@ export class BackupSettings {
         kv['volumePageFlip'] = (appflag & 8) !== 0
       }
       // 桌面 UA（duachoice/duastring）
-      const duachoice = BackupSettings.getNumber(st, 'duachoice', 0)
+      const duachoice = BackupSettings.getNumber(st, 'duachoice', -1000)
       if (duachoice === 0) {
         kv['desktopUaKey'] = 'win_chrome'
       } else if (duachoice === -4) {
@@ -1115,154 +1058,128 @@ export class BackupSettings {
         kv['desktopCustomUa'] = BackupSettings.getString(st, 'duastring', '')
       }
       const searchtoolbarorder = BackupSettings.getString(st, 'searchtoolbarorder', '')
-      if (searchtoolbarorder !== '' || forSync && st['searchtoolbarorder'] === '') {
+      if (typeof st['searchtoolbarorder'] === 'string') {
         kv['searchToolbarOrder'] = searchtoolbarorder
       }
       const searchtoolbardisabled = BackupSettings.getString(st, 'searchtoolbardisabled', '')
-      if (searchtoolbardisabled !== '' || forSync && st['searchtoolbardisabled'] === '') {
+      if (typeof st['searchtoolbardisabled'] === 'string') {
         kv['searchToolbarDisabled'] = searchtoolbardisabled
       }
       // searchshortcuts：搜索快捷词 JSON 串，原样存储，
       // 引擎 id 键在 settingsData 合并后重映射
       const searchshortcuts = BackupSettings.getString(st, 'searchshortcuts', '')
-      if (searchshortcuts !== '' || forSync && st['searchshortcuts'] === '') {
+      if (typeof st['searchshortcuts'] === 'string') {
         kv['searchshortcuts'] = searchshortcuts
       }
-      // taghome：主页 logo 内容（Base64 编码）；
-      // 形态由 logochioce 区分（不在本批映射），按解码内容推断归入本工程 logo 存储：
-      // '<br>'→无、'<img'开头→图片(取 src)、含'<'→HTML、其余→文字
-      const taghome = BackupSettings.getString(st, 'taghome', '')
-      if (taghome !== '') {
-        const logoContent = BackupCrypto.utf8Decode(BackupCrypto.base64Decode(taghome)).trim()
-        if (logoContent === '<br>') {
-          kv['homeLogoType'] = 4
-        } else if (logoContent.startsWith('<img')) {
-          const srcMatch = logoContent.match(/src="([^"]*)"/)
-          if (srcMatch !== null && srcMatch.length > 1) {
-            kv['homeLogoType'] = 1
-            kv['homeLogoImage'] = srcMatch[1]
-          } else {
-            kv['homeLogoType'] = 3
-            kv['homeLogoHtml'] = logoContent
+      const logoPath = BackupSettings.getString(st, 'logoPath', '')
+      if (logoPath !== '') {
+        // 附件缺失时保留本机图标，不能将其他设备的绝对路径作为图片来源。
+        kv['homeLogoType'] = s.homeLogoType
+        const path = await restoreImage?.(logoPath, true) ?? ''
+        if (path !== '') {
+          kv['homeLogoType'] = 1
+          kv['homeLogoImage'] = path
+        }
+      } else if (typeof st['taghome'] === 'string') {
+        const content = BackupSettings.decodeText(st['taghome'] as string)
+        if (content !== null) {
+          const type = BackupSettings.getNumber(st, 'logochioce',
+            content === '<br>' ? 4 : content.includes('<') ? 3 : content === '' ? 0 : 2)
+          if (type === 2 || type === 3) {
+            kv['homeLogoType'] = type
+            kv[type === 2 ? 'homeLogoText' : 'homeLogoHtml'] = content
+          } else if (type === 4 || type === 0) {
+            kv['homeLogoType'] = type
+          } else if (type === 1) {
+            kv['homeLogoType'] = s.homeLogoType
           }
-        } else if (logoContent.includes('<')) {
-          kv['homeLogoType'] = 3
-          kv['homeLogoHtml'] = logoContent
-        } else {
-          kv['homeLogoType'] = 2
-          kv['homeLogoText'] = logoContent
         }
       }
-      // version：偏好迁移版本，本工程无迁移系统，导入忽略
+      const background = BackupSettings.getString(st, 'backgroundPath', '')
+      if (background !== '') {
+        const path = await restoreImage?.(background, false) ?? ''
+        if (path !== '') {
+          kv['homeBgImage'] = path
+          kv['homeThemeColor'] = ''
+          kv['homeBgColor'] = ''
+        }
+      }
+      if (typeof st['urlbarcolor'] === 'number' && (st['urlbarcolor'] as number) < 0 && st['urlbarcolor'] !== -1 &&
+        (background === '' || kv['homeBgImage'] !== undefined)) {
+        kv['homeBgColor'] = '#' + hex6(st['urlbarcolor'] as number)
+      }
     }
 
-    // ---- settingsData 恢复 ----
-    // type2 自定义引擎：按 title 合并现有记录，id 沿用现有或自增；建 旧id→新id 映射
-    let engines: CustomEngineRec[] = []
-    for (let i = 0; !forSync && i < s.customEngines.length; i++) {
-      engines.push(s.customEngines[i])
-    }
-    let maxEngineId = 0
-    for (let i = 0; i < engines.length; i++) {
-      if (engines[i].id > maxEngineId) {
-        maxEngineId = engines[i].id
-      }
-    }
+    // 模板和 UA 内容标识记录，标题可以重名。正数 ID 只在各自的库内有效。
+    const engines: CustomEngineRec[] = forSync ? [] : s.customEngines.slice()
+    const uaList: CustomUaEntry[] = forSync ? [] : s.customUaList.slice()
     const engineIdMap: Record<string, number> = {}
-    let selectedEngineId = -1
-    // type1 自定义 UA：按 title 合并现有列表；记录 id→条目（uachoice 指向）
-    let uaList: CustomUaEntry[] = []
-    for (let i = 0; !forSync && i < s.customUaList.length; i++) {
-      uaList.push(s.customUaList[i])
-    }
     const uaById: Record<string, CustomUaEntry> = {}
-    let uachoice = BackupSettings.getNumber(st, 'uachoice', 0)
+    let maxEngineId = engines.reduce((max: number, engine: CustomEngineRec): number => Math.max(max, engine.id), 0)
+    let selectedEngineId = -1
+    let uachoice = BackupSettings.getNumber(st, 'uachoice', -1000)
     const uastring = BackupSettings.getString(st, 'uastring', '')
-    for (let i = 0; i < settingsData.length; i++) {
-      const rec = settingsData[i]
+    for (const rec of settingsData) {
       const type = BackupSettings.getNumber(rec, 'type', 0)
       const id = BackupSettings.getNumber(rec, 'id', 0)
-      const title = BackupSettings.getString(rec, 'title', '')
       const content = BackupSettings.getString(rec, 'content', '')
-      if (type === 2 && title !== '' && content !== '') {
-        let newId = -1
-        for (let j = 0; j < engines.length; j++) {
-          if (forSync ? engines[j].template === content : engines[j].name === title) {
-            newId = engines[j].id
-            break
-          }
+      if (content === '') {
+        continue
+      }
+      const title = BackupSettings.getString(rec, 'title', '') || content
+      const selected = BackupSettings.getBool(rec, 'selected', false)
+      if (type === 2) {
+        let engine = engines.find((item: CustomEngineRec): boolean => item.template === content)
+        if (engine === undefined) {
+          engine = new CustomEngineRec(title, content, ++maxEngineId)
+          engines.push(engine)
         }
-        if (newId < 0) {
-          maxEngineId++
-          newId = maxEngineId
-          engines.push(new CustomEngineRec(title, content, newId))
+        engineIdMap[String(id)] = engine.id
+        if (selected) {
+          selectedEngineId = engine.id
         }
-        engineIdMap[String(id)] = newId
-        if (BackupSettings.getBool(rec, 'selected', false)) {
-          selectedEngineId = newId
-        }
-      } else if (type === 1 && title !== '' && content !== '') {
-        let exists = false
-        for (let j = 0; j < uaList.length; j++) {
-          if (forSync ? uaList[j].ua === content : uaList[j].title === title) {
-            uaById[String(id)] = uaList[j]
-            exists = true
-            break
-          }
-        }
-        if (!exists) {
-          const entry = new CustomUaEntry(title, content)
+      } else if (type === 1) {
+        let entry = uaList.find((item: CustomUaEntry): boolean => item.ua === content)
+        if (entry === undefined) {
+          entry = new CustomUaEntry(title, content)
           uaList.push(entry)
-          uaById[String(id)] = entry
+        }
+        uaById[String(id)] = entry
+        if (selected) {
+          uachoice = id
         }
       }
     }
-    if (engines.length > 0 || forSync) {
-      const payload: Record<string, Object>[] = []
-      for (let i = 0; i < engines.length; i++) {
-        const entry: Record<string, Object> = {}
-        entry['name'] = engines[i].name
-        entry['template'] = engines[i].template
-        entry['id'] = engines[i].id
-        payload.push(entry)
+    const choiceId = BackupSettings.getNumber(st, 'search2', 0)
+    const template = BackupSettings.getString(st, 'searchurl', '')
+    if (choiceId > 0 && engineIdMap[String(choiceId)] === undefined && template !== '') {
+      let fallback = engines.find((engine: CustomEngineRec): boolean => engine.template === template)
+      if (fallback === undefined) {
+        fallback = new CustomEngineRec(template, template, ++maxEngineId)
+        engines.push(fallback)
       }
-      kv['customEngines'] = JSON.stringify(payload)
+      engineIdMap[String(choiceId)] = fallback.id
+    }
+    if (forSync || engines.length !== s.customEngines.length) {
+      kv['customEngines'] = JSON.stringify(engines)
       if (forSync && engines.length === 0) {
         kv['customEngineTemplate'] = ''
       }
     }
-    if (uaList.length > 0 || forSync) {
-      const payload: Record<string, Object>[] = []
-      for (let i = 0; i < uaList.length; i++) {
-        const entry: Record<string, Object> = {}
-        entry['title'] = uaList[i].title
-        entry['ua'] = uaList[i].ua
-        payload.push(entry)
-      }
-      kv['customUaList'] = JSON.stringify(payload)
+    if (forSync || uaList.length !== s.customUaList.length) {
+      kv['customUaList'] = JSON.stringify(uaList)
     }
-    // 搜索引擎（selected 引擎；id 重映射 order/disabled）
-    // search2 缺省时不动 engineKey（仅在键存在时回写）
-    const search2Present = st !== null && typeof st['search2'] === 'number'
-    const search2 = search2Present ? st['search2'] as number : 0
-    if (selectedEngineId >= 1) {
-      kv['engineKey'] = `custom:${selectedEngineId}`
-    } else if (search2Present && search2 < 0) {
-      const builtin = builtinKeyById(search2)
+    const desktopId = BackupSettings.getNumber(st, 'duachoice', 0)
+    if (desktopId > 0 && uaById[String(desktopId)] !== undefined) {
+      kv['desktopCustomUa'] = uaById[String(desktopId)].ua
+    }
+    const mappedId = selectedEngineId > 0 ? selectedEngineId : engineIdMap[String(choiceId)]
+    if (mappedId !== undefined) {
+      kv['engineKey'] = `custom:${mappedId}`
+    } else if (choiceId < 0) {
+      const builtin = builtinKeyById(choiceId)
       if (builtin !== null) {
         kv['engineKey'] = builtin
-      }
-    } else if (search2Present && search2 >= 1) {
-      const mapped = engineIdMap[String(search2)]
-      if (mapped !== undefined) {
-        kv['engineKey'] = `custom:${mapped}`
-      } else {
-        // 记录缺失：回退 searchurl 模板（自定义分支）
-        const searchurl = BackupSettings.getString(st, 'searchurl', '')
-        if (searchurl !== '') {
-          kv['engineKey'] = `custom:${search2}`
-          kv['customEngineTemplate'] = searchurl
-        }
       }
     }
     const orderRaw = typeof kv['searchToolbarOrder'] === 'string' ? kv['searchToolbarOrder'] as string : ''
@@ -1280,31 +1197,22 @@ export class BackupSettings {
     if (shortcutsRaw !== '') {
       kv['searchshortcuts'] = BackupSettings.remapShortcutJson(shortcutsRaw, engineIdMap)
     }
-    // 浏览器标识：uachoice>0 → type1 记录 content / uastring（默认分支）
-    if (uachoice >= 1) {
-      const entry = uaById[String(uachoice)]
-      kv['uaKey'] = 'custom'
-      kv['customUa'] = entry !== undefined ? entry.ua : uastring
-    } else if (uachoice <= 0) {
-      if (uachoice === 0) {
-        kv['uaKey'] = 'default'
-      } else {
-        const presetKeys = ['default', 'android_phone', 'android_tablet', 'win_chrome', 'win_ie11',
-          'mac', 'iphone', 'ipad', 'symbian']
-        const idx = -uachoice
-        if (idx >= 1 && idx < presetKeys.length) {
-          kv['uaKey'] = presetKeys[idx]
-        } else {
-          kv['uaKey'] = 'default'
-        }
+    if (uachoice > 0) {
+      const ua = uaById[String(uachoice)]?.ua ?? uastring
+      if (ua !== '') {
+        kv['uaKey'] = 'custom'
+        kv['customUa'] = ua
       }
+    } else if (uachoice !== -1000) {
+      kv['uaKey'] = BackupSettings.presetKey(uachoice)
     }
 
     // ---- siteConf 位分解 ----
     if (siteConfLines.length > 0 || forSync) {
-      const sites: SiteSetting[] = []
+      const sites = new Map<string, SiteSetting>()
       for (let i = 0; !forSync && i < s.siteSettings.length; i++) {
-        sites.push(s.siteSettings[i])
+        const existing = s.siteSettings[i]
+        sites.set(existing.host, existing)
       }
       for (let i = 0; i < siteConfLines.length; i++) {
         const lineObj = siteConfLines[i]
@@ -1315,176 +1223,150 @@ export class BackupSettings {
             continue
           }
           const conf = lineObj[host]
-          if (typeof conf !== 'object' || conf === null) {
+          if (typeof conf !== 'object' || conf === null || Array.isArray(conf)) {
             continue
           }
           const confObj = conf as Record<string, Object>
+          if (typeof confObj['flags'] !== 'number') {
+            continue
+          }
           const enabled = BackupSettings.getNumber(confObj, 'enabled', 0)
           const flags = BackupSettings.getNumber(confObj, 'flags', 0)
           const site = new SiteSetting(host)
-          // enabledFlags 有该位 → 取 flags 该位，否则取全局默认
-          site.enabled = BackupSettings.siteBitRaw(enabled, flags, 1)
-          site.javaScript = BackupSettings.siteBit(enabled, flags, 2, true)
-          site.noImage = !BackupSettings.siteBit(enabled, flags, 4, true)
-          site.allowAds = !BackupSettings.siteBit(enabled, flags, 16, true)
+          site.enabled = (enabled & flags & 1) !== 0
+          site.javaScriptMode = BackupSettings.siteTri(enabled, flags, 2)
+          site.imageMode = BackupSettings.siteTri(enabled, flags, 4)
+          site.adBlockMode = BackupSettings.siteTri(enabled, flags, 16)
           site.desktopMode = BackupSettings.siteTri(enabled, flags, 8)
           site.incognitoMode = BackupSettings.siteTri(enabled, flags, 32)
           site.backReloadMode = BackupSettings.siteTri(enabled, flags, 131072)
-          site.redirectMode = BackupSettings.siteTri(enabled, flags, 1024)
-          site.clipboardMode = BackupSettings.clipTri(enabled, flags, 8192, 16384)
-          site.openAppMode = BackupSettings.clipTri(enabled, flags, 64, 128)
-          site.geoMode = BackupSettings.askTri(enabled, flags, 2)
-          site.cameraMode = BackupSettings.askTri(enabled, flags, 8388608)
-          site.micMode = BackupSettings.askTri(enabled, flags, 16777216)
-          // uastring / uachoice / textsize
-          const uaString = BackupSettings.getString(confObj, 'uastring', '')
-          const uaChoice = BackupSettings.getNumber(confObj, 'uachoice', -1000)
-          if (uaChoice === -999) {
-            site.uaMode = 'custom'
-            site.customUa = uaString
-          } else if (uaChoice !== -1000) {
-            const presetKeys = ['default', 'android_phone', 'android_tablet', 'win_chrome', 'win_ie11',
-              'mac', 'iphone', 'ipad', 'symbian']
-            const idx = -uaChoice
-            if (idx >= 1 && idx < presetKeys.length) {
-              site.uaMode = presetKeys[idx]
-              site.customUa = ''
+          site.redirectMode = BackupSettings.siteTri(enabled, ~flags, 1024)
+          site.javaScript = site.javaScriptMode !== 2
+          site.noImage = site.imageMode === 2
+          site.allowAds = site.adBlockMode === 2
+          site.pcMode = site.desktopMode === 1
+          const modes = DENY_BITS.map((bit: number, index: number): number =>
+            (enabled & flags & ASK_BITS[index]) !== 0 ? 3 : BackupSettings.siteTri(enabled, ~flags, bit))
+          site.clipboardMode = modes[0]
+          site.openAppMode = modes[1]
+          site.geoMode = modes[2]
+          site.cameraMode = modes[3]
+          site.micMode = modes[4]
+          const choice = BackupSettings.getNumber(confObj, 'uachoice', -1000)
+          if (choice > 0 || choice === -999) {
+            const ua = choice === -999 ? BackupSettings.getString(confObj, 'uastring', '') :
+              BackupSettings.getString(confObj, 'uafallback', '') || (uaById[String(choice)]?.ua ?? '')
+            if (ua !== '') {
+              site.uaMode = 'custom'
+              site.customUa = ua
             }
+          } else if (choice !== -1000) {
+            site.uaMode = BackupSettings.presetKey(choice)
           }
           const textSize = BackupSettings.getNumber(confObj, 'textsize', 0)
           if (textSize > 0) {
             site.fontZoom = textSize
           }
-          let replaced = false
-          for (let k = 0; k < sites.length; k++) {
-            if (sites[k].host === host) {
-              sites[k] = site
-              replaced = true
-              break
-            }
-          }
-          if (!replaced) {
-            sites.push(site)
-          }
+          sites.set(host, site)
         }
       }
-      const payload: Record<string, Object>[] = []
-      for (let i = 0; i < sites.length; i++) {
-        const entry: Record<string, Object> = {}
-        entry['host'] = sites[i].host
-        entry['enabled'] = sites[i].enabled
-        entry['pcMode'] = sites[i].pcMode
-        entry['noImage'] = sites[i].noImage
-        entry['allowAds'] = sites[i].allowAds
-        entry['forceDark'] = sites[i].forceDark
-        entry['javaScript'] = sites[i].javaScript
-        entry['fontZoom'] = sites[i].fontZoom
-        entry['uaMode'] = sites[i].uaMode
-        entry['customUa'] = sites[i].customUa
-        entry['desktopMode'] = sites[i].desktopMode
-        entry['imageMode'] = sites[i].imageMode
-        entry['javaScriptMode'] = sites[i].javaScriptMode
-        entry['adBlockMode'] = sites[i].adBlockMode
-        entry['incognitoMode'] = sites[i].incognitoMode
-        entry['backReloadMode'] = sites[i].backReloadMode
-        entry['redirectMode'] = sites[i].redirectMode
-        entry['clipboardMode'] = sites[i].clipboardMode
-        entry['openAppMode'] = sites[i].openAppMode
-        entry['geoMode'] = sites[i].geoMode
-        entry['cameraMode'] = sites[i].cameraMode
-        entry['micMode'] = sites[i].micMode
-        payload.push(entry)
-      }
-      kv['siteSettings'] = JSON.stringify(payload)
+      kv['siteSettings'] = JSON.stringify(Array.from(sites.values()))
     }
 
-    // ---- script----
+    const importedScripts: UserScriptRec[] = []
     if (scriptLines.length > 0 || forSync) {
-      const scripts: UserScriptRec[] = []
-      for (let i = 0; i < s.userScripts.length; i++) {
-        if (!forSync || s.userScripts[i].id < 0) {
-          scripts.push(s.userScripts[i])
+      const scripts = s.userScripts.filter((item: UserScriptRec): boolean => !forSync || item.id < 0)
+      let nextId = s.userScripts.reduce((next: number, item: UserScriptRec): number =>
+        Math.max(next, item.id + 1), Math.max(1, s.scriptNextId))
+      for (const line of scriptLines) {
+        const name = BackupSettings.getString(line, 'name', '')
+        const url = BackupSettings.getString(line, 'url', '')
+        const scriptId = BackupSettings.getString(line, 'scriptId', '')
+        const path = BackupSettings.getString(line, 'path', '')
+        const updated = BackupSettings.getNumber(line, 'lastUpdated', 1)
+        const enabled = BackupSettings.getBool(line, 'enabled', false)
+        const source = forSync ? s.userScripts : scripts
+        let target = source.findIndex((item: UserScriptRec): boolean =>
+          item.id >= 0 && scriptId !== '' && scriptIdOf(item) === scriptId)
+        if (target < 0) {
+          target = source.findIndex((item: UserScriptRec): boolean => item.id >= 0 &&
+            (url !== '' ? item.downloadUrl === url : scriptId === '' && name !== '' &&
+              item.name === name && item.downloadUrl === ''))
         }
-      }
-      let nextId = s.scriptNextId
-      for (let i = 0; i < scriptLines.length; i++) {
-        const lineObj = scriptLines[i]
-        const name = BackupSettings.getString(lineObj, 'name', '')
-        const path = BackupSettings.getString(lineObj, 'path', '')
+        const previous = target >= 0 ? source[target] : null
+        const previousTime = previous === null ? 0 :
+          Math.max(previous.lastUpdatedAt, loadScriptMeta(previous.id)?.lastUpdatedAt ?? 0)
         let code = ''
-        if (path !== '') {
-          const fileContent = readFile(path)
-          if (fileContent !== null) {
-            code = fileContent
+        if (forSync || previous === null || updated > previousTime) {
+          const inline = BackupSettings.getString(line, 'code', '')
+          if (inline !== '') {
+            try {
+              code = await decodeSyncScript(inline)
+            } catch (error) {
+              if (forSync) {
+                throw error as Error
+              }
+              console.error('Invalid script attachment')
+            }
+          }
+          if (code === '' && path !== '') {
+            code = readFile(path) ?? ''
+          }
+          if (code === '' && forSync) {
+            code = previous !== null && previous.downloadUrl === url ? previous.code :
+              (url !== '' ? await fetchScriptText(url) ?? '' : '')
+            if (code === '') {
+              throw new Error('Cannot restore synced script')
+            }
           }
         }
-        if (code === '' && typeof lineObj['code'] === 'string') {
-          code = await decodeSyncScript(lineObj['code'] as string)
-        }
-        if (code === '' && forSync) {
-          const source = BackupSettings.getString(lineObj, 'url', '')
-          const previous = s.userScripts.find((item: UserScriptRec): boolean =>
-            scriptIdOf(item) === lineObj['scriptId'] && item.downloadUrl === source)
-          code = previous?.code ?? (source !== '' ? await fetchScriptText(source) ?? '' : '')
-          if (code === '') {
-            throw new Error('Cannot restore synced script')
+        if (code === '' && previous !== null && !forSync) {
+          const retained = UserScriptRec.fromJson(JSON.parse(JSON.stringify(previous)) as Record<string, Object>)
+          if (retained !== null) {
+            retained.enabled = enabled
+            scripts[target] = retained
           }
-        }
-        if (code === '') {
           continue
         }
-        const enabled = BackupSettings.getBool(lineObj, 'enabled', false)
-        const url = BackupSettings.getString(lineObj, 'url', '')
-        let target = -1
-        for (let j = 0; j < scripts.length; j++) {
-          if (forSync ? scriptIdOf(scripts[j]) === lineObj['scriptId'] :
-            scripts[j].name === name && (name !== '' || scripts[j].downloadUrl === url)) {
-            target = j
-            break
+        if (code === '' && url === '') {
+          continue
+        }
+        const rec = parseUserScriptMeta(code, url) ?? new UserScriptRec()
+        rec.id = previous?.id ?? nextId++
+        rec.name = name || rec.name || url
+        rec.code = code
+        rec.enabled = enabled
+        rec.downloadUrl = url || rec.downloadUrl
+        rec.scriptId = scriptId || rec.scriptId
+        rec.lastUpdatedAt = code !== '' ? updated : 0
+        rec.userOverrides = BackupSettings.getString(line, 'userOverrides', '')
+        if (rec.userOverrides !== '') {
+          try {
+            const custom = JSON.parse(rec.userOverrides) as Record<string, Object>
+            const at = BackupSettings.getNumber(custom, 'runAt', 0)
+            if ([1, 2, 4, 8].includes(at)) {
+              rec.runAt = at
+            }
+            rec.includes = JSON.stringify(parseJsonArray(rec.includes)
+              .concat(parseJsonArray(BackupSettings.getString(custom, 'matches', '[]')))
+              .concat(parseJsonArray(BackupSettings.getString(custom, 'includes', '[]'))))
+            rec.excludes = JSON.stringify(parseJsonArray(rec.excludes)
+              .concat(parseJsonArray(BackupSettings.getString(custom, 'excludeMatches', '[]')))
+              .concat(parseJsonArray(BackupSettings.getString(custom, 'excludes', '[]'))))
+          } catch (error) {
+            console.error('Invalid script overrides')
           }
         }
-        if (target >= 0) {
-          scripts[target].code = code
-          scripts[target].enabled = enabled
-          if (url !== '') {
-            scripts[target].downloadUrl = url
-          }
+        if (!forSync && target >= 0) {
+          scripts[target] = rec
         } else {
-          const rec = parseUserScriptMeta(code, url) ?? new UserScriptRec()
-          const existing = s.userScripts.find((item: UserScriptRec): boolean =>
-            scriptIdOf(item) === lineObj['scriptId'] || (item.name === name && item.downloadUrl === url))
-          rec.id = forSync && existing !== undefined ? existing.id : nextId++
-          rec.name = name
-          rec.code = code
-          rec.enabled = enabled
-          rec.downloadUrl = url
-          if (typeof lineObj['scriptId'] === 'string') {
-            rec.scriptId = lineObj['scriptId'] as string
-          }
           scripts.push(rec)
         }
+        if (!forSync && rec.resources !== '') {
+          importedScripts.push(rec)
+        }
       }
-      const payload: Record<string, Object>[] = []
-      for (let i = 0; i < scripts.length; i++) {
-        const entry: Record<string, Object> = {}
-        entry['id'] = scripts[i].id
-        entry['name'] = scripts[i].name
-        entry['code'] = scripts[i].code
-        entry['enabled'] = scripts[i].enabled
-        entry['includes'] = scripts[i].includes
-        entry['excludes'] = scripts[i].excludes
-        entry['runAt'] = scripts[i].runAt
-        entry['grantBits'] = scripts[i].grantBits
-        entry['unwrap'] = scripts[i].unwrap
-        entry['downloadUrl'] = scripts[i].downloadUrl
-        entry['homepageUrl'] = scripts[i].homepageUrl
-        entry['version'] = scripts[i].version
-        entry['requires'] = scripts[i].requires
-        entry['noframes'] = scripts[i].noframes
-        entry['scriptId'] = scripts[i].scriptId
-        payload.push(entry)
-      }
-      kv['userScripts'] = JSON.stringify(payload)
+      kv['userScripts'] = JSON.stringify(scripts)
       kv['scriptNextId'] = nextId
     }
 
@@ -1532,20 +1414,19 @@ export class BackupSettings {
           sub.enabled = enabled
           subsChanged = true
         }
-        if (ruleContent !== '') {
+        if (context !== undefined && ruleContent !== '' && (forSync || sub.lastUpdate < (lastUpdated || 1))) {
           RuleCache.write(context, sub.key, ruleContent)
           sub.lastUpdate = lastUpdated
+          sub.ruleCount = BackupSettings.getNumber(lineObj, 'size', 0)
           subsChanged = true
         }
       } else {
-        if (!forSync && (path === '' || ruleContent === '')) {
-          continue
-        }
         const key = `c${Date.now()}${newKeySeq}`
         newKeySeq++
-        const entry = new RuleSubEntry(key, title !== '' ? title : url, url, enabled, 0, lastUpdated, false)
+        const entry = new RuleSubEntry(key, title !== '' ? title : url, url, enabled,
+          ruleContent !== '' ? BackupSettings.getNumber(lineObj, 'size', 0) : 0, ruleContent !== '' ? lastUpdated : 0, false)
         subscriptions.push(entry)
-        if (ruleContent !== '') {
+        if (context !== undefined && ruleContent !== '') {
           RuleCache.write(context, key, ruleContent)
         }
         subsChanged = true
@@ -1555,33 +1436,40 @@ export class BackupSettings {
       kv['ruleSubscriptions'] = JSON.stringify(subscriptions.filter((sub: RuleSubEntry): boolean =>
         sub.isPreset || filterLines.some((record: Record<string, Object>): boolean => record['url'] === sub.url)))
     } else if (subsChanged) {
-      s.ruleSubscriptions = subscriptions
-      s.saveRuleSubs()
+      kv['ruleSubscriptions'] = s.serializeRuleSubs(subscriptions)
     }
     if (firstUrl !== '') {
       kv['ruleSubUrl'] = firstUrl
     }
-    const customFilters = readFile('filters-custom.txt')
     if (customFilters !== null && customFilters !== '') {
       // 本地与备份自定义规则逐行并集去重
-      const merged: string[] = []
+      const merged = new Set<string>()
       const sources: string[] = [s.customRulesText, customFilters]
       for (let sIdx = 0; sIdx < sources.length; sIdx++) {
         const parts = sources[sIdx].split('\n')
         for (let i = 0; i < parts.length; i++) {
           const ruleLine = parts[i].trim()
-          if (ruleLine !== '' && merged.indexOf(ruleLine) < 0) {
-            merged.push(ruleLine)
+          if (ruleLine !== '') {
+            merged.add(ruleLine)
           }
         }
       }
-      kv['customRulesText'] = merged.join('\n')
+      const text = Array.from(merged).join('\n')
+      kv['customRulesText'] = text
+      kv['customRules'] = JSON.stringify(s.rulesFromText(text))
     }
 
     if (forSync) {
       return await s.applySyncedKv(kv, expectedRevision, receiptKey, operationId)
     }
+    const orientation = s.orientation
     await s.applyBackupKv(kv)
+    if (context !== undefined && orientation !== s.orientation) {
+      applyOrientationSetting(context)
+    }
+    for (const script of importedScripts) {
+      prefetchScriptResources(script)
+    }
     return -1
   }
 }

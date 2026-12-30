@@ -620,6 +620,8 @@ export class UserScriptRec {
   requires: string
   // script_id = MD5(来源 host + 脚本名)（isInstalled 的匹配键）
   scriptId: string
+  lastUpdatedAt: number = 0
+  userOverrides: string = ''
   // @icon 图标地址（icon_url 列）
   iconUrl: string
   // @supportURL 支持地址（support_url 列）
@@ -702,6 +704,14 @@ export class UserScriptRec {
       const scriptId = obj['scriptId']
       if (typeof scriptId === 'string') {
         rec.scriptId = scriptId
+      }
+      const lastUpdatedAt = obj['lastUpdatedAt']
+      if (typeof lastUpdatedAt === 'number') {
+        rec.lastUpdatedAt = lastUpdatedAt
+      }
+      const overrides = obj['userOverrides']
+      if (typeof overrides === 'string') {
+        rec.userOverrides = overrides
       }
       const iconUrl = obj['iconUrl']
       if (typeof iconUrl === 'string') {

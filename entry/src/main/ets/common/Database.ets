@@ -70,6 +70,7 @@ function readBookmarkFolder(resultSet: relationalStore.ResultSet): BookmarkFolde
   rec.parentId = resultSet.getDouble(resultSet.getColumnIndex('parent_id'))
   rec.ordering = resultSet.getDouble(resultSet.getColumnIndex('ordering'))
   rec.created = resultSet.getDouble(resultSet.getColumnIndex('created'))
+  rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
   return rec
 }
 
@@ -537,9 +538,7 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     predicates.orderByAsc('created')
     const resultSet = await this.rdb.query(predicates)
     while (resultSet.goToNextRow()) {
-      const rec = readBookmarkFolder(resultSet)
-      rec.updatedAt = resultSet.getDouble(resultSet.getColumnIndex('updated_at'))
-      result.push(rec)
+      result.push(readBookmarkFolder(resultSet))
     }
     resultSet.close()
     return result
@@ -650,31 +649,29 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     }
   }
 
-  // 文件夹替换：按 _id delete + insert（保留原 id/ordering/created/uuid）
-  async replaceBookmarkFolderById(rec: BookmarkFolderRec): Promise<void> {
+  // 已有目录原位更新以保留同步身份，新目录一次写入完整记录并返回主键。
+  async replaceBookmarkFolderById(rec: BookmarkFolderRec): Promise<number> {
     if (this.rdb === null) {
-      return
+      throw new Error('Bookmark store unavailable')
     }
-    let keepUuid = ''
-    const queryPredicates = new relationalStore.RdbPredicates('bookmark_folders')
-    queryPredicates.equalTo('id', rec.id)
-    const querySet = await this.rdb.query(queryPredicates)
-    while (querySet.goToNextRow()) {
-      keepUuid = querySet.getString(querySet.getColumnIndex('uuid'))
-    }
-    querySet.close()
-    const predicates = new relationalStore.RdbPredicates('bookmark_folders')
-    predicates.equalTo('id', rec.id)
-    await this.rdb.delete(predicates)
     const bucket: relationalStore.ValuesBucket = {
-      'id': rec.id,
-      'uuid': keepUuid !== '' ? keepUuid : genSyncUuid(),
       'title': rec.title,
       'parent_id': rec.parentId,
       'ordering': rec.ordering,
-      'created': rec.created
+      'created': rec.created,
+      'updated_at': rec.updatedAt
     }
-    await this.rdb.insert('bookmark_folders', bucket)
+    if (rec.id < 0) {
+      bucket['id'] = this.genId()
+      bucket['uuid'] = genSyncUuid()
+      return await this.rdb.insert('bookmark_folders', bucket)
+    }
+    const predicates = new relationalStore.RdbPredicates('bookmark_folders')
+    predicates.equalTo('id', rec.id)
+    if (await this.rdb.update(bucket, predicates) === 0) {
+      throw new Error('Bookmark folder no longer exists')
+    }
+    return rec.id
   }
 
   // 书签替换：按 url delete + insert 全字段（保留 ordering/created/updated_at）

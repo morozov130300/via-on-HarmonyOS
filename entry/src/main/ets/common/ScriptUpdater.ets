@@ -16,7 +16,7 @@ import { parseUserScriptMeta } from './Types'
 import { AppSettings } from './Settings'
 import { META_STORE_NAME, metaStoreLoadScript, metaStoreSaveScript } from './ScriptResources'
 
-const DAY_MS: number = 86400000
+export const DAY_MS: number = 86400000
 // interval < 3600000 视为关闭（「从不」档 interval=0）
 const MIN_INTERVAL_MS: number = 3600000
 
@@ -54,7 +54,7 @@ async function runScriptsAutoUpdate(context: common.Context): Promise<void> {
         continue
       }
       const meta = metaStoreLoadScript(metaStore, script.id)
-      const lastUpdatedAt = meta !== null ? meta.lastUpdatedAt : 0
+      const lastUpdatedAt = Math.max(script.lastUpdatedAt, meta?.lastUpdatedAt ?? 0)
       if (lastUpdatedAt >= threshold) {
         continue
       }
