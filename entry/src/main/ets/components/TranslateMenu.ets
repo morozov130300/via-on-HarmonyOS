@@ -37,7 +37,6 @@ export class TranslateMenuState {
 export struct TranslateMenuDialog {
   private state: TranslateMenuState = TranslateMenuState.getInstance()
   private tabStore: TabStore = TabStore.getInstance()
-  private settings: AppSettings = AppSettings.getInstance()
 
   // 非 http(s) 页 toast 提示并返回 false
   private httpGuard(): boolean {

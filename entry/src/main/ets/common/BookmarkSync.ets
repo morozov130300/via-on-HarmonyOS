@@ -132,20 +132,6 @@ export class SyncResultError extends Error {
     this.remoteSha = remoteSha
     this.localTree = localTree
   }
-
-  // 合并、推送和拉取错误补充操作说明。
-  displayMessage(): string {
-    if (this.code === 101) {
-      return `Cannot merge: ${this.message}`
-    }
-    if (this.code === 201) {
-      return `Cannot push: ${this.message}`
-    }
-    if (this.code === 301) {
-      return `Cannot pull: ${this.message}`
-    }
-    return this.message
-  }
 }
 
 // 书签树合并引擎。

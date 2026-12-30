@@ -619,12 +619,6 @@ export class ViewSource {
     // 回退路径：取当前渲染后的 outerHTML 快照
     const snapshot = (): void => {
       try {
-        let ua: string = ''
-        try {
-          ua = tab.controller.getUserAgent()
-        } catch (uaError) {
-          ua = ''
-        }
         tab.controller.runJavaScript('document.documentElement.outerHTML',
           (error: BusinessError, result: string) => {
             if (error) {

@@ -340,9 +340,7 @@ export function parseBookmarksHtml(html: string): ParsedBookmarkTree {
       }
       if (t === 2) {
         const token = tok.current()
-        if (token.toLowerCase() === '<dl>') {
-          // 忽略
-        } else if (token.startsWith('<A ') || token.startsWith('<a ')) {
+        if (token.startsWith('<A ') || token.startsWith('<a ')) {
           bookmarkSeq++
           const bm = new ParsedBookmarkItem('b' + bookmarkSeq, '', bookmarkOrder, 0, 0)
           const rawHref = tok.attr('href')

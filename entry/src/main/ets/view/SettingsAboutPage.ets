@@ -142,17 +142,17 @@ export struct SettingsAboutPage {
 
           this.AboutRow('检查更新', () => {
             this.checkUpdate()
-          }, 'ssi_d_12')
+          })
           this.AboutQqGroupRow()
           this.AboutRow('通过邮件联系我', () => {
             this.copyEmail()
-          }, 'ssi_d_13')
+          })
           this.AboutRow('隐私政策', () => {
             this.openLink(PRIVACY_POLICY_URL)
-          }, 'ssi_d_3')
+          })
           this.AboutRow('开源许可协议', () => {
             this.navPathStack.pushPathByName('licensePage', '', true)
-          }, 'ssi_d_1')
+          })
           this.AboutRow('仓库地址', () => {
             this.copyRepositoryUrl()
           })
@@ -203,7 +203,7 @@ export struct SettingsAboutPage {
   }
 
   @Builder
-  AboutRow(label: string, action: () => void, searchId: string = '') {
+  AboutRow(label: string, action: () => void) {
     Text(label)
       .fontSize(15)
       .fontColor($r('app.color.fg'))
@@ -216,7 +216,7 @@ export struct SettingsAboutPage {
   }
 
   @Builder
-  AboutValueRow(label: string, value: string, searchId: string = '') {
+  AboutValueRow(label: string, value: string) {
     Column() {
       Text(label)
         .fontSize(15)

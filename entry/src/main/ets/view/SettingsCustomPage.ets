@@ -136,7 +136,6 @@ export struct SettingsCustomPage {
   @Local textKind: string = ''
   // 参数面板（滑杆 + 条目行）收起/展开动画：-1 收起态；展开/收起期间保持上一次
   // 有效分类，动画结束才真正切 activeTab，避免内容在动画中途被清空跳变。
-  @Local panelTab: number = 0
   @Local panelShift: number = 160
   // 分类栏是否处于「面板已展开」态（展开结束后顶部圆角取消）
   @Local tabExpanded: boolean = false
@@ -439,7 +438,6 @@ export struct SettingsCustomPage {
       return
     }
     this.activeTab = target
-    this.panelTab = target
     // 切分类回到第一页
     this.stripIndex = 0
     // 进分类即决定显示色板还是条目列表，切换分类同步决定
@@ -601,12 +599,11 @@ export struct SettingsCustomPage {
   // applyLive 直接写 @Trace 设置字段——HomePage 预览/条目数值随拖动逐帧刷新。
   // 这些字段均不被 SliderRail/ParamStrip 的 ForEach 数据源（currentParams）读取，
   // Slider 组件不会因此重建、accent 轨道严格跟手；End/Click 时 commitSlider 持久化。
-  private applySlider(param: CustomParam, value: number): void {
-    const raw = Math.round(value)
+  private applySlider(value: number): void {
     // 条目数值对象随拖动逐帧更新，
     // 重绑时据此刷新数值文本。dragValue 即该逐帧镜像（@Local，只被 ParamStrip
     // 的 displayValue 读取），与 sliderPos（Slider 自己的值）分离。
-    this.dragValue = raw
+    this.dragValue = Math.round(value)
   }
 
   // 拖动中的实时生效：只写内存 @Trace 字段（预览立即变化），不落盘——
@@ -800,11 +797,11 @@ export struct SettingsCustomPage {
                 if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
                   // 松手/点击：先落镜像再持久化（applyLive 已在拖动中实时写过内存值）
                   this.sliderPos = value
-                  this.applySlider(param, value)
+                  this.applySlider(value)
                   this.commitSlider(param)
                 } else {
                   // 拖动中：数值文本镜像 + 实时写设置字段（预览即时变化，不落盘）
-                  this.applySlider(param, value)
+                  this.applySlider(value)
                   this.applyLive(param, value)
                 }
               })

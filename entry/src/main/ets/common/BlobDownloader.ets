@@ -131,15 +131,6 @@ export class BlobDownloader {
     }
   }
 
-  hasTransferForTab(tabId: number): boolean {
-    for (const t of this.transfers.values()) {
-      if (t.tabId === tabId) {
-        return true
-      }
-    }
-    return false
-  }
-
   // 页面加载结束：来源页变化即中断（页面变化检测）
   onPageEnd(tabId: number, newUrl: string): void {
     for (const t of Array.from(this.transfers.values())) {
@@ -293,15 +284,6 @@ export class BlobDownloader {
       }
       default:
         break
-    }
-  }
-
-  // 确认层「取消」：终止该页全部 blob 传输
-  abortByTab(tabId: number): void {
-    for (const t of Array.from(this.transfers.values())) {
-      if (t.tabId === tabId) {
-        this.fail(t, 0)
-      }
     }
   }
 

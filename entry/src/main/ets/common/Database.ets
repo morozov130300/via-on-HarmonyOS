@@ -1,5 +1,5 @@
 import { relationalStore } from '@kit.ArkData'
-import { BookmarkRec, BookmarkFolderRec, HistoryRec, DownloadRec, DownloadStatus, HomeFavRec } from './Types'
+import { BookmarkRec, BookmarkFolderRec, HistoryRec, DownloadRec, HomeFavRec } from './Types'
 import { SyncFavorite, syncValue } from './WebDavRecords'
 
 const SQL_CREATE_BOOKMARKS: string = 'CREATE TABLE IF NOT EXISTS bookmarks ' +
@@ -1061,21 +1061,6 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     return rec
   }
 
-  async updateDownload(id: number, received: number, status: DownloadStatus,
-    errorMessage: string = ''): Promise<void> {
-    if (this.rdb === null) {
-      return
-    }
-    const bucket: relationalStore.ValuesBucket = {
-      'received': received,
-      'status': status,
-      'error_message': errorMessage
-    }
-    const predicates = new relationalStore.RdbPredicates('downloads')
-    predicates.equalTo('id', id)
-    await this.rdb.update(bucket, predicates)
-  }
-
   async listDownloads(): Promise<DownloadRec[]> {
     const result: DownloadRec[] = []
     if (this.rdb === null) {
@@ -1205,19 +1190,6 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     await this.rdb.delete(predicates)
   }
 
-  // 是否存在指定状态任务
-  async hasDownloadInState(states: number[]): Promise<boolean> {
-    if (this.rdb === null || states.length === 0) {
-      return false
-    }
-    const inList = states.join(',')
-    const resultSet = await this.rdb.querySql(
-      `SELECT id FROM downloads WHERE state IN (${inList}) LIMIT 1`)
-    const has = resultSet.goToNextRow()
-    resultSet.close()
-    return has
-  }
-
   async deleteDownload(id: number): Promise<void> {
     if (this.rdb === null) {
       return
@@ -1226,21 +1198,6 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
     predicates.equalTo('id', id)
     await this.rdb.delete(predicates)
     await this.deleteChunks(id)
-  }
-
-  async clearDownloads(): Promise<void> {
-    if (this.rdb === null) {
-      return
-    }
-    await this.rdb.delete(new relationalStore.RdbPredicates('downloads'))
-  }
-
-  async clearBookmarks(): Promise<void> {
-    if (this.rdb === null) {
-      return
-    }
-    await this.rdb.delete(new relationalStore.RdbPredicates('bookmarks'))
-    await this.rdb.delete(new relationalStore.RdbPredicates('bookmark_folders'))
   }
 
   // ===== 主页收藏（独立于书签的主页宫格数据） =====
@@ -1384,13 +1341,6 @@ await this.addColumnIfMissing('bookmark_folders', 'updated_at', 'INTEGER DEFAULT
       predicates.equalTo('id', ids[i])
       await this.rdb.update(bucket, predicates)
     }
-  }
-
-  async clearHomeFavs(): Promise<void> {
-    if (this.rdb === null) {
-      return
-    }
-    await this.rdb.delete(new relationalStore.RdbPredicates('home_favs'))
   }
 
   async clearHomeFavIcons(): Promise<void> {

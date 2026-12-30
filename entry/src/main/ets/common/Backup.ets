@@ -138,43 +138,6 @@ export class BackupManager {
     return BackupManager.instance
   }
 
-  async buildBackupJson(): Promise<string> {
-    const db = BrowserDb.getInstance()
-    const bookmarks = await db.listAllBookmarks()
-    const history = await db.listHistory()
-    const bookmarkPayload: Record<string, Object>[] = []
-    for (let i = 0; i < bookmarks.length; i++) {
-      const item = bookmarks[i]
-      const entry: Record<string, Object> = {}
-      entry['title'] = item.title
-      entry['url'] = item.url
-      entry['created'] = item.created
-      entry['folder'] = item.folder
-      entry['folderId'] = item.folderId
-      entry['ordering'] = item.ordering
-      entry['updatedAt'] = item.updatedAt
-      bookmarkPayload.push(entry)
-    }
-    const historyPayload: Record<string, Object>[] = []
-    for (let i = 0; i < history.length; i++) {
-      const item = history[i]
-      const entry: Record<string, Object> = {}
-      entry['title'] = item.title
-      entry['url'] = item.url
-      entry['visited'] = item.visited
-      historyPayload.push(entry)
-    }
-    const settings = AppSettings.getInstance()
-    const kv: Record<string, Object> = await settings.buildSyncKv()
-    const backup: Record<string, Object> = {}
-    backup['version'] = 1
-    backup['ts'] = Date.now()
-    backup['bookmarks'] = bookmarkPayload
-    backup['history'] = historyPayload
-    backup['settings'] = kv
-    return JSON.stringify(backup)
-  }
-
   // 豁免项12：云备份(JSON)恢复必须是合并语义——书签按 url replaceBookmarkByUrl
   //（云端覆盖同 url、本地独有保留），历史按 url 去重追加（addHistoryWithTime 同款
   // delete+insert 语义），文件夹结构保留；禁止清空重插完全按云端推翻本地数据。

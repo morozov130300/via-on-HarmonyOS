@@ -184,16 +184,6 @@ export class TabItem {
       console.warn(`stop closed tab ${this.id} failed`)
     }
   }
-
-  displayTitle(fallback: string): string {
-    if (this.isHomePage()) {
-      return fallback
-    }
-    if (this.title !== '') {
-      return this.title
-    }
-    return this.url
-  }
 }
 
 export class BookmarkRec {

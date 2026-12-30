@@ -110,9 +110,7 @@ export struct MediaListPage {
     // 回退系统 Intent。鸿蒙无法按包名直投，故非空一律走系统 want 分发（等价「直投
     // 失败回退」分支）。注意：「站内播放」是本工程扩展（用户拍板
     // 保留），仅当 videoPlayer 为工程自造值 'builtin' 时走站内；'share' 与外部包名值均走外部。
-    if (this.settings.videoPlayer === 'builtin') {
-      // 站内播放（本工程扩展，见上注释）
-    } else {
+    if (this.settings.videoPlayer !== 'builtin') {
       this.playExternal(url)
       return
     }

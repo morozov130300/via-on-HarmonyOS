@@ -447,7 +447,6 @@ export struct SettingsMenuPage {
               }
             }
             .id('ssi_s_' + menuKeyToNumericId(item.id))
-            .id('ssi_s_' + menuKeyToNumericId(item.id))
             .height(item.kind === KIND_ACTIVE || item.kind === KIND_POOL ? CELL_HEIGHT : SEP_HEIGHT)
           }, (item: FlatMenuItem) => `${item.kind}_${item.id}`)
             // 拖拽排序走 ForEach.onMove（API 26）：支持跨不规则提示行的宫格拖拽与边缘自动滚动；

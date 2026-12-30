@@ -1,4 +1,4 @@
-// 设置内搜索：全部设置条目的集中索引（48 个 provider）
+// 设置内搜索：全部设置条目的集中索引
 import { i18n } from '@kit.LocalizationKit'
 // 条目 = { label: 展示文案, desc: 副标题(可选), crumbs: 面包屑, keywords: 额外关键词,
 //          route: 点击结果跳转的路由名, params: 路由参数, targetId: 目标页内行定位 id }
@@ -551,13 +551,6 @@ function g_hb_d_i3(): SettingsIndexEntry[] {
   ]
 }
 
-// 面包屑：设置 > 关于 > 调试信息
-function g_hb_n0_q3(): SettingsIndexEntry[] {
-  const crumbs: ResourceStr[] = [$r('app.string.settings'), $r('app.string.about'), '调试信息']
-  return [
-  ]
-}
-
 // 全量索引：按页面分组静态构建（文案随系统语言，通过资源引用运行时解析）
 export function buildSettingsIndex(): SettingsIndexEntry[] {
   const all: SettingsIndexEntry[] = []
@@ -605,7 +598,6 @@ export function buildSettingsIndex(): SettingsIndexEntry[] {
     g_oa_f1_b4(),
     g_hb_b2_i3(),
     g_hb_d_i3(),
-    g_hb_n0_q3(),
   ]
   for (let i = 0; i < groups.length; i++) {
     for (let j = 0; j < groups[i].length; j++) {

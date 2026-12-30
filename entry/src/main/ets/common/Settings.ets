@@ -187,7 +187,6 @@ export class AppSettings {
   // 工具栏横滑左右方向动作（gesturetoolbarleft=10 上一标签 / gesturetoolbarright=11 下一标签）
   @Trace gesturetoolbarleft: number = 10
   @Trace gesturetoolbarright: number = 11
-  private abilityContext: common.UIAbilityContext | null = null
   private nightListeners: Array<() => void> = []
   private snapshotTimer: number = -1
   private applyingSnapshot: boolean = false
@@ -461,7 +460,6 @@ export class AppSettings {
       this.appContext = context.getApplicationContext() as common.ApplicationContext
       this.systemDark = this.readSystemDark()
       this.hasSystemDarkValue = true
-      this.abilityContext = context as common.UIAbilityContext
       this.store = await preferences.getPreferences(context, 'uia_settings')
       const db = BrowserDb.getInstance()
       const remote = await this.parseRemoteSnapshot()
@@ -1099,11 +1097,6 @@ export class AppSettings {
     return rec !== null ? rec.template : ''
   }
 
-  setCustomEngineTemplate(template: string): void {
-    this.customEngineTemplate = template
-    this.flushKey('customEngineTemplate', template)
-  }
-
   // 网络建议开关：searchsuggestion 位 16
   isNetworkSuggestOn(): boolean {
     return (this.searchSuggestion & 16) !== 0
@@ -1112,11 +1105,6 @@ export class AppSettings {
   setSearchSuggestion(flags: number): void {
     this.searchSuggestion = flags
     this.flushKey('searchsuggestion', flags)
-  }
-
-  setNetworkSuggest(on: boolean): void {
-    const flags = on ? this.searchSuggestion | 16 : this.searchSuggestion & ~16
-    this.setSearchSuggestion(flags)
   }
 
   // 记录主键自增：新 id = 现有最大 id + 1；返回新记录 id
@@ -1133,30 +1121,6 @@ export class AppSettings {
     this.customEngines = next
     this.persistCustomEngines()
     return id
-  }
-
-  updateCustomEngine(index: number, name: string, template: string): void {
-    if (index < 0 || index >= this.customEngines.length) {
-      return
-    }
-    const next = this.customEngines.slice(0)
-    next[index] = new CustomEngineRec(name, template)
-    this.customEngines = next
-    this.persistCustomEngines()
-  }
-
-  removeCustomEngine(index: number): void {
-    if (index < 0 || index >= this.customEngines.length) {
-      return
-    }
-    const next: CustomEngineRec[] = []
-    for (let i = 0; i < this.customEngines.length; i++) {
-      if (i !== index) {
-        next.push(this.customEngines[i])
-      }
-    }
-    this.customEngines = next
-    this.persistCustomEngines()
   }
 
   private persistCustomEngines(): void {
@@ -1590,11 +1554,6 @@ export class AppSettings {
     }
   }
 
-  setUaMode(mode: number): void {
-    this.uaMode = mode
-    this.flushKey('uaMode', mode)
-  }
-
   setCustomUa(ua: string): void {
     this.customUa = ua
     this.flushKey('customUa', ua)
@@ -1726,11 +1685,6 @@ export class AppSettings {
     this.flushKey('homeUrl', url)
   }
 
-  setRuleSubUrl(url: string): void {
-    this.ruleSubUrl = url
-    this.flushKey('ruleSubUrl', url)
-  }
-
   setScriptEnabled(on: boolean): void {
     this.scriptEnabled = on
     this.flushKey('scriptEnabled', on)
@@ -1826,11 +1780,6 @@ export class AppSettings {
   setDoNotSell(on: boolean): void {
     this.doNotSell = on
     this.flushKey('doNotSell', on)
-  }
-
-  setPrivacyProxy(on: boolean): void {
-    this.privacyProxy = on
-    this.flushKey('privacyProxy', on)
   }
 
   setAutoSniffButton(on: boolean): void {
@@ -2080,17 +2029,6 @@ export class AppSettings {
     }
   }
 
-  setMenuHidden(list: string[]): void {
-    this.menuHidden = list
-    this.flushKey('menuHidden', JSON.stringify(list))
-  }
-
-  setMenuOrder(list: string[]): void {
-    this.menuOrder = list
-    this.menuOrderInitialized = true
-    this.flushKey('menuOrder', JSON.stringify(list))
-  }
-
   setMenuLayout(order: string[], hidden: string[]): Promise<void> {
     this.menuOrder = order
     this.menuHidden = hidden
@@ -2111,11 +2049,6 @@ export class AppSettings {
   setLongPressHidden(list: string[]): void {
     this.longPressHidden = list
     this.flushKey('longPressHidden', JSON.stringify(list))
-  }
-
-  setToolbarHidden(list: string[]): void {
-    this.toolbarHidden = list
-    this.flushKey('toolbarHidden', JSON.stringify(list))
   }
 
   setScriptAutoUpdate(days: number): void {
@@ -2543,20 +2476,6 @@ export class AppSettings {
     this.flushKey('searchHistory', JSON.stringify(this.searchHistory))
   }
 
-  removeSearchHistory(index: number): void {
-    if (index < 0 || index >= this.searchHistory.length) {
-      return
-    }
-    const next: string[] = []
-    for (let i = 0; i < this.searchHistory.length; i++) {
-      if (i !== index) {
-        next.push(this.searchHistory[i])
-      }
-    }
-    this.searchHistory = next
-    this.flushKey('searchHistory', JSON.stringify(this.searchHistory))
-  }
-
   getSiteSetting(host: string): SiteSetting | null {
     const found = this.siteSettings.find((item: SiteSetting): boolean => item.host === host)
     if (found !== undefined) {
@@ -2757,17 +2676,6 @@ export class AppSettings {
     this.persistRules()
   }
 
-  removeRule(domain: string): void {
-    const next: RuleEntry[] = []
-    for (let i = 0; i < this.customRules.length; i++) {
-      if (this.customRules[i].domain !== domain) {
-        next.push(this.customRules[i])
-      }
-    }
-    this.customRules = next
-    this.persistRules()
-  }
-
   private persistRules(): void {
     const payload: Record<string, Object>[] = []
     for (let i = 0; i < this.customRules.length; i++) {
@@ -2851,40 +2759,6 @@ export class AppSettings {
     })))
   }
 
-  getExceptions(kind: string): string[] {
-    const result: string[] = []
-    for (let i = 0; i < this.siteExceptions.length; i++) {
-      const item = this.siteExceptions[i]
-      if (item.startsWith(kind + '|')) {
-        result.push(item.substring(kind.length + 1))
-      }
-    }
-    return result
-  }
-
-  addException(kind: string, host: string): void {
-    const value = kind + '|' + host
-    if (this.siteExceptions.indexOf(value) >= 0) {
-      return
-    }
-    const next = this.siteExceptions.slice(0)
-    next.push(value)
-    this.siteExceptions = next
-    this.flushKey('siteExceptions', JSON.stringify(next))
-  }
-
-  removeException(kind: string, host: string): void {
-    const value = kind + '|' + host
-    const next: string[] = []
-    for (let i = 0; i < this.siteExceptions.length; i++) {
-      if (this.siteExceptions[i] !== value) {
-        next.push(this.siteExceptions[i])
-      }
-    }
-    this.siteExceptions = next
-    this.flushKey('siteExceptions', JSON.stringify(next))
-  }
-
   setDesktopAllSites(value: number): void {
     this.desktopAllSites = value
     this.flushKey('desktopAllSites', value)
@@ -2935,10 +2809,6 @@ export class AppSettings {
     return value !== undefined ? value : 0
   }
 
-  hasSiteFontZoom(host: string): boolean {
-    return this.getSiteFontZoom(host) > 0
-  }
-
   // host 规范化后写站点条目（唯一存储）
   setSiteFontZoom(host: string, zoom: number): void {
     const normalized = host.trim().toLowerCase()
@@ -2971,16 +2841,6 @@ export class AppSettings {
       this.siteFontZooms.delete(normalized)
       this.persistSiteFontZooms()
     }
-  }
-
-  // 单站点页的重置也必须清掉旧版独立 Map 数据，否则新站点条目删除后会被遗留缩放重新激活。
-  removeLegacySiteFontZoom(host: string): void {
-    const normalized = host.trim().toLowerCase()
-    if (this.siteFontZooms.get(normalized) === undefined) {
-      return
-    }
-    this.siteFontZooms.delete(normalized)
-    this.persistSiteFontZooms()
   }
 
   // 按域名标签从 TLD 往前逐段比较
@@ -3118,10 +2978,6 @@ export class AppSettings {
       console.error(`parse ${key} failed`)
     }
     return result
-  }
-
-  saveTabsSnapshot(tabs: SavedTab[], activeIndex: number): void {
-    this.saveTabsSnapshotSync(tabs, activeIndex)
   }
 
   saveTabsSnapshotSync(tabs: SavedTab[], activeIndex: number): void {

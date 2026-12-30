@@ -294,10 +294,6 @@ export class VideoOverlayState {
     this.chipText = `${formatSpeed(this.rate)}X`
   }
 
-  sendVideoCommand(op: string, value: Object): void {
-    this.commandHandler?.(op, value)
-  }
-
   setVideoSize(videoWidth: number, videoHeight: number): void {
     this.videoLandscape = videoWidth > videoHeight
     this.applyOrientation()

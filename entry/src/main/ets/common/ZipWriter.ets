@@ -81,7 +81,7 @@ export class ZipStoreWriter {
     this.entries.push(new ZipEntry(name, data, ZipStoreWriter.crc32(data), -1))
   }
 
-  // 完整 ZIP 字节序列（writeTo 与 toBytes 共用；icons.zip 嵌套打包用 toBytes）
+  // 文件写入和嵌套打包共用完整 ZIP 字节序列。
   private serialize(): Uint8Array {
     const now = new Date()
     const localParts: Uint8Array[] = []
@@ -167,14 +167,5 @@ export class ZipStoreWriter {
       writtenTotal += written
     }
     return writtenTotal
-  }
-
-  async writeTo(path: string): Promise<void> {
-    const file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-    try {
-      this.writeToFd(file.fd)
-    } finally {
-      fileIo.closeSync(file)
-    }
   }
 }

@@ -874,8 +874,6 @@ export class GmHttpRequest {
   private headers: Record<string, string> = {} as Record<string, string>
   private responseType: string = ''
   private overrideMimeType: string = ''
-  // synchronous=true 时语义为同步执行（鸿蒙桥不可阻塞，见 start 注释）
-  private synchronous: boolean = false
   private timeout: number = 0
   private user: string = ''
   private password: string = ''
@@ -910,10 +908,6 @@ export class GmHttpRequest {
       const responseType = raw['responseType']
       if (typeof responseType === 'string') {
         this.responseType = responseType
-      }
-      const synchronous = raw['synchronous']
-      if (typeof synchronous === 'boolean') {
-        this.synchronous = synchronous
       }
       const overrideMimeType = raw['overrideMimeType']
       if (typeof overrideMimeType === 'string') {

@@ -289,11 +289,9 @@ export struct SettingsProxyPage {
     const config = this.manager.getConfig(context)
     if (config.isChanged()) {
       config.save()
+      this.manager.stop()
       if (config.enabled) {
-        this.manager.stop(context)
         this.manager.start(context)
-      } else {
-        this.manager.stop(context)
       }
     }
   }

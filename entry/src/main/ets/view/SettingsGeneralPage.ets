@@ -368,7 +368,6 @@ export struct SettingsGeneralPage {
         .fontColor($r('app.color.fg'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
     }
     .width('100%')

@@ -548,13 +548,11 @@ export struct TabWeb {
   @Local permDialogLines: string[] = []
   @Local permRemember: boolean = false
   private permPendingGrant: Array<string> = []
-  private permPendingHost: string = ''
   private permDialogId: number = -1
   // granted 全集 + remember；询问结果回调
   private permAskCallback: ((granted: string[], remember: boolean) => void) | null = null
   // —— 定位询问弹窗 ——
   @Local geoDialogMessage: string = ''
-  @Local geoDialogHost: string = ''
   private geoDialogId: number = -1
   private geoInvoke: ((origin: string, allow: boolean, retain: boolean) => void) | null = null
   private geoPendingOrigin: string = ''
@@ -756,7 +754,7 @@ export struct TabWeb {
     this.tabStore.newTabAt(target, false)
   }
 
-  private onEditMenuItemClick(menuItem: TextMenuItem, range: TextRange): boolean {
+  private onEditMenuItemClick(menuItem: TextMenuItem): boolean {
     if (menuItem.id.equals(TextMenuItemId.of(EDIT_MENU_ID_UIA_SEARCH))) {
       this.fetchSelection((text: string): void => {
         this.searchSelection(text)
@@ -910,8 +908,7 @@ export struct TabWeb {
         // 划词菜单：默认项 + 自定义「翻译」开翻译面板
         .editMenuOptions({
           onCreateMenu: (menuItems: Array<TextMenuItem>): Array<TextMenuItem> => this.buildEditMenu(menuItems),
-          onMenuItemClick: (menuItem: TextMenuItem, range: TextRange): boolean =>
-            this.onEditMenuItemClick(menuItem, range)
+          onMenuItemClick: (menuItem: TextMenuItem): boolean => this.onEditMenuItemClick(menuItem)
         })
         // 所有主文档导航先过内部命令
         // 分发器（v:// 全家 + 特殊 scheme），再走外部拉起，都不消费才进 Web 正常加载。
@@ -1332,7 +1329,6 @@ export struct TabWeb {
           this.geoInvoke = (origin: string, allow: boolean, retain: boolean): void => {
             event.geolocation.invoke(origin, allow, retain)
           }
-          this.geoDialogHost = host
           const rm = (this.getUIContext().getHostContext() as common.UIAbilityContext).resourceManager
           this.geoDialogMessage = rm.getStringByNameSync('geo_request_message',
             host === '' ? rm.getStringByNameSync('perm_unknown_site') : host)
@@ -1577,10 +1573,9 @@ export struct TabWeb {
         .parallelGesture(PanGesture({ fingers: 1, direction: PanDirection.All, distance: 1 })
           .onActionStart((event: GestureEvent) => {
             // 记录**屏幕绝对坐标**；ArkUI GestureEvent.globalX/globalY 语义一致（见 gestureGlobalPoint）。
-            // GestureEvent.timestamp 单位 μs，换算 ms 供速度窗口。
             const startPoint = this.gestureGlobalPoint(event)
             this.onAutoHideTouch(0, startPoint[0] - event.offsetX, startPoint[1] - event.offsetY)
-            this.swipeNav.onDown(startPoint[0], startPoint[1], 0, this.directionBits())
+            this.swipeNav.onDown(startPoint[0], startPoint[1], this.directionBits())
           })
           .onActionUpdate((event: GestureEvent) => {
             // 同坐标系绝对坐标（见上）；横滑 move 也走绝对坐标
@@ -1809,7 +1804,6 @@ export struct TabWeb {
     callback: (granted: string[], remember: boolean) => void): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const rm = context.resourceManager
-    this.permPendingHost = host
     this.permPendingGrant = askRes
     this.permAskCallback = callback
     this.permRemember = false
@@ -2292,24 +2286,6 @@ export struct TabWeb {
       console.error('enableSafeBrowsing failed')
     }
     applyCookiePolicy(this.settings.cookiesEnabled, this.settings.cookiesBlockThirdParty)
-  }
-
-  // 站点设定页带 changed&1 返回时——
-  //   1. 重新应用该站点全部设置；
-  //   2. reload() 让新设置立刻生效。
-  // ArkWeb 无「站点配置缓存标记」；夜间设置通过统一状态监听显式刷新既有 WebView 属性。
-  // UA 走 controller 需显式重设，
-  // 故此处再调一次 applyUa，最后 reload。
-  reloadForSiteConfChange(): void {
-    if (this.tab.isHomePage()) {
-      return
-    }
-    this.applyUa(this.tab.url)
-    try {
-      this.tab.controller.refresh()
-    } catch (error) {
-      console.error('reload after site conf change failed')
-    }
   }
   private lastAppliedUa: string = ''
 
@@ -2999,7 +2975,6 @@ export struct TabWeb {
 
   // 复制图片到剪贴板 →「已复制图片」toast
   private copyImage(src: string): void {
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     let ua = ''
     try {
       ua = this.tab.controller.getUserAgent()

@@ -417,7 +417,6 @@ export struct SearchOverlay {
   private histories: LinkItem[] = []
   // 主页收藏（搜索收藏表）
   private favorites: LinkItem[] = []
-  private networkRows: SuggestRow[] = []
   private activeQuery: string = ''
 
   // 亮度 0.299R+0.587G+0.114B >= 192 判亮
@@ -1206,7 +1205,6 @@ export struct SearchOverlay {
     this.cancelPending()
     const text = query.trim()
     this.activeQuery = text
-    this.networkRows = []
     if (text === '') {
       this.rows = []
       return
@@ -1295,7 +1293,6 @@ export struct SearchOverlay {
     for (let i = 0; i < words.length && i < SUGGEST_LIMIT; i++) {
       rows.push(new SuggestRow(16, words[i]))
     }
-    this.networkRows = rows
     // 网络建议到达后追加到候选之后（第二次发射）
     if (this.activeQuery === query) {
       this.rows = this.buildLocalRows(query).concat(rows)

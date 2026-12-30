@@ -646,8 +646,4 @@ export class ReadAloudController {
   commandStop(): void {
     this.clearAll()
   }
-
-  stopAll(): void {
-    this.clearAll()
-  }
 }

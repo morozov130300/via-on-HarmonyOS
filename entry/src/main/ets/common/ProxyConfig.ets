@@ -226,7 +226,7 @@ export class ProxyManager {
   }
 
   // 移除代理配置，恢复默认网络连接
-  stop(context: Context): boolean {
+  stop(): boolean {
     if (!this.running || !this.isSupported()) {
       return false
     }

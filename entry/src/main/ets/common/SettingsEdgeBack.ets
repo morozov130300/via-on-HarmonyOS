@@ -11,7 +11,7 @@ export class SettingsEdgeBackTracker {
     return this.gesture.width()
   }
 
-  onPanStart(event: GestureEvent): void {
+  onPanStart(): void {
     this.gesture.onDown()
   }
 

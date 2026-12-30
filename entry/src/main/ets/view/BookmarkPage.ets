@@ -1217,16 +1217,6 @@ export struct BookmarkPage {
     })
   }
 
-  // 深链文件夹定位方法（保留给容器页显式调用）
-  applyFolderParam(folderId: number, folderName: string): void {
-    if (Number.isNaN(folderId) || folderId === this.currentFolderId) {
-      return
-    }
-    this.currentFolderId = folderId
-    this.folderStack = [new FolderStackEntry(folderId, folderName)]
-    this.reload()
-  }
-
   @Builder
   SearchField() {
     TextInput({ placeholder: $r('app.string.search') })

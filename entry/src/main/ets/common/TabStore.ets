@@ -115,42 +115,6 @@ export class TabStore {
     this.currentIndex = restoredActiveIndex
   }
 
-  async restoreFromSnapshot(settings: AppSettings): Promise<void> {
-    const saved = await settings.readTabsSnapshot()
-    if (saved.length === 0) {
-      return
-    }
-    this.restoreSaved(saved, await settings.readTabsSnapshotIndex())
-  }
-
-  // 备份导入（tabs.txt）：追加导入标签，按 url 与现有标签去重，不切换当前页
-  restoreBackupTabs(saved: SavedTab[]): void {
-    for (let i = 0; i < saved.length; i++) {
-      const entry = saved[i]
-      if (entry.url === '') {
-        continue
-      }
-      let dup = false
-      for (let j = 0; j < this.tabs.length; j++) {
-        if (this.tabs[j].url === entry.url) {
-          dup = true
-          break
-        }
-      }
-      if (dup) {
-        continue
-      }
-      const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl(entry.url))
-      this.nextTabId = this.nextTabId + 1
-      tab.initialUrl = entry.url
-      tab.url = entry.url
-      // 同 restoreSaved：丢弃被 about:blank 初始文档污染的标题
-      tab.title = entry.title === 'about:blank' ? '' : entry.title
-      this.tabs.push(tab)
-    }
-    this.snapshot(AppSettings.getInstance())
-  }
-
   // 按 id 恢复标签并选中
   // selected 指定项；仅恢复存在的 id，找不到的忽略。
   // 本工程标签数字 id 仅存在于内存存活标签（快照 SavedTab 无 id 字段），
@@ -563,7 +527,6 @@ export class TabStore {
     if (result === null) {
       return
     }
-    const settings = AppSettings.getInstance()
     for (let i = 0; i < result.urls.length; i++) {
       const url = result.urls[i]
       const siteIncognito = this.isIncognitoForUrl(url)
@@ -637,13 +600,6 @@ export class TabStore {
       target = 0
     }
     this.currentIndex = target
-  }
-
-  // 新建后台标签，不切换当前页
-  newTabBackground(incognito: boolean): void {
-    const tab = new TabItem(this.nextTabId, this.isIncognitoForUrl('', incognito))
-    this.nextTabId = this.nextTabId + 1
-    this.tabs.push(tab)
   }
 
   // 拖拽重排；仅被拖的是当前标签时 current 才跟随到 to
@@ -837,16 +793,6 @@ export class TabStore {
     this.tabs.splice(insertAt, 0, tab)
     this.currentIndex = insertAt
     return tab
-  }
-
-  incognitoTabCount(): number {
-    let count = 0
-    for (let i = 0; i < this.tabs.length; i++) {
-      if (this.tabs[i].incognito) {
-        count = count + 1
-      }
-    }
-    return count
   }
 
   exitIncognitoSession(closeAll: boolean): void {

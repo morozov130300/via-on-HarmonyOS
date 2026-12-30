@@ -570,14 +570,6 @@ class EngineTask {
     return (this.flags & 4) === 4
   }
 
-  setRename(value: boolean): void {
-    if (value) {
-      this.flags |= 4
-    } else {
-      this.flags &= ~4
-    }
-  }
-
   // 图片保存请求的 MIME 未知标志位为 16
   isMimeUnknown(): boolean {
     return (this.flags & 16) === 16
@@ -708,7 +700,6 @@ class ChunkDownloader {
   private speedLastTime: number = 0
   private speedLastBytes: number = 0
   private persistLastTime: number = 0
-  private persistLastBytes: number = 0
   private settleRequest: ((err: DownloadErr | null) => void) | null = null
 
   constructor(task: EngineTask, chunk: EngineChunk, runner: TaskRunner) {
@@ -737,7 +728,6 @@ class ChunkDownloader {
     this.speedLastTime = Date.now()
     this.speedLastBytes = this.chunk.downloaded
     this.persistLastTime = Date.now()
-    this.persistLastBytes = this.chunk.downloaded
     this.runner.addChunkDownloader(this)
     const result = await this.doRequest()
     this.runner.removeChunkDownloader(this)
@@ -796,7 +786,7 @@ class ChunkDownloader {
         }
       })
       session.on('dataEnd', () => {
-        const err = this.verifyDone(responseHeaders)
+        const err = this.verifyDone()
         finish(err)
       })
       const options: http.HttpRequestOptions = {
@@ -886,7 +876,7 @@ class ChunkDownloader {
     return null
   }
 
-  private verifyDone(responseHeaders: Record<string, string>): DownloadErr | null {
+  private verifyDone(): DownloadErr | null {
     this.trackProgress(true)
     if (this.chunk.length <= 0 || Math.abs(this.chunk.downloaded - this.chunk.length) <= 1) {
       return null
@@ -911,7 +901,6 @@ class ChunkDownloader {
     if (now - this.persistLastTime <= 1000 && !final) {
       return
     }
-    this.persistLastBytes = bytes
     this.persistLastTime = now
     this.runner.onChunkProgress(this.chunk, final)
   }
@@ -1068,7 +1057,7 @@ class TaskRunner {
       task.rec.errorMessage = err.message
       this.engine.setTaskState(task, ENGINE_STATE_FAILED)
     }
-    this.engine.onTaskFinished(task, err)
+    this.engine.onTaskFinished(task)
   }
 
   private openFile(): void {
@@ -1701,22 +1690,6 @@ export class DownloadEngine {
     })
   }
 
-  // 暂停全部
-  async pauseAll(): Promise<void> {
-    const states = [ENGINE_STATE_QUEUED, ENGINE_STATE_PROBING, ENGINE_STATE_DOWNLOADING, DL_STATE_WAIT_NET]
-    const tasks = await this.db.listDownloadsByState(states)
-    for (let i = 0; i < tasks.length; i++) {
-      const runner = this.runners.get(tasks[i].id)
-      if (runner !== undefined) {
-        runner.cancel()
-      } else {
-        tasks[i].state = DL_STATE_PAUSED
-        tasks[i].status = statusOfState(DL_STATE_PAUSED)
-        await this.db.updateEngineTask(tasks[i])
-      }
-    }
-  }
-
   // ===== 按 id 操作（通知栏按钮 / 下载页）=====
   async getDownloadById(id: number): Promise<DownloadRec | null> {
     await this.ensureDatabaseReady()
@@ -1802,7 +1775,7 @@ export class DownloadEngine {
         const failedTask = runner.taskRecord()
         failedTask.rec.errorMessage = error.message
         this.setTaskState(failedTask, ENGINE_STATE_FAILED)
-        this.onTaskFinished(failedTask, DownloadErr.make(12))
+        this.onTaskFinished(failedTask)
         if (this.runners.get(taskId) === runner) {
           this.runners.delete(taskId)
         }
@@ -1810,10 +1783,6 @@ export class DownloadEngine {
       })
       runner.setCompletion(completion)
     }
-  }
-
-  hasActiveTask(id: number): boolean {
-    return this.runners.has(id)
   }
 
   // 状态流转时持久化并通知监听器
@@ -1881,7 +1850,7 @@ export class DownloadEngine {
   }
 
   // 任务结束回调（通知栏等）
-  onTaskFinished(task: EngineTask, err: DownloadErr | null): void {
+  onTaskFinished(task: EngineTask): void {
     this.persistTask(task)
     this.notifyTaskChanged(task)
     DownloadNotifier.getInstance().notify(task.rec)

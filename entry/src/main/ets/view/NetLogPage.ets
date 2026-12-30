@@ -194,8 +194,8 @@ export struct NetLogPage {
       .alignItems(HorizontalAlign.Center)
     }
     .gesture(PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 44 })
-      .onActionStart((event: GestureEvent): void => {
-        this.settingsEdgeBackTracker.onPanStart(event)
+      .onActionStart((): void => {
+        this.settingsEdgeBackTracker.onPanStart()
       })
       .onActionUpdate((event: GestureEvent): void => {
         const progress: number = this.settingsEdgeBackTracker.onPanUpdate(event)

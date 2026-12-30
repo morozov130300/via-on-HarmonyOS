@@ -1,10 +1,7 @@
 import { webview } from '@kit.ArkWeb'
 import { fileIo } from '@kit.CoreFileKit'
 import { emitter, BusinessError } from '@kit.BasicServicesKit'
-import { BrowserDb } from './Database'
-import { DownloadRec } from './Types'
 import { DownloadEngine } from './DownloadEngine'
-import { downloadNameFromUrl } from './FileName'
 import { DownloadNotifier } from './DownloadNotifier'
 import { BlobDownloader } from './BlobDownloader'
 
@@ -40,7 +37,6 @@ export class DownloadCoordinator {
     return url === this.linkUrl && Date.now() < this.linkExpires
   }
   private static instance: DownloadCoordinator | null = null
-  private db: BrowserDb = BrowserDb.getInstance()
   private saveDir: string = ''
   // 确认前的暂存（弹层期间不启动下载）
   private pendingWeb: Map<string, PendingWebDownload> = new Map<string, PendingWebDownload>()
@@ -225,52 +221,6 @@ export class DownloadCoordinator {
     DownloadEngine.getInstance().createTask(pending.url, safeName, pending.referer, pending.ua)
       .catch((error: BusinessError) => {
         console.error(`create download task failed: ${error.message}`)
-      })
-  }
-
-  // ===== 下载状态机：暂停/继续/取消/重新下载 =====
-  // 网页内下载与下载链接统一走自研引擎（state>0）；state=0 旧记录无运行态
-
-  pauseDownload(rec: DownloadRec): void {
-    if (rec.state > 0) {
-      DownloadEngine.getInstance().pauseById(rec.id).catch(() => {
-      })
-    }
-  }
-
-  resumeDownload(rec: DownloadRec): void {
-    if (rec.state > 0) {
-      DownloadEngine.getInstance().resumeById(rec.id).catch(() => {
-      })
-    }
-  }
-
-  cancelDownload(rec: DownloadRec): void {
-    if (rec.state > 0) {
-      // 引擎任务：停跑 + 清库 + 清分块 + 撤通知
-      DownloadEngine.getInstance().pauseById(rec.id).then(() => {
-        return this.db.deleteDownload(rec.id)
-      }).then(() => {
-        DownloadNotifier.getInstance().cancel(rec.id)
-      }).catch(() => {
-      })
-    }
-  }
-
-  // 「重新下载」：清 ETag/探测标记，8 线程重下
-  retryDownload(rec: DownloadRec): void {
-    if (rec.state > 0) {
-      DownloadEngine.getInstance().restartById(rec.id).catch(() => {
-      })
-      return
-    }
-    if (this.appContext === null) {
-      return
-    }
-    const name = downloadNameFromUrl(rec.url)
-    DownloadEngine.getInstance().createTask(rec.url, name, '', '')
-      .catch((error: BusinessError) => {
-        console.error(`restart download failed: ${error.message}`)
       })
   }
 }

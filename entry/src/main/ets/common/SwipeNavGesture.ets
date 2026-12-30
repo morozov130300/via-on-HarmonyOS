@@ -3,11 +3,11 @@
  *
  * 机制（一个状态机同时承载竖滑与横滑；本工程竖滑在 common/AutoHideGesture.ets、
  * 横滑在本文件）：
- *  - down：记录起点 rawX/rawY 与速度窗口锚点，
+ *  - down：记录起点 rawX/rawY 和
  *    方向位（1=后退可用、2=前进可用，实时查询，仅当页面横向不可滚时才置位）。
  *  - 检测：|dx| 或 |dy| 越过 4dp 后判向；
  *    dirBit = dx>0?1:2，(方向位&dirBit)!=dirBit → 结束手势（方向不可用不进 HORIZONTAL）；
- *    未横向 overscroll 到边 → AWAITING_HORIZONTAL 重记锚点；
+ *    未横向 overscroll 到边 → AWAITING_HORIZONTAL 等待到边；
  *    已到边 → 速度判定：|vx|≤|vy| 或 |vx|≤0.5px/ms 或
  *    |dx|≤|dy|+4dp → 复位；否则进 HORIZONTAL。
  *  - HORIZONTAL 起手：限幅 = 指示宽*4/5；
@@ -25,8 +25,7 @@
  * ★ ArkWeb 等价映射（横向 overscroll）：
  *   方向位已含「页面横向不可滚」前提，而横向不可滚的页面一拖即
  *   overscroll → 标志立即置 true。故本端把该查询等价为恒 true ——
- *   跳过 AWAITING_HORIZONTAL，速度窗口直接用 down 锚点，
- *   与「不可滚页面」的实际路径一致。
+ *   跳过 AWAITING_HORIZONTAL，速度由 PanGesture 提供。
  * ★ canScrollHorizontally 位（网页横向可滚时方向位=0）ArkWeb 无等价
  *   查询接口，由宿主 directionBits() 自理。
  */
@@ -69,14 +68,9 @@ export class SwipeNavGesture {
   private readonly speedVpPerSec: number
   /** down 时算好的方向位 */
   private directionMask: number = 0
-  /** down X/Y、检测时速度窗口锚点（AWAITING_HORIZONTAL 会重设） */
+  /** 手势起点 */
   private downX: number = 0
   private downY: number = 0
-  private anchorX: number = 0
-  private anchorY: number = 0
-  /** 检测时速度窗口起点，时间单位 ms */
-  private downTime: number = 0
-  private anchorTime: number = 0
   /** 限幅 / 已滑位移 / 基准 translationX（vp） */
   private limit: number = 0
   private shift: number = 0
@@ -95,17 +89,13 @@ export class SwipeNavGesture {
     this.directionMask = 0
   }
 
-  /** down。x/y 屏幕绝对坐标 vp，timeMs 事件时间，bits 方向位 */
-  onDown(x: number, y: number, timeMs: number, bits: number): void {
+  /** x/y 为屏幕绝对坐标（vp），bits 为方向位 */
+  onDown(x: number, y: number, bits: number): void {
     if (this.resetIndicator !== null) {
       this.resetIndicator()
     }
     this.downX = x
     this.downY = y
-    this.anchorX = x
-    this.anchorY = y
-    this.downTime = timeMs
-    this.anchorTime = timeMs
     this.directionMask = bits
     this.shift = 0
     this.state = bits !== 0 ? ST_DETECTING : ST_IGNORED
@@ -122,14 +112,8 @@ export class SwipeNavGesture {
     }
     const dx: number = x - this.downX
     const dy: number = y - this.downY
-    if (this.state === ST_DETECTING && Math.abs(dx) >= Math.abs(dy)) {
-      this.detectHorizontal(x, y, velocityX, velocityY)
-      return
-    }
-    if (this.state === ST_DETECTING && (Math.abs(dx) > this.detectVp || Math.abs(dy) > this.detectVp)) {
-      return
-    }
-    if (this.state === ST_AWAITING_HORIZONTAL) {
+    if (this.state === ST_AWAITING_HORIZONTAL ||
+      (this.state === ST_DETECTING && Math.abs(dx) >= Math.abs(dy))) {
       this.detectHorizontal(x, y, velocityX, velocityY)
     }
   }
@@ -146,9 +130,6 @@ export class SwipeNavGesture {
       }
       if (this.horizontalEdgeReached === null || !this.horizontalEdgeReached()) {
         this.state = ST_AWAITING_HORIZONTAL
-        this.anchorX = x
-        this.anchorY = y
-        this.anchorTime = 0
         return
       }
       // 速度阈值 0.5px/ms = 500px/s，ArkUI velocity 单位 vp/s

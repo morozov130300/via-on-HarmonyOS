@@ -19,7 +19,6 @@ export struct SettingsNightPage {
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
   @Local filterDraft: number = 0
-  private filterDialogId: number = -1
 
   private bindAppBar(): void {
     this.pageBar.apply({
@@ -44,8 +43,6 @@ export struct SettingsNightPage {
       systemMaterial: ImmersiveLight.current?.dialog,
       autoCancel: true,
       alignment: DialogAlignment.Center
-    }).then((dialogId: number) => {
-      this.filterDialogId = dialogId
     }).catch(() => {
       console.error('open night filter dialog failed')
     })

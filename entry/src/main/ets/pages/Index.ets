@@ -225,7 +225,6 @@ struct Index {
       this.loadBarValue = value / 10
     },
     (duration: number): AnimatorResult => this.getUIContext().createAnimator(createLinearAnimatorOptions(duration)))
-  @Local snackbarActionPressed: boolean = false
   private snackbarCallback: (() => void) | null = null
   private snackbarTimer: number = -1
   // 全屏视频播放器
@@ -281,8 +280,6 @@ struct Index {
   toolbarAnim: ToolbarAnimState = new ToolbarAnimState()
   // 工具栏显示态
   private toolbarShown: boolean = true
-  // 动画期间防重入
-  private toolbarAnimRunning: boolean = false
   // 点击隐藏（模式2）的 FAB
   @Local fabVisible: boolean = false
   @Local fabAlpha: number = 0
@@ -292,9 +289,8 @@ struct Index {
   @Local fabAlignRight: boolean = true
   @Local fabAlignTop: boolean = false
   @Local fabAlignBottom: boolean = true
-  // FAB 对齐：既非 LEFT 也非 RIGHT → 水平居中；非 BOTTOM → 垂直居中
+  // FAB 未指定左右对齐时水平居中
   @Local fabCenterH: boolean = false
-  @Local fabCenterV: boolean = false
   @Local fabMargin: number = 36
   @Local fabSize: number = 42
   private fabShown: boolean = false
@@ -1345,6 +1341,11 @@ struct Index {
     this.applySystemBarsVisible(visible)
   }
 
+  private dismissDownloadConfirm(): void {
+    this.downloadConfirm?.cancelPending(this.downloads)
+    this.downloadConfirm = null
+  }
+
   onBackPress(): boolean {
     if (ContextMenuState.getInstance().dismissTabMenu()) {
       return true
@@ -1394,15 +1395,7 @@ struct Index {
     }
     // 下载确认层：返回时取消并清理登记。
     if (this.downloadConfirm !== null) {
-      const info = this.downloadConfirm
-      if (info.kind === 'web') {
-        this.downloads.cancelPendingDownload(info.guid)
-      } else if (info.kind === 'blob') {
-        // blob 确认前无传输态
-      } else {
-        this.downloads.cancelPendingUrlDownload(info.guid)
-      }
-      this.downloadConfirm = null
+      this.dismissDownloadConfirm()
       return true
     }
     // 游戏模式：1500ms 内双击退出，首次提示「再按一次返回键退出游戏模式」，第二次关闭
@@ -1546,15 +1539,7 @@ struct Index {
       return
     }
     if (this.downloadConfirm !== null) {
-      const info = this.downloadConfirm
-      if (info.kind === 'web') {
-        this.downloads.cancelPendingDownload(info.guid)
-        } else if (info.kind === 'blob') {
-          // blob 确认前无传输态
-        } else {
-          this.downloads.cancelPendingUrlDownload(info.guid)
-        }
-      this.downloadConfirm = null
+      this.dismissDownloadConfirm()
       return
     }
     if (this.showReadAloudPanel) {
@@ -2096,12 +2081,6 @@ struct Index {
       !this.showTabPanel && !this.showAi && !this.showFindBar
   }
 
-  // 拖动开始：取消进行中的结算动画，其后进度完全由手指驱动
-  private onToolbarDragStart(): void {
-    this.cancelToolbarAnimator()
-    this.toolbarAnimRunning = false
-  }
-
   // —— IndexAutoHideHost 桥接（类在文件底部，需要跨 struct 访问）——
   autoHideIsHidden(): boolean {
     // 宿主接口 isHidden 语义 = !显示态
@@ -2109,7 +2088,7 @@ struct Index {
   }
 
   autoHideOnDragStart(): void {
-    this.onToolbarDragStart()
+    this.cancelToolbarAnimator()
   }
 
   autoHideOnProgress(f: number): void {
@@ -2170,7 +2149,6 @@ struct Index {
       this.finishToolbarsState(show)
       return
     }
-    this.toolbarAnimRunning = true
     const animator = this.getUIContext().createAnimator(
       createLinearAnimatorOptions(Math.max(1, Math.floor(Math.abs(target - from) * 180))))
     this.toolbarAnimator = animator
@@ -2182,7 +2160,6 @@ struct Index {
         return
       }
       this.toolbarAnimator = null
-      this.toolbarAnimRunning = false
       this.finishToolbarsState(show)
     }
     animator.play()
@@ -2205,7 +2182,6 @@ struct Index {
   // 拖动中越界：立即落定，无动画
   private setToolbarsShownImmediate(show: boolean): void {
     this.cancelToolbarAnimator()
-    this.toolbarAnimRunning = false
     this.finishToolbarsState(show)
   }
 
@@ -2418,9 +2394,6 @@ struct Index {
   private fabTouchDownTime: number = 0
   private fabTouchStartX: number = 0
   private fabTouchStartY: number = 0
-  // 自由拖动基准（绝对坐标，vp）：DOWN 时由锚定基准换算
-  private fabAbsBaseX: number = 0
-  private fabAbsBaseY: number = 0
 
   // 非长按态的单轴限幅拖动。返回 translation [x, y]（相对锚点位）
   private fabClampedDrag(dx: number, dy: number): number[] {
@@ -2697,25 +2670,6 @@ struct Index {
     const px = t.windowX
     const py = t.windowY
     if (event.type === TouchType.Down) {
-      // 由当前 gravity 摆放换算为绝对坐标（Ga 的 margin 36dp）
-      const w = this.fabParentW()
-      const h = this.fabParentH()
-      const size = this.fabSize
-      const m = this.fabMargin
-      if (this.fabCenterH) {
-        this.fabAbsBaseX = (w - size) / 2
-      } else if (this.fabAlignLeft) {
-        this.fabAbsBaseX = m
-      } else {
-        this.fabAbsBaseX = w - m - size
-      }
-      if (this.fabCenterV) {
-        this.fabAbsBaseY = (h - size) / 2
-      } else if (this.fabAlignTop) {
-        this.fabAbsBaseY = m
-      } else {
-        this.fabAbsBaseY = h - m - size
-      }
       this.handleFabTouch(0, px, py)
     } else if (event.type === TouchType.Move) {
       this.handleFabTouch(2, px, py)
@@ -3011,7 +2965,6 @@ struct Index {
     this.fabAlignTop = !bottom
     this.fabAlignBottom = bottom
     this.fabCenterH = !left && !right
-    this.fabCenterV = !bottom
   }
 
   // 页内翻译按搜索引擎分流——
@@ -3599,15 +3552,7 @@ struct Index {
               )
             }
           },
-          onDone: () => {
-            const info = this.downloadConfirm
-            if (info !== null && info.kind === 'web') {
-              this.downloads.cancelPendingDownload(info.guid)
-            } else if (info !== null && info.kind === 'url') {
-              this.downloads.cancelPendingUrlDownload(info.guid)
-            }
-            this.downloadConfirm = null
-          }
+          onDone: () => this.dismissDownloadConfirm()
         })
       }
       // 朗读悬浮控件（贴左边缘、可纵向拖拽）
@@ -3671,14 +3616,6 @@ struct Index {
               .textCase(TextCase.UpperCase)
               .constraintSize({ minWidth: 56, maxWidth: 200 })
               .flexShrink(0)
-              .onTouch((event: TouchEvent) => {
-                if (event.type === TouchType.Down) {
-                  this.snackbarActionPressed = true
-                } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-                  this.snackbarActionPressed = false
-                }
-                return false
-              })
               .onClick(() => {
                 const cb = this.snackbarCallback
                 this.snackbarText = ''
@@ -4342,6 +4279,15 @@ class PendingDownloadUi {
     this.sourceTabId = sourceTabId
     this.mime = mime
   }
+
+  // blob 在确认前没有待处理的下载任务。
+  cancelPending(coordinator: DownloadCoordinator): void {
+    if (this.kind === 'web') {
+      coordinator.cancelPendingDownload(this.guid)
+    } else if (this.kind === 'url') {
+      coordinator.cancelPendingUrlDownload(this.guid)
+    }
+  }
 }
 
 // 下载确认弹层
@@ -4600,13 +4546,7 @@ struct DownloadConfirmOverlay {
   }
 
   private cancel(): void {
-    if (this.info.kind === 'web') {
-      this.coordinator.cancelPendingDownload(this.info.guid)
-    } else if (this.info.kind === 'blob') {
-      // blob 确认前未启动传输，取消即清理确认层
-    } else {
-      this.coordinator.cancelPendingUrlDownload(this.info.guid)
-    }
+    this.info.cancelPending(this.coordinator)
     this.onDone()
   }
 

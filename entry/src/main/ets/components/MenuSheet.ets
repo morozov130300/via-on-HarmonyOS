@@ -1067,27 +1067,6 @@ export struct MenuSheet {
     })
   }
 
-  @Builder
-  ImageModeRow(index: number, label: Resource) {
-    Row({ space: 24 }) {
-      Circle({ width: 16, height: 16 })
-        .fill(this.imageModeIndex() === index ? $r('app.color.accent') : Color.Transparent)
-        .stroke(this.imageModeIndex() === index ? Color.Transparent : $r('app.color.dialog_border'))
-        .strokeWidth(2)
-      Text(label)
-        .fontSize('14fp')
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .onClick(() => {
-      this.applyImageMode(index)
-    })
-  }
-
   // 举报网站弹窗：三复选（位 1/2/4）+ 备注，确认后 POST 上报
   private reportDialogActions(): ViaStandardDialogAction[] {
     const actions: ViaStandardDialogAction[] = []
@@ -1209,27 +1188,6 @@ export struct MenuSheet {
     .transition(dimTransition(240))
     .onClick(() => {
       this.showOrientationDialog = false
-    })
-  }
-
-  @Builder
-  OrientationRow(index: number, label: Resource) {
-    Row({ space: 24 }) {
-      Circle({ width: 16, height: 16 })
-        .fill(this.orientationIndex === index ? $r('app.color.accent') : Color.Transparent)
-        .stroke(this.orientationIndex === index ? Color.Transparent : $r('app.color.dialog_border'))
-        .strokeWidth(2)
-      Text(label)
-        .fontSize('14fp')
-        .fontColor($r('app.color.fg'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .onClick(() => {
-      this.applyOrientationChoice(index)
     })
   }
 
@@ -2198,7 +2156,7 @@ export struct MenuSheet {
           console.error(`stat shortcut preview failed: ${JSON.stringify(error)}`)
         }
       }
-      return this.generateLetterIcon(context, this.scUrl, this.scTitle, 216,
+      return this.generateLetterIcon(this.scUrl, this.scTitle, 216,
         `${context.filesDir}/via_shortcut_preview.png`).then((path: string): void => {
         this.scIconPath = path
       })
@@ -2363,7 +2321,7 @@ export struct MenuSheet {
           console.error(`stat shortcut icon failed: ${JSON.stringify(error)}`)
         }
       }
-      return this.generateLetterIcon(context, url, title, 147,
+      return this.generateLetterIcon(url, title, 147,
         `${context.filesDir}/via_shortcut_base.png`).then((path: string): Promise<string> => {
         return this.composeShortcutIcon(context, path)
       })
@@ -2468,8 +2426,7 @@ export struct MenuSheet {
   }
 
   // 首字符图标：纯色底（颜色由网址 MD5 派生）+ 居中白色首字符，导出 PNG
-  private generateLetterIcon(context: common.UIAbilityContext, url: string, title: string,
-    size: number, outPath: string): Promise<string> {
+  private generateLetterIcon(url: string, title: string, size: number, outPath: string): Promise<string> {
     const buffer = new ArrayBuffer(size * size * 4)
     const pixelMapOptions: image.InitializationOptions = {
       size: { width: size, height: size },

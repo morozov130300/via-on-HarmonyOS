@@ -183,7 +183,7 @@ export default class EntryAbility extends UIAbility {
       dispatchEntryUrl(extractEntryUrl(want, this.context.abilityInfo.bundleName), true)
     }
     // ACTION_SEND text/plain 分享接收
-    this.handleSharedText(want, true)
+    this.handleSharedText(want)
     if (!this.openDownloadedFileFromWant(want)) {
       if (want.parameters?.['uiaOpenPage'] === 'downloads') {
         // 冷启动时 Index 尚未订阅 emitter，用 AppStorage 标志兜底
@@ -239,7 +239,7 @@ export default class EntryAbility extends UIAbility {
       emitter.emit({ eventId: UIA_CMD_EVENT_ID }, { data: {} })
     }
     // SEND 分享文本接收
-    this.handleSharedText(want, false)
+    this.handleSharedText(want)
     if (!this.openDownloadedFileFromWant(want)) {
       if (want.parameters?.['uiaOpenPage'] === 'downloads') {
         emitter.emit({ eventId: OPEN_DOWNLOADS_EVENT_ID }, { data: {} })
@@ -279,7 +279,7 @@ export default class EntryAbility extends UIAbility {
 
   // ACTION_SEND 分支：EXTRA_TEXT 文本（URL 直开，否则默认引擎搜索）。
   // 鸿蒙侧用 Share Kit getSharedData 解析 want（参数字段由系统序列化，非公开稳定，禁直读）
-  private handleSharedText(want: Want, cold: boolean): void {
+  private handleSharedText(want: Want): void {
     if (want.action !== 'ohos.want.action.sendData') {
       return
     }

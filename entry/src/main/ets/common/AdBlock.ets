@@ -1091,10 +1091,6 @@ export class AdBlocker {
     this.rebuild()
   }
 
-  refreshRules(): void {
-    this.rebuild()
-  }
-
   // 全量重装载（custom + 内建 + 订阅）
   private rebuild(): void {
     this.engine.clear()
