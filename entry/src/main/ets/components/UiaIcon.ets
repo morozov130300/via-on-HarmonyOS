@@ -1,4 +1,5 @@
 import { SkinStore } from '../common/SkinStore'
+import { skinNameForIcon } from '../common/SkinHelp'
 import { image } from '@kit.ImageKit'
 import { AppSettings } from '../common/Settings'
 import { iconTintMatrix } from '../common/ColorHex'
@@ -7,10 +8,10 @@ import { iconTintMatrix } from '../common/ColorHex'
 export struct UiaIcon {
   @Param @Require icon: Resource
   @Param iconSize: number = 24
-  @Param iconColor: ResourceColor = $r('app.color.fg')
-  // 皮肤图标名（如 ic_menu_night）。非空且当前皮肤目录存在 <name>.png
-  // 时用皮肤位图替换默认资源（96x96 BitmapDrawable），空串走默认资源
-  @Param iconName: string = ''
+  @Param supersample: boolean = false
+  @Param iconColor: ResourceColor = $r('app.color.icon')
+  // 未指定时按内置资源查找皮肤名，空串禁用皮肤覆盖。
+  @Param iconName: string | undefined = undefined
   // Grid 拖拽场景（如定制菜单宫格）内置的 Image 拖拽会抢走宿主 GridItem 的拖拽事件，
   // 需要在宫格内禁用（ faqs-arkui-1188），因此暴露开关，默认保持原行为
   @Param imageDraggable: boolean = true
@@ -18,7 +19,7 @@ export struct UiaIcon {
   @Param rotateDeg: number = 0
   @Local private settings: AppSettings = AppSettings.getInstance()
 
-  // 只替换渲染后的 RGB，保留透明度。直接设置 fillColor 会填实 SVG 的空心描边。
+  // 矢量描边和皮肤位图共用按覆盖率着色的滤镜。
   // 通过本组件的 @Local 状态依赖主题代数，确保 V2 能观察颜色资源变化。
   @Computed
   get tintMatrix(): number[] {
@@ -31,6 +32,33 @@ export struct UiaIcon {
   @Local private bitmap: image.PixelMap | undefined = undefined
   private request: number = 0
 
+  // SVG 直绘不支持插值。小图标按显示区域的两倍边长采样，着色和旋转复用同一张图。
+  @Computed
+  get imageSource(): Resource | image.PixelMap {
+    if (this.bitmap !== undefined) {
+      return this.bitmap
+    }
+    if (!this.supersample) {
+      return this.icon
+    }
+    const ui = this.getUIContext()
+    const context = ui.getHostContext()
+    if (context === undefined) {
+      return this.icon
+    }
+    const side = 2 * Math.max(1, Math.round(ui.vp2px(this.iconSize)))
+    let source: image.ImageSource | undefined = undefined
+    try {
+      const bytes = context.resourceManager.getMediaContentSync(this.icon.id)
+      source = image.createImageSource(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+      return source.createPixelMapSync({ desiredSize: { width: side, height: side } })
+    } catch {
+      return this.icon
+    } finally {
+      source?.release()
+    }
+  }
+
   aboutToAppear(): void {
     this.resolveIcon()
   }
@@ -39,13 +67,13 @@ export struct UiaIcon {
     this.request++
   }
 
-  @Monitor('iconName', 'syncSkin', 'skins.revision')
+  @Monitor('icon', 'iconName', 'syncSkin', 'skins.revision')
   private resolveIcon(): void {
     const request = ++this.request
     const revision = this.skins.revision
     const context = this.getUIContext().getHostContext()
-    const result = context === undefined || this.iconName === '' ? undefined :
-      this.skins.icon(context, this.iconName, this.syncSkin)
+    const name = this.iconName ?? skinNameForIcon(this.icon)
+    const result = context === undefined || name === '' ? undefined : this.skins.icon(context, name, this.syncSkin)
     if (result instanceof Promise) {
       this.bitmap = undefined
       result.then((bitmap: image.PixelMap | undefined): void => {
@@ -66,7 +94,7 @@ export struct UiaIcon {
     }
     const colorValue: ResourceColor = this.iconColor;
     if (typeof colorValue === 'number') {
-      return colorValue as number;
+      return colorValue > 0 && colorValue <= 0xFFFFFF ? colorValue | 0xFF000000 : colorValue;
     }
     if (typeof colorValue === 'string') {
       return UiaIcon.parseHexColor(colorValue as string);
@@ -103,11 +131,12 @@ export struct UiaIcon {
   }
 
   build() {
-    Image(this.bitmap ?? this.icon)
+    Image(this.imageSource)
       .width(this.iconSize)
       .height(this.iconSize)
-      .syncLoad(this.bitmap !== undefined)
+      .syncLoad(this.bitmap !== undefined || this.supersample)
       .objectFit(ImageFit.Contain)
+      .interpolation(this.supersample ? ImageInterpolation.Medium : ImageInterpolation.Low)
       // 让滤镜覆盖整个 SVG，包括没有描边的填充路径。
       .supportSvg2(true)
       .colorFilter(this.tintMatrix)

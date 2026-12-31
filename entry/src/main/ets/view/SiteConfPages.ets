@@ -936,7 +936,7 @@ export struct DesktopModePage {
               }
             })
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 18, iconColor: $r('app.color.icon'),
                 iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
@@ -1270,7 +1270,7 @@ export struct UaExceptionPage {
               this.navPathStack.pushPathByName('uaPage', '', true)
             })
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 18, iconColor: $r('app.color.icon'),
                 iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
@@ -1687,7 +1687,7 @@ export struct ImageSettingPage {
               this.openGlobalDialog()
             })
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 18, iconColor: $r('app.color.icon'),
                 iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
@@ -2048,7 +2048,7 @@ export struct JavaScriptSettingPage {
               }
             })
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 18, iconColor: $r('app.color.icon'),
                 iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)

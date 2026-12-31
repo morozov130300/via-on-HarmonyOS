@@ -223,15 +223,15 @@ export struct SettingsRuleSubPage {
     const x = ui.px2vp(rect.windowOffset.x + rect.size.width)
     const y = ui.px2vp(rect.windowOffset.y + rect.size.height / 2)
     this.menu.show([
-      new CtxMenuEntry(0, $r('app.string.ai_preview'), () => this.previewSub(sub), $r('app.media.uia_rule_preview')),
-      new CtxMenuEntry(1, $r('app.string.update_btn'), () => this.updateOne(sub), $r('app.media.uia_rule_update')),
-      new CtxMenuEntry(2, $r('app.string.edit'), () => this.openUrlDialog(sub), $r('app.media.uia_rule_edit')),
-      new CtxMenuEntry(3, $r('app.string.copy_link'), () => this.copyLink(sub), $r('app.media.uia_rule_copy_link')),
+      new CtxMenuEntry(0, $r('app.string.ai_preview'), () => this.previewSub(sub), $r('app.media.uia_skin_ic_eye_on')),
+      new CtxMenuEntry(1, $r('app.string.update_btn'), () => this.updateOne(sub), $r('app.media.uia_skin_ic_reload')),
+      new CtxMenuEntry(2, $r('app.string.edit'), () => this.openUrlDialog(sub), $r('app.media.uia_skin_ic_edit')),
+      new CtxMenuEntry(3, $r('app.string.copy_link'), () => this.copyLink(sub), $r('app.media.uia_skin_ic_copy_link')),
       new CtxMenuEntry(4, $r('app.string.delete'), () => {
         const remove = new CtxMenuEntry(5, $r('app.string.delete'), () => this.removeSub(sub), undefined, true)
         this.menu.show([remove], x, y, ContextMenuState.RULE_SUB,
           $r('app.string.delete_confirm_tpl', sub.name || this.hostOf(sub.url)))
-      }, $r('app.media.uia_rule_delete'), true)
+      }, $r('app.media.uia_skin_ic_delete'), true)
     ], x, y, ContextMenuState.RULE_SUB)
   }
 

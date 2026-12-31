@@ -88,7 +88,7 @@ export struct ClosedTabsPage {
   HeaderBar() {
     Row() {
       Stack({ alignContent: Alignment.Center }) {
-        UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg'),
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_back2'), iconSize: 22, iconColor: $r('app.color.icon'),
           iconName: 'ic_back2' })
       }
         .width(44)
@@ -131,7 +131,7 @@ export struct ClosedTabsPage {
     Row({ space: 12 }) {
       Column() {
         if (this.faviconFailed[item.id] === true) {
-          UiaIcon({ icon: $r('app.media.uia_ic_webpage'), iconSize: 22, iconColor: $r('app.color.fg'),
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_webpage'), iconSize: 22, iconColor: $r('app.color.icon'),
             iconName: 'ic_webpage', syncSkin: true })
         } else {
           Image(faviconUrl(item.url))

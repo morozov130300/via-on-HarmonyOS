@@ -27,7 +27,7 @@ export interface AppBarSlots {
 }
 
 // sys.symbol.* 是 SymbolGlyph 专用资源，Image（UiaIcon 内部）加载不出来 → 槽位空图不可见；
-// app.media.* 是 PNG 位图，必须走 UiaIcon 的 SRC_IN 着色。按资源名分流渲染。
+// 媒体资源交由 UiaIcon 处理主题色与皮肤覆盖。
 function isSymbolResource(icon: Resource): boolean {
   const rec = icon as object as Record<string, Object>
   const bundle = rec['bundleName']
@@ -192,6 +192,10 @@ export struct AppBarHeader {
     }
   }
 
+  private iconColor(): ResourceColor {
+    return this.bar.dark ? Color.White : $r('app.color.appbar_icon')
+  }
+
   private fgColor(): ResourceColor {
     return this.bar.dark ? Color.White : $r('app.color.appbar_text')
   }
@@ -201,8 +205,8 @@ export struct AppBarHeader {
       Column() {
         Row() {
           Stack({ alignContent: Alignment.Center }) {
-            UiaIcon({ icon: this.bar.closeButton ? $r('app.media.uia_skin_ic_close') : $r('app.media.uia_ic_back'),
-              iconSize: 22, iconColor: this.fgColor(), iconName: this.bar.closeButton ? 'ic_close' : 'ic_back2' })
+            UiaIcon({ icon: this.bar.closeButton ? $r('app.media.uia_skin_ic_close') : $r('app.media.uia_skin_ic_back2'),
+              iconSize: 22, iconColor: this.iconColor(), iconName: this.bar.closeButton ? 'ic_close' : 'ic_back2' })
           }            .width(48)
             .height(52)
             .padding({ left: 13, right: 13 })
@@ -225,7 +229,7 @@ export struct AppBarHeader {
             .layoutWeight(1)
           if (this.bar.rightIcon2 !== null) {
             Stack({ alignContent: Alignment.Center }) {
-              this.BarIcon(this.bar.rightIcon2, 22, this.fgColor(), this.bar.rightIcon2Name)
+              this.BarIcon(this.bar.rightIcon2, 22, this.iconColor(), this.bar.rightIcon2Name)
             }
               .width(48)
               .height(52)
@@ -253,7 +257,7 @@ export struct AppBarHeader {
           }
           if (this.bar.rightIcon !== null) {
             Stack({ alignContent: Alignment.Center }) {
-              this.BarIcon(this.bar.rightIcon, 22, this.fgColor(), this.bar.rightIconName)
+              this.BarIcon(this.bar.rightIcon, 22, this.iconColor(), this.bar.rightIconName)
             }
               .width(48)
               .height(52)

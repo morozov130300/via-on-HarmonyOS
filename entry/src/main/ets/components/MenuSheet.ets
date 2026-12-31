@@ -24,7 +24,7 @@ import { ScanAttempt, ScanOutcome, resolveBookmarkTarget, resolveScanTarget, sca
 import { skipsMediaDetection, skipsAdBlocking } from '../common/SiteRules'
 import { launchLink } from '../common/LinkShare'
 import { scriptPatternMatches } from '../common/ScriptMatch'
-import { isMenuId, menuIcon, menuLabel, menuSkinIconName,
+import { MENU_ICON_SIZE, isMenuId, menuIcon, menuLabel, menuSkinIconName,
   menuStateIcon, menuStateLabel, menuStateSkinIconName } from '../common/MenuItems'
 import { CustomUaEntry, UA_TABLE, UaDef, uaByKey } from '../common/UaTable'
 import { UiaIcon } from './UiaIcon'
@@ -389,7 +389,7 @@ export struct MenuSheet {
 
   // 行数 = 总条目数 > 5 ? 2 : 1（网格
   // 每页恒同高）；网格高 = 行数 × 行高（行高 ≈ 87dp：条目上下
-  // padding 15×2 + 图标 24 + drawablePadding 2 + 两行 11sp 文本）。
+  // padding 15×2 + 图标 26 + drawablePadding 2 + 两行 11sp 文本）。
   private gridRows(): number {
     return this.mainItemIds().length > 5 ? 2 : 1
   }
@@ -1016,7 +1016,7 @@ export struct MenuSheet {
           this.settings.setDlManager('builtin')
           this.showDlManagerDialog = false
           this.onClose()
-          showViaToast(this.getUIContext(), '已设置 下载器 为 内建下载器', $r('app.media.uia_ic_downloader'))
+          showViaToast(this.getUIContext(), '已设置 下载器 为 内建下载器', $r('app.media.uia_skin_ic_download'))
         }),
         selectable: true
       }) {
@@ -1585,7 +1585,7 @@ export struct MenuSheet {
       Row() {
         // 返回时收起搜索和新建面板。
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg'),
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_back2'), iconSize: 22, iconColor: $r('app.color.icon'),
             iconName: 'ic_back2' })
         }
         .width(54)
@@ -1627,7 +1627,7 @@ export struct MenuSheet {
             .layoutWeight(1)
         }
         Row() {
-          UiaIcon({ icon: $r('app.media.uia_skin_ic_search'), iconSize: 22, iconColor: $r('app.color.fg'),
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_search'), iconSize: 22, iconColor: $r('app.color.icon'),
             iconName: 'ic_search' })
         }
         .width(48)
@@ -1648,7 +1648,7 @@ export struct MenuSheet {
         // 新建面板打开时图标旋转 45 度。
         Row() {
           UiaIcon({
-            icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
+            icon: $r('app.media.uia_skin_ic_add'), iconSize: 22, iconColor: $r('app.color.icon'),
             iconName: 'ic_add',
             rotateDeg: this.abShowNewFolder ? 45 : 0
           })
@@ -1679,7 +1679,7 @@ export struct MenuSheet {
       if (this.abShowNewFolder) {
         Row() {
           Row() {
-            UiaIcon({ icon: $r('app.media.uia_skin_ic_folder_add'), iconSize: 22, iconColor: $r('app.color.fg'),
+            UiaIcon({ icon: $r('app.media.uia_skin_ic_folder_add'), iconSize: 22, iconColor: $r('app.color.icon'),
               iconName: 'ic_folder_add' })
           }
           .width(54)
@@ -1749,46 +1749,42 @@ export struct MenuSheet {
     .width('100%')
   }
 
-  // 文件夹行：缩进 min(9,level)*16+3 + 展开箭头 + 文件夹图标 + 标题；
-  // 选中行半透明灰背景；箭头点击展开/折叠（搜索态无箭头）
+  // 文件夹图标占 48vp 点击区。树形列表可在图标上展开或折叠，搜索结果直接选中。
   @Builder
   AbFolderRowView(row: AbFolderRow) {
     Row() {
-      Row() {
-        if (row.hasChildren && this.abFolderSearch.trim() === '') {
-          UiaIcon({
-            icon: row.expanded ? $r('app.media.uia_ic_folder_expand') : $r('app.media.uia_ic_folder_collapse'),
-            iconName: row.expanded ? 'ic_folder_open' : 'ic_folder',
-            iconSize: 16, iconColor: $r('app.color.fg')
-          })
-            .width(48)
-            .height(48)
-            .onClick(() => {
-              this.abToggleCollapse(row.id)
-            })
-        } else {
-          Row().width(48).height(48)
-        }
-        UiaIcon({ icon: $r('app.media.uia_ic_folder'), iconSize: 20, iconColor: $r('app.color.fg'),
-          iconName: 'ic_folder' })
-        Text(row.id === 0 ? $r('app.string.root_folder') : row.title)
-          .fontSize('14fp')
-          .fontColor($r('app.color.fg'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .margin({ left: 4 })
-          .layoutWeight(1)
+      Stack() {
+        UiaIcon({
+          icon: row.expanded ? $r('app.media.uia_skin_ic_folder_open') : $r('app.media.uia_skin_ic_folder'),
+          iconName: row.expanded ? 'ic_folder_open' : 'ic_folder',
+          iconSize: 22, iconColor: $r('app.color.fg'), syncSkin: true
+        })
       }
-      .width('100%')
+      .width(48)
       .height(48)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: Math.min(9, row.level) * 16 + 3, right: 12 })
-      .backgroundColor(this.abFolderId === row.id ? $r('app.color.folder_row_selected') : Color.Transparent)
       .onClick(() => {
-        this.abSelectFolder(row)
+        if (row.hasChildren && this.abFolderSearch.trim() === '') {
+          this.abToggleCollapse(row.id)
+        } else {
+          this.abSelectFolder(row)
+        }
       })
+      Text(row.id === 0 ? $r('app.string.root_folder') : row.title)
+        .fontSize('14fp')
+        .fontColor($r('app.color.fg'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .margin({ left: 3 })
+        .layoutWeight(1)
     }
     .width('100%')
+    .height(48)
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: Math.min(9, row.level) * 16 + 3, right: 16 })
+    .backgroundColor(this.abFolderId === row.id ? $r('app.color.folder_row_selected') : Color.Transparent)
+    .onClick(() => {
+      this.abSelectFolder(row)
+    })
   }
 
   // 扫码入口：先尝试系统能力，失败后交给宿主弹自建取景器
@@ -2012,7 +2008,7 @@ export struct MenuSheet {
   @Builder
   CellContent(icon: Resource, iconColor: ResourceColor, iconName: string, label: Resource,
     labelOverride: ResourceStr | null, labelColor: ResourceColor | null, textZoom: number) {
-    UiaIcon({ icon: icon, iconSize: 24, iconColor: iconColor, iconName: iconName })
+    UiaIcon({ icon: icon, iconSize: MENU_ICON_SIZE, iconColor: iconColor, iconName: iconName })
     Text(labelOverride === null ? label : labelOverride)
       .fontSize(`${11 * textZoom / 100}fp`)
       .fontColor(labelColor === null ? $r('app.color.menu_text') : labelColor)
@@ -2025,7 +2021,7 @@ export struct MenuSheet {
     labelColor: ResourceColor | null = null, accessibilityText: string = '', iconName: string = '') {
     if (accessibilityText === '') {
       // 菜单条目描述默认 = 条目标签
-      Column({ space: 4 }) {
+      Column({ space: 2 }) {
         this.CellContent(icon, iconColor, iconName, label, labelOverride, labelColor, this.settings.textZoom)
       }
       .width('100%')
@@ -2046,7 +2042,7 @@ export struct MenuSheet {
         }
       }), GestureMask.Normal)
     } else {
-      Column({ space: 4 }) {
+      Column({ space: 2 }) {
         this.CellContent(icon, iconColor, iconName, label, labelOverride, labelColor, this.settings.textZoom)
       }
       .width('100%')
@@ -2078,7 +2074,7 @@ export struct MenuSheet {
       Blank()
         .layoutWeight(3)
       Column() {
-        UiaIcon({ icon: $r('app.media.uia_ic_exit'), iconSize: 22, iconColor: $r('app.color.menu_icon'),
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_exit'), iconSize: 22, iconColor: $r('app.color.menu_icon'),
           iconName: 'ic_exit' })
       }
       .layoutWeight(1)
@@ -2092,8 +2088,8 @@ export struct MenuSheet {
       })
 
       Column() {
-        UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 22, iconColor: $r('app.color.menu_icon'),
-          iconName: 'ic_close' })
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_next'), iconSize: 22, iconColor: $r('app.color.menu_icon'),
+          iconName: 'ic_next', rotateDeg: this.menuLayout() === 1 ? 180 : 0 })
       }
       .layoutWeight(1)
       .height(48)
@@ -2650,8 +2646,11 @@ export struct MenuSheet {
       }
       return rows
     }
-    rows.push(new AbFolderRow(0, '', 0, this.abChildFolders(0).length > 0, true))
-    this.abAppendChildren(rows, 0, 1)
+    const rootExpanded = !this.abIsCollapsed(0)
+    rows.push(new AbFolderRow(0, '', 0, this.abChildFolders(0).length > 0, rootExpanded))
+    if (rootExpanded) {
+      this.abAppendChildren(rows, 0, 1)
+    }
     return rows
   }
 
@@ -2821,7 +2820,7 @@ export struct MenuSheet {
         this.homeFavUrls = homeFavUrls
       }
       this.showAddBookmarkDialog = false
-      showViaToast(this.getUIContext(), $r('app.string.bookmark_added'), $r('app.media.uia_menu_bookmarks'))
+      showViaToast(this.getUIContext(), $r('app.string.bookmark_added'), $r('app.media.uia_skin_ic_bookmark'))
     }).catch((error: BusinessError) => {
       console.error(`save bookmark failed: ${error.message}`)
     })
@@ -2847,7 +2846,7 @@ export struct MenuSheet {
       const context = this.getUIContext().getHostContext()
       if (context !== undefined) {
         const template = context.resourceManager.getStringSync($r('app.string.bookmark_deleted').id)
-        showViaToast(this.getUIContext(), template.replace('%s', title), $r('app.media.uia_ic_trash'))
+        showViaToast(this.getUIContext(), template.replace('%s', title), $r('app.media.uia_skin_ic_delete'))
       }
     }).catch((error: BusinessError) => {
       console.error(`delete bookmark failed: ${error.message}`)
@@ -2881,7 +2880,7 @@ export struct MenuSheet {
       console.error('refresh after ua change failed')
     }
     showViaToast(this.getUIContext(), `已设置 浏览器标识 为 ${name !== null ? name : '默认'}`,
-      $r('app.media.uia_menu_ua'))
+      $r('app.media.uia_skin_ic_menu_useragent'))
     this.onClose()
   }
 
@@ -2925,7 +2924,7 @@ export struct MenuSheet {
     this.settings.setDesktopAllSites(next ? 1 : 0)
     showViaToast(this.getUIContext(),
       `${this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.pc_mode').id)} ${next ? '已开启' : '已关闭'}`,
-      next ? $r('app.media.uia_menu_pc_mode') : $r('app.media.uia_menu_mobile_mode'))
+      next ? $r('app.media.uia_skin_ic_menu_desktop_mode') : $r('app.media.uia_skin_ic_menu_mobile_mode'))
     try {
       const tab = this.tabStore.current()
       if (!tab.isHomePage()) {
@@ -2947,7 +2946,7 @@ export struct MenuSheet {
     this.onClose()
     if (!this.tabStore.sessionIncognito) {
       this.tabStore.setSessionIncognito(true)
-      showViaToast(this.getUIContext(), $r('app.string.entered_incognito'), $r('app.media.uia_menu_incognito'))
+      showViaToast(this.getUIContext(), $r('app.string.entered_incognito'), $r('app.media.uia_skin_ic_incognito_mode'))
       // 进入隐身前标签栈回弹
       emitter.emit({ eventId: TAB_BOUNCE_EVENT_ID })
       return
@@ -2987,7 +2986,7 @@ export struct MenuSheet {
   // close=关闭全部隐身标签后退出；否则保留标签仅退出会话；toast「退出隐身浏览」
   private exitIncognito(close: boolean): void {
     this.tabStore.exitIncognitoSession(close)
-    showViaToast(this.getUIContext(), $r('app.string.exit_incognito'), $r('app.media.uia_menu_exit_incognito'))
+    showViaToast(this.getUIContext(), $r('app.string.exit_incognito'), $r('app.media.uia_skin_ic_menu_exit_incognito'))
   }
 
   // 夜间模式：点击切换，进入跟随态时 toast「跟随系统暗模式已启用」
@@ -2997,7 +2996,7 @@ export struct MenuSheet {
     const follow = this.settings.toggleNightMode()
     if (follow) {
       showViaToast(this.getUIContext(), $r('app.string.night_follow_toast'),
-        target ? $r('app.media.uia_menu_night_mode') : $r('app.media.uia_menu_day'))
+        target ? $r('app.media.uia_skin_ic_menu_night') : $r('app.media.uia_skin_ic_menu_day'))
     }
   }
 
@@ -3017,7 +3016,7 @@ export struct MenuSheet {
         (next ? $r('app.string.status_enabled') : $r('app.string.status_disabled')).id)
       const label = context.resourceManager.getStringSync($r('app.string.ad_block').id)
       showViaToast(this.getUIContext(), template.replace('%s', label),
-        next ? $r('app.media.uia_menu_adblock') : $r('app.media.uia_menu_disable_adblock'))
+        next ? $r('app.media.uia_skin_ic_menu_adblock') : $r('app.media.uia_skin_ic_menu_disable_adblock'))
     }
   }
 
@@ -3051,7 +3050,7 @@ export struct MenuSheet {
     }
     showViaToast(this.getUIContext(),
       next ? $r('app.string.fullscreen_toast_on') : $r('app.string.fullscreen_toast_off'),
-      next ? $r('app.media.uia_menu_fullscreen') : $r('app.media.uia_menu_exit_fullscreen'))
+      next ? $r('app.media.uia_skin_ic_menu_fullscreen') : $r('app.media.uia_skin_ic_menu_exit_fullscreen'))
     this.onClose()
   }
 
@@ -3066,7 +3065,7 @@ export struct MenuSheet {
       $r('app.string.image_mode_block'),
       $r('app.string.image_mode_wifi')
     ]
-    showViaToast(this.getUIContext(), labels[index], $r('app.media.uia_menu_image_mode'))
+    showViaToast(this.getUIContext(), labels[index], $r('app.media.uia_skin_ic_image'))
     this.onClose()
   }
 
@@ -3191,7 +3190,7 @@ export struct MenuSheet {
       const template = resourceContext.resourceManager.getStringSync($r('app.string.orientation_toast').id)
       const label = resourceContext.resourceManager.getStringSync(labels[index].id)
       showViaToast(this.getUIContext(), template.replace('%s', label),
-        $r('app.media.uia_menu_screen_orientation'))
+        $r('app.media.uia_skin_ic_menu_rotation'))
     }
     this.onClose()
   }

@@ -12,6 +12,7 @@ import { BEZIER_0202_CURVE } from '../common/Transitions'
 import { resolveBookmarkTarget } from '../common/ScanLauncher'
 import { deleteFaviconCache, probeFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
 import { UiaIcon } from './UiaIcon'
+import { HomeFavRemoveIcon } from './HomeFavRemoveIcon'
 
 // 收藏管理与编辑共用一个底部弹层。
 @ComponentV2
@@ -118,7 +119,7 @@ export struct HomeFavEditor {
         Row() {
           Text(this.snackbarMsg)
             .fontSize('14fp')
-            .fontColor($r('app.color.home_fav_snackbar_text'))
+            .fontColor($r('app.color.feedback_bubble_fg'))
             .padding({ left: 4, right: 4, top: 14, bottom: 14 })
             .constraintSize({ maxWidth: 360 })
             .layoutWeight(1)
@@ -137,7 +138,7 @@ export struct HomeFavEditor {
             })
         }
         .padding({ left: 16, right: 16 })
-        .backgroundColor($r('app.color.home_fav_snackbar_bg'))
+        .backgroundColor($r('app.color.feedback_bubble_bg'))
         .borderRadius(30)
         .margin({ left: 16, right: 16, top: 16, bottom: 120 })
       }
@@ -231,7 +232,7 @@ export struct HomeFavEditor {
     Column() {
       Row() {
         UiaIcon({
-          icon: $r('app.media.uia_ic_back'),
+          icon: $r('app.media.uia_skin_ic_back2'),
           iconName: 'ic_back2',
           iconSize: 22,
           iconColor: $r('app.color.menu_icon'),
@@ -280,7 +281,7 @@ export struct HomeFavEditor {
               // 无图标时显示虚线占位和选图按钮。
               Stack() {
                 UiaIcon({
-                  icon: $r('app.media.uia_ic_add'),
+                  icon: $r('app.media.uia_skin_ic_add'),
                   iconName: 'ic_add',
                   iconSize: 18,
                   iconColor: $r('app.color.home_fav_placeholder_tint'),
@@ -299,16 +300,9 @@ export struct HomeFavEditor {
             }
             // 有图标时才显示清除按钮。
             if (this.pickedIcon !== null && this.pickedIcon !== '') {
-              UiaIcon({
-                icon: $r('app.media.uia_ic_fav_clear'),
-                iconName: 'ic_close',
-                iconSize: 28,
-                iconColor: '#FFFFFFFF',
-                imageDraggable: false
-              })
-                .padding(5)
+              HomeFavRemoveIcon({ hitSize: 28 })
                 .offset({ x: 8, y: -8 })
-                .opacity(0.267)
+                .accessibilityText($r('app.string.remove'))
                 .onClick(() => {
                   this.clearIcon()
                 })
@@ -683,16 +677,9 @@ struct FavManageCell {
           .borderRadius(this.favRadiusV)
           .backgroundColor(this.transparentBg ? Color.Transparent : this.favColorStr)
         }
-        UiaIcon({
-          icon: $r('app.media.uia_ic_fav_clear'),
-          iconName: 'ic_close',
-          iconSize: 28,
-          iconColor: '#FFFFFFFF',
-          imageDraggable: false
-        })
-          .padding(5)
+        HomeFavRemoveIcon({ hitSize: 28 })
           .offset({ x: 8, y: -8 })
-          .opacity(0.267)
+          .accessibilityText($r('app.string.delete'))
           .onClick(() => {
             this.onDelete()
           })

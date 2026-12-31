@@ -40,7 +40,7 @@ export struct MediaListPage {
 
       if (this.mediaUrls.length === 0) {
         Column({ space: 10 }) {
-          UiaIcon({ icon: $r('app.media.uia_ic_download'), iconSize: 40, iconColor: $r('app.color.fg_tertiary') })
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_download'), iconSize: 40, iconColor: $r('app.color.fg_tertiary') })
           Text('该网站不支持资源嗅探')
             .fontSize('14fp')
             .fontColor($r('app.color.fg_secondary'))
@@ -78,7 +78,7 @@ export struct MediaListPage {
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
 
-                UiaIcon({ icon: $r('app.media.uia_ic_download'), iconSize: 20, iconColor: $r('app.color.icon') })
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_download'), iconSize: 20, iconColor: $r('app.color.icon') })
                   .width(36)
                   .height(36)
                   .onClick(() => {

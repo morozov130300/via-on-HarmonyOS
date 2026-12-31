@@ -373,7 +373,7 @@ export struct SettingsAiProviderEditPage {
                 })
               // 加号按钮（48×40，icon 22）
               Stack({ alignContent: Alignment.Center }) {
-                UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 22, iconColor: $r('app.color.fg'),
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 22, iconColor: $r('app.color.icon'),
                   iconName: 'ic_add' })
               }
                 .width(48)
@@ -394,7 +394,7 @@ export struct SettingsAiProviderEditPage {
                   .maxLines(1)
                   .layoutWeight(1)
                 Stack({ alignContent: Alignment.Center }) {
-                  UiaIcon({ icon: $r('app.media.uia_ic_cancel'), iconSize: 14, iconColor: $r('app.color.fg_secondary'),
+                  UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconSize: 14, iconColor: $r('app.color.fg_secondary'),
                     iconName: 'ic_close' })
                 }
                   .width(40)

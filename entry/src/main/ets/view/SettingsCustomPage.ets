@@ -96,7 +96,7 @@ class CustomParam {
   // zeroValue：滑杆停在该值即代表「自适应」，存 0。
   // -1 = 无该语义（如圆角值、描边粗细）。
   zeroValue: number = -1
-  // 部分图标是同一 PNG 旋转 90° 复用（宽高条目共用本体），用旋转角度等价
+  // 部分图标是同一矢量图标 旋转 90° 复用（宽高条目共用本体），用旋转角度等价
   rotateDeg: number = 0
 
   constructor(id: string, icon: Resource, label: ResourceStr, kind: string) {
@@ -143,11 +143,7 @@ export struct SettingsCustomPage {
   private panelTimer: number = -1
   // 条目行当前页（切分类时回到第一页）
   @Local stripIndex: number = 0
-  // 拖动中的滑杆值镜像：拖动回调只更新条目对象并
-  // 重绑那一条（数值文本逐帧刷新）；滑杆本体
-  // 纯手势驱动不被代码回写。移植等价：value 用 sliderPos（滑杆自己的镜像，onChange
-  // 不回写它以外的状态），条目数值文本用 dragValue。两者分离才能保证 Slider 组件
-  // 不被逐帧重建、accent 进度条/滑块严格跟手（重建会打断手势）。
+  // 拖动时只刷新条目的数值文本，避免回写 sliderPos 导致滑杆重建并打断手势。
   @Local dragValue: number = -1
 
   private tabs: Resource[] = [
@@ -297,21 +293,21 @@ export struct SettingsCustomPage {
   //   HTML 代码/无 → 仅 Logo。
   private logoParams(): CustomParam[] {
     const params: CustomParam[] = []
-    const logoType = new CustomParam('logo_type', $r('app.media.uia_ic_c_logo_text'), $r('app.string.orig_ud'), KIND_ACTION)
+    const logoType = new CustomParam('logo_type', $r('app.media.uia_skin_ic_logo'), $r('app.string.orig_ud'), KIND_ACTION)
     params.push(logoType)
     if (this.settings.homeLogoType === 0 || this.settings.homeLogoType === 1) {
       // 宽度图标（双向箭头，横向本体）、
       // 高度图标（同一图经 90° 旋转 → 竖向）
-      params.push(this.dimParam('logo_width', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_a1v'), HOME_DIM_MIN, HOME_DIM_MAX, 0))
-      params.push(this.dimParam('logo_height', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_k8'), HOME_DIM_MIN, HOME_DIM_MAX, 90))
-      params.push(this.pctParam('logo_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
+      params.push(this.dimParam('logo_width', $r('app.media.uia_skin_ic_width'), $r('app.string.orig_a1v'), HOME_DIM_MIN, HOME_DIM_MAX, 0))
+      params.push(this.dimParam('logo_height', $r('app.media.uia_skin_ic_width'), $r('app.string.orig_k8'), HOME_DIM_MIN, HOME_DIM_MAX, 90))
+      params.push(this.pctParam('logo_corner', $r('app.media.uia_skin_ic_corner'), $r('app.string.orig_en')))
     } else if (this.settings.homeLogoType === 2) {
-      const font = new CustomParam('logo_font', $r('app.media.uia_ic_c_font_size'), $r('app.string.orig_ua'), KIND_SLIDER)
+      const font = new CustomParam('logo_font', $r('app.media.uia_skin_ic_menu_font_size'), $r('app.string.orig_ua'), KIND_SLIDER)
       font.min = HOME_LOGO_FONT_MIN
       font.max = HOME_LOGO_FONT_MAX
       font.unit = 'px'
       params.push(font)
-      params.push(new CustomParam('logo_style', $r('app.media.uia_ic_c_font_style'), $r('app.string.orig_jo'), KIND_ACTION))
+      params.push(new CustomParam('logo_style', $r('app.media.uia_skin_ic_font_style'), $r('app.string.orig_jo'), KIND_ACTION))
     }
     return params
   }
@@ -347,34 +343,34 @@ export struct SettingsCustomPage {
 
   private searchParams(): CustomParam[] {
     const params: CustomParam[] = []
-    params.push(this.pctParam('pill_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
+    params.push(this.pctParam('pill_corner', $r('app.media.uia_skin_ic_corner'), $r('app.string.orig_en')))
     // 不透明度图标（实心圆角矩形，横向本体）
-    params.push(this.pctParam('pill_opacity', $r('app.media.uia_ic_c_rect_solid'), $r('app.string.orig_ow')))
-    // 描边宽度 x7.o.f13779x1=du（三条渐粗横线）
-    const stroke = new CustomParam('pill_stroke_w', $r('app.media.uia_ic_c_stroke_width'), $r('app.string.orig_v3'), KIND_SLIDER)
+    params.push(this.pctParam('pill_opacity', $r('app.media.uia_skin_ic_solid'), $r('app.string.orig_ow')))
+    // 描边宽度（三条渐粗横线）
+    const stroke = new CustomParam('pill_stroke_w', $r('app.media.uia_skin_ic_stroke_width'), $r('app.string.orig_v3'), KIND_SLIDER)
     stroke.min = 0
     stroke.max = HOME_STROKE_MAX
     stroke.unit = 'px'
     params.push(stroke)
-    // 描边不透明度 x7.o.f13776w1=dt（空心圆角矩形，横向）
-    params.push(this.pctParam('pill_stroke_o', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_v2')))
-    // 搜索框样式 x7.o.f13771v=b4（空心圆角矩形，横向）
-    params.push(new CustomParam('pill_style', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_st'), KIND_ACTION))
+    // 描边不透明度（空心圆角矩形，横向）
+    params.push(this.pctParam('pill_stroke_o', $r('app.media.uia_skin_ic_outline'), $r('app.string.orig_v2')))
+    // 搜索框样式（空心圆角矩形，横向）
+    params.push(new CustomParam('pill_style', $r('app.media.uia_skin_ic_outline'), $r('app.string.orig_st'), KIND_ACTION))
     return params
   }
 
   private bgParams(): CustomParam[] {
     const params: CustomParam[] = []
     // 条目名「背景」，点击展开色板；图标为空心圆角矩形旋转 90°（竖向）
-    const bgColor = new CustomParam('bg_color', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_ub'), KIND_ACTION)
+    const bgColor = new CustomParam('bg_color', $r('app.media.uia_skin_ic_outline'), $r('app.string.orig_ub'), KIND_ACTION)
     bgColor.rotateDeg = 90
     params.push(bgColor)
     // 仅图片背景时追加「主题色」（暗/亮二态）与「不透明度」(0-80)
-    // 主题色图标（铅笔）
+    // 主题色使用编辑图标
     if (this.settings.homeBgImage !== '') {
-      params.push(new CustomParam('theme_color', $r('app.media.uia_ic_c_theme_color'), $r('app.string.orig_yc'), KIND_ACTION))
+      params.push(new CustomParam('theme_color', $r('app.media.uia_skin_ic_edit'), $r('app.string.orig_yc'), KIND_ACTION))
       // 不透明度图标（实心圆角矩形旋转 90°，竖向）
-      const bgOpacity = this.pctParam('bg_opacity', $r('app.media.uia_ic_c_rect_solid'), $r('app.string.orig_ow'))
+      const bgOpacity = this.pctParam('bg_opacity', $r('app.media.uia_skin_ic_solid'), $r('app.string.orig_ow'))
       bgOpacity.max = 80
       bgOpacity.rotateDeg = 90
       params.push(bgOpacity)
@@ -384,25 +380,25 @@ export struct SettingsCustomPage {
   private favParams(): CustomParam[] {
     const params: CustomParam[] = []
     // 宽高图标同一本体（高度旋转 90°）
-    params.push(this.dimParam('fav_width', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_a1v'), HOME_FAV_DIM_MIN, HOME_FAV_DIM_MAX, 0))
-    params.push(this.dimParam('fav_height', $r('app.media.uia_ic_c_fav_width'), $r('app.string.orig_k8'), HOME_FAV_DIM_MIN, HOME_FAV_DIM_MAX, 90))
-    params.push(this.pctParam('fav_corner', $r('app.media.uia_ic_c_corner'), $r('app.string.orig_en')))
-    params.push(new CustomParam('fav_icon_style', $r('app.media.uia_ic_c_fav_icon_style'), $r('app.string.orig_j4'), KIND_ACTION))
-    params.push(new CustomParam('fav_shadow', $r('app.media.uia_ic_c_fav_icon_color'), $r('app.string.orig_j1'), KIND_ACTION))
+    params.push(this.dimParam('fav_width', $r('app.media.uia_skin_ic_width'), $r('app.string.orig_a1v'), HOME_FAV_DIM_MIN, HOME_FAV_DIM_MAX, 0))
+    params.push(this.dimParam('fav_height', $r('app.media.uia_skin_ic_width'), $r('app.string.orig_k8'), HOME_FAV_DIM_MIN, HOME_FAV_DIM_MAX, 90))
+    params.push(this.pctParam('fav_corner', $r('app.media.uia_skin_ic_corner'), $r('app.string.orig_en')))
+    params.push(new CustomParam('fav_icon_style', $r('app.media.uia_skin_ic_favorite_style'), $r('app.string.orig_j4'), KIND_ACTION))
+    params.push(new CustomParam('fav_shadow', $r('app.media.uia_skin_ic_favorite_shadow'), $r('app.string.orig_j1'), KIND_ACTION))
     return params
   }
 
   private advParams(): CustomParam[] {
     const params: CustomParam[] = []
-    // 图标：效果=空心圆角矩形、区域、CSS（加号）、
+    // 图标：效果=实心圆角矩形、区域、CSS（加号）、
     // 清除图标（垃圾桶）、重置（循环箭头）
     // 高级分区条目顺序：搜索位置、搜索框效果、搜索区域、自定义 CSS、清除图标、重置
-    params.push(new CustomParam('adv_search_pos', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_sx'), KIND_ACTION))
-    params.push(new CustomParam('adv_effect', $r('app.media.uia_ic_c_rect_outline'), $r('app.string.orig_sq'), KIND_ACTION))
-    params.push(new CustomParam('adv_area', $r('app.media.uia_ic_c_adv_area'), $r('app.string.orig_t1'), KIND_ACTION))
-    params.push(new CustomParam('adv_css', $r('app.media.uia_ic_c_adv_css'), $r('app.string.orig_et'), KIND_ACTION))
-    params.push(new CustomParam('adv_clear', $r('app.media.uia_ic_c_clear_icon'), $r('app.string.orig_j0'), KIND_ACTION))
-    params.push(new CustomParam('adv_reset', $r('app.media.uia_ic_c_reset'), $r('app.string.orig_ez'), KIND_ACTION))
+    params.push(new CustomParam('adv_search_pos', $r('app.media.uia_skin_ic_outline'), $r('app.string.orig_sx'), KIND_ACTION))
+    params.push(new CustomParam('adv_effect', $r('app.media.uia_skin_ic_solid'), $r('app.string.orig_sq'), KIND_ACTION))
+    params.push(new CustomParam('adv_area', $r('app.media.uia_skin_ic_area'), $r('app.string.orig_t1'), KIND_ACTION))
+    params.push(new CustomParam('adv_css', $r('app.media.uia_skin_ic_add'), $r('app.string.orig_et'), KIND_ACTION))
+    params.push(new CustomParam('adv_clear', $r('app.media.uia_skin_ic_delete'), $r('app.string.orig_j0'), KIND_ACTION))
+    params.push(new CustomParam('adv_reset', $r('app.media.uia_skin_ic_reload'), $r('app.string.orig_ez'), KIND_ACTION))
     return params
   }
 
@@ -837,6 +833,7 @@ export struct SettingsCustomPage {
               UiaIcon({
                 icon: param.icon,
                 iconSize: 24,
+                supersample: true,
                 iconColor: this.activeSlider === param.id ? $r('app.color.accent') : $r('app.color.custom_panel_icon'),
                 rotateDeg: param.rotateDeg
               })
@@ -939,7 +936,8 @@ export struct SettingsCustomPage {
           .borderRadius(18)
           .backgroundColor(Color.Transparent)
           .border({ width: 2, color: $r('app.color.palette_stroke') })
-        UiaIcon({ icon: $r('app.media.uia_ic_c_image_pick'), iconSize: 16, iconColor: $r('app.color.palette_stroke') })
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_image'), iconSize: 16, supersample: true,
+          iconColor: $r('app.color.palette_stroke') })
       } else {
         // 色块本体（36vp）/ 默认项（透明底 + 1vp 描边）
         Column()

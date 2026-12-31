@@ -1,11 +1,10 @@
 import { ImmersiveLight } from '../common/ImmersiveLight'
 import { menuWidthVp } from '../common/MenuMetrics'
-import { iconTintMatrix } from '../common/ColorHex'
+import { UiaIcon } from './UiaIcon'
 import { showViaToastOptions } from './ViaToast'
 import { http } from '@kit.NetworkKit'
 import { display, curves, window, AnimatorResult } from '@kit.ArkUI'
 import { pasteboard } from '@kit.BasicServicesKit'
-import { common } from '@kit.AbilityKit'
 import { i18n } from '@kit.LocalizationKit'
 import { computeDialogWidthVp } from './UiaDialogCard'
 import { UiInsets } from '../common/Immersive'
@@ -20,8 +19,8 @@ const PROG_ACCELERATE_CURVE: ICurve = curves.customCurve((t: number): number => 
 // - 布局：输入框 + 48dp 图标 + 2dp 分割线 + 2dp 进度条 + 结果文本 + 48dp 复制图标
 //   + 48dp 语言行（源 | 交换 | 目标 | 触发按钮）
 // - 尺寸：文字 14sp、语言 12sp、内边距 12dp、触发按钮 40dp + margin 4dp
-// - 主题：面板底 #EBFFFFFF/#CC000000、文字 #DE000000/#BEFFFFFF、
-//   图标 #232323/#9F9F9F、分割线 #30EEEEEE/#30111111、
+// - 主题：面板底 #EBFFFFFF/#CC121212、文字 #DE000000/#DEDEDE、
+//   图标 #232323/#BCBCBC、分割线 #30EEEEEE/#30111111、
 //   触发按钮圆形底 #6F8DE1/#617AC1（按下 #5B73B5/#48598B）
 // - 圆角 18dp：贴顶时圆下侧、贴底时圆上侧，主页时四角全圆
 // - 位置：布局 1 → 顶右，其余 → 底右；宽 = panelWidthVp()
@@ -528,11 +527,6 @@ export struct TranslatePanel {
       message: $r('app.string.copied')})
   }
 
-  private themeIconFilter(colorResource: Resource): number[] {
-    const context = this.getUIContext().getHostContext() as common.Context
-    return iconTintMatrix(context.resourceManager.getColorSync(colorResource.id))
-  }
-
   @Styles
   normalBtn() {
     .backgroundColor($r('app.color.translate_btn_bg'))
@@ -551,10 +545,6 @@ export struct TranslatePanel {
         if (this.pickerChecked === index) {
           Circle({ width: 16, height: 16 })
             .fill($r('app.color.accent'))
-          Image($r('app.media.uia_ic_find'))
-            .width(16)
-            .height(16)
-            .visibility(Visibility.None)
         } else {
           Circle({ width: 16, height: 16 })
             .fill(Color.Transparent)
@@ -631,12 +621,12 @@ export struct TranslatePanel {
                 }
               })
             // 有文本 → 清除图标 / 无文本 → 退出图标
-            Image(this.state.inputText.length > 0 ? $r('app.media.uia_ic_stop') : $r('app.media.uia_tr_exit'))
+            Stack() {
+              UiaIcon({ icon: this.state.inputText.length > 0 ? $r('app.media.uia_skin_ic_close') : $r('app.media.uia_skin_ic_exit'),
+                iconSize: 24, iconColor: $r('app.color.translate_icon') })
+            }
               .width(48)
               .height(48)
-              .padding(12)
-              .objectFit(ImageFit.Contain)
-              .colorFilter(this.themeIconFilter($r('app.color.translate_icon')))
               .accessibilityText(this.state.inputText.length > 0
                 ? $r('app.string.translate_clear_text') : $r('app.string.translate_exit'))
               .onClick(() => {
@@ -678,12 +668,12 @@ export struct TranslatePanel {
                 .onClick(() => {
                   this.state.setMode(2)
                 })
-              Image($r('app.media.uia_tr_copy'))
+              Stack() {
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_copy_text'),
+                  iconSize: 24, iconColor: $r('app.color.translate_icon') })
+              }
                 .width(48)
                 .height(48)
-                .padding(12)
-                .objectFit(ImageFit.Contain)
-                .colorFilter(this.themeIconFilter($r('app.color.translate_icon')))
                 .accessibilityText($r('app.string.copy_text'))
                 .onClick(() => {
                   this.copyResult()
@@ -709,12 +699,12 @@ export struct TranslatePanel {
                     this.state.sourceCode = code
                   })
               })
-            Image($r('app.media.uia_tr_swap'))
+            Stack() {
+              UiaIcon({ icon: $r('app.media.uia_tr_swap'),
+                iconSize: 20, iconColor: $r('app.color.translate_icon') })
+            }
               .width(48)
               .height(48)
-              .padding(14)
-              .objectFit(ImageFit.Contain)
-              .colorFilter(this.themeIconFilter($r('app.color.translate_icon')))
               .accessibilityText($r('app.string.translate_swap_language'))
               .onClick(() => {
                 this.state.swap()
@@ -737,11 +727,7 @@ export struct TranslatePanel {
               })
             // 触发按钮：圆形底，白色图标
             Stack() {
-              Image($r('app.media.uia_tr_translate'))
-                .width(22)
-                .height(22)
-                .objectFit(ImageFit.Contain)
-                .fillColor(Color.White)
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_menu_translate'), iconSize: 22, iconColor: Color.White })
             }
             .width(40)
             .height(40)

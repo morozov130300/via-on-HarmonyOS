@@ -1,3 +1,5 @@
+import { ContextMenuState, CtxMenuEntry } from '../components/ContextMenuPopup'
+import { showViaList } from '../components/ViaListDialog'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { showViaToastOptions } from '../components/ViaToast'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
@@ -11,7 +13,7 @@ import { META_STORE_NAME, metaStoreSaveScript, prefetchScriptResources, scriptId
 import { AppSettings } from '../common/Settings'
 import { TabStore } from '../common/TabStore'
 import { AppBar, AppBarHeader } from '../components/AppBar'
-import { AppIcon } from '../components/AppIcon'
+import { UiaIcon } from '../components/UiaIcon'
 import { SettingCheckControl, SettingCheckRow } from '../components/SettingRows'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
@@ -105,8 +107,8 @@ export struct UserScriptsPage {
       onRight2: () => {
         this.updateAll()
       },
-      onRight: () => {
-        this.showAddMenu()
+      onRight: (event: ClickEvent) => {
+        this.showAddMenu(event)
       }
     })
   }
@@ -154,16 +156,18 @@ export struct UserScriptsPage {
   }
 
   // 添加菜单 [添加脚本/下载脚本/导入脚本]
-  private showAddMenu(): void {
-    this.getUIContext().showActionSheet({
-      title: $r('app.string.scripts'),
-      message: '',
-      sheets: [
-        { title: $r('app.string.add_script'), action: (): void => { this.adding = true; this.editingDirty = false; this.bindAppBar() } },
-        { title: $r('app.string.orig_l_'), action: (): void => { this.downloadInputShow = true } },
-        { title: $r('app.string.orig_l9'), action: (): void => { this.importScript() } }
-      ]
-    })
+  private showAddMenu(event: ClickEvent): void {
+    ContextMenuState.getInstance().show([
+      new CtxMenuEntry(0, $r('app.string.add_script'), () => {
+        this.adding = true
+        this.editingDirty = false
+        this.bindAppBar()
+      }, $r('app.media.uia_skin_ic_add')),
+      new CtxMenuEntry(1, $r('app.string.orig_l_'), () => {
+        this.downloadInputShow = true
+      }, $r('app.media.uia_skin_ic_copy_link')),
+      new CtxMenuEntry(2, $r('app.string.orig_l9'), () => this.importScript(), $r('app.media.uia_skin_ic_import'))
+    ], event.windowX, event.windowY, 'scripts')
   }
 
   build() {
@@ -216,7 +220,8 @@ export struct UserScriptsPage {
                 Text(this.intervalLabel())
                   .fontSize(14)
                   .fontColor($r('app.color.fg_secondary'))
-                AppIcon({ icon: $r('sys.symbol.chevron_right'), iconSize: 16, iconColor: $r('app.color.fg_secondary') })
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_forward'), iconSize: 16,
+                  iconColor: $r('app.color.fg_secondary') })
               }
               .width('100%')
               .height(48)
@@ -273,8 +278,8 @@ export struct UserScriptsPage {
                 // 条目点击（开关自身消费点击，不触发）
                 this.onScriptClick(script)
               })
-              .gesture(LongPressGesture().onActionEnd(() => {
-                this.showScriptMenu(script)
+              .gesture(LongPressGesture().onAction((event: GestureEvent) => {
+                this.showScriptMenu(script, event)
               }))
               }
             }, (script: UserScriptRec) => `${script.id}_${script.enabled}_${script.name}_${script.code.length}`)
@@ -399,9 +404,15 @@ export struct UserScriptsPage {
       this.bindAppBar()
     })
     .onDisAppear(() => {
+      ContextMenuState.getInstance().hideIfOwner('scripts')
       this.pageMotion.detach()
     })
     .onBackPressed(() => {
+      const menu = ContextMenuState.getInstance()
+      if (menu.visible && menu.owner === 'scripts') {
+        menu.hide()
+        return true
+      }
       if (this.editing !== null || this.adding) {
         this.closeEditor()
         return true
@@ -412,72 +423,37 @@ export struct UserScriptsPage {
 
   // 自动更新间隔 {0,1,3,7,15} 天
   private pickAutoUpdate(): void {
-    const sheets: SheetInfo[] = []
-    for (let i = 0; i < SCRIPT_UPDATE_DAYS.length; i++) {
-      const value = SCRIPT_UPDATE_DAYS[i]
-      const label = SCRIPT_INTERVAL_LABELS[i]
-      sheets.push({
-        title: this.settings.scriptAutoUpdate === value ? `${label} ✓` : label,
-        action: (): void => {
-          this.settings.setScriptAutoUpdate(value)
-        }
-      })
-    }
-    this.getUIContext().showActionSheet({
+    showViaList(this.getUIContext(), {
       title: $r('app.string.auto_update'),
-      message: '',
-      sheets: sheets
+      items: SCRIPT_INTERVAL_LABELS,
+      checked: SCRIPT_UPDATE_DAYS.indexOf(this.settings.scriptAutoUpdate),
+      onSelect: (index: number) => this.settings.setScriptAutoUpdate(SCRIPT_UPDATE_DAYS[index])
     })
   }
 
-  // 长按菜单 [编辑 / 更新 / 主页 / 复制链接 / 删除]
-  // （长按菜单无 GM registerMenuCommand 命令，
-  //   GM 命令展示在「网页脚本」页，见 WebScriptsPage）
-  private showScriptMenu(script: UserScriptRec): void {
-    const sheets: SheetInfo[] = []
-    sheets.push({
-      title: $r('app.string.edit'),
-      action: (): void => {
-        this.editing = script
-        this.editingDirty = false
-        this.bindAppBar()
-      }
-    })
+  private showScriptMenu(script: UserScriptRec, event: GestureEvent): void {
+    const items: CtxMenuEntry[] = []
     if (script.downloadUrl !== '') {
-      sheets.push({
-        title: $r('app.string.update_btn'),
-        action: (): void => {
-          // 长按「更新」无预确认，直接下载（确认在解析后弹窗）
-          this.downloadAndInstall(script.downloadUrl, script.id)
-        }
-      })
+      items.push(new CtxMenuEntry(2, $r('app.string.update_btn'), () =>
+        this.downloadAndInstall(script.downloadUrl, script.id), $r('app.media.uia_skin_ic_reload')))
     }
     if (script.homepageUrl !== '') {
-      sheets.push({
-        title: $r('app.string.home_page'),
-        action: (): void => {
-          this.openHomepage(script)
-        }
-      })
+      items.push(new CtxMenuEntry(3, $r('app.string.home_page'), () =>
+        this.openHomepage(script), $r('app.media.uia_skin_ic_home')))
     }
-    // P3:4：复制链接无条件显示
-    sheets.push({
-      title: $r('app.string.copy_link'),
-      action: (): void => {
-        this.copyLink(script)
-      }
-    })
-    sheets.push({
-      title: $r('app.string.delete'),
-      action: (): void => {
-        this.confirmDelete(script)
-      }
-    })
-    this.getUIContext().showActionSheet({
-      title: script.name,
-      message: '',
-      sheets: sheets
-    })
+    if (script.downloadUrl !== '') {
+      items.push(new CtxMenuEntry(4, $r('app.string.copy_link'), () =>
+        this.copyLink(script), $r('app.media.uia_skin_ic_copy_link')))
+    }
+    const menu = ContextMenuState.getInstance()
+    const x = event.fingerList[0]?.globalX ?? 0
+    const y = event.fingerList[0]?.globalY ?? 0
+    items.push(new CtxMenuEntry(5, $r('app.string.delete'), () => {
+      const remove = new CtxMenuEntry(5, $r('app.string.delete'), () =>
+        this.settings.removeScript(script.id), undefined, true)
+      menu.show([remove], x, y, 'scripts', $r('app.string.delete_confirm_tpl', script.name))
+    }, $r('app.media.uia_skin_ic_delete'), true))
+    menu.show(items, x, y, 'scripts')
   }
 
   // 点击条目——不完整脚本（无内容）先询问下载完整脚本，其余进入编辑
@@ -520,18 +496,7 @@ export struct UserScriptsPage {
     })
   }
 
-  // 删除确认「这将删除 %1$s。」，单按钮「删除」
-  private confirmDelete(script: UserScriptRec): void {
-    showViaConfirm(this.getUIContext(), {
-      message: $r('app.string.delete_confirm_tpl', script.name),
-      confirm: {
-        value: $r('app.string.delete'),
-        action: () => {
-          this.settings.removeScript(script.id)
-        }
-      }
-    })
-  }
+
 
   // 导入脚本（文件选择 → 读全文 → 解析）
   private importScript(): void {

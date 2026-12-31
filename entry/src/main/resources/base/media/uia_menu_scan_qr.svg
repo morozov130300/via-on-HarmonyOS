@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 96 96">
+  <path d="M30.54,80.72 L21.82,80.72 C17,80.72 13.09,76.82 13.09,72 L13.09,48 L13.09,24 C13.09,19.18 17,15.27 21.82,15.27 L30.54,15.27" fill="none" stroke="#000000" stroke-width="5.923" stroke-linecap="round"/>
+  <path d="M65.46001,15.280006 L74.18001,15.280006 C79,15.280006 82.91,19.180004 82.91,24.000004 L82.91,48.000004 L82.91,72 C82.91,76.82 79,80.73 74.18001,80.73 L65.46001,80.73" fill="none" stroke="#000000" stroke-width="5.923" stroke-linecap="round"/>
+  <path d="M32.73,48 L63.28,48" fill="none" stroke="#000000" stroke-width="5.923" stroke-linecap="round"/>
+</svg>

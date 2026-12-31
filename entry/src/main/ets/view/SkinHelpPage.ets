@@ -4,6 +4,7 @@ import { AppBar, AppBarHeader } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
 import { showViaToastOptions } from '../components/ViaToast'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
+import { MENU_ICON_SIZE } from '../common/MenuItems'
 import { skinHelpIcon, SKIN_HELP_MENU_ICONS, SKIN_HELP_UI_GROUPS } from '../common/SkinHelp'
 
 // 「皮肤图标」帮助页：展示可被皮肤覆盖的图标文件名。
@@ -35,29 +36,29 @@ export struct SkinHelpPage {
   }
 
   @Builder
-  IconCell(name: string) {
+  IconCell(name: string, size: number) {
     Column() {
-      UiaIcon({ icon: skinHelpIcon(name), iconSize: 22, iconColor: $r('app.color.fg'), iconName: name })
+      UiaIcon({ icon: skinHelpIcon(name), iconSize: size, iconColor: $r('app.color.icon'), iconName: name })
       Text(name)
-        .fontSize(10)
+        .fontSize('11fp')
         .fontColor($r('app.color.fg_secondary'))
         .maxLines(2)
         .textAlign(TextAlign.Center)
-        .margin({ top: 4 })
+        .margin({ top: 6 })
     }
     .width('100%')
-    .padding({ top: 6, bottom: 6 })
+    .padding({ top: 12, bottom: 12 })
     .onClick(() => {
       this.copyName(name)
     })
   }
 
   @Builder
-  IconGrid(icons: string[]) {
+  IconGrid(icons: string[], size: number) {
     Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(icons, (name: string) => {
         Column() {
-          this.IconCell(name)
+          this.IconCell(name, size)
         }
         .width('20%')
       }, (name: string) => name)
@@ -83,14 +84,14 @@ export struct SkinHelpPage {
             this.SectionLabel($r('app.string.skin_help_ui'))
             ForEach(SKIN_HELP_UI_GROUPS, (group: string[]) => {
               Column() {
-                this.IconGrid(group)
+                this.IconGrid(group, 22)
               }
               .width('100%')
               .padding({ left: 8, right: 8, bottom: 8 })
             }, (group: string[]) => group.join('_'))
             this.SectionLabel($r('app.string.skin_help_menu'))
             Column() {
-              this.IconGrid(SKIN_HELP_MENU_ICONS)
+              this.IconGrid(SKIN_HELP_MENU_ICONS, MENU_ICON_SIZE)
             }
             .width('100%')
             .padding({ left: 8, right: 8, bottom: 16 })

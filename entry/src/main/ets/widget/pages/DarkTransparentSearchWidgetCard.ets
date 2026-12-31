@@ -1,7 +1,4 @@
-// 无底黑字：透明底 + 纯黑放大镜 #000000 + 纯黑描边 2dp，48dp 圆角 18dp，点击 → uia://search。
-// 颜色字面量硬编码，固定不跟随日夜；背板透明需 form_config transparencyEnabled: true。
-// de.png 为黑色 alpha 蒙版 PNG；官方 Image 文档：fillColor 仅对 SVG 生效，
-// PNG 必须 colorFilter 4x5 纯色替换矩阵（归一化 0~1，卡片能力 API 9）。
+// 透明底搭配黑色图标和边框，供浅色壁纸使用。
 @Entry
 @ComponentV2
 struct DarkTransparentSearchWidgetCard {
@@ -13,7 +10,7 @@ struct DarkTransparentSearchWidgetCard {
         params: { 'uiaCmd': 'uia://search' }
       }) {
         Row() {
-          Image($r('app.media.uia_widget_search'))
+          Image($r('app.media.uia_skin_ic_search'))
             .width(24)
             .height(24)
             .margin({ left: 16, right: 16 })
@@ -26,7 +23,7 @@ struct DarkTransparentSearchWidgetCard {
         }
         .width('100%')
         .height(48)
-        .borderRadius(18)
+        .borderRadius(24)
         .border({ width: 2, color: '#000000' })
         .backgroundColor(Color.Transparent)
         .alignItems(VerticalAlign.Center)

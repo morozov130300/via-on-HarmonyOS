@@ -1,3 +1,4 @@
+import { ContextMenuState, CtxMenuEntry } from '../components/ContextMenuPopup'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { formatDateStamp } from '../common/DateFormat'
 import { fileSizeText } from '../common/FileSize'
@@ -60,6 +61,11 @@ export struct OfflinePage {
   aboutToAppear(): void {
     // 返回拦截顺序：多选退出 → 清空搜索 → 未消费
     this.backController.handlers.set(2, (): boolean => {
+      const menu = ContextMenuState.getInstance()
+      if (menu.visible && menu.owner === 'offline') {
+        menu.hide()
+        return true
+      }
       if (this.editMode) {
         this.editMode = false
         this.selected = []
@@ -75,6 +81,7 @@ export struct OfflinePage {
   }
 
   aboutToDisappear(): void {
+    ContextMenuState.getInstance().hideIfOwner('offline')
     if (this.searchTimer >= 0) {
       clearTimeout(this.searchTimer)
       this.searchTimer = -1
@@ -255,62 +262,25 @@ export struct OfflinePage {
 
   // ===== 长按菜单 =====
 
-  private showItemMenu(entry: OfflineEntry): void {
-    if (this.editMode) {
-      this.toggleSelect(entry.path)
-      return
-    }
-    const sheets: SheetInfo[] = []
+  private showItemMenu(entry: OfflineEntry, event: GestureEvent): void {
+    const items: CtxMenuEntry[] = []
     if (entry.isPdf) {
-      sheets.push({
-        title: $r('app.string.preview'),
-        action: (): void => {
-          this.openEntry(entry, 0)
-        }
-      })
-      sheets.push({
-        title: $r('app.string.open_with'),
-        action: (): void => {
-          this.openExternal(entry)
-        }
-      })
+      items.push(new CtxMenuEntry(0, $r('app.string.preview'), () =>
+        this.openEntry(entry, 0), $r('app.media.uia_skin_ic_eye_on')))
+      items.push(new CtxMenuEntry(1, $r('app.string.open_with'), () =>
+        this.openExternal(entry), $r('app.media.uia_skin_ic_open_external')))
     } else {
-      sheets.push({
-        title: $r('app.string.open_in_background'),
-        action: (): void => {
-          this.openEntry(entry, 2)
-        }
-      })
-      sheets.push({
-        title: $r('app.string.open_new_tab_short'),
-        action: (): void => {
-          this.openEntry(entry, 1)
-        }
-      })
+      items.push(new CtxMenuEntry(0, $r('app.string.open_in_background'), () => this.openEntry(entry, 2)))
+      items.push(new CtxMenuEntry(1, $r('app.string.open_new_tab_short'), () => this.openEntry(entry, 1)))
     }
-    sheets.push({
-      title: $r('app.string.share'),
-      action: (): void => {
-        this.shareEntry(entry)
-      }
-    })
-    sheets.push({
-      title: $r('app.string.export_action'),
-      action: (): void => {
-        this.exportEntries([entry])
-      }
-    })
-    sheets.push({
-      title: $r('app.string.delete'),
-      action: (): void => {
-        this.confirmDelete([entry])
-      }
-    })
-    this.getUIContext().showActionSheet({
-      title: entry.name,
-      message: '',
-      sheets: sheets
-    })
+    items.push(new CtxMenuEntry(2, $r('app.string.share'), () =>
+      this.shareEntry(entry), $r('app.media.uia_skin_ic_share')))
+    items.push(new CtxMenuEntry(3, $r('app.string.export_action'), () =>
+      this.exportEntries([entry]), $r('app.media.uia_skin_ic_export')))
+    items.push(new CtxMenuEntry(4, $r('app.string.delete'), () =>
+      this.confirmDelete([entry]), $r('app.media.uia_skin_ic_delete'), true))
+    ContextMenuState.getInstance().show(items, event.fingerList[0]?.globalX ?? 0,
+      event.fingerList[0]?.globalY ?? 0, 'offline')
   }
 
   // pdf：系统选择器打开
@@ -558,10 +528,8 @@ export struct OfflinePage {
         .width(48)
         .height(48)
         .fill($r('app.color.accent'))
-      Image(entry.isPdf ? $r('app.media.uia_offline_glyph_pdf') : $r('app.media.uia_offline_glyph_web'))
-        .width(32)
-        .height(32)
-        .objectFit(ImageFit.Contain)
+      UiaIcon({ icon: entry.isPdf ? $r('app.media.uia_skin_ic_document') : $r('app.media.uia_skin_ic_webpage'),
+        iconSize: 32, iconColor: Color.White })
     }
   }
 
@@ -635,8 +603,8 @@ export struct OfflinePage {
       }
     })
     .gesture(LongPressGesture()
-      .onAction(() => {
-        this.showItemMenu(entry)
+      .onAction((event: GestureEvent) => {
+        this.showItemMenu(entry, event)
       }))
   }
 

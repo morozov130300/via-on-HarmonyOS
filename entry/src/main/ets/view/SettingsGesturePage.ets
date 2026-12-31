@@ -229,9 +229,9 @@ export struct SettingsGesturePage {
       Row() {
         this.PreviewSlot('back', $r('app.media.uia_skin_ic_back'))
         this.PreviewSlot('forward', $r('app.media.uia_skin_ic_forward'))
-        this.PreviewSlot('home', $r('app.media.uia_ic_home'))
+        this.PreviewSlot('home', $r('app.media.uia_skin_ic_home'))
         this.PreviewTabsSlot()
-        this.PreviewSlot('menu', $r('app.media.uia_ic_menu'))
+        this.PreviewSlot('menu', $r('app.media.uia_skin_ic_menu'))
       }
       .width('100%')
       .height(ROW_H)
@@ -249,7 +249,7 @@ export struct SettingsGesturePage {
     .width('100%')
   }
 
-  // 图标 22dp accent 着色；点击 = 选择器，长按 = Snackbar
+  // 22vp 图标使用工具栏图标色，点击打开选择器，长按显示当前动作。
   @Builder
   PreviewSlot(target: SlotTarget, icon: Resource) {
     Column() {
@@ -257,7 +257,7 @@ export struct SettingsGesturePage {
         icon: icon,
         iconName: 'ic_' + target,
         iconSize: 22,
-        iconColor: $r('app.color.accent')
+        iconColor: $r('app.color.icon')
       })
     }
     .layoutWeight(1)
@@ -276,12 +276,12 @@ export struct SettingsGesturePage {
   @Builder
   PreviewTabsSlot() {
     Stack() {
-      UiaIcon({ icon: $r('app.media.uia_ic_tabs'), iconSize: 22, iconColor: $r('app.color.accent'),
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_tabs'), iconSize: 22, iconColor: $r('app.color.icon'),
         iconName: 'ic_tabs' })
       Text('1')
         .fontSize(11)
         .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.accent'))
+        .fontColor($r('app.color.icon'))
         .maxLines(1)
     }
     .layoutWeight(1)

@@ -1,6 +1,10 @@
 {
   "color": [
     {
+      "name": "search_field_bg",
+      "value": "#40808080"
+    },
+    {
       "name": "tab_menu_close",
       "value": "#CE696E"
     },
@@ -26,7 +30,7 @@
     },
     {
       "name": "page_bg",
-      "value": "#000000"
+      "value": "#121212"
     },
     {
       "name": "surface",
@@ -34,15 +38,15 @@
     },
     {
       "name": "fg",
-      "value": "#efefef"
+      "value": "#DEDEDE"
     },
     {
       "name": "fg_secondary",
-      "value": "#9f9f9f"
+      "value": "#AAAAAA"
     },
     {
       "name": "fg_tertiary",
-      "value": "#80808080"
+      "value": "#727272"
     },
     {
       "name": "accent",
@@ -58,7 +62,7 @@
     },
     {
       "name": "icon",
-      "value": "#c2c2c2"
+      "value": "#BCBCBC"
     },
     {
       "name": "icon_active",
@@ -82,23 +86,23 @@
     },
     {
       "name": "url_input_panel_bg",
-      "value": "#000000"
+      "value": "#121212"
     },
     {
       "name": "url_input_text",
-      "value": "#BEFFFFFF"
+      "value": "#DEDEDE"
     },
     {
       "name": "url_input_panel_bg_translucent",
-      "value": "#CC000000"
+      "value": "#CC121212"
     },
     {
       "name": "url_input_sub_text",
-      "value": "#99FFFFFF"
+      "value": "#AAAAAA"
     },
     {
       "name": "url_input_icon_tint",
-      "value": "#9F9F9F"
+      "value": "#BCBCBC"
     },
     {
       "name": "url_input_pressed",
@@ -138,19 +142,19 @@
     },
     {
       "name": "appbar_text",
-      "value": "#BEFFFFFF"
+      "value": "#DEDEDE"
     },
     {
       "name": "appbar_icon",
-      "value": "#9F9F9F"
+      "value": "#BCBCBC"
     },
     {
       "name": "appbar_divider",
-      "value": "#30808080"
+      "value": "#30111111"
     },
     {
       "name": "home_bg",
-      "value": "#000000"
+      "value": "#121212"
     },
     {
       "name": "home_text",
@@ -166,27 +170,27 @@
     },
     {
       "name": "menu_icon",
-      "value": "#9F9F9F"
+      "value": "#BCBCBC"
     },
     {
       "name": "menu_hint",
-      "value": "#99FFFFFF"
+      "value": "#AAAAAA"
     },
     {
       "name": "dialog_text",
-      "value": "#BEFFFFFF"
+      "value": "#DEDEDE"
     },
     {
       "name": "menu_text",
-      "value": "#efefef"
+      "value": "#DEDEDE"
     },
     {
       "name": "search_toolbar_text",
-      "value": "#9F9F9F"
+      "value": "#BCBCBC"
     },
     {
       "name": "search_toolbar_icon_tint",
-      "value": "#BEFFFFFF"
+      "value": "#DEDEDE"
     },
     {
       "name": "dialog_bg",
@@ -202,7 +206,7 @@
     },
     {
       "name": "dialog_hint",
-      "value": "#99FFFFFF"
+      "value": "#AAAAAA"
     },
     {
       "name": "widget_bar_bg",
@@ -218,15 +222,15 @@
     },
     {
       "name": "translate_panel_bg",
-      "value": "#CC000000"
+      "value": "#CC121212"
     },
     {
       "name": "translate_text",
-      "value": "#BEFFFFFF"
+      "value": "#DEDEDE"
     },
     {
       "name": "translate_icon",
-      "value": "#9F9F9F"
+      "value": "#BCBCBC"
     },
     {
       "name": "translate_divider",
@@ -270,7 +274,7 @@
     },
     {
       "name": "palette_stroke",
-      "value": "#9f9f9f"
+      "value": "#BCBCBC"
     },
     {
       "name": "search_highlight",
@@ -306,19 +310,19 @@
     },
     {
       "name": "home_fav_sheet_bg",
-      "value": "#CC000000"
+      "value": "#1C1B1D"
     },
     {
-      "name": "home_fav_snackbar_bg",
+      "name": "feedback_bubble_bg",
       "value": "#CC1E1E1E"
     },
     {
-      "name": "home_fav_snackbar_text",
+      "name": "feedback_bubble_fg",
       "value": "#DEFFFFFF"
     },
     {
       "name": "home_fav_placeholder_tint",
-      "value": "#60FFFFFF"
+      "value": "#727272"
     }
   ]
 }

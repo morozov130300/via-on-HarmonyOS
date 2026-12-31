@@ -1,3 +1,5 @@
+import { skinHelpIcon } from './SkinHelp'
+
 // 菜单条目共享定义：定制菜单编辑页与播放端 MenuSheet 两侧共用同一套 id/图标/文案。
 // 默认顺序（30 项默认在菜单）：
 // 默认 30 项（1..20 + 25,34,33,39,30,28,23,29,41,35，其中下标 28 由 31→41 替换）=
@@ -176,32 +178,22 @@ export function menuSkinIconName(id: string): string {
     case 'add_home_fav':
       return 'ic_menu_add_favorite'
     case 'free_select':
-      return 'ic_menu_select_text'
+      return 'ic_select_text'
     default:
-      return ''
+      return 'ic_menu_settings'
   }
 }
 
-// 状态开启时的替换图标（media/uia_menu_*.png，96×96）
+// 两种菜单宫格与皮肤预览共享显示尺寸。
+export const MENU_ICON_SIZE: number = 26
+
+// 自由复制在普通列表与菜单宫格中复用同一图案，宫格使用 26vp 描边。
+function menuGridIcon(name: string): Resource {
+  return name === 'ic_select_text' ? $r('app.media.uia_menu_free_select') : skinHelpIcon(name)
+}
+
 export function menuStateIcon(id: string): Resource {
-  switch (id) {
-    case 'night_mode':
-      return $r('app.media.uia_menu_day')
-    case 'incognito':
-      return $r('app.media.uia_menu_exit_incognito')
-    case 'add_bookmark':
-      return $r('app.media.uia_menu_edit_bookmark')
-    case 'add_home_fav':
-      return $r('app.media.uia_menu_edit_favorite')
-    case 'pc_mode':
-      return $r('app.media.uia_menu_mobile_mode')
-    case 'fullscreen':
-      return $r('app.media.uia_menu_exit_fullscreen')
-    case 'adblock':
-      return $r('app.media.uia_menu_disable_adblock')
-    default:
-      return menuIcon(id)
-  }
+  return menuGridIcon(menuStateSkinIconName(id))
 }
 
 // 状态开启时的替换文案
@@ -247,93 +239,9 @@ export function menuStateSkinIconName(id: string): string {
   }
 }
 
-// 图标资源（media/uia_menu_<id>.png，未做任何压缩/裁剪/转码）
+// 菜单图标使用按宫格显示尺寸确定的描边。
 export function menuIcon(id: string): Resource {
-  switch (id) {
-    case 'night_mode':
-      return $r('app.media.uia_menu_night_mode')
-    case 'bookmarks':
-      return $r('app.media.uia_menu_bookmarks')
-    case 'history':
-      return $r('app.media.uia_menu_history')
-    case 'downloads':
-      return $r('app.media.uia_menu_downloads')
-    case 'incognito':
-      return $r('app.media.uia_menu_incognito')
-    case 'share':
-      return $r('app.media.uia_menu_share')
-    case 'add_bookmark':
-      return $r('app.media.uia_menu_add_bookmark')
-    case 'pc_mode':
-      return $r('app.media.uia_menu_pc_mode')
-    case 'save':
-      return $r('app.media.uia_menu_save')
-    case 'toolbox':
-      return $r('app.media.uia_menu_toolbox')
-    case 'settings':
-      return $r('app.media.uia_menu_settings')
-    case 'find':
-      return $r('app.media.uia_menu_find')
-    case 'offline':
-      return $r('app.media.uia_menu_offline')
-    case 'translate':
-      return $r('app.media.uia_menu_translate')
-    case 'view_source':
-      return $r('app.media.uia_menu_view_source')
-    case 'fullscreen':
-      return $r('app.media.uia_menu_fullscreen')
-    case 'image_mode':
-      return $r('app.media.uia_menu_image_mode')
-    case 'res_sniffer':
-      return $r('app.media.uia_menu_res_sniffer')
-    case 'ua':
-      return $r('app.media.uia_menu_ua')
-    case 'netlog':
-      return $r('app.media.uia_menu_netlog')
-    case 'scan_qr':
-      return $r('app.media.uia_menu_scan_qr')
-    case 'add_to_desktop':
-      return $r('app.media.uia_menu_add_to_desktop')
-    case 'read_aloud':
-      return $r('app.media.uia_menu_read_aloud')
-    case 'ai':
-      return $r('app.media.uia_menu_ai')
-    case 'screen_orientation':
-      return $r('app.media.uia_menu_screen_orientation')
-    case 'adblock':
-      return $r('app.media.uia_menu_adblock')
-    case 'mark_ad':
-      return $r('app.media.uia_menu_mark_ad')
-    case 'font_size':
-      return $r('app.media.uia_menu_font_size')
-    case 'report_site':
-      return $r('app.media.uia_menu_report_site')
-    case 'customize_menu':
-      return $r('app.media.uia_menu_customize_menu')
-    case 'refresh_page':
-      return $r('app.media.uia_menu_refresh_page')
-    case 'site_settings':
-      return $r('app.media.uia_menu_site_settings')
-    case 'script':
-      return $r('app.media.uia_menu_script')
-    case 'clear_data':
-      return $r('app.media.uia_menu_clear_data')
-    case 'print':
-      return $r('app.media.uia_menu_print')
-    case 'reading_mode':
-      return $r('app.media.uia_menu_reading_mode')
-    case 'open_with':
-      return $r('app.media.uia_menu_open_with')
-    case 'game_mode':
-      return $r('app.media.uia_menu_game_mode')
-    case 'add_home_fav':
-      return $r('app.media.uia_menu_add_home_fav')
-    case 'free_select':
-      // 图标取自 HarmonyOS 图标库 ic_public_text.svg（原始字节未动）
-      return $r('app.media.uia_ic_free_select')
-    default:
-      return $r('app.media.uia_menu_settings')
-  }
+  return menuGridIcon(menuSkinIconName(id))
 }
 
 export function menuLabel(id: string): Resource {

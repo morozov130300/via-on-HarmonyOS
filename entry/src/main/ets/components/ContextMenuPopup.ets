@@ -1,3 +1,4 @@
+import { skinHelpIcon } from '../common/SkinHelp'
 // 触点锚定卡片菜单条目：
 // id = 数字 id（0=后台打开 1=新标签打开 2=查看图片 3=复制链接 6=保存图片
 // 7=以图搜图 8=看图模式 14=编辑 15=删除 22=页面信息 23=标记广告 29=复制链接文本
@@ -22,73 +23,63 @@ export class CtxMenuEntry {
   }
 }
 
-// 条目 id → 行首图标（96 视图单位的线形蒙版，20vp 显示，随菜单文字色着色）。
+// 条目 id → 行首图标（96 视图单位的线形蒙版，20vp 显示，跟随菜单图标色）。
 // 图标与菜单条目一一对应：0/1 后台与新标签、2/38/6/39/33/7/8 图片类、
 // 22/23/29/35/34/3/31/40 页面与链接类、14/15/32 收藏编辑类、36/37 尾项。
 export function ctxMenuSkinName(id: number): string {
   switch (id) {
+    case 0:
+      return 'ic_open_in_background'
+    case 1:
+      return 'ic_open_in_new_tab'
+    case 2:
+      return 'ic_eye_on'
+    case 3:
+      return 'ic_copy_link'
+    case 6:
+      return 'ic_save_image_to_gallery'
+    case 7:
+      return 'ic_search'
+    case 8:
+      return 'ic_image'
+    case 14:
+      return 'ic_edit'
     case 15:
       return 'ic_delete'
+    case 22:
+      return 'ic_info'
+    case 23:
+      return 'ic_menu_adblock'
+    case 29:
+      return 'ic_copy_text'
     case 31:
       return 'ic_share'
+    case 32:
+      return 'ic_reorder'
+    case 33:
+      return 'ic_share2'
+    case 34:
+      return 'ic_scan'
+    case 35:
+      return 'ic_select_text'
     case 36:
-      return 'ic_overflow'
+      return 'ic_overflow_circle'
+    case 37:
+      return 'ic_settings3'
+    case 38:
+      return 'ic_download'
+    case 39:
+      return 'ic_copy_image'
     case 40:
       return 'ic_qrcode'
     default:
-      return ''
+      return 'ic_overflow_circle'
   }
 }
 
 export function ctxMenuIcon(id: number): Resource {
-  switch (id) {
-    case 0:
-      return $r('app.media.uia_ctx_open_background')
-    case 1:
-      return $r('app.media.uia_ctx_open_newtab')
-    case 2:
-      return $r('app.media.uia_ctx_view_image')
-    case 3:
-      return $r('app.media.uia_ctx_copy_link')
-    case 6:
-      return $r('app.media.uia_ctx_save_image')
-    case 7:
-      return $r('app.media.uia_ctx_search_image')
-    case 8:
-      return $r('app.media.uia_ctx_picture_mode')
-    case 14:
-      return $r('app.media.uia_ctx_edit')
-    case 15:
-      return $r('app.media.uia_ctx_delete')
-    case 22:
-      return $r('app.media.uia_ctx_page_info')
-    case 23:
-      return $r('app.media.uia_ctx_mark_ad')
-    case 29:
-      return $r('app.media.uia_ctx_copy_link_text')
-    case 31:
-      return $r('app.media.uia_ctx_share')
-    case 32:
-      return $r('app.media.uia_ctx_sort')
-    case 33:
-      return $r('app.media.uia_ctx_share_image')
-    case 34:
-      return $r('app.media.uia_ctx_scan_qr')
-    case 35:
-      return $r('app.media.uia_ctx_free_select')
-    case 36:
-      return $r('app.media.uia_ctx_more')
-    case 37:
-      return $r('app.media.uia_ctx_customize')
-    case 38:
-      return $r('app.media.uia_ctx_download_image')
-    case 39:
-      return $r('app.media.uia_ctx_copy_image')
-    case 40:
-      return $r('app.media.uia_skin_ic_qrcode')
-    default:
-      return $r('app.media.uia_ctx_more')
-  }
+  const name = ctxMenuSkinName(id)
+  return name === 'ic_menu_adblock' ? $r('app.media.uia_skin_ic_menu_adblock') : skinHelpIcon(name)
 }
 
 // 条目数字 id → 工程定制菜单条目 id（hiddenctxmenus 设置键）。
@@ -179,11 +170,14 @@ export class ContextMenuState {
   @Trace owner: string = ''
 
   @Trace message: ResourceStr = ''
+  @Trace textMenuWidth: number = 0
 
-  show(entries: CtxMenuEntry[], anchorX: number, anchorY: number, owner: string, message: ResourceStr = ''): void {
+  show(entries: CtxMenuEntry[], anchorX: number, anchorY: number, owner: string,
+    message: ResourceStr = '', textMenuWidth: number = 0): void {
     if (entries.length === 0) {
       return
     }
+    this.textMenuWidth = textMenuWidth
     this.message = message
     this.entries = entries
     this.anchorX = anchorX
@@ -241,6 +235,9 @@ export struct ContextMenuPopup {
   }
 
   private cardW(): number {
+    if (this.menu.textMenuWidth > 0) {
+      return this.menu.textMenuWidth
+    }
     const short = Math.min(this.areaW, this.areaH)
     if (this.isPanelMenu() || this.menu.owner === ContextMenuState.RULE_SUB) {
       return Math.min(288, short * 3 / 5)
@@ -255,7 +252,7 @@ export struct ContextMenuPopup {
     if (this.isPanelMenu()) {
       return icon ? $r('app.color.custom_panel_icon') : $r('app.color.custom_panel_text')
     }
-    return $r('app.color.menu_text')
+    return icon ? $r('app.color.menu_icon') : $r('app.color.menu_text')
   }
 
   private cardMaxH(): number {
@@ -321,9 +318,9 @@ export struct ContextMenuPopup {
               }
               ForEach(this.menu.entries, (entry: CtxMenuEntry) => {
                 Row() {
-                  if (this.menu.message === '') {
+                  if (this.menu.message === '' && !this.menu.textMenuWidth) {
                     UiaIcon({ icon: entry.icon ?? ctxMenuIcon(entry.id), iconSize: 20,
-                      iconName: entry.icon ? '' : ctxMenuSkinName(entry.id), iconColor: this.itemColor(entry, true) })
+                      iconName: entry.icon ? undefined : ctxMenuSkinName(entry.id), iconColor: this.itemColor(entry, true) })
                       .margin({ right: 12 })
                   }
                   Text(entry.label)
@@ -333,7 +330,7 @@ export struct ContextMenuPopup {
                     .layoutWeight(1)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    .textAlign(this.menu.message === '' ? TextAlign.Start : TextAlign.Center)
+                    .textAlign(this.menu.message === '' && !this.menu.textMenuWidth ? TextAlign.Start : TextAlign.Center)
                 }
                   .width('100%')
                   .padding({ left: 16, right: 16, top: 12, bottom: 12 })

@@ -5,9 +5,8 @@
 // 池区点击=加入菜单末尾（池区取走插到当前菜单尾部），设置双向均不可移出。
 // 保存：displayedmenus / hiddenmenus 逗号数字串。
 // 单元格：背景圆角 18dp、按压 #30808080、padding 15dp(上下) 5dp(左右)、
-//   图标上文字下、图标 tint（日 #232323/夜 #9f9f9f）、文字 11sp、图标-文字 2dp、双行省略。
-// 提示行：上下 margin 16dp、左右 padding 16dp、14sp、色（日 #8a000000/夜 #99ffffff）。
-// 页面底色：主题 windowBackground（日 #ffffff / 夜 #000000）。
+//   图标上文字下、图标 tint（日 #232323/夜 #BCBCBC）、文字 11sp、图标-文字 2dp、双行省略。
+// 提示行：上下 margin 16dp、左右 padding 16dp、14sp，使用菜单提示色。
 // 重置确认弹窗：标题「重置为默认设置」16sp 粗体、正文「你确定继续吗？」14sp、
 //   左下「取消」右下「重置」14sp #6f8de1 minWidth 56dp padding 16dp，
 //   弹窗背景圆角 18dp 描边 1dp #30808080 底色 #ffffff/#1c1b1d、dim 0.4。
@@ -18,7 +17,7 @@ import { AppBar, AppBarHeader } from '../components/AppBar'
 import { UiaIcon } from '../components/UiaIcon'
 import { consumeSearchTarget, SearchTargetHost } from '../common/SettingsSearchLocator'
 import { MENU_DEFAULT_ORDER, MENU_INITIAL_DISPLAYED, MENU_INITIAL_HIDDEN, isMenuId, menuKeyToNumericId,
-  menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
+  MENU_ICON_SIZE, menuIcon, menuLabel, menuSkinIconName } from '../common/MenuItems'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
@@ -29,8 +28,8 @@ const KIND_POOL: string = 'pool'
 
 // 提示行高度：14sp 文字 + 上下 margin16/padding16 ≈ 16+16+22 ≈ 54vp
 const SEP_HEIGHT: number = 54
-// 单元格高度：15dp padding + 图标(24) + 2dp + 文字(2×15) + 15dp ≈ 76dp
-const CELL_HEIGHT: number = 76
+// 保留两行标签高度和上下内边距。
+const CELL_HEIGHT: number = 15 * 2 + MENU_ICON_SIZE + 2 + 15 * 2
 // 列表条目移动动画：move 分支 250ms + accelerate_decelerate 插值
 //   （add/remove 120ms、change/move 250ms）
 
@@ -396,7 +395,7 @@ export struct SettingsMenuPage {
                 Column({ space: 2 }) {
                   UiaIcon({
                     icon: menuIcon(item.id),
-                    iconSize: 24,
+                    iconSize: MENU_ICON_SIZE,
                     iconColor: $r('app.color.menu_icon'),
                     imageDraggable: false,
                     iconName: menuSkinIconName(item.id)

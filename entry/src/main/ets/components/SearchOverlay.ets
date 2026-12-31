@@ -468,14 +468,8 @@ export struct SearchOverlay {
 
   // 自定义背景色时输入行整体反色 ——
   // 图标染 fgOnCustomBg、文字/输入框/chip 同色。
-  // 无自定义背景时输入行走主题 attr：日 #de000000 / 夜 #beffffff。
-  // chip 描边：日间 #DE000000、夜间 #BEFFFFFF，1dp 描边，近纯黑/近纯白。
   private chipBorderColor(): ResourceColor {
-    const epoch: number = this.themeEpoch
-    if (epoch < 0) {
-      return '#DE000000'
-    }
-    return this.nightActive ? '#BEFFFFFF' : '#DE000000'
+    return this.panelThemeColor($r('app.color.url_input_text'))
   }
 
   private inputFg(): ResourceColor {
@@ -661,7 +655,7 @@ export struct SearchOverlay {
   InputBar() {
     Row() {
       // 1) 引擎选择：点弹引擎单选
-      this.IconSlot($r('app.media.uia_ic_url_engine'), $r('app.string.search_engine'), () => {
+      this.IconSlot($r('app.media.uia_skin_ic_search'), $r('app.string.search_engine'), () => {
         this.openEngineDialog()
       }, 'ic_search')
       // 2) 引擎名 chip：仅命中引擎快捷词时显示；
@@ -706,7 +700,7 @@ export struct SearchOverlay {
       // 「切换引擎」时复位。
       // 注意：不能走 applyShortcutQualification('')——那条路会清 K0。
       if (this.inputText.length > 0) {
-        this.IconSlot($r('app.media.uia_ic_url_clear'), $r('app.string.url_input_clear_text'), () => {
+        this.IconSlot($r('app.media.uia_skin_ic_close'), $r('app.string.url_input_clear_text'), () => {
           // 标记「本次置空来自清空按钮」，供 applyShortcutQualification 判定不清 K0。
           // 若 TextInput 的程序化置空不触发 onChange，旗标会在 300ms 后自动失效，
           // 不会污染之后的「回删到空」判定。
@@ -720,11 +714,11 @@ export struct SearchOverlay {
         }, 'ic_close')
       }
       // 5) 展开文本：全屏编辑器
-      this.IconSlot($r('app.media.uia_ic_url_expand'), $r('app.string.url_input_expand_text'), () => {
+      this.IconSlot($r('app.media.uia_skin_ic_expand_text'), $r('app.string.url_input_expand_text'), () => {
         this.expandDraft = this.inputText
         this.showExpandEditor = true
       }, 'ic_expand_text')
-      this.IconSlot($r('app.media.uia_skin_ic_go'), $r('app.string.search'), (): void => {
+      this.IconSlot($r('app.media.uia_skin_ic_forward'), $r('app.string.search'), (): void => {
         this.commit(this.inputText)
       }, 'ic_go')
     }
@@ -857,7 +851,7 @@ export struct SearchOverlay {
       .layoutWeight(1)
       // 右箭头：填入文本，贴底布局时旋转 -90°
       Stack() {
-        UiaIcon({ icon: $r('app.media.uia_ic_sug_fill'), iconSize: URL_ICON_SIZE,
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_fill_url'), iconSize: URL_ICON_SIZE,
           iconName: 'ic_fill_url',
           iconColor: this.panelThemeColor($r('app.color.url_input_icon_tint')) })
           .rotate({ angle: this.barAtTop ? 0 : -90 })
@@ -894,8 +888,7 @@ export struct SearchOverlay {
     }))
   }
 
-  // 建议行文字色（日 #de000000 / 夜 #beffffff），
-  // 副文字（日 #8a000000 / 夜 #99ffffff）——均经主题资源自适应，非 fg 通用色
+  // 建议行主副文字按输入面板的主题取色。
   private rowTextFg(): ResourceColor {
     const epoch: number = this.themeEpoch
     return epoch >= 0 ? this.panelThemeColor($r('app.color.url_input_text')) : $r('app.color.url_input_text')
@@ -903,21 +896,21 @@ export struct SearchOverlay {
 
   private suggestIcon(type: number): Resource {
     if (type === 1) {
-      return $r('app.media.uia_ic_sug_bt')
+      return $r('app.media.uia_skin_ic_favorite')
     }
     if (type === 2) {
-      return $r('app.media.uia_ic_sug_b5')
+      return $r('app.media.uia_skin_ic_bookmark')
     }
     if (type === 4) {
-      return $r('app.media.uia_ic_sug_dw')
+      return $r('app.media.uia_skin_ic_tab')
     }
     if (type === 8 || type === 32) {
-      return $r('app.media.uia_ic_sug_c_')
+      return $r('app.media.uia_skin_ic_history')
     }
-    return $r('app.media.uia_ic_sug_de')
+    return $r('app.media.uia_skin_ic_search')
   }
 
-  // 建议行左图标的皮肤文件名：收藏 / 书签 / 标签页 / 历史 / 网页
+  // 建议行左图标的皮肤文件名：收藏 / 书签 / 标签页 / 历史 / 搜索
   private suggestIconName(type: number): string {
     if (type === 1) {
       return 'ic_favorite'
@@ -931,7 +924,7 @@ export struct SearchOverlay {
     if (type === 8 || type === 32) {
       return 'ic_history'
     }
-    return 'ic_webpage'
+    return 'ic_search'
   }
 
   // 把建议文本填入输入框并把光标移到末尾
@@ -1141,11 +1134,11 @@ export struct SearchOverlay {
       .layoutWeight(1)
       Row() {
         // 收起多行编辑器。
-        this.IconSlot($r('app.media.uia_ic_url_collapse'), $r('app.string.url_input_collapse_text'), () => {
+        this.IconSlot($r('app.media.uia_skin_ic_collapse_text'), $r('app.string.url_input_collapse_text'), () => {
           this.applyExpandDraft(false)
         }, 'ic_collapse_text')
         Blank()
-        this.IconSlot($r('app.media.uia_skin_ic_go'), $r('app.string.search'), (): void => {
+        this.IconSlot($r('app.media.uia_skin_ic_forward'), $r('app.string.search'), (): void => {
           this.applyExpandDraft(true)
         }, 'ic_go')
       }

@@ -24,7 +24,7 @@ export struct SettingsAiProvidersPage {
   private bindAppBar(): void {
     this.pageBar.apply({
       title: $r('app.string.ai_provider'),
-        rightIcon: $r('app.media.uia_ic_add'),
+        rightIcon: $r('app.media.uia_skin_ic_add'),
         rightIconName: 'ic_add',
       onRight: () => {
         this.pickNew()

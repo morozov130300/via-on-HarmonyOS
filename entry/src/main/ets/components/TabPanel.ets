@@ -64,8 +64,8 @@ export struct TabPanel {
 
   // 取色全部走主题属性，明暗两套自动切换，无硬编码：
   //   当前标签文字 = colorPrimary（#6F8DE1 / #617AC1）
-  //   其余标签文字（#DE000000 / #BEFFFFFF）
-  //   图标 tint（#232323 / #9F9F9F）
+  //   其余标签文字（#DE000000 / #DEDEDE）
+  //   图标 tint（#232323 / #BCBCBC）
   @Computed
   get panelTextColor(): ResourceColor {
     return $r('app.color.appbar_text')
@@ -94,7 +94,6 @@ export struct TabPanel {
   // 关闭图标内边距 14dp——内边距非外边距，
   //   48 - 14*2 = 20dp 内容区，22dp 图形经 FIT_CENTER 缩到 20dp。
   private static readonly ROW_CLOSE_PAD: number = 14
-  private static readonly ROW_CLOSE_ICON: number = 20
   // favicon 绘制边长 = 22dp。
   private static readonly ROW_ICON_SIZE: number = 22
   // 文字字号 = 14（sp）。
@@ -262,7 +261,7 @@ export struct TabPanel {
                 //   48-14*2 = 20dp 内容区，22dp 图形经 FIT_CENTER 缩到 20dp。
                 Column() {
                   UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconName: 'ic_close',
-                    iconSize: TabPanel.ROW_CLOSE_ICON, iconColor: this.panelIconColor })
+                    iconSize: TabPanel.ROW_ICON_SIZE, iconColor: this.panelIconColor })
                 }
                 .width(TabPanel.ROW_SIDE_COL)
                 .height('100%')
@@ -388,7 +387,7 @@ export struct TabPanel {
       //   gravity = (布局1 ? TOP : BOTTOM) | END，
       //   横向永远贴右缘；纵向贴底（布局1贴顶）。
       // 圆角：18dp；贴底只圆上两角，贴顶只圆下两角。
-      // 底色：浅色 #EBFFFFFF、深色 #CC000000（半透明），不是不透明的 menu_bg。
+      // 底色：浅色 #EBFFFFFF、深色 #CC121212（半透明），不是不透明的 menu_bg。
       // 内边距：上下各 8dp。
       .width(menuWidthVp() > 0 ? menuWidthVp() : '100%')
       .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
@@ -454,8 +453,8 @@ export struct TabPanel {
       entries.push(new CtxMenuEntry(action, label, () => this.runTabAction(tab.id, action), icon, destructive))
     }
     if (tabs.length > 1) {
-      add(TabAction.All, $r('app.string.close_all_tabs'), $r('app.media.uia_tab_menu_all'), true)
-      add(TabAction.Others, $r('app.string.close_other_tabs'), $r('app.media.uia_tab_menu_others'), true)
+      add(TabAction.All, $r('app.string.close_all_tabs'), $r('app.media.uia_skin_ic_clear_all'), true)
+      add(TabAction.Others, $r('app.string.close_other_tabs'), $r('app.media.uia_skin_ic_close'), true)
     }
     if (index > 0 && index < tabs.length - 1) {
       if (this.horizontal) {
@@ -465,15 +464,15 @@ export struct TabPanel {
         add(rtl ? TabAction.Above : TabAction.Below, $r('app.string.close_tabs_right'),
           $r('app.media.uia_skin_ic_forward'), true)
       } else {
-        add(TabAction.Above, $r('app.string.close_tabs_above'), $r('app.media.uia_tab_menu_above'), true)
-        add(TabAction.Below, $r('app.string.close_tabs_below'), $r('app.media.uia_tab_menu_below'), true)
+        add(TabAction.Above, $r('app.string.close_tabs_above'), $r('app.media.uia_skin_ic_prev'), true)
+        add(TabAction.Below, $r('app.string.close_tabs_below'), $r('app.media.uia_skin_ic_next'), true)
       }
     }
     if (/^https?:\/\//i.test(tab.url)) {
-      add(TabAction.Duplicate, $r('app.string.duplicate_tab'), $r('app.media.uia_tab_menu_duplicate'))
+      add(TabAction.Duplicate, $r('app.string.duplicate_tab'), $r('app.media.uia_skin_ic_copy_text'))
     }
     if (!tab.isHomePage() && !/^file:\/\//i.test(tab.url)) {
-      add(TabAction.CopyLink, $r('app.string.copy_link'), $r('app.media.uia_tab_menu_link'))
+      add(TabAction.CopyLink, $r('app.string.copy_link'), $r('app.media.uia_skin_ic_copy_link'))
     }
     if (entries.length === 0) {
       return

@@ -7,7 +7,6 @@ import { BrowserDb } from '../common/Database'
 import { TabStore } from '../common/TabStore'
 import { faviconUrl } from '../common/RecordUrl'
 import { localDayStart, recentDayLabel, recordDateLabel } from '../common/DateFormat'
-import { AppIcon } from '../components/AppIcon'
 import { UiaIcon } from '../components/UiaIcon'
 import { RecordBackController } from './RecordTypes'
 import { UiInsets } from '../common/Immersive'
@@ -187,7 +186,7 @@ export struct HistoryPage {
       }
       Column() {
         if (this.faviconFailed[item.id] === true) {
-          UiaIcon({ icon: $r('app.media.uia_skin_ic_history'), iconSize: 22, iconColor: $r('app.color.fg'),
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_history'), iconSize: 22,
             iconName: 'ic_history', syncSkin: true })
         } else {
           Image(faviconUrl(item.url))
@@ -292,7 +291,7 @@ export struct HistoryPage {
         .stroke(this.isSelected(id) ? $r('app.color.accent') : $r('app.color.fg_secondary'))
         .strokeWidth(1.5)
       if (this.isSelected(id)) {
-        AppIcon({ icon: $r('sys.symbol.checkmark'), iconSize: 13, iconColor: Color.White })
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_check'), iconSize: 13, iconColor: Color.White })
       }
     }
     .width(24)

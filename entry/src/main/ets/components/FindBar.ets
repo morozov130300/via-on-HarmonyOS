@@ -83,17 +83,17 @@ export struct FindBar {
           .maxLines(1)
       }
       // 向上=「上一个」、向下=「下一个」、关闭=取消
-      UiaIcon({ icon: $r('app.media.uia_skin_ic_prev'), iconName: 'ic_prev', iconSize: 20 })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_prev'), iconName: 'ic_prev', iconSize: 22 })
         .accessibilityText($r('app.string.orig_jj'))
         .onClick(() => {
           this.jump(false)
         })
-      UiaIcon({ icon: $r('app.media.uia_skin_ic_next'), iconName: 'ic_next', iconSize: 20 })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_next'), iconName: 'ic_next', iconSize: 22 })
         .accessibilityText($r('app.string.orig_ji'))
         .onClick(() => {
           this.jump(true)
         })
-      UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconName: 'ic_close', iconSize: 20, iconColor: $r('app.color.fg_secondary') })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconName: 'ic_close', iconSize: 22 })
         .accessibilityText($r('app.string.cancel'))
         .onClick(() => {
           this.resetCounter()

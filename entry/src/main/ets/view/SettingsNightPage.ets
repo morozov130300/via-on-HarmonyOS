@@ -231,7 +231,7 @@ export struct SettingsNightPage {
   }
 
   // 蒙版（黑色层）盖在文字上：合成 = 文字 premultiplied RGB×(1−a)，
-  // 文字自身 alpha 通道不变（文字色：亮 #DE000000 / 暗 #BEFFFFFF）。
+  // 文字自身 alpha 通道不变（文字色：亮 #DE000000 / 暗 #DEDEDE）。
   // ArkUI 文字色需要显式 alpha：结果 = #AA·RRGGBB′，AA 不动、RGB 乘 (1−a)。
   private previewDimmedColor(): string {
     const isNight = this.settings.isNightActive()

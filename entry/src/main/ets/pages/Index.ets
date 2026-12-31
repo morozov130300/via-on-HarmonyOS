@@ -1,3 +1,4 @@
+import { showViaList } from '../components/ViaListDialog'
 import { ImmersiveLight } from '../common/ImmersiveLight'
 import { freshWebCookie } from '../common/WebCookie'
 import { showViaToastOptions } from '../components/ViaToast'
@@ -691,6 +692,10 @@ struct Index {
     this.readAloudController.addListener(this.readAloudListener)
   }
 
+  onPageHide(): void {
+    this.tabStore.stacks[this.tabStore.currentIndex]?.parkExpired()
+  }
+
   aboutToDisappear(): void {
     this.startupGeneration++
     this.timers.clear()
@@ -1189,28 +1194,17 @@ struct Index {
   // 标题「提示」，正文为原文；点单条 = 后台新标签（留在弹窗继续挑）；
   // 确定钮「打开全部」= 逐条新标签、最后一条前台。
   private showIncomingUrlChooser(text: string, urls: string[]): void {
-    const sheets: SheetInfo[] = []
-    for (let i = 0; i < urls.length; i++) {
-      const url = urls[i]
-      sheets.push({
-        title: url,
-        action: (): void => {
-          this.tabStore.newTabAt(url, true)
-        }
-      })
-    }
-    sheets.push({
-      title: $r('app.string.orig_oy'),
-      action: (): void => {
+    showViaList(this.getUIContext(), {
+      title: '提示',
+      message: text,
+      items: urls,
+      onSelect: (index: number) => this.tabStore.newTabAt(urls[index], true),
+      actionLabel: $r('app.string.orig_oy'),
+      onAction: () => {
         for (let i = 0; i < urls.length; i++) {
           this.tabStore.newTabAt(urls[i], i < urls.length - 1)
         }
       }
-    })
-    this.getUIContext().showActionSheet({
-      title: '提示',
-      message: text,
-      sheets: sheets
     })
   }
 
@@ -1409,7 +1403,7 @@ struct Index {
       } else {
         this.gameModeBackTime = now
         showViaToast(this.getUIContext(), $r('app.string.press_back_again_exit_game_mode'),
-          $r('app.media.uia_menu_game_mode'))
+          $r('app.media.uia_skin_ic_menu_game_mode'))
       }
       return true
     }
@@ -1439,7 +1433,7 @@ struct Index {
       return true
     }
     this.exitHintTime = now
-    showViaToast(this.getUIContext(), $r('app.string.press_back_again_exit'), $r('app.media.uia_ic_exit'))
+    showViaToast(this.getUIContext(), $r('app.string.press_back_again_exit'), $r('app.media.uia_skin_ic_exit'))
     return true
   }
 
@@ -2204,7 +2198,7 @@ struct Index {
     this.settings.setGameMode(on)
     this.setToolbarsShownImmediate(!on)
     showViaToast(this.getUIContext(), on ? $r('app.string.game_mode_toast_on') : $r('app.string.game_mode_toast_off'),
-      $r('app.media.uia_menu_game_mode'))
+      $r('app.media.uia_skin_ic_menu_game_mode'))
   }
 
   // 隐藏落定后浮现 FAB——
@@ -2630,25 +2624,26 @@ struct Index {
     return (this.settings.fullScreen || !this.systemBarsVisible) ? 0 : this.insets.bottom
   }
 
-  // 悬浮钮本体（42dp、内边距 10dp、白圆、图标五态）。
+  // 悬浮钮使用提示气泡配色，按菜单状态和拖动方向切换图标。
   // 摆放由外层全屏容器 align 决定；本体内只做两件事：
   //  默认态挂 36dp margin，拖动态用 translate 跟手位移。
   @Builder
   FabButton() {
     Stack() {
-      Image(this.fabDirFlag === 0 ? $r('app.media.uia_ic_menu') : $r('app.media.uia_fab_arrow_back'))
-        .width(22)
-        .height(22)
-        .fillColor('#61000000')
-        .rotate({
-          angle: this.fabDirFlag === 2 ? 180 : (this.fabDirFlag === 4 ? 90 : (this.fabDirFlag === 8 ? -90 : 0))
-        })
+      if (this.showMenu) {
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconSize: 22,
+          iconColor: $r('app.color.feedback_bubble_fg') })
+      } else {
+        UiaIcon({ icon: this.fabDirFlag === 0 ? $r('app.media.uia_skin_ic_menu') : $r('app.media.uia_skin_ic_back2'),
+          iconSize: 22, iconColor: $r('app.color.feedback_bubble_fg'),
+          rotateDeg: this.fabDirFlag === 2 ? 180 : (this.fabDirFlag === 4 ? 90 : (this.fabDirFlag === 8 ? -90 : 0)) })
+      }
     }
     .width(this.fabSize)
     .height(this.fabSize)
     .padding(10)
     .borderRadius(this.fabSize / 2)
-    .backgroundColor('#FFFFFF')
+    .backgroundColor($r('app.color.feedback_bubble_bg'))
     .shadow({ radius: 12, color: 'rgba(0,0,0,0.26)', offsetY: 2 })
     .opacity(this.fabAlpha)
     .accessibilityText($r('app.string.orig_it'))
@@ -3156,7 +3151,10 @@ struct Index {
                   }
                 }
               }
-              .onWillHide((): void => stack.current().marker.stop())
+              .onWillHide((): void => {
+                stack.current().marker.stop()
+                stack.parkExpired()
+              })
             }, (stack: TabStack) => stack.id.toString())
           }
           .scrollable(false)
@@ -3297,7 +3295,7 @@ struct Index {
       // 摆放：默认态 **只用** align + 四边 margin 36dp，绝不用 position
       // （position 传 undefined 会被当 0 → 飞到左上角，这就是之前「点不到」的原因）；
       // 仅自由拖动态才切 position 绝对定位。
-      // 图标五态：默认菜单，拖出方向换箭头并旋转
+      // 默认显示菜单图标，拖出方向时显示旋转箭头。
       // （左 0° / 右 180° / 上 90° / 下 -90°）。
       if (this.fabVisible || this.fabBallActive()) {
         // 定位完全由这个包裹容器承担：
@@ -3543,7 +3541,7 @@ struct Index {
                 (): void => {
                   this.openPage('downloads')
                 },
-                $r('app.media.uia_ic_downloader')
+                $r('app.media.uia_skin_ic_download')
               )
             }
           },
@@ -3590,12 +3588,12 @@ struct Index {
         Column() {
           Row() {
             if (this.snackbarIcon !== null) {
-              UiaIcon({ icon: this.snackbarIcon, iconSize: 22, iconColor: '#FFFFFF' })
+              UiaIcon({ icon: this.snackbarIcon, iconSize: 22, iconColor: $r('app.color.feedback_bubble_fg') })
                 .margin({ right: 4 })
             }
             Text(this.snackbarText)
               .fontSize(14)
-              .fontColor('#FFFFFF')
+              .fontColor($r('app.color.feedback_bubble_fg'))
               .padding({ left: 4, right: 4, top: 14, bottom: 14 })
               .constraintSize({ maxWidth: 360 })
               .flexShrink(1)
@@ -3630,7 +3628,7 @@ struct Index {
         .width('auto')
         .constraintSize({ maxWidth: 360 })
         .padding({ left: 16, right: 16 })
-        .backgroundColor('#CC1E1E1E')
+        .backgroundColor($r('app.color.feedback_bubble_bg'))
         .borderRadius(30)
         .margin({ left: 16, right: 16, top: 16, bottom: 120 + this.effectiveInsetBottom() })
           // Snackbar 进场 alpha 0→1 与 translationY 20→0 同播，180ms 减速插值

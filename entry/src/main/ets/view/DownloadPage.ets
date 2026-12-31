@@ -8,7 +8,6 @@ import { DownloadEngine, mimeOfExt } from '../common/DownloadEngine'
 import { DownloadNotifier, dlStatusText, dlTitleOf } from '../common/DownloadNotifier'
 import { decodedName, downloadNameFromUrl } from '../common/FileName'
 import { localDayStart, recentDayLabel, recordDateLabel } from '../common/DateFormat'
-import { iconTintMatrix } from '../common/ColorHex'
 import { stateIsCompleted, stateIsActive, DL_STATE_PAUSED, DL_STATE_WAIT_NET } from '../common/DownloadState'
 import { computeDialogWidthVp } from '../components/UiaDialogCard'
 import { UiaDialogButton } from '../components/UiaDialogButton'
@@ -36,8 +35,6 @@ const QR_MAX_BYTES: number = 204800
 const VIDEO_THUMB_LRU: number = 64
 // 空态：可见文本为 ¯\_(ツ)_/¯，无障碍描述 空空如也…
 const EMPTY_SHRUG: string = '¯\\_(ツ)_/¯'
-// 搜索放大镜图标 tint #232323；PNG 不吃 fillColor，用 colorFilter 矩阵置 RGB
-const SEARCH_ICON_TINT: number[] = iconTintMatrix(0x232323)
 
 // tab 顺序：全部/文档/压缩包/安装包/图片/视频/音频/其它 → 分类 0/6/5/3/7/2/1/8
 const TAB_CATS: number[] = [0, 6, 5, 3, 7, 2, 1, 8]
@@ -1204,7 +1201,7 @@ export struct DownloadPage {
         // 48vp 热盒（图标 24vp，padding 12vp，margin 4vp），500ms 节流
         Stack() {
           UiaIcon({
-            icon: stateIsActive(item.state) ? $r('app.media.uia_dl_pause') : $r('app.media.uia_dl_resume'),
+            icon: stateIsActive(item.state) ? $r('app.media.uia_skin_ic_download_pause') : $r('app.media.uia_skin_ic_download_resume'),
             iconSize: 24,
             iconColor: $r('app.color.icon')
           })
@@ -1332,35 +1329,32 @@ export struct DownloadPage {
           AppBarSpacer()
           // 搜索框 + tab 行可见性 = 搜索框有文字 || 未过滤总数 > 0
           if (this.searchInput.length > 0 || this.items.length > 0) {
-            // 搜索框：margin 14/10/14/4，圆角 18 背景 #40808080，
-            // 内 padding 16/10，14sp fg，hint 搜索 #61000000，
-            // 前置放大镜 22vp tint #232323，icon-文字间距 12，ime DONE
             Row({ space: 12 }) {
-              Image($r('app.media.uia_dl_search'))
-                .width(22)
-                .height(22)
-                .colorFilter(SEARCH_ICON_TINT)
-                .objectFit(ImageFit.Contain)
-              TextInput({ placeholder: $r('app.string.search') })
+              TextInput({ text: this.searchInput, placeholder: $r('app.string.search') })
                 .fontSize(14)
                 .height(18)
                 .padding(0)
                 .layoutWeight(1)
                 .fontColor($r('app.color.fg'))
                 .placeholderFont({ size: 14 })
-                .placeholderColor('#61000000')
+                .placeholderColor($r('app.color.fg_tertiary'))
                 .caretColor($r('app.color.accent'))
                 .enterKeyType(EnterKeyType.Done)
                 .backgroundColor(Color.Transparent)
                 .onChange((text: string) => {
                   this.onSearchInput(text)
                 })
+              if (this.searchInput.length > 0) {
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_close'), iconName: 'ic_close', iconSize: 18 })
+                  .accessibilityText($r('app.string.url_input_clear_text'))
+                  .onClick(() => this.onSearchInput(''))
+              }
             }
             .width('100%')
             .height(38)
             .alignItems(VerticalAlign.Center)
             .padding({ left: 16, right: 16 })
-            .backgroundColor($r('app.color.hc_40808080'))
+            .backgroundColor($r('app.color.search_field_bg'))
             .borderRadius(18)
             .margin({ left: 14, right: 14, top: 10, bottom: 4 })
             // tab 行（36vp 横向滚动）

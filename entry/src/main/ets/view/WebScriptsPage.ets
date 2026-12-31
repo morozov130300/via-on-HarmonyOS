@@ -1,3 +1,4 @@
+import { showViaList } from '../components/ViaListDialog'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { UserScriptRec } from '../common/Types'
 import { SettingCheckControl } from '../components/SettingRows'
@@ -200,21 +201,12 @@ export struct WebScriptsPage {
       if (commands.length === 0) {
         return
       }
-      const sheets: SheetInfo[] = []
-      for (let i = 0; i < commands.length; i++) {
-        const command = commands[i]
-        sheets.push({
-          title: command,
-          action: (): void => {
-            controller.runJavaScript(gmMenuInvokeJs(gmSecret(), scriptId, command)).catch(() => {
-              })
-          }
-        })
-      }
-      this.getUIContext().showActionSheet({
+      showViaList(this.getUIContext(), {
         title: script.name,
-        message: '',
-        sheets: sheets
+        items: commands,
+        onSelect: (index: number) => {
+          controller.runJavaScript(gmMenuInvokeJs(gmSecret(), scriptId, commands[index])).catch(() => {})
+        }
       })
     }).catch(() => {
     })

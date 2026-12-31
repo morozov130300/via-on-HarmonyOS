@@ -224,10 +224,10 @@ export struct BookmarkPickerDialog {
               Row({ space: 12 }) {
                 // 文件夹与书签分别读取各自的皮肤图标。
                 if (entry.isFolder) {
-                  UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconSize: 22, iconColor: $r('app.color.fg'),
+                  UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconSize: 22,
                     iconName: 'ic_folder', syncSkin: true })
                 } else {
-                  UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
+                  UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22,
                     iconName: 'ic_bookmark', syncSkin: true })
                 }
                 Column({ space: 2 }) {

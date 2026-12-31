@@ -3,8 +3,8 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { AppSettings } from '../common/Settings'
 import { UiaIcon } from './UiaIcon'
 
-// 底部气泡 toast：深色圆角气泡（#CC1E1E1E、圆角 30vp）、可选图标固定在最左（22vp、白色）、
-// 白字 14fp（随字体大小缩放）、底部居中距底 120vp，默认 1600ms 自动消失；
+// 底部提示气泡使用主题前景色，首部可显示 22vp 图标。
+// 文字 14fp（随字体大小缩放）、底部居中距底 120vp，默认 1600ms 自动消失。
 // 出现/消失为 180ms 淡入上移/淡出下移；同一时刻只保留一个，新的会立即替换旧的。
 @ObservedV2
 class ViaToastRuntime {
@@ -22,17 +22,17 @@ struct ViaToastBubble {
     Column() {
       Row() {
         if (this.runtime.icon !== null) {
-          UiaIcon({ icon: this.runtime.icon, iconSize: 22, iconColor: '#FFFFFF' })
+          UiaIcon({ icon: this.runtime.icon, iconSize: 22, iconColor: $r('app.color.feedback_bubble_fg') })
             .margin({ right: 4 })
         }
         Text(this.runtime.message)
           .fontSize(`${14 * this.settings.textZoom / 100}fp`)
-          .fontColor('#FFFFFF')
+          .fontColor($r('app.color.feedback_bubble_fg'))
           .padding({ left: 4, right: 4, top: 14, bottom: 14 })
           .constraintSize({ maxWidth: 360 })
       }
       .padding({ left: 16, right: 16 })
-      .backgroundColor('#CC1E1E1E')
+      .backgroundColor($r('app.color.feedback_bubble_bg'))
       .borderRadius(30)
       .margin({ left: 16, right: 16, top: 16 })
       .alignItems(VerticalAlign.Center)

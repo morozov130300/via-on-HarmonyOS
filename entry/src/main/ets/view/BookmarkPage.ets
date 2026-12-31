@@ -15,7 +15,6 @@ import { faviconUrl, hostOf } from '../common/RecordUrl'
 import { BackupManager } from '../common/Backup'
 import { parseBookmarksHtml } from '../common/BookmarkHtml'
 import { UiaIcon } from '../components/UiaIcon'
-import { AppIcon } from '../components/AppIcon'
 import { UiInsets } from '../common/Immersive'
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
@@ -207,7 +206,7 @@ export struct BookmarkPage {
       if (this.selecting) {
         this.SelectCircle(`f${folder.id}`)
       }
-      UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', syncSkin: true, iconSize: 22, iconColor: $r('app.color.fg') })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', syncSkin: true, iconSize: 22 })
       Column({ space: 2 }) {
         Text(folder.title)
           .fontSize(15)
@@ -254,7 +253,7 @@ export struct BookmarkPage {
       }
       Column() {
         if (isJavaScriptUrl(item.url) || this.faviconFailed[`b${item.id}`] === true) {
-          UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22, iconColor: $r('app.color.fg'),
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_bookmark'), iconSize: 22,
             iconName: 'ic_bookmark', syncSkin: true })
         } else {
           Image(faviconUrl(item.url))
@@ -351,7 +350,7 @@ export struct BookmarkPage {
         .stroke(this.isSelected(key) ? $r('app.color.accent') : $r('app.color.fg_secondary'))
         .strokeWidth(1.5)
       if (this.isSelected(key)) {
-        AppIcon({ icon: $r('sys.symbol.checkmark'), iconSize: 13, iconColor: Color.White })
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_check'), iconSize: 13, iconColor: Color.White })
       }
     }
     .width(24)
@@ -544,7 +543,7 @@ export struct BookmarkPage {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
       if (checked) {
-        AppIcon({ icon: $r('sys.symbol.checkmark'), iconSize: 14, iconColor: $r('app.color.accent') })
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_check'), iconSize: 14, iconColor: $r('app.color.accent') })
       }
     }
     .width('100%')
@@ -563,32 +562,32 @@ export struct BookmarkPage {
     }
     const entries: CtxMenuEntry[] = [
       new CtxMenuEntry(0, $r('app.string.open_in_background'), () => this.openRowInTab(item, true),
-        $r('app.media.uia_bookmark_open_background')),
+        $r('app.media.uia_skin_ic_open_in_background')),
       new CtxMenuEntry(1, $r('app.string.open_new_tab_short'), () => this.openRowInTab(item, false),
-        $r('app.media.uia_bookmark_new_tab')),
+        $r('app.media.uia_skin_ic_open_in_new_tab')),
       new CtxMenuEntry(14, $r('app.string.edit'), () => this.openEditor(item instanceof BookmarkFolderRec, item.id),
-        $r('app.media.uia_bookmark_edit')),
+        $r('app.media.uia_skin_ic_edit')),
       new CtxMenuEntry(-1, $r('app.string.add_to_home_fav'), (): void => {
         if (item instanceof BookmarkRec) {
           this.addBookmarkToHome(item)
         } else {
           this.addFolderToHome(item)
         }
-      }, $r('app.media.uia_bookmark_add_home')),
+      }, $r('app.media.uia_skin_ic_add_to_homepage')),
       new CtxMenuEntry(15, $r('app.string.delete'), (): void => {
         if (item instanceof BookmarkRec) {
           this.confirmDeleteBookmark(item)
         } else {
           this.confirmDeleteFolder(item)
         }
-      }, $r('app.media.uia_bookmark_delete'), true)
+      }, $r('app.media.uia_skin_ic_delete'), true)
     ]
     if (item instanceof BookmarkRec) {
       entries.push(new CtxMenuEntry(3, $r('app.string.copy_link'), () => this.copyLink(item.url),
-        $r('app.media.uia_tab_menu_link')))
+        $r('app.media.uia_skin_ic_copy_link')))
       entries.push(new CtxMenuEntry(31, $r('app.string.share'), () => {
         shareTextUrl(item.url, this.getUIContext(), 'share bookmark url failed')
-      }, $r('app.media.uia_bookmark_share')))
+      }, $r('app.media.uia_skin_ic_share')))
     }
     const x = Number(area.globalPosition.x) + Number(area.width)
     const y = Number(area.globalPosition.y) + Number(area.height) / 2
@@ -1291,7 +1290,7 @@ struct FolderPickerOverlay {
           ForEach(this.folders, (folder: BookmarkFolderRec) => {
             ListItem() {
               Row({ space: 8 }) {
-                UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', syncSkin: true, iconSize: 18, iconColor: $r('app.color.fg') })
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_folder'), iconName: 'ic_folder', syncSkin: true, iconSize: 22, iconColor: $r('app.color.fg') })
                 Text(folder.title)
                   .fontSize(14)
                   .fontColor($r('app.color.fg'))

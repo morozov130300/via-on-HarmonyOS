@@ -217,7 +217,7 @@ export struct SettingsToolbarPage {
               ForEach(['fab0', 'fab2', 'fab4', 'fab3', 'fab1'], (target: string) => {
                 Stack() {
                   UiaIcon({ icon: this.shortcutIcon(this.actionValueOf(target)), iconSize: 22,
-                    iconColor: $r('app.color.fg') })
+                    iconColor: $r('app.color.icon') })
                 }
                 .height(48)
                 .layoutWeight(1)
@@ -355,9 +355,9 @@ export struct SettingsToolbarPage {
       Row() {
         this.PreviewSlot('back', $r('app.media.uia_skin_ic_back'))
         this.PreviewSlot('forward', $r('app.media.uia_skin_ic_forward'))
-        this.PreviewSlot('home', $r('app.media.uia_ic_home'))
+        this.PreviewSlot('home', $r('app.media.uia_skin_ic_home'))
         this.PreviewTabsSlot()
-        this.PreviewSlot('menu', $r('app.media.uia_ic_menu'))
+        this.PreviewSlot('menu', $r('app.media.uia_skin_ic_menu'))
       }
       .width('100%')
       .height(ROW_H)
@@ -378,42 +378,42 @@ export struct SettingsToolbarPage {
 
   private shortcutIcon(action: number): Resource {
     const icons: Resource[] = [
-      $r('app.media.uia_skin_ic_stop'),
+      $r('app.media.uia_skin_ic_none'),
       $r('app.media.uia_skin_ic_reload'),
-      $r('app.media.uia_skin_ic_collapse_text'),
-      $r('app.media.uia_skin_ic_expand_text'),
+      $r('app.media.uia_skin_ic_scroll_to_top'),
+      $r('app.media.uia_skin_ic_scroll_to_bottom'),
       $r('app.media.uia_skin_ic_search'),
       $r('app.media.uia_skin_ic_add'),
-      $r('app.media.uia_skin_ic_bookmark'),
+      $r('app.media.uia_skin_ic_menu_add_bookmark'),
       $r('app.media.uia_skin_ic_bookmark'),
       $r('app.media.uia_skin_ic_history'),
       $r('app.media.uia_skin_ic_close'),
-      $r('app.media.uia_skin_ic_prev'),
-      $r('app.media.uia_skin_ic_next'),
+      $r('app.media.uia_skin_ic_pre_tab'),
+      $r('app.media.uia_skin_ic_next_tab'),
       $r('app.media.uia_skin_ic_back'),
       $r('app.media.uia_skin_ic_forward'),
       $r('app.media.uia_skin_ic_search'),
-      $r('app.media.uia_skin_ic_webpage'),
-      $r('app.media.uia_skin_ic_close'),
+      $r('app.media.uia_skin_ic_menu_translate'),
+      $r('app.media.uia_skin_ic_clear_all'),
       $r('app.media.uia_skin_ic_prev'),
       $r('app.media.uia_skin_ic_next'),
-      $r('app.media.uia_skin_ic_send'),
-      $r('app.media.uia_skin_ic_webpage'),
-      $r('app.media.uia_skin_ic_stop'),
-      $r('app.media.uia_skin_ic_stop'),
-      $r('app.media.uia_skin_ic_tabs'),
-      $r('app.media.uia_skin_ic_resource'),
+      $r('app.media.uia_skin_ic_menu_save'),
+      $r('app.media.uia_skin_ic_menu_view_source'),
+      $r('app.media.uia_skin_ic_none'),
+      $r('app.media.uia_skin_ic_none'),
+      $r('app.media.uia_skin_ic_tab'),
+      $r('app.media.uia_skin_ic_menu_read_aloud'),
       $r('app.media.uia_skin_ic_reader'),
       $r('app.media.uia_skin_ic_settings'),
-      $r('app.media.uia_skin_ic_tab'),
-      $r('app.media.uia_skin_ic_folder'),
+      $r('app.media.uia_skin_ic_copy_text'),
+      $r('app.media.uia_skin_ic_download'),
       $r('app.media.uia_skin_ic_thread'),
       $r('app.media.uia_skin_ic_bookmark')
     ]
     return icons[action] ?? icons[0]
   }
 
-  // 图标 22dp（48 - 13*2 内容区），accent 着色；点击/长按设置该按钮长按动作
+  // 22vp 图标使用工具栏图标色，点击或长按可配置该按钮的长按动作。
   @Builder
   PreviewSlot(target: string, icon: Resource) {
     Column() {
@@ -421,7 +421,7 @@ export struct SettingsToolbarPage {
         icon: icon,
         iconName: 'ic_' + target,
         iconSize: 22,
-        iconColor: $r('app.color.accent')
+        iconColor: $r('app.color.icon')
       })
     }
     .layoutWeight(1)
@@ -440,12 +440,12 @@ export struct SettingsToolbarPage {
   @Builder
   PreviewTabsSlot() {
     Stack() {
-      UiaIcon({ icon: $r('app.media.uia_ic_tabs'), iconSize: 22, iconColor: $r('app.color.accent'),
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_tabs'), iconSize: 22, iconColor: $r('app.color.icon'),
         iconName: 'ic_tabs' })
       Text('1')
         .fontSize(11)
         .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.accent'))
+        .fontColor($r('app.color.icon'))
         .maxLines(1)
     }
     .layoutWeight(1)

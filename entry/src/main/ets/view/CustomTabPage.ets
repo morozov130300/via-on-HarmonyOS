@@ -97,12 +97,12 @@ export struct CustomTabPage {
       }, $r('app.media.uia_skin_ic_resource')))
     }
     items.push(new CtxMenuEntry(992, $r('app.string.copy_link'),
-      this.pageAction((url: string): void => copyLink(this.getUIContext(), url)), $r('app.media.uia_tab_menu_link')))
+      this.pageAction((url: string): void => copyLink(this.getUIContext(), url)), $r('app.media.uia_skin_ic_copy_link')))
     items.push(new CtxMenuEntry(998, $r('app.string.open_with'),
       this.pageAction((url: string): void => { launchLink(this.getUIContext(), url) }),
       $r('app.media.uia_skin_ic_open_external')))
     items.push(new CtxMenuEntry(995, $r('app.string.custom_tab_open_in_uia'),
-      this.pageAction((url: string): void => { route.store.newTabAt(url, false) }), $r('app.media.uia_skin_ic_go')))
+      this.pageAction((url: string): void => { route.store.newTabAt(url, false) }), $r('app.media.uia_skin_ic_forward')))
     ContextMenuState.getInstance().show(items, event.windowX, event.windowY, `customTab:${tab.id}`)
   }
 

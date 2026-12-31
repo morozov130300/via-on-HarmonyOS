@@ -1,6 +1,64 @@
+import { UIContext } from '@kit.ArkUI'
+import { ImmersiveLight } from '../common/ImmersiveLight'
+import { computeDialogWidthVp } from './UiaDialogCard'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { ViaStandardDialog } from './ViaStandardDialog'
 import { UiaDialogButton } from './UiaDialogButton'
+
+export interface ListOptions {
+  title?: ResourceStr
+  message?: ResourceStr
+  items: ResourceStr[]
+  checked?: number
+  onSelect: (index: number) => void
+  actionLabel?: ResourceStr
+  onAction?: () => void
+}
+
+@Builder
+function listContent(options: ListOptions, close: () => void) {
+  ViaListDialog({
+    title: options.title ?? '', message: options.message ?? '', items: options.items,
+    isRadio: options.checked !== undefined, checkedIndex: options.checked ?? -1,
+    actionLabel: options.actionLabel ?? '',
+    onSelect: (index: number) => {
+      if (!options.onAction) {
+        close()
+      }
+      options.onSelect(index)
+    },
+    onAction: () => {
+      close()
+      options.onAction?.()
+    }
+  })
+}
+
+export function showViaList(ctx: UIContext, options: ListOptions): void {
+  const prompt = ctx.getPromptAction()
+  let id = -1
+  const close = (): void => {
+    if (id >= 0) {
+      prompt.closeCustomDialog(id)
+      id = -1
+    }
+  }
+  prompt.openCustomDialog({
+    width: computeDialogWidthVp(),
+    builder: (): void => listContent(options, close),
+    isModal: true,
+    backgroundColor: ImmersiveLight.hostColor,
+    systemMaterial: ImmersiveLight.current?.dialog,
+    autoCancel: true,
+    alignment: DialogAlignment.Center,
+    maskColor: 'rgba(0,0,0,0.2)'
+  }).then((value: number) => {
+    id = value
+  }).catch(() => {
+    console.error('Failed to open list dialog')
+  })
+}
+
 
 // 列表弹窗的共享实现，供全局长按菜单/选择列表复用：
 //  - e0 / F：居中纯文本列表条目（layout w.xml：14sp style a6、padH 16、padV 12、居中）

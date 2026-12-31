@@ -1,6 +1,10 @@
 {
   "color": [
     {
+      "name": "search_field_bg",
+      "value": "#20808080"
+    },
+    {
       "name": "tab_menu_close",
       "value": "#B53038"
     },
@@ -42,11 +46,11 @@
     },
     {
       "name": "fg_secondary",
-      "value": "#ff9e9e9e"
+      "value": "#8A000000"
     },
     {
       "name": "fg_tertiary",
-      "value": "#9f9f9f"
+      "value": "#61000000"
     },
     {
       "name": "accent",
@@ -162,7 +166,7 @@
     },
     {
       "name": "menu_bg",
-      "value": "#F5F5F5"
+      "value": "#FFFFFF"
     },
     {
       "name": "appbar_text",
@@ -174,7 +178,7 @@
     },
     {
       "name": "appbar_divider",
-      "value": "#30808080"
+      "value": "#30EEEEEE"
     },
     {
       "name": "home_text",
@@ -317,11 +321,11 @@
       "value": "#EBFFFFFF"
     },
     {
-      "name": "home_fav_snackbar_bg",
+      "name": "feedback_bubble_bg",
       "value": "#CC1E1E1E"
     },
     {
-      "name": "home_fav_snackbar_text",
+      "name": "feedback_bubble_fg",
       "value": "#FFFFFF"
     },
     {

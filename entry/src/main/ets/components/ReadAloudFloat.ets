@@ -1,8 +1,9 @@
+import { UiaIcon } from './UiaIcon'
 import { display, AnimatorOptions, AnimatorResult } from '@kit.ArkUI'
 import { ACCELERATE_DECELERATE_CURVE } from '../common/Transitions'
 
 // 朗读悬浮控件
-// 贴左边缘 accent 圆角胶囊 [0,18,18,0]，三图标 36dp，
+// 贴左边缘的圆角控制条，36vp 热区内显示 22vp 图标，
 // 垂直拖拽范围 [88dp, 父高-控件高-88dp]，
 // 播放中左图标 3000ms 线性旋转、右图标（停止）隐藏
 let lastFloatY: number = -1
@@ -101,39 +102,45 @@ export struct ReadAloudFloat {
   build() {
     Row() {
       // 面板入口（播放中 3000ms 线性旋转）
-      Image($r('app.media.uia_readaloud_spin'))
+      Stack() {
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_menu_read_aloud'),
+          iconName: 'ic_menu_read_aloud', iconSize: 22 })
+      }
         .width(36)
         .height(36)
         .margin({ top: 6, bottom: 6 })
-        .objectFit(ImageFit.Contain)
         .rotate({ angle: this.playing ? this.spinAngle : 0 })
         .onClick(() => {
           this.onAction(4)
         })
       // 播放/暂停（描述：暂停/恢复）
-      Image(this.playing ? $r('app.media.uia_readaloud_pause') : $r('app.media.uia_readaloud_play'))
+      Stack() {
+        UiaIcon({ icon: this.playing ? $r('app.media.uia_skin_ic_pause') : $r('app.media.uia_skin_ic_play'),
+          iconName: this.playing ? 'ic_pause' : 'ic_play', iconSize: 22 })
+      }
         .width(36)
         .height(36)
         .margin({ top: 7, bottom: 7 })
-        .objectFit(ImageFit.Contain)
         .accessibilityText(this.playing ? $r('app.string.orig_gp') : $r('app.string.orig_gq'))
         .onClick(() => {
           this.onAction(this.playing ? 2 : 1)
         })
       // 停止（播放中隐藏，描述=停止朗读）
       if (!this.playing) {
-        Image($r('app.media.uia_readaloud_stop'))
+        Stack() {
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_close'),
+            iconName: 'ic_close', iconSize: 22 })
+        }
           .width(36)
           .height(36)
           .margin({ top: 7, bottom: 7 })
-          .objectFit(ImageFit.Contain)
           .onClick(() => {
             this.onAction(3)
           })
       }
     }
-    .backgroundColor($r('app.color.accent'))
-    .borderRadius({ topLeft: 0, topRight: 18, bottomRight: 18, bottomLeft: 0 })
+    .backgroundColor($r('app.color.page_bg'))
+    .borderRadius({ topLeft: 0, topRight: 24, bottomRight: 24, bottomLeft: 0 })
     .position({ x: 0, y: this.clampY(this.posY) })
     .gesture(
       // 仅纵向拖动

@@ -495,7 +495,7 @@ export struct FontSizePage {
             .id('ssi_k5_1')
 
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 18, iconColor: $r('app.color.icon'),
                 iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)
@@ -860,7 +860,7 @@ export struct PermissionPage {
             }
             if (this.permShape(this.pageKind) !== PERM_SHAPE_SINGLE) {
               Row({ space: 18 }) {
-                UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 18, iconColor: $r('app.color.icon'),
                   iconName: 'ic_add' })
                 Text($r('app.string.orig_bc'))
                   .fontSize(14)
@@ -1888,7 +1888,7 @@ export struct AdBlockExceptionPage {
               }
             })
             Row({ space: 18 }) {
-              UiaIcon({ icon: $r('app.media.uia_ic_add'), iconSize: 18, iconColor: $r('app.color.fg'),
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconSize: 18, iconColor: $r('app.color.icon'),
                 iconName: 'ic_add' })
               Text($r('app.string.orig_bc'))
                 .fontSize(14)

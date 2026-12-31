@@ -14,6 +14,7 @@ import { normalizeBookmarkletUrl } from '../common/DeepLink'
 import { deleteFaviconCache, saveImageFaviconCache } from '../common/FavIcons'
 import { HomeDocSource, HOME_FAV_MENU_EVENT_ID, notifyHomeFavsChanged } from '../common/HomePageDoc'
 import lazy { HomeFavEditor } from './HomeFavEditor'
+import { HomeFavRemoveIcon } from './HomeFavRemoveIcon'
 import { showViaConfirm } from './ViaConfirmDialog'
 import { ContextMenuState, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
 import { computeDialogWidthVp } from './UiaDialogCard'
@@ -346,15 +347,9 @@ export struct HomeFavHost {
           }
           if (this.editIcon !== '') {
             // 清除按钮叠在图标右上角。
-            Text('×')
-              .fontSize('14fp')
-              .fontColor('#55ffffff')
-              .textAlign(TextAlign.Center)
-              .width(20)
-              .height(20)
-              .backgroundColor('#88000000')
-              .borderRadius(10)
+            HomeFavRemoveIcon()
               .position({ x: 24, y: -6 })
+              .accessibilityText($r('app.string.remove'))
               .onClick(() => {
                 this.editIcon = ''
                 this.editIconCleared = true

@@ -160,27 +160,27 @@ export struct SettingsPage {
           if (this.searchKeyword.trim() === '') {
             Column() {
               // 一级菜单行首图标：22vp 蒙版、fg 着色，深浅色随主题
-              SettingNavRow({ rowLabel: $r('app.string.general'), rowIcon: $r('app.media.uia_set_general'), onTapRow: () => {
+              SettingNavRow({ rowLabel: $r('app.string.general'), rowIcon: $r('app.media.uia_skin_ic_settings2'), onTapRow: () => {
                 this.navPathStack.pushPathByName('settingsGeneral', '', true)
               } })
-              SettingNavRow({ rowLabel: $r('app.string.customize'), rowIcon: $r('app.media.uia_set_customize'), onTapRow: () => {
+              SettingNavRow({ rowLabel: $r('app.string.customize'), rowIcon: $r('app.media.uia_skin_ic_customization'), onTapRow: () => {
                 this.navPathStack.pushPathByName('settingsCustom', '', true)
               } })
-              SettingNavRow({ rowLabel: $r('app.string.privacy'), rowIcon: $r('app.media.uia_set_privacy'), onTapRow: () => {
+              SettingNavRow({ rowLabel: $r('app.string.privacy'), rowIcon: $r('app.media.uia_skin_ic_lock'), onTapRow: () => {
                 this.navPathStack.pushPathByName('settingsPrivacy', '', true)
               } })
-              SettingNavRow({ rowLabel: $r('app.string.advanced'), rowIcon: $r('app.media.uia_set_advanced'), onTapRow: () => {
+              SettingNavRow({ rowLabel: $r('app.string.advanced'), rowIcon: $r('app.media.uia_skin_ic_settings3'), onTapRow: () => {
                 this.navPathStack.pushPathByName('settingsAdvanced', '', true)
               } })
-              SettingNavRow({ rowLabel: $r('app.string.scripts'), rowIcon: $r('app.media.uia_set_script'), onTapRow: () => {
+              SettingNavRow({ rowLabel: $r('app.string.scripts'), rowIcon: $r('app.media.uia_skin_ic_menu_scripts'), onTapRow: () => {
                 this.navPathStack.pushPathByName('userScripts', '', true)
               } })
               if (this.settings.isLabEntryVisible()) {
-                SettingNavRow({ rowLabel: $r('app.string.orig_ic'), rowIcon: $r('app.media.uia_set_lab'), onTapRow: () => {
+                SettingNavRow({ rowLabel: $r('app.string.orig_ic'), rowIcon: $r('app.media.uia_skin_ic_lab'), onTapRow: () => {
                   this.navPathStack.pushPathByName('settingsExperimental', '', true)
                 } })
               }
-              SettingNavRow({ rowLabel: $r('app.string.about'), rowIcon: $r('app.media.uia_set_about'), onTapRow: () => {
+              SettingNavRow({ rowLabel: $r('app.string.about'), rowIcon: $r('app.media.uia_skin_ic_info'), onTapRow: () => {
                 this.navPathStack.pushPathByName('settingsAbout', '', true)
               } })
             }

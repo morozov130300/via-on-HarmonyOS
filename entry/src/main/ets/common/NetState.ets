@@ -1,15 +1,12 @@
 import { connection } from '@kit.NetworkKit'
-import { BusinessError } from '@kit.BasicServicesKit'
 
-/**
- * 网络状态监听：「当前是否在 Wi-Fi」，
- * 供「仅 Wi-Fi 有图」图片模式判断（H() = (r&&x) || (!r&&q)）。
- */
+// 为「仅 Wi-Fi 有图」提供当前网络状态。
 @ObservedV2
 export class NetMonitor {
   private static instance: NetMonitor | null = null
   @Trace onWifi: boolean = false
   private started: boolean = false
+  private receivedChange: boolean = false
 
   static getInstance(): NetMonitor {
     if (NetMonitor.instance === null) {
@@ -23,11 +20,12 @@ export class NetMonitor {
       return
     }
     this.started = true
-    this.updateWifi()
+    this.readInitialNetwork()
     try {
       const conn = connection.createNetConnection()
       conn.on('netCapabilitiesChange', (info: connection.NetCapabilityInfo) => {
-        this.checkHandle(info.netHandle)
+        this.receivedChange = true
+        this.updateWifi(info.netCap)
       })
       conn.register(() => {
       })
@@ -36,19 +34,20 @@ export class NetMonitor {
     }
   }
 
-  private updateWifi(): void {
-    connection.getDefaultNet().then((netHandle: connection.NetHandle) => {
-      this.checkHandle(netHandle)
-    }).catch((error: BusinessError) => {
-      console.error(`getDefaultNet failed: ${error.code}`)
-    })
+  private async readInitialNetwork(): Promise<void> {
+    try {
+      const handle = await connection.getDefaultNet()
+      const caps = await connection.getNetCapabilities(handle)
+      // 等待查询期间收到的网络变化优先。
+      if (!this.receivedChange) {
+        this.updateWifi(caps)
+      }
+    } catch (error) {
+      console.error('read initial network failed')
+    }
   }
 
-  private checkHandle(netHandle: connection.NetHandle): void {
-    connection.getNetCapabilities(netHandle).then((caps: connection.NetCapabilities) => {
-      this.onWifi = caps.bearerTypes.indexOf(connection.NetBearType.BEARER_WIFI) >= 0
-    }).catch((error: BusinessError) => {
-      console.error(`getNetCapabilities failed: ${error.code}`)
-    })
+  private updateWifi(caps: connection.NetCapabilities): void {
+    this.onWifi = caps.bearerTypes.includes(connection.NetBearType.BEARER_WIFI)
   }
 }

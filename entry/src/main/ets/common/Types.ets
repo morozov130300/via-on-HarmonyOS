@@ -103,10 +103,12 @@ export class TabItem {
   // 首个真实页面 commit 后即清除。
   @Trace pendingWindow: boolean = false
   savedWebState?: Uint8Array
+  savedScroll?: webview.ScrollOffset
   // 从网页进入另一个容器时，旧的前进分支在当前位置截断。
   forwardLimit: number = -1
   directStart: boolean = false
-  parked: boolean = false
+  @Trace parked: boolean = false
+  leftAt: number = 0
   // ArkWeb 初始 about:blank 文档「真实提交」标记（PC 自由窗口下提交晚于 onControllerAttached
   // 数秒）。提交前宿主 loadUrl 会被仍在排队的空白文档 abort（ERR_ABORTED），表现为冷启动后
   // 立刻搜索无响应；未提交期间 TabStore.navigate/gotoHome 先把目标记入 pendingLoad 排队，
@@ -159,10 +161,41 @@ export class TabItem {
     }
     this.webController = undefined
     this.savedWebState = undefined
+    this.savedScroll = undefined
     this.forwardLimit = -1
   }
 
+  stopLoading(): void {
+    if (!this.webController) {
+      return
+    }
+    let progress = this.progress
+    try {
+      progress = this.webController.getProgress()
+    } catch {
+      // 无法读取内核进度时沿用最近一次进度回调。
+    }
+    if (!this.loading && progress >= 100) {
+      return
+    }
+    try {
+      this.webController.stop()
+      this.loading = false
+      this.progress = 100
+    } catch {
+      console.warn('stop page navigation failed')
+    }
+  }
+
   setPageActive(active: boolean): void {
+    if (!active) {
+      this.stopLoading()
+      // 初始文档尚未提交时撤下容器，避免隐藏后首屏计时器重新发起请求。
+      if (!this.initialDocCommitted) {
+        this.park()
+        return
+      }
+    }
     if (!this.webController || !this.prepareNavigation) {
       return
     }
@@ -179,13 +212,19 @@ export class TabItem {
     }
   }
 
-  // 远离当前页的历史项只保留访问栈。超过内核建议的恢复大小时按地址重载。
+  // 滚动位置独立于访问栈保存，超过内核建议的恢复大小时按地址重载。
   park(): void {
-    if (this.parked) {
+    if (this.parked || this.closed) {
       return
     }
     this.parked = true
-    if (this.webController && !this.isHomePage() && !this.loading && !this.isError) {
+    if (this.webController && this.initialDocCommitted && !this.isError) {
+      try {
+        const offset = this.webController.getPageOffset()
+        this.savedScroll = offset.x !== 0 || offset.y !== 0 ? offset : undefined
+      } catch {
+        console.warn('save page scroll position failed')
+      }
       try {
         const state = this.webController.serializeWebState()
         if (state.length > 0 && state.length <= 512 * 1024) {
@@ -198,10 +237,13 @@ export class TabItem {
     this.initialUrl = this.url
     this.initialDocCommitted = false
     this.pendingLoad = ''
+    this.loading = false
+    this.progress = 100
     if (!this.savedWebState) {
       this.forwardLimit = -1
     }
     this.webController = undefined
+    this.webGeneration++
   }
 
   isHomePage(): boolean {
@@ -218,6 +260,7 @@ export class TabItem {
     }
     this.closed = true
     this.savedWebState = undefined
+    this.savedScroll = undefined
     sslSession.detach(this.pageId)
     // ArkWeb 通过移除对应 TabContent 释放 Web 节点；不可调用未提供的 controller destroy API。
     // 主动停止关闭标签仍在进行的导航，避免移除后继续消耗资源。

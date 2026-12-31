@@ -219,7 +219,7 @@ export struct Toolbar {
         }, 'ic_forward')
       }
       if (!this.hidden('home')) {
-        this.ToolButton('home', $r('app.media.uia_ic_home'), true, () => {
+        this.ToolButton('home', $r('app.media.uia_skin_ic_home'), true, () => {
           this.onHome()
         }, 'ic_home')
       }
@@ -230,7 +230,7 @@ export struct Toolbar {
         // 退出隐身路径无回弹，不要往退出路径加动画。
         Stack() {
           UiaIcon({
-            icon: $r('app.media.uia_ic_tabs'),
+            icon: $r('app.media.uia_skin_ic_tabs'),
             iconName: 'ic_tabs',
             iconSize: ICON_SIZE,
             iconColor: this.toolbarAccent,
@@ -264,7 +264,7 @@ export struct Toolbar {
                 }))
       }
       if (!this.hidden('menu')) {
-        this.ToolButton('menu', $r('app.media.uia_ic_menu'), true, () => {
+        this.ToolButton('menu', $r('app.media.uia_skin_ic_menu'), true, () => {
           this.onMenu()
         }, 'ic_menu')
       }

@@ -7,7 +7,7 @@ import { common, Want } from '@kit.AbilityKit'
 import { ReadAloudController, ReadAloudTask, ReadAloudListener } from '../common/ReadAloud'
 import { ReadAloudEngine } from '../common/Tts'
 import { AppSettings } from '../common/Settings'
-import { iconTintMatrix } from '../common/ColorHex'
+import { UiaIcon } from './UiaIcon'
 import { dialogTransition } from '../common/Transitions'
 
 // 朗读面板：
@@ -62,7 +62,6 @@ export struct ReadAloudPanel {
   @State sentences: string[] = []
   @State empty: boolean = true
   @State playing: boolean = false
-  @State themeRefresh: number = 0
   @State finished: boolean = true
   @State expanded: boolean = false
   @State sliderValue: number = 3
@@ -72,16 +71,12 @@ export struct ReadAloudPanel {
   private listener: ReadAloudListener = (task: ReadAloudTask) => {
     this.onTaskChanged(task)
   }
-  private themeListener: () => void = (): void => {
-    this.themeRefresh++
-  }
 
   aboutToAppear(): void {
     this.panelW = panelWidthVp()
     this.panelH = panelHeightVp()
     // 注册监听并初始化控制条
     this.controller.addListener(this.listener)
-    this.settings.addNightListener(this.themeListener)
     // 朗读语速收敛 0.5x-2.0x：已存超界值显示 clamp 后的值
     const speed = Math.max(0.5, Math.min(2.0, this.settings.readAloudSpeed))
     this.sliderValue = Math.round((speed - 0.5) / 0.25)
@@ -95,7 +90,6 @@ export struct ReadAloudPanel {
       this.stepTimer = -1
     }
     this.controller.removeListener(this.listener)
-    this.settings.removeNightListener(this.themeListener)
   }
 
   // 任务变更监听
@@ -260,14 +254,6 @@ export struct ReadAloudPanel {
     this.playAt(this.current)
   }
 
-  private readAloudIconFilter(): number[] {
-    const refresh: number = this.themeRefresh
-    const context = this.getUIContext().getHostContext()
-    const color: number = refresh < 0 || context === undefined ? 0xFFFFFFFF :
-      context.resourceManager.getColorSync($r('app.color.search_toolbar_text').id)
-    return iconTintMatrix(color)
-  }
-
   private copySentence(sentence: string): void {
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, sentence)
     pasteboard.getSystemPasteboard().setData(data)
@@ -333,44 +319,43 @@ export struct ReadAloudPanel {
           Row() {
             if (!this.expanded) {
               // 设置（图标，13dp padding）
-              Image($r('app.media.uia_readaloud_settings'))
+              Stack() {
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_settings'),
+                  iconName: 'ic_settings', iconSize: 22 })
+              }
                 .height(48)
                 .layoutWeight(1)
-                .padding(13)
-                .objectFit(ImageFit.Contain)
-                .colorFilter(this.readAloudIconFilter())
                 .onClick(() => {
                   this.openTtsSettings()
                 })
-              // 倒退（旋转 180°）
-              Image($r('app.media.uia_readaloud_play'))
+              // 倒退
+              Stack() {
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_rewind'),
+                  iconName: 'ic_rewind', iconSize: 22 })
+              }
                 .height(48)
                 .layoutWeight(1)
-                .padding(13)
-                .objectFit(ImageFit.Contain)
-                .colorFilter(this.readAloudIconFilter())
-                .rotate({ angle: 180 })
                 .onClick(() => {
                   this.rewind()
                 })
               // 播放/暂停
-              Image(this.playing ? $r('app.media.uia_readaloud_pause') : $r('app.media.uia_readaloud_play'))
+              Stack() {
+                UiaIcon({ icon: this.playing ? $r('app.media.uia_skin_ic_pause') : $r('app.media.uia_skin_ic_play'),
+                  iconName: this.playing ? 'ic_pause' : 'ic_play', iconSize: 22 })
+              }
                 .height(48)
                 .layoutWeight(1)
-                .padding(13)
-                .objectFit(ImageFit.Contain)
-                .colorFilter(this.readAloudIconFilter())
                 .accessibilityText(this.playing ? $r('app.string.orig_gp') : $r('app.string.orig_gq'))
                 .onClick(() => {
                   this.togglePlay(false)
                 })
               // 快进
-              Image($r('app.media.uia_readaloud_forward'))
+              Stack() {
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_fastforward'),
+                  iconName: 'ic_fastforward', iconSize: 22 })
+              }
                 .height(48)
                 .layoutWeight(1)
-                .padding(13)
-                .objectFit(ImageFit.Contain)
-                .colorFilter(this.readAloudIconFilter())
                 .onClick(() => {
                   this.forward()
                 })

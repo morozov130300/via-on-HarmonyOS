@@ -1,3 +1,4 @@
+import { UiaIcon } from './UiaIcon'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { TabItem } from '../common/Types'
 import { showViaConfirm } from './ViaConfirmDialog'
@@ -41,23 +42,6 @@ export struct SearchToolbar {
   @Computed
   get engineTextColor(): string {
     return chromeForeground(this.tab, this.settings, false)
-  }
-
-  // fillColor 只对 SVG 生效，本图标是位图（调色板黑+α 通道承载形状），用 colorFilter
-  // 直接把 RGB 置为目标色、α 按目标 alpha 缩放源 α（保留 tRNS 抗锯齿边缘）。
-  private tintFilter(hex: string): number[] {
-    let v = hex.replace('#', '')
-    if (v.length === 3) {
-      v = `${v[0]}${v[0]}${v[1]}${v[1]}${v[2]}${v[2]}`
-    }
-    if (v.length === 6) {
-      v = `ff${v}`
-    }
-    const a = parseInt(v.substring(0, 2), 16) / 255
-    const r = parseInt(v.substring(2, 4), 16) / 255
-    const g = parseInt(v.substring(4, 6), 16) / 255
-    const b = parseInt(v.substring(6, 8), 16) / 255
-    return [0, 0, 0, 0, r, 0, 0, 0, 0, g, 0, 0, 0, 0, b, 0, 0, 0, a, 0]
   }
 
   private settings: AppSettings = AppSettings.getInstance()
@@ -185,10 +169,8 @@ export struct SearchToolbar {
         // 尾部「+」钮（48dp 宽、按压 #30808080 圆角 18dp 300ms 淡出）
         ListItem() {
           Row() {
-            Image($r('app.media.uia_search_toolbar_add'))
-              .width(24)
-              .height(24)
-              .colorFilter(this.tintFilter(this.footerIconTint))
+            UiaIcon({ icon: $r('app.media.uia_skin_ic_add'), iconName: 'ic_add', iconSize: 24,
+              iconColor: this.footerIconTint })
           }
           .width(48)
           .height(28)

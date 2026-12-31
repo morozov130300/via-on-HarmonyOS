@@ -108,7 +108,7 @@ export struct UaPage {
                 onTapRow: () => {
                   this.settings.setUaKey(def.key)
                   showViaToast(this.getUIContext(), `已设置 浏览器标识 为 ${def.label}`,
-                    $r('app.media.uia_menu_ua'))
+                    $r('app.media.uia_skin_ic_menu_useragent'))
                 }
               })
             }, (def: UaDef) => def.key)
@@ -122,7 +122,7 @@ export struct UaPage {
                   this.settings.setCustomUa(entry.ua)
                   this.settings.setUaKey('custom')
                   showViaToast(this.getUIContext(), `已设置 浏览器标识 为 ${entry.title}`,
-                    $r('app.media.uia_menu_ua'))
+                    $r('app.media.uia_skin_ic_menu_useragent'))
                 },
                 onLongPressRow: () => {
                   this.showCustomMenu(entry)

@@ -1,3 +1,4 @@
+import { showViaList } from './ViaListDialog'
 import { ImmersiveLight } from '../common/ImmersiveLight'
 import { baseNameOrPath, decodedName, fileUriPath, imageNameFromUrl } from '../common/FileName'
 import { formatDateStamp, formatTimeStamp } from '../common/DateFormat'
@@ -49,7 +50,7 @@ import { openTranslateMenu } from './TranslateMenu'
 import { FreeSelectState } from './FreeSelectPanel'
 import { ContextMenuState, CtxMenuEntry, filterCtxEntries } from './ContextMenuPopup'
 import { freeSelectArmJs } from '../common/FreeSelect'
-import { AppIcon } from './AppIcon'
+import { UiaIcon } from './UiaIcon'
 // 横滑指示层（返回图标 rotate180 复用）
 // 横滑前进/后退状态机（网页+主页两触点共用）
 import { SwipeNavGesture } from '../common/SwipeNavGesture'
@@ -325,7 +326,7 @@ export struct TabWeb {
   }
 
   private needsHomeDoc(): boolean {
-    return this.settings.homepageMode === 0 && this.tab.isHomePage() && !this.tab.pendingWindow
+    return this.settings.homepageMode === 0 && this.tab.isHomePage() && !this.tab.pendingWindow && !this.tab.parked
   }
 
   // 生成主页文档（仅默认主页模式且标签在主页时）。
@@ -382,6 +383,7 @@ export struct TabWeb {
       if (url !== '' && !this.homeDocLoaded) {
         this.homeDocLoaded = true
         this.clearHistoryOnce = true
+        this.restoreScroll(500)
       }
     } catch (error) {
       console.error('load home doc failed')
@@ -561,6 +563,8 @@ export struct TabWeb {
   // 首屏 initialUrl 只加载一次（onPageEnd 与兜底计时器谁先到谁执行）
   private initialUrlLoaded: boolean = false
   private initialSrc: string = 'about:blank'
+  // 恢复调用返回时尚未提交目标文档，不能把随后提交的空白页写入标签。
+  private restoringHistory: boolean = false
   // 本组件持有指示层的可视载体与横滑状态机实例。
   @Local swipeIndicatorVisible: boolean = false
   @Local swipeIndicatorShift: number = 0
@@ -604,6 +608,7 @@ export struct TabWeb {
   // 跨组件共享）。
 
   private prepareNavigation = (url: string): void => {
+    this.restoringHistory = false
     if (this.pdfPreviewPath !== '' && url.startsWith('file://')) {
       this.closePdfPreview()
     }
@@ -722,7 +727,9 @@ export struct TabWeb {
       this.tab.directStart = false
     }
     if (this.needsHomeDoc() && (this.tab.initialUrl === '' || this.tab.initialUrl === 'about:blank')) {
-      if (startupHome && !HomeDocSource.getInstance().isDirty() && this.tab.pendingLoad === '') {
+      if (HomeDocSource.getInstance().isDirty()) {
+        this.tab.savedWebState = undefined
+      } else if (startupHome && !this.tab.savedWebState && this.tab.pendingLoad === '') {
         this.initialSrc = startupHome
         this.initialUrlLoaded = true
         this.homeDocLoaded = true
@@ -826,28 +833,44 @@ export struct TabWeb {
   // 会被它 abort（真机日志：LoadUrl 目标页 → LoadUrl about:blank → ERR_ABORTED），
   // 表现为恢复的标签闪一下又回到空白。
   private loadInitialUrl(): void {
-    if (this.initialUrlLoaded) {
+    if (this.initialUrlLoaded || this.tab.parked || this.tab.isClosed()) {
       return
     }
     this.initialUrlLoaded = true
-    // 空白主页（主页模式=空白页）无需加载；默认主页加载生成的 HomeDocFile 主页文档
-    if (this.tab.initialUrl === '' || this.tab.initialUrl === 'about:blank') {
-      this.ensureHomeDoc(true)
+    const saved = this.tab.savedWebState
+    this.tab.savedWebState = undefined
+    if (this.tab.pendingLoad !== '') {
+      // 初始文档提交后由 flushPendingLoad 加载最新请求。
+      this.tab.savedScroll = undefined
+      this.tab.forwardLimit = -1
       return
     }
-    try {
+    if (!this.tab.isHomePage()) {
       this.applyUa(this.tab.initialUrl)
-      const saved = this.tab.savedWebState
-      if (saved) {
-        this.tab.savedWebState = undefined
-        try {
-          this.tab.controller.restoreWebState(saved)
-          return
-        } catch {
-          console.warn('restore page history failed')
-        }
+    }
+    if (saved) {
+      this.restoringHistory = true
+      try {
+        this.tab.controller.restoreWebState(saved)
+        return
+      } catch {
+        this.restoringHistory = false
+        console.warn('restore page history failed')
+      }
+    }
+    this.loadInitialDocument()
+  }
+
+  // 恢复失败与无访问栈共用同一条加载路径，保留滚动位置直到目标文档加载。
+  private loadInitialDocument(): void {
+    this.tab.forwardLimit = -1
+    try {
+      if (this.tab.isHomePage()) {
+        this.ensureHomeDoc(true)
+        return
       }
       this.tab.controller.loadUrl(this.tab.initialUrl)
+      this.restoreScroll(500)
       // Web 组件的初始 src 是 about:blank，首次 loadUrl 会让它进入历史栈，
       // 使新标签第一个页面就「可后退」到空白页。
       // 首个页面落定后清一次历史，保证首屏不可后退（后退到底走关标签分支）。
@@ -855,6 +878,36 @@ export struct TabWeb {
     } catch (error) {
       console.error('restore tab loadUrl failed')
     }
+  }
+
+  // 从恢复访问栈或重新发起加载时计时，用户已向下滚动超过 1000 像素时不再干预。
+  private restoreScroll(delay: number): void {
+    const offset = this.tab.savedScroll
+    if (!offset) {
+      return
+    }
+    this.tab.savedScroll = undefined
+    const url = this.tab.url
+    const controller = this.tab.controller
+    const generation = this.tab.webGeneration
+    this.timers.schedule((): void => {
+      if (this.tab.isClosed() || generation !== this.tab.webGeneration || this.tab.url !== url) {
+        return
+      }
+      try {
+        // 慢响应时仍处于初始空白文档，留到目标文档加载完成再定位。
+        if (delay > 0 && !this.firstPageCommitted && controller.getUrl() === 'about:blank') {
+          this.tab.savedScroll = offset
+          return
+        }
+        // 内核返回的偏移可带不同符号，scrollTo 接收非负滚动距离。
+        if (this.getUIContext().vp2px(Math.abs(controller.getPageOffset().y)) <= 1000) {
+          controller.scrollTo(Math.abs(offset.x), Math.abs(offset.y))
+        }
+      } catch {
+        console.warn('restore page scroll position failed')
+      }
+    }, delay)
   }
 
   // 初始空白文档落定（onPageEnd）与兜底计时器共用的收敛点
@@ -1114,8 +1167,14 @@ export struct TabWeb {
           }
         })
         .onPageBegin((event: OnPageBeginEvent) => {
+          if (this.tab.parked || this.tab.isClosed()) {
+            return
+          }
           this.tab.marker.stop()
           Logger.info('WebNavigation', `page begin url=${event.url} initialDocSeen=${this.initialDocSeen}`)
+          if (this.restoringHistory && (event.url === 'about:blank' || event.url === '')) {
+            return
+          }
           // 主页文档：标签保持主页态（url 为空），只走主页相关的状态更新
           if (isHomeDocUrl(event.url)) {
             this.onHomeDocBegin()
@@ -1176,6 +1235,9 @@ export struct TabWeb {
           }
         })
         .onPageEnd((event: OnPageEndEvent) => {
+          if (this.tab.parked || this.tab.isClosed()) {
+            return
+          }
           Logger.info('WebNavigation', `page end url=${event.url} title=${this.tab.title}`)
           // 组件自带 about:blank 文档落定（commit 已完成）：此后才是首屏加载时机，
           // 本回调本身不推进 UI；真实提交首次在此确认——补载排队导航、放行后续直载。
@@ -1188,6 +1250,19 @@ export struct TabWeb {
           if (this.builtinDocAlive) {
             this.settleBuiltinDoc()
             return
+          }
+          if (this.restoringHistory) {
+            this.restoringHistory = false
+            if (event.url === 'about:blank' || event.url === '') {
+              Logger.warn('WebNavigation', 'history restored a blank document, reloading saved target')
+              this.loadInitialDocument()
+              return
+            }
+            this.homeDocLoaded = isHomeDocUrl(event.url)
+            this.restoreScroll(100)
+          } else if (event.url !== 'about:blank' && (event.url === this.tab.initialUrl ||
+            (isHomeDocUrl(event.url) && this.tab.isHomePage()))) {
+            this.restoreScroll(0)
           }
           if (isHomeDocUrl(event.url)) {
             this.onHomeDocEnd()
@@ -1222,7 +1297,7 @@ export struct TabWeb {
           this.fallbackHomeIcon(event.url)
         })
         .onProgressChange((event: OnProgressChangeEvent) => {
-          if (this.homeDocAlive) {
+          if (this.homeDocAlive || this.tab.parked || this.tab.isClosed()) {
             return
           }
           this.tab.progress = event.newProgress
@@ -1277,7 +1352,8 @@ export struct TabWeb {
         })
         .onErrorReceive((event: OnErrorReceiveEvent) => {
           Logger.warn('WebNavigation', `load error url=${event.request.getRequestUrl()} mainFrame=${event.request.isMainFrame()} error=${event.error.getErrorInfo()}`)
-          if (this.homeDocAlive) {
+          if (this.homeDocAlive || this.tab.parked || this.tab.isClosed() ||
+            (!this.tab.loading && event.error.getErrorCode() === WebNetErrorList.ERR_ABORTED)) {
             return
           }
           if (event.request.isMainFrame()) {
@@ -1689,7 +1765,7 @@ export struct TabWeb {
   @Builder
   ErrorView() {
     Column({ space: 16 }) {
-      AppIcon({ icon: $r('sys.symbol.cloud'), iconSize: 48, iconColor: $r('app.color.fg_secondary') })
+      UiaIcon({ icon: $r('app.media.uia_skin_ic_warning'), iconSize: 48, iconColor: $r('app.color.fg_secondary') })
       Text($r('app.string.page_failed_load'))
         .fontSize(16)
         .fontColor($r('app.color.fg'))
@@ -2715,25 +2791,14 @@ export struct TabWeb {
     } catch (error) {
       encoded = src
     }
-    const sheets: SheetInfo[] = []
     const engines = availableImageSearchEngines(this.settings.longPressHidden)
     if (engines.length === 0) {
       return
     }
-    for (let i = 0; i < engines.length; i++) {
-      const engine = engines[i]
-      const template = engine.template
-      sheets.push({
-        title: engine.name,
-        action: (): void => {
-          this.tabStore.newTabAt(template + encoded, false)
-        }
-      })
-    }
-    this.getUIContext().showActionSheet({
+    showViaList(this.getUIContext(), {
       title: '以图搜图',
-      message: '',
-      sheets: sheets
+      items: engines.map(engine => engine.name),
+      onSelect: (index: number) => this.tabStore.newTabAt(engines[index].template + encoded, false)
     })
   }
 
@@ -2952,25 +3017,16 @@ export struct TabWeb {
       finish.handleFileList([])
       return
     }
-    const rm = context.resourceManager
-    const sheets: Array<SheetInfo> = [
-      {
-        title: rm.getStringSync($r('app.string.take_photo').id),
-        action: (): void => {
+    showViaList(this.getUIContext(), {
+      title: $r('app.string.choose_file'),
+      items: [$r('app.string.take_photo'), $r('app.string.choose_file')],
+      onSelect: (index: number) => {
+        if (index === 0) {
           this.pickPhotoForUpload(finish)
-        }
-      },
-      {
-        title: rm.getStringSync($r('app.string.choose_file').id),
-        action: (): void => {
+        } else {
           this.pickFileForUpload(finish, multiple)
         }
       }
-    ]
-    this.getUIContext().showActionSheet({
-      title: rm.getStringSync($r('app.string.choose_file').id),
-      message: '',
-      sheets: sheets
     })
   }
 

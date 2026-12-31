@@ -67,7 +67,7 @@ export function showSiteCookies(ui: UIContext, pageUrl: string, incognito: boole
     try {
       const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text)
       await pasteboard.getSystemPasteboard().setData(data)
-      showViaToast(ui, $r('app.string.copied'), $r('app.media.uia_tab_menu_duplicate'))
+      showViaToast(ui, $r('app.string.copied'), $r('app.media.uia_skin_ic_copy_text'))
     } catch {
       failed()
     }

@@ -2,7 +2,6 @@ import { ImmersiveLight } from '../common/ImmersiveLight'
 import { showViaToastOptions } from '../components/ViaToast'
 import { AppSettings } from '../common/Settings'
 import { UiaIcon } from '../components/UiaIcon'
-import { AppIcon } from '../components/AppIcon'
 import { SettingNavRow, SettingCheckRow } from '../components/SettingRows'
 import { UiInsets } from '../common/Immersive'
 import { buildNavSlide } from './PageTransitions'
@@ -134,7 +133,7 @@ export struct ClosedTabsMorePage {
   HeaderBar() {
     Row() {
       Stack({ alignContent: Alignment.Center }) {
-        UiaIcon({ icon: $r('app.media.uia_ic_back'), iconSize: 22, iconColor: $r('app.color.fg'),
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_back2'), iconSize: 22, iconColor: $r('app.color.icon'),
           iconName: 'ic_back2' })
       }
         .width(44)
@@ -178,7 +177,7 @@ export struct ClosedTabsMorePage {
         .maxLines(1)
         .layoutWeight(1)
       if (this.settings.restoreTabsMode === mode) {
-        AppIcon({ icon: $r('sys.symbol.checkmark'), iconSize: 14, iconColor: $r('app.color.accent') })
+        UiaIcon({ icon: $r('app.media.uia_skin_ic_check'), iconSize: 14, iconColor: $r('app.color.accent') })
       }
     }
     .width('100%')

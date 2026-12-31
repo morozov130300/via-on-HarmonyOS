@@ -1,13 +1,15 @@
 import { TabItem } from './Types'
 import { AppSettings, SavedTab } from './Settings'
 import { ClosedTabsStore, ClosedBatchResult, ClosedSingleResult } from './ClosedTabsStore'
-import { emitter } from '@kit.BasicServicesKit'
-import { BusinessError } from '@kit.BasicServicesKit'
+import { BusinessError, emitter, systemDateTime } from '@kit.BasicServicesKit'
 import { hostOf } from './SearchEngines'
 import { isStrictHttp, normalizeBookmarkletUrl } from './DeepLink'
 import { HomeDocFile, HOME_DOC_REQUEST_EVENT_ID } from './HomePageDoc'
 
 const BLANK_URL: string = 'about:blank'
+const HISTORY_TIMEOUT_MS: number = 5 * 60 * 1000
+const KEEP_BACK: number = 3
+const KEEP_FORWARD: number = 2
 // 主页模式=书签：新标签打开书签页
 // 10004 已被 UIA_CMD_EVENT_ID 占用，取 10008（原 10004 冲突会顺带打开书签页）
 export const OPEN_BOOKMARKS_EVENT_ID: number = 10008
@@ -34,7 +36,7 @@ export class TabStack {
 
   @Computed
   get mounted(): TabItem[] {
-    return this.pages.slice(Math.max(0, this.index - 3), this.index + 3)
+    return this.pages.slice(Math.max(0, this.index - KEEP_BACK), this.index + KEEP_FORWARD + 1)
       .filter((page: TabItem): boolean => !page.parked)
   }
 
@@ -45,14 +47,27 @@ export class TabStack {
 
   step(delta: number): void {
     const previous = this.current()
+    previous.leftAt = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP)
     previous.setPageActive(false)
     const target = this.index + delta
     this.pages[target].parked = false
     this.index = target
     this.current().setPageActive(true)
-    // 只让前三页、当前页和后两页常驻，离开窗口时保存内核历史。
-    const evicted = target + (delta > 0 ? -4 : 3)
+    // 每次只移动一页，先回收刚移出驻留范围的容器。
+    const evicted = target + (delta > 0 ? -KEEP_BACK - 1 : KEEP_FORWARD + 1)
     this.pages[evicted]?.park()
+    this.parkExpired()
+  }
+
+  // 切换历史页或标签失去前台时检查，当前页始终保留。
+  parkExpired(): void {
+    const now = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP)
+    const current = this.current()
+    for (const page of this.mounted) {
+      if (page !== current && now - page.leftAt > HISTORY_TIMEOUT_MS) {
+        page.park()
+      }
+    }
   }
 
   discardForward(): void {
@@ -343,13 +358,7 @@ export class TabStore {
       return false
     }
     if (this.canGoBackInPage(tab)) {
-      if (tab.progress < 100) {
-        try {
-          tab.controller.stop()
-        } catch (error) {
-          console.error('stop before back failed')
-        }
-      }
+      tab.stopLoading()
       try {
         const entries = tab.controller.getBackForwardEntries()
         const target = entries.getItemAtIndex(entries.currentIndex - 1)
@@ -403,13 +412,7 @@ export class TabStore {
       }
       return this.reopenLastClosed()
     }
-    if (tab.progress < 100) {
-      try {
-        tab.controller.stop()
-      } catch (error) {
-        console.error('stop before forward failed')
-      }
-    }
+    tab.stopLoading()
     try {
       tab.controller.forward()
     } catch (error) {

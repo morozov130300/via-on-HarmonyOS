@@ -131,7 +131,7 @@ export struct SettingCheckRow {
   @Param rowDesc: ResourceStr = ''
   @Param secondaryTextSpacing: number = 2
   @Param labelFontSize: number = 15
-  // 行首图标（可选）：24vp，与文字间距 12vp，经 UiaIcon 按 fg 色着色
+  // 可选行首图标使用主题图标色，与文字间距 12vp。
   @Param rowIcon: Resource | null = null
   @Param @Require isChecked: boolean = false
   @Param labelMaxLines: number = 1
@@ -149,7 +149,7 @@ export struct SettingCheckRow {
   build() {
     Row() {
       if (this.rowIcon !== null) {
-        UiaIcon({ icon: this.rowIcon, iconName: this.rowIconName, iconSize: 24, iconColor: $r('app.color.fg') })
+        UiaIcon({ icon: this.rowIcon, iconName: this.rowIconName, iconSize: 24, iconColor: $r('app.color.icon') })
           .margin({ right: 12 })
       }
       Column() {

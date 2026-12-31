@@ -17,7 +17,7 @@ import { chromeForeground } from '../common/ChromeColors'
 import { READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
 
 const BAR_HEIGHT: number = 48
-// 图标 PNG 为 88px(@4x) = 22vp
+// 两侧按钮各留 13vp 内边距。
 const ICON_SIZE: number = 22
 // 按钮左右 margin 13vp
 const ICON_MARGIN: number = 13
@@ -193,12 +193,12 @@ export struct AddressBar {
   // 隐身+https 用隐身锁，https 用锁，非 https 显示网站信息图标
   private siteIcon(): Resource {
     if (this.tab.incognito && this.tab.url.startsWith('https://')) {
-      return $r('app.media.uia_ic_incognito_lock')
+      return $r('app.media.uia_skin_ic_incognito_mode')
     }
     if (this.tab.url.startsWith('https://')) {
-      return $r('app.media.uia_ic_lock')
+      return $r('app.media.uia_skin_ic_lock')
     }
-    return $r('app.media.uia_ic_site_info')
+    return $r('app.media.uia_skin_ic_search')
   }
 
   // 阅读提示期左图标换成阅读图标，无障碍描述「打开阅读模式」
@@ -226,12 +226,12 @@ export struct AddressBar {
   // 加载中→停止，主页→扫码，其余→刷新
   private actionIcon(): Resource {
     if (this.tab.loading) {
-      return $r('app.media.uia_ic_stop')
+      return $r('app.media.uia_skin_ic_close')
     }
     if (this.tab.isHomePage()) {
-      return $r('app.media.uia_ic_addr_scan')
+      return $r('app.media.uia_skin_ic_scan')
     }
-    return $r('app.media.uia_ic_refresh')
+    return $r('app.media.uia_skin_ic_reload')
   }
 
   // 右图标对应的皮肤文件名：加载中 / 主页扫码 / 刷新
@@ -564,7 +564,7 @@ export struct AddressBar {
       // 嗅探数据采集（tab.sniffedMedia）不受开关影响，菜单入口始终可用
       if (this.settings.autoSniffButton && this.tab.sniffedMedia.length > 0) {
         Stack() {
-          UiaIcon({ icon: $r('app.media.uia_ic_resource'), iconSize: ICON_SIZE, iconColor: this.chromeIcon,
+          UiaIcon({ icon: $r('app.media.uia_skin_ic_resource'), iconSize: ICON_SIZE, iconColor: this.chromeIcon,
             iconName: 'ic_resource' })
         }
         .width(ICON_SLOT)

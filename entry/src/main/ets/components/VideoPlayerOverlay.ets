@@ -1,3 +1,5 @@
+import { ContextMenuState, CtxMenuEntry } from './ContextMenuPopup'
+import { UiaIcon } from './UiaIcon'
 import { pad2 } from '../common/DateFormat'
 import { webview } from '@kit.ArkWeb'
 import { window, display } from '@kit.ArkUI'
@@ -795,15 +797,9 @@ export struct VideoPlayerOverlay {
         if (this.state.centerVisible) {
           Row({ space: 8 }) {
             if (this.state.centerIcon === CENTER_ICON_BRIGHTNESS) {
-              Image($r('app.media.uia_ic_video_brightness'))
-                .width(24)
-                .height(24)
-                .fillColor('#FFFFFF')
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_brightness'), iconSize: 24, iconColor: Color.White })
             } else if (this.state.centerIcon === CENTER_ICON_VOLUME) {
-              Image($r('app.media.uia_ic_video_volume'))
-                .width(24)
-                .height(24)
-                .fillColor('#FFFFFF')
+              UiaIcon({ icon: $r('app.media.uia_skin_ic_volume'), iconSize: 24, iconColor: Color.White })
             }
             Text(this.state.centerText)
               .fontSize(18)
@@ -834,18 +830,15 @@ export struct VideoPlayerOverlay {
               .justifyContent(FlexAlign.Center)
               .alignItems(VerticalAlign.Center)
               .accessibilityText($r('app.string.orig_qu', this.state.chipText))
-              .onClick(() => {
-                this.showSpeedMenu()
+              .onClick((event: ClickEvent) => {
+                this.showSpeedMenu(event)
               })
             }
             if (this.state.showLock) {
               Row() {
-                Image(this.state.locked
-                  ? $r('app.media.uia_ic_video_lock')
-                  : $r('app.media.uia_ic_video_unlock'))
-                  .width(20)
-                  .height(20)
-                  .fillColor('#FFFFFF')
+                UiaIcon({ icon: this.state.locked
+                  ? $r('app.media.uia_skin_ic_locked')
+                  : $r('app.media.uia_skin_ic_unlocked'), iconSize: 20, iconColor: Color.White })
               }
               .width(40)
               .height(40)
@@ -862,10 +855,7 @@ export struct VideoPlayerOverlay {
             }
             if (this.state.showRotate) {
               Row() {
-                Image($r('app.media.uia_ic_video_rotate'))
-                  .width(20)
-                  .height(20)
-                  .fillColor('#FFFFFF')
+                UiaIcon({ icon: $r('app.media.uia_skin_ic_menu_rotation'), iconSize: 20, iconColor: Color.White })
               }
               .width(40)
               .height(40)
@@ -875,8 +865,8 @@ export struct VideoPlayerOverlay {
               .alignItems(VerticalAlign.Center)
               // 工程自有控件，复用 screen_orientation 资源消灭硬编码
               .accessibilityText($r('app.string.screen_orientation'))
-              .onClick(() => {
-                this.showOrientationMenu()
+              .onClick((event: ClickEvent) => {
+                this.showOrientationMenu(event)
               })
             }
           }
@@ -901,40 +891,20 @@ export struct VideoPlayerOverlay {
   }
 
   // 速度菜单（78dp 宽列表，档位 5.0..0.5）
-  private showSpeedMenu(): void {
+  private showSpeedMenu(event: ClickEvent): void {
     this.state.cancelHideTimer()
-    const sheets: Array<SheetInfo> = VIDEO_SPEEDS.map((speed: number): SheetInfo => {
-      return {
-        title: formatSpeed(speed),
-        action: (): void => {
-          this.state.setSpeed(speed)
-        }
-      }
-    })
-    this.getUIContext().showActionSheet({
-      title: '',
-      message: '',
-      sheets: sheets
-    })
+    const items = VIDEO_SPEEDS.map((speed: number, index: number) =>
+      new CtxMenuEntry(index, formatSpeed(speed), () => this.state.setSpeed(speed)))
+    ContextMenuState.getInstance().show(items, event.windowX, event.windowY, 'video-speed', '', 78)
   }
 
-  // 方向菜单（110dp 宽列表：自动/横屏/竖屏/跟随系统）
-  private showOrientationMenu(): void {
+  private showOrientationMenu(event: ClickEvent): void {
     this.state.cancelHideTimer()
-    const items: string[] = ['自动', '横屏', '竖屏', '跟随系统']
-    const sheets: Array<SheetInfo> = items.map((item: string, index: number): SheetInfo => {
-      return {
-        title: item,
-        action: (): void => {
-          this.state.settings.setVideoOrientation(index)
-          this.state.applyOrientation()
-        }
-      }
-    })
-    this.getUIContext().showActionSheet({
-      title: '',
-      message: '',
-      sheets: sheets
-    })
+    const items = ['自动', '横屏', '竖屏', '跟随系统'].map((item: string, index: number) =>
+      new CtxMenuEntry(index, item, () => {
+        this.state.settings.setVideoOrientation(index)
+        this.state.applyOrientation()
+      }))
+    ContextMenuState.getInstance().show(items, event.windowX, event.windowY, 'video-orientation', '', 110)
   }
 }
