@@ -84,6 +84,7 @@ export interface EntryUrl {
   url: string
   customTab?: CustomTabOptions
   sharedText?: boolean
+  openAsText?: boolean
 }
 
 // 启动期间可能连续收到多个 Want。地址、操作和调用方作为同一项入队，页面就绪后按序取走。

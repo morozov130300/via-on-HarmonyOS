@@ -1589,7 +1589,7 @@ export struct TabWeb {
             }
           }
           if (requestUrl.startsWith('file:///') && request.isMainFrame() && requestUrl === this.tab.url &&
-            LOCAL_TEXT_EXTENSIONS.includes(urlExtension(requestUrl))) {
+            (requestUrl === this.tab.externalTextUrl || LOCAL_TEXT_EXTENSIONS.includes(urlExtension(requestUrl)))) {
             return this.localTextResponse(requestUrl)
           }
           // 首段 Range 请求（Range: bytes=0-）→ 媒体标记（无扩展名直链视频拉流）

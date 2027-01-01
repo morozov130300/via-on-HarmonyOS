@@ -5,6 +5,7 @@ import { AddressBar } from './AddressBar'
 import { UiaIcon } from './UiaIcon'
 import { emitter } from '@kit.BasicServicesKit'
 import { chromeForeground } from '../common/ChromeColors'
+import { BROWSER_BAR_HEIGHT_VP } from '../common/ChromeMetrics'
 import { BEZIER_0202_CURVE } from '../common/Transitions'
 
 // 标签栈回弹事件的触发点：进隐身与标签事件（且标签数>1）两处。
@@ -19,7 +20,6 @@ export function toolbarColumnCount(barWidth: number): number {
   return unit > 0 ? Math.floor(width / unit) : 7
 }
 
-const BAR_HEIGHT: number = 48
 // 13dp 内边距 → 22dp 图标本体
 const ICON_SIZE: number = 22
 
@@ -107,7 +107,7 @@ export struct Toolbar {
   // 关键帧 0 / 0.5 / 1 即两段 140ms。只动标签栈，不动整条工具栏。
   // 触发点仅两处：进隐身、标签事件且标签数>1。
   playTabBounce(): void {
-    const amplitude: number = BAR_HEIGHT * 0.3
+    const amplitude: number = BROWSER_BAR_HEIGHT_VP * 0.3
     const frames: KeyframeState[] = [
       {
         duration: 140,
@@ -270,7 +270,7 @@ export struct Toolbar {
       }
     }
     .width('100%')
-    .height(BAR_HEIGHT)
+    .height(BROWSER_BAR_HEIGHT_VP)
     // 工具栏、标签栏和导航条避让区共用宿主的背景动画。
     .backgroundColor(Color.Transparent)
     .alignItems(VerticalAlign.Center)

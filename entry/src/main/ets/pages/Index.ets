@@ -30,6 +30,7 @@ import { ProxyManager } from '../common/ProxyConfig'
 import { clearBrowsingData } from '../common/BrowsingData'
 import { ContextMenuPopup, ContextMenuState } from '../components/ContextMenuPopup'
 import { AddressBar } from '../components/AddressBar'
+import { BROWSER_BAR_HEIGHT_VP } from '../common/ChromeMetrics'
 import { Toolbar } from '../components/Toolbar'
 import lazy { SearchOverlay } from '../components/SearchOverlay'
 import lazy { SearchToolbar } from '../components/SearchToolbar'
@@ -1073,7 +1074,7 @@ struct Index {
         if (entry.url.startsWith('file://') && this.mainNavStack.size() > 0) {
           this.mainNavStack.clear(false)
         }
-        this.openExternalLink(entry.url)
+        this.openExternalLink(entry.url, entry.openAsText)
       }
     }
   }
@@ -1249,7 +1250,7 @@ struct Index {
   // 不匹配再走特殊 scheme（thunder/qqdl/flashget 下载、baidubox 忽略、
   // file://*.pdf 内置查看器），最后才交给系统拉起。
   // 因此外部入口必须先尝试 parseUiaDeepLink，命中即按命令处理，未命中才开标签。
-  private openExternalLink(url: string): void {
+  private openExternalLink(url: string, openAsText: boolean = false): void {
     const cmd = parseUiaDeepLink(url)
     if (cmd === null) {
       // 非 v://、非特殊 scheme：mailto/tel/sms/magnet/
@@ -1259,7 +1260,7 @@ struct Index {
         dispatchAppLaunch(this.getUIContext(), this.settings, launch, this.tabStore.current().url)
         return
       }
-      this.tabStore.navigate(url)
+      this.tabStore.navigate(url, openAsText)
       return
     }
     if (cmd.kind === UiaCmdKind.SCHEME_DOWNLOAD) {
@@ -2748,7 +2749,7 @@ struct Index {
     if (this.toolbarAnim.progress <= 0) {
       return 0
     }
-    const h = this.topBarHeightVp > 0 ? this.topBarHeightVp : (48 + this.effectiveInsetTop())
+    const h = this.topBarHeightVp > 0 ? this.topBarHeightVp : (BROWSER_BAR_HEIGHT_VP + this.effectiveInsetTop())
     return h * this.toolbarAnim.progress
   }
 
@@ -2757,15 +2758,15 @@ struct Index {
     if (this.toolbarAnim.progress <= 0) {
       return 0
     }
-    const h = this.bottomBarHeightVp > 0 ? this.bottomBarHeightVp : 48
+    const h = this.bottomBarHeightVp > 0 ? this.bottomBarHeightVp : BROWSER_BAR_HEIGHT_VP
     return h * this.toolbarAnim.progress
   }
 
   // 竖滑宿主 barExtentPx()：vp 转 px 供手势状态机使用
   private autoHideExtentVp(): number {
     return Math.max(
-      this.topBarHeightVp > 0 ? this.topBarHeightVp : 48 + this.effectiveInsetTop(),
-      this.bottomBarHeightVp > 0 ? this.bottomBarHeightVp : 48)
+      this.topBarHeightVp > 0 ? this.topBarHeightVp : BROWSER_BAR_HEIGHT_VP + this.effectiveInsetTop(),
+      this.bottomBarHeightVp > 0 ? this.bottomBarHeightVp : BROWSER_BAR_HEIGHT_VP)
   }
 
   @Builder
@@ -3282,7 +3283,7 @@ struct Index {
           .clip(true)
           .opacity(this.loadBarAlpha)
           .position({ x: 0, y: this.toolbarAnim.progress >= 1 ? 0 : (this.progressAnchoredToTop()
-            ? (this.topBarHeightVp > 0 ? this.topBarHeightVp : (48 + this.effectiveInsetTop()))
+            ? (this.topBarHeightVp > 0 ? this.topBarHeightVp : (BROWSER_BAR_HEIGHT_VP + this.effectiveInsetTop()))
             : (this.windowHeightVp() - this.bottomBarHeightVp)) })
           .translate({ y: this.toolbarAnim.progress >= 1 ? 0 : (this.progressAnchoredToTop()
             ? -this.topBarTranslate() : this.bottomBarTranslate()) })
@@ -4086,14 +4087,14 @@ struct Index {
       onCancel: (): void => {
         this.closeSavePageDialog()
       },
-      onConfirm: (value: string, pdf: boolean): void => {
+      onConfirm: (value: string, asPdfValue: boolean): void => {
         if (!this.closeSavePageDialog() || value === '') {
           return
         }
-        if (pdf !== asPdf) {
-          this.persistSaveAsPdf(store, pdf)
+        if (asPdfValue !== asPdf) {
+          this.persistSaveAsPdf(store, asPdfValue)
         }
-        this.applySavePage(value, pdf)
+        this.applySavePage(value, asPdfValue)
       }
     })
   }
@@ -4581,11 +4582,11 @@ struct SavePageDialog {
   @Event onCancel: () => void = () => {}
   @Event onConfirm: (name: string, asPdf: boolean) => void = () => {}
   @Local name: string = ''
-  @Local pdf: boolean = false
+  @Local saveAsPdf: boolean = false
 
   aboutToAppear(): void {
     this.name = this.initialName
-    this.pdf = this.asPdf
+    this.saveAsPdf = this.asPdf
   }
 
   build() {
@@ -4617,11 +4618,11 @@ struct SavePageDialog {
       .padding({ left: 16, right: 16 })
       Row({ space: 12 }) {
         Checkbox()
-          .select(this.pdf)
+          .select(this.saveAsPdf)
           .selectedColor($r('app.color.accent'))
           .accessibilityText($r('app.string.save_as_pdf'))
           .onChange((value: boolean) => {
-            this.pdf = value
+            this.saveAsPdf = value
           })
         Text($r('app.string.save_as_pdf'))
           .fontSize(14)
@@ -4629,7 +4630,7 @@ struct SavePageDialog {
           .layoutWeight(1)
           .height(44)
           .onClick(() => {
-            this.pdf = !this.pdf
+            this.saveAsPdf = !this.saveAsPdf
           })
       }
       .width('100%')
@@ -4640,7 +4641,7 @@ struct SavePageDialog {
         UiaDialogButton({
           label: $r('app.string.confirm'),
           onAction: (): void => {
-            this.onConfirm(this.name, this.pdf)
+            this.onConfirm(this.name, this.saveAsPdf)
           }
         })
       }

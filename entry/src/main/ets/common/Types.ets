@@ -117,6 +117,8 @@ export class TabItem {
   startupHomeUrl: string = ''
   startupHomeConsumed: boolean = false
   pendingLoad: string = ''
+  // 仅匹配本标签由外部指定的文件，刷新时仍按纯文本读取。
+  externalTextUrl: string = ''
   prepareNavigation: ((url: string) => void) | undefined = undefined
   prepareBackNavigation: ((url: string) => void) | undefined = undefined
   private webController?: webview.WebviewController

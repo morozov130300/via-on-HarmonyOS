@@ -850,7 +850,7 @@ export class TabStore {
     this.stackFor(tab)?.discardForward()
   }
 
-  navigate(url: string): void {
+  navigate(url: string, openAsText: boolean = false): void {
     const tab = this.current()
     if (this.openFromHome(tab, url)) {
       return
@@ -862,6 +862,7 @@ export class TabStore {
     tab.errorDesc = ''
     tab.initialUrl = ''
     tab.pendingWindow = false
+    tab.externalTextUrl = openAsText ? url : ''
     tab.url = url
     // PC 冷启动窗口：Web 初始 about:blank 文档尚未真实提交（提交晚于 attach 数秒），
     // 此刻 loadUrl 会被排队中的空白文档 abort（ERR_ABORTED，MateBook 真机日志复现）；

@@ -8,7 +8,7 @@ import { commonEventManager } from '@kit.BasicServicesKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import lazy { systemShare } from '@kit.ShareKit';
 import { AppSettings } from '../common/Settings';
-import { UIA_CMD_EVENT_ID, isStrictHttp } from '../common/DeepLink';
+import { UIA_CMD_EVENT_ID, isStrictHttp, urlExtension } from '../common/DeepLink';
 import { CustomTabOptions, EntryUrl, pendingEntryUrls } from '../common/EntryUrl'
 import { sslSession } from '../common/SslWhitelist'
 import { applyImmersiveWindow, applyWindowBackgroundColor } from '../common/Immersive';
@@ -83,6 +83,13 @@ const DOWNLOAD_PREVIEWABLE_EXT: string[] = [
   'pdf'
 ];
 
+// 文件管理还可传入网页归档和同一预览格式的其他后缀，不改变下载通知的打开范围。
+const EXTERNAL_PREVIEWABLE_EXT: string[] = [
+  ...DOWNLOAD_PREVIEWABLE_EXT, 'mht', 'mhtml', 'xht', 'shtml',
+  'jpe', 'jfif', 'pjpeg', 'pjp', 'apng', 'svgz', 'bm', 'cur',
+  'm4b', 'weba', 'mp4v', 'mpeg4', '3gpp', '3gp2', '3gpp2', 'qt', 'movie'
+]
+
 function isPreviewableDownloadFile(path: string): boolean {
   const dot = path.lastIndexOf('.')
   if (dot < 0 || dot === path.length - 1) {
@@ -116,15 +123,19 @@ function extractEntryUrl(want: Want, ownBundle: string): EntryUrl {
   }
   const uri = want.uri
   if (typeof uri === 'string' && uri !== '') {
-    if (want.action === 'ohos.want.action.viewData' && uri.startsWith('file://') && !uri.startsWith('file:///')) {
-      // 系统负责把文件提供方的 URI 映射为当前应用可访问的路径。
-      try {
-        const path = new fileUri.FileUri(uri).path
-        return { url: path.startsWith('/') ? localFileUrl(path) : '' }
-      } catch {
-        Logger.error('EntryAbility', 'Invalid file URI')
-        return { url: '' }
+    if (want.action === 'ohos.want.action.viewData' && uri.startsWith('file://')) {
+      let url = uri
+      if (!uri.startsWith('file:///')) {
+        // 系统负责把文件提供方的 URI 映射为当前应用可访问的路径。
+        try {
+          const path = new fileUri.FileUri(uri).path
+          url = path.startsWith('/') ? localFileUrl(path) : ''
+        } catch {
+          Logger.error('EntryAbility', 'Invalid file URI')
+          return { url: '' }
+        }
       }
+      return { url: url, openAsText: !EXTERNAL_PREVIEWABLE_EXT.includes(urlExtension(url)) }
     }
     // uia:// 内部命令协议，不是网页 URL。
     // via:// 深链（清单仍声明 scheme via）同样按内部命令处理，归一到 uia:// 通道。

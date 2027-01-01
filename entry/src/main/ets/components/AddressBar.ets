@@ -14,9 +14,9 @@ import { ViaListDialog } from './ViaListDialog'
 import { cookieSiteHost } from '../common/WebCookie'
 import lazy { showSiteCookies } from './SiteCookiesDialog'
 import { chromeForeground } from '../common/ChromeColors'
+import { BROWSER_BAR_HEIGHT_VP } from '../common/ChromeMetrics'
 import { READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
 
-const BAR_HEIGHT: number = 48
 // 两侧按钮各留 13vp 内边距。
 const ICON_SIZE: number = 22
 // 按钮左右 margin 13vp
@@ -279,7 +279,7 @@ export struct AddressBar {
 
   // 非 0 布局四边内缩 4vp → 视觉高 48-8=40vp
   private barHeight(): number {
-    return this.style === 'plain' ? BAR_HEIGHT : BAR_HEIGHT - 8
+    return this.style === 'plain' ? BROWSER_BAR_HEIGHT_VP : BROWSER_BAR_HEIGHT_VP - 8
   }
 
   // 布局 3 额外 padding 左右 16vp（背景与其同心）；1/2 仅 4vp 内缩

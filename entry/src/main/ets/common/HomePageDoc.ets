@@ -9,6 +9,7 @@ import { HOME_FAV_SHADOWS, HOME_LOGO_STYLES, HOME_LOGO_TYPES, HOME_PILL_STYLES,
 import { BrowserDb } from './Database'
 import { favIconBaseName, favIconRelativePathForBase, HOME_FAVICON_UPDATED_EVENT_ID, probeFaviconByBase } from './FavIcons'
 import { homeUsesDarkInk } from './ChromeColors'
+import { BROWSER_BAR_HEIGHT_VP } from './ChromeMetrics'
 import { i18n } from '@kit.LocalizationKit'
 import { emitter } from '@kit.BasicServicesKit'
 
@@ -165,7 +166,9 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   rules.push(`html { height:100%; overscroll-behavior-y:none; -webkit-focus-ring-color: transparent; -webkit-tap-highlight-color: ${str15}; -webkit-user-select: none; user-select: none; font-family: -apple-system,system-ui,sans-serif; }`)
   rules.push('body { min-height:100%; max-width:100%; width:600px; margin: auto; text-align: center; }')
   rules.push('#gesture-indicator { height:100%; width:100%; max-width:600px; position:absolute; top:0; bottom:0; z-index:0; overflow:hidden; word-break:break-all; }')
-  rules.push('#content { position: absolute; max-width: 600px; width: 100%; }')
+  // 首页布局豁免：保留视口高度分档，Logo、搜索框和收藏整体上移一个地址栏高度（48vp），最多移至网页顶边。
+  // 仅限内置首页及其定制预览，不调整普通网页视口或工具栏。首页初始缩放为 1，用 top 定位，保留 transform 供下拉手势使用。
+  rules.push(`#content { position: absolute; max-width: 600px; width: 100%; top: max(0px, var(--uia-home-top) - ${BROWSER_BAR_HEIGHT_VP}px); }`)
   const logoStyle = HOME_LOGO_STYLES[s.homeLogoStyle]
   rules.push(`.logo { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; -webkit-tap-highlight-color: transparent; color: ${str14}; font-size: ${s.homeLogoSize}px; ${logoStyle.indexOf('粗体') >= 0 ? 'font-weight: bold;' : ''} ${logoStyle.indexOf('斜体') >= 0 ? 'font-style: italic;' : ''} white-space: normal; word-wrap: break-word; text-decoration: none; }`)
   rules.push(".logo:active::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 12px; background: currentColor; opacity: 0.12; pointer-events: none; }")
@@ -217,14 +220,14 @@ export function buildHomeCss(s: AppSettings, isNight: boolean): string {
   rules.push('.box { margin:4px 0; }')
   rules.push('}')
   if (searchShown) {
-    rules.push('#content { top: 25%; transition: 0.14s; }')
-    rules.push('@media only screen and (min-height:250px) { #content { top: 62px } }')
-    rules.push('@media only screen and (min-height:350px) { #content { top: 87px } }')
-    rules.push('@media only screen and (min-height:450px) { #content { top: 135px } }')
-    rules.push('@media only screen and (min-height:650px) { #content { top: 195px } }')
-    rules.push('@media only screen and (min-height:850px) { #content { top: 255px } }')
+    rules.push('#content { --uia-home-top: 25%; transition: 0.14s; }')
+    rules.push('@media only screen and (min-height:250px) { #content { --uia-home-top: 62px } }')
+    rules.push('@media only screen and (min-height:350px) { #content { --uia-home-top: 87px } }')
+    rules.push('@media only screen and (min-height:450px) { #content { --uia-home-top: 135px } }')
+    rules.push('@media only screen and (min-height:650px) { #content { --uia-home-top: 195px } }')
+    rules.push('@media only screen and (min-height:850px) { #content { --uia-home-top: 255px } }')
   } else {
-    rules.push('#content { top: 18px; transition: opacity .14s; } .search_part { display: none; }')
+    rules.push('#content { --uia-home-top: 18px; transition: opacity .14s; } .search_part { display: none; }')
   }
   rules.push('.sort-ghost { opacity: 0.3; }')
   if (isRtlLanguage()) {
