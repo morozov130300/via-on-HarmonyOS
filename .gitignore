@@ -3,7 +3,10 @@
 /oh_modules
 /.idea
 /.hvigor
-/build
+/build/**
+!/build/**/
+!/build/**/*.hap
+/build/release/
 .cxx
 /.clangd
 /.clang-format
