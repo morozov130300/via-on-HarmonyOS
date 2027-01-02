@@ -3,7 +3,7 @@ import { util } from '@kit.ArkTS'
 import { webview, WebNetErrorList } from '@kit.ArkWeb'
 import { CrxArchive, readCrxFile, requireCrx } from './CrxArchive'
 import { CrxBridge } from './CrxBridge'
-import { CrxExtension } from './CrxExtension'
+import { CrxExtension, CrxPreferences, RegisteredScript } from './CrxExtension'
 import { buildCrxInjection } from './CrxScripts'
 import { AppSettings } from '../common/Settings'
 import { BackupCrypto } from '../common/BackupCrypto'
@@ -36,6 +36,7 @@ function writeAtomic(path: string, data: ArrayBuffer): void {
   }
 }
 
+const USER_AREA = 'registered'
 const PERSISTENT_AREAS: string[] = ['local', 'sync']
 
 function storagePath(dir: string, id: string, area: string): string {
@@ -181,7 +182,7 @@ export class CrxStore {
     const suffix = name.slice(name.lastIndexOf('.')).toLowerCase()
     for (const ext of this.items) {
       const handler = ext.fileHandlers.get(suffix)
-      if (ext.enabled && handler) {
+      if (ext.enabled && ext.prefs.files && handler) {
         const stream = new CrxDocument(ext.origin, 'file:///' + encodeURIComponent(name), handler.mime,
           'inline; filename="' + name.replace(/["\r\n]/g, '_') + '"', uri.startsWith('file:///') ? fileUriPath(uri) : uri, false)
         return this.openDocument(ext, handler.action, stream)
@@ -256,6 +257,15 @@ export class CrxStore {
       }
     }
     requireCrx(size <= 96 * 1024 * 1024, 'size')
+    const config = storagePath(this.directory, ext.id, 'preferences')
+    if (fileIo.accessSync(config)) {
+      ext.prefs = JSON.parse(fileIo.readTextSync(config)) as CrxPreferences
+    }
+    const scripts = storagePath(this.directory, ext.id, USER_AREA)
+    if (fileIo.accessSync(scripts)) {
+      ext.registered = JSON.parse(fileIo.readTextSync(scripts)) as RegisteredScript[]
+    }
+    this.applyPermissions(ext)
     if (ext.storage) {
       for (const area of PERSISTENT_AREAS) {
         const storage = storagePath(this.directory, ext.id, area)
@@ -265,6 +275,36 @@ export class CrxStore {
       }
     }
     ext.injection = ext.enabled ? buildCrxInjection(ext) : ''
+  }
+
+  private applyPermissions(ext: CrxExtension): void {
+    const permissions = ext.permissions()
+    ext.storage = permissions.includes('storage')
+    ext.alarms = permissions.includes('alarms')
+    ext.activeTab = permissions.includes('activeTab')
+    ext.scripting = ext.activeTab && (permissions.includes('scripting') || ext.manifest.manifest_version === 2)
+  }
+
+  configureExtension(ext: CrxExtension, update: (prefs: CrxPreferences) => void): void {
+    requireCrx(this.active() && this.get(ext.id) === ext)
+    const prefs = JSON.parse(JSON.stringify(ext.prefs)) as CrxPreferences
+    update(prefs)
+    writeAtomic(storagePath(this.directory, ext.id, 'preferences'),
+      BackupCrypto.utf8Encode(JSON.stringify(prefs)).buffer as ArrayBuffer)
+    const restart = prefs.users !== ext.prefs.users || prefs.mode !== ext.prefs.mode ||
+      prefs.files !== ext.prefs.files || prefs.privateMode !== ext.prefs.privateMode ||
+      JSON.stringify(prefs.grants) !== JSON.stringify(ext.prefs.grants) ||
+      JSON.stringify(prefs.sites) !== JSON.stringify(ext.prefs.sites)
+    ext.prefs = prefs
+    if (!prefs.errors) {
+      ext.logs = []
+    }
+    if (restart) {
+      this.bridge.disconnect(undefined, ext)
+      ext.session = util.generateRandomUUID(false)
+      this.prepare(ext, this.items)
+    }
+    this.items = this.items.slice()
   }
 
   private path(ext: CrxExtension, enabled: boolean): string {
@@ -311,7 +351,7 @@ export class CrxStore {
     fileIo.unlinkSync(this.path(ext, ext.enabled))
     this.bridge.disconnect(undefined, ext)
     this.items = this.items.filter((item: CrxExtension): boolean => item !== ext)
-    for (const area of PERSISTENT_AREAS) {
+    for (const area of PERSISTENT_AREAS.concat([USER_AREA, 'preferences'])) {
       const storage = storagePath(this.directory, ext.id, area)
       if (fileIo.accessSync(storage)) {
         fileIo.unlinkSync(storage)
@@ -337,10 +377,12 @@ export class CrxStore {
       (ext: CrxExtension, area: string, text: string): void => {
         const bytes = BackupCrypto.utf8Encode(text)
         requireCrx(bytes.length <= 1024 * 1024, 'size')
-        if (PERSISTENT_AREAS.includes(area)) {
+        if (PERSISTENT_AREAS.includes(area) || area === USER_AREA) {
           writeAtomic(storagePath(this.directory, ext.id, area), bytes.buffer as ArrayBuffer)
         }
-        ext.storageAreas.set(area, text)
+        if (area !== USER_AREA) {
+          ext.storageAreas.set(area, text)
+        }
       })
   }
 
@@ -373,16 +415,19 @@ export class CrxStore {
     return crxResponse()
   }
 
-  intercept(address: string, page: string, main: boolean): WebResourceResponse | null {
+  intercept(address: string, page: string, main: boolean, privateMode: boolean, tab: number): WebResourceResponse | null {
     if (!this.active()) {
       return null
     }
     if (/^https:\/\/[a-p]{32}\.uia-crx\.invalid\//.test(address)) {
-      return main ? crxResponse() : this.resource(address, '', page)
+      const owner = this.items.find((item: CrxExtension): boolean => address.startsWith(item.origin))
+      return main || !owner || (privateMode && !owner.prefs.privateMode) || !owner.permits(page, tab) ?
+        crxResponse() : this.resource(address, '', page)
     }
     if (/^https?:\/\//.test(address)) {
       for (const ext of this.items) {
-        if (ext.enabled && ext.rules.blocks(address, main)) {
+        if (ext.enabled && (!privateMode || ext.prefs.privateMode) && ext.permits(main ? address : page, tab) &&
+          ext.permits(address, tab) && ext.rules.blocks(address, main)) {
           return crxResponse()
         }
       }

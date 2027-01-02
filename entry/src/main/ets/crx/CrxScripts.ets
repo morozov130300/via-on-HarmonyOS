@@ -1,4 +1,4 @@
-import { CrxExtension } from './CrxExtension'
+import { CrxExtension, RegisteredScript } from './CrxExtension'
 import { requireCrx } from './CrxArchive'
 
 // 仅在扩展同步创建的拖拽层上转发单指操作，保留页面原有的滚动、缩放和鼠标输入。
@@ -57,7 +57,7 @@ const CRX_API = `(function(id,session,base,locale,kind,storageAllowed){
   }
   const bridge=window.uia;
   if(!bridge||(kind!=='content'&&(window!==window.top||!location.href.startsWith(base))))return;
-  if(kind==='content'&&!/^https?:$/.test(location.protocol))return;
+  if(kind==='content'&&!/^(https?|file):$/.test(location.protocol))return;
   const send=bridge.call.bind(bridge),encode=JSON.stringify,decode=JSON.parse;
   const random=()=>Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_');
   const port='__crx_'+random(),key=random();
@@ -65,6 +65,9 @@ const CRX_API = `(function(id,session,base,locale,kind,storageAllowed){
     const result=decode(send('crx:'+encode({__proto__:null,id,session,port,key,op,data,top:window===window.top})));
     if(result===null)throw Error('Extension context unavailable');
     return result;
+  }
+  function report(e){
+    try{call('error',{error:String(e).slice(0,500)})}catch(_){}
   }
   let connected;
   try{connected=call('connect')}catch(e){return}
@@ -78,7 +81,7 @@ const CRX_API = `(function(id,session,base,locale,kind,storageAllowed){
     return {addListener(f){if(typeof f==='function'&&!listeners.has(f)){listeners.add(f);if(listeners.size===1)notify()}},
       removeListener(f){if(listeners.delete(f)&&!listeners.size)notify()},
       hasListener:f=>listeners.has(f),hasListeners:()=>listeners.size>0,
-      fire(...args){return Array.from(listeners).map(f=>{try{return f(...args)}catch(e){return undefined}})}};
+      fire(...args){return Array.from(listeners).map(f=>{try{return f(...args)}catch(e){report(e);return undefined}})}};
   }
   const pending=new Map(),onMessage=event('message'),changed=event(),onConnect=event('port'),channels=new Map();
   let sequence=0;
@@ -183,6 +186,7 @@ const CRX_API = `(function(id,session,base,locale,kind,storageAllowed){
       if(area){area.onChanged.fire(packet.payload);changed.fire(packet.payload,packet.area)}
       return;
     }
+    if(packet.type==='clicked'){api.action.onClicked.fire({id:packet.payload,active:true,windowId:1});return}
     if(packet.type==='alarm'){api.alarms?.onAlarm.fire(packet.payload);return}
     if(packet.type==='tabRemoved'){api.tabs.onRemoved.fire(packet.payload,{windowId:1,isWindowClosing:false});return}
     function ignore(){call('reply',{request:packet.request,ignored:true})}
@@ -288,7 +292,37 @@ const CRX_API = `(function(id,session,base,locale,kind,storageAllowed){
     api.storage={onChanged:changed,local:storageArea('local'),sync:storageArea('sync'),managed:storageArea('managed')};
     if(kind!=='content')api.storage.session=storageArea('session');
   }
+  api.extension={inIncognitoContext:connected.privateMode,
+    isAllowedIncognitoAccess:cb=>result(Promise.resolve(connected.privateAllowed),cb),
+    isAllowedFileSchemeAccess:cb=>result(Promise.resolve(connected.files),cb)};
   if(kind!=='content'){
+    window.addEventListener('unhandledrejection',e=>report(e.reason));
+    api.action=api.browserAction={onClicked:event()};
+    if(connected.users){
+      const read=()=>call('users',{});
+      const save=scripts=>{call('users',{scripts})};
+      api.userScripts={
+        async getScripts(filter){return read().filter(s=>!filter?.ids||filter.ids.includes(s.id))},
+        async register(items){
+          const scripts=read();
+          for(const s of items){
+            if(!s.id||scripts.some(x=>x.id===s.id))throw Error('Invalid or duplicate script ID');
+            scripts.push(s)
+          }
+          save(scripts)
+        },
+        async update(items){
+          const scripts=read();
+          for(const s of items){
+            const i=scripts.findIndex(x=>x.id===s.id);
+            if(i<0)throw Error('Unknown script ID');
+            scripts[i]={...scripts[i],...s}
+          }
+          save(scripts)
+        },
+        async unregister(filter){save(read().filter(s=>filter?.ids&&!filter.ids.includes(s.id)))}
+      }
+    }
     if(kind==='tab'&&manifest.permissions?.includes('fileSystem.write')&&window.showSaveFilePicker){
       const pick=window.showSaveFilePicker.bind(window);
       window.showSaveFilePicker=async options=>{
@@ -358,13 +392,15 @@ const CRX_API = `(function(id,session,base,locale,kind,storageAllowed){
       (filters.incognito==null||filters.incognito===c.incognito)&&
       ['contextId','contextType','documentUrl','tabId','windowId','frameId'].every(k=>
         filters[k+'s']==null||filters[k+'s'].includes(c[k])))),cb);
-    const grants=(manifest.permissions||[]).filter(p=>['storage','alarms','declarativeNetRequest','activeTab'].includes(p)||
-      p==='scripting'&&manifest.permissions.includes('activeTab'));
-    const contains=(query,cb)=>result(Promise.resolve().then(()=>!query.origins?.length&&
+    const grants=connected.permissions.filter(p=>['storage','alarms','declarativeNetRequest','activeTab'].includes(p)||
+      p==='userScripts'&&connected.users||
+      p==='scripting'&&connected.permissions.includes('activeTab'));
+    const contains=(query,cb)=>result(Promise.resolve().then(()=>
+      (query.origins||[]).every(p=>connected.origins.includes(p))&&
       (query.permissions||[]).every(p=>grants.includes(p))),cb);
-    api.permissions={contains,getAll:cb=>result(Promise.resolve({permissions:[...grants],origins:[]}),cb),
+    api.permissions={contains,getAll:cb=>result(Promise.resolve({permissions:[...grants],origins:[...connected.origins]}),cb),
       request:contains,remove:(query,cb)=>result(Promise.resolve(false),cb)};
-    const current={id:1,type:'normal',incognito:false,focused:true};
+    const current={id:1,type:'normal',incognito:connected.privateMode,focused:true};
     function windowInfo(id,options,cb,all=false){
       return result(Promise.resolve().then(()=>{
         if(![current.id,-2].includes(id)||options?.windowTypes&&!options.windowTypes.includes('normal')){
@@ -500,7 +536,7 @@ const CRX_API = `(function(id,session,base,locale,kind,storageAllowed){
     if(!window.chrome)window.chrome=target;
     window.browser=api;
   }
-  return {api,scripts:connected.scripts,alive:()=>{try{return call('alive')}catch(e){return false}}};
+  return {api,scripts:connected.scripts,report,alive:()=>{try{return call('alive')}catch(e){return false}}};
 })`
 
 export function extensionApi(ext: CrxExtension, kind: string): string {
@@ -571,9 +607,15 @@ interface CrxConnection {
   manifest: Object
   messages: Object
   scripts: CrxPayload[]
+  users: boolean
+  privateMode: boolean
+  privateAllowed: boolean
+  files: boolean
+  permissions: string[]
+  origins: string[]
 }
 
-export function crxConnection(ext: CrxExtension, indexes: number[]): string {
+export function crxConnection(ext: CrxExtension, indexes: number[], users: RegisteredScript[], privateMode: boolean): string {
   const scripts = indexes.map((index: number): CrxPayload => {
     const item = ext.scripts[index]
     return {
@@ -582,13 +624,19 @@ export function crxConnection(ext: CrxExtension, indexes: number[]): string {
       stage: item.run_at ?? 'document_idle'
     }
   })
-  const data: CrxConnection = { manifest: ext.manifest, messages: ext.messages, scripts: scripts }
+  for (const item of users) {
+    scripts.push({ source: item.js.map((part): string => part.code ?? ext.archive.text(part.file ?? '')).join('\n;\n'),
+      styles: [], stage: item.runAt ?? 'document_idle' })
+  }
+  const data: CrxConnection = { manifest: ext.manifest, messages: ext.messages, scripts: scripts,
+    users: ext.userAllowed(), origins: ext.grantedOrigins(), permissions: ext.permissions(), privateMode: privateMode,
+    privateAllowed: ext.prefs.privateMode, files: ext.prefs.files }
   return JSON.stringify(data)
 }
 
 // 只有宿主核准当前框架后才返回脚本正文。正文单独编译，语法错误只影响所在的脚本组。
 export function buildCrxInjection(ext: CrxExtension): string {
-  if (!ext.scripts.length && !ext.scripting) {
+  if (!ext.scripts.length && !ext.scripting && !ext.userAllowed()) {
     return ''
   }
   return ';(function(){const ctx=' + extensionApi(ext, 'content') + `;
@@ -603,7 +651,7 @@ export function buildCrxInjection(ext: CrxExtension): string {
       const run=()=>{
         if(!ctx.alive())return;
         try{compile('chrome','browser',item.source).call(window,ctx.api,ctx.api)}
-        catch(e){console.error('CRX',e)}
+        catch(e){ctx.report(e);console.error('CRX',e)}
       };
       if(item.stage==='document_start')run();
       else if(item.stage==='document_end')document.addEventListener('DOMContentLoaded',run,{once:true});

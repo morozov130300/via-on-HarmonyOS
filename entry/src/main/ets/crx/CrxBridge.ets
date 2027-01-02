@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb'
 import { TabStore } from '../common/TabStore'
-import { CrxExtension } from './CrxExtension'
+import { CrxExtension, RegisteredScript } from './CrxExtension'
 import { CrxSaveTarget } from './CrxDocument'
 import { CrxAlarm, CrxAlarmRequest, CrxAlarms } from './CrxAlarms'
 import { crxConnection, CrxInjection, injectionArguments } from './CrxScripts'
@@ -8,6 +8,7 @@ import { CrxPage, crxWebPage } from './CrxPage'
 import { DownloadCoordinator } from '../common/Downloads'
 
 interface CrxData extends CrxInjection {
+  scripts?: RegisteredScript[]
   area?: string
   alarm: CrxAlarmRequest
   request: string
@@ -116,9 +117,9 @@ class CrxPeer {
   }
 }
 
-function activeTab(controller?: webview.WebviewController): number {
+function activeTab(ext: CrxExtension, controller?: webview.WebviewController): number {
   const tab = TabStore.getInstance().current()
-  return tab && !tab.incognito && (!controller || tab.controller === controller) &&
+  return tab && (!tab.incognito || ext.prefs.privateMode) && ext.permits(tab.url, tab.id) && (!controller || tab.controller === controller) &&
     crxWebPage(tab.url) ? tab.id : -1
 }
 
@@ -158,14 +159,25 @@ export class CrxBridge {
 
   activate(ext: CrxExtension, pageId: number): void {
     const tab = TabStore.getInstance().current()
-    this.page = ext.activeTab && activeTab() >= 0 && tab.pageId === pageId ? new CrxPage(ext, tab) : undefined
+    if (!tab || tab.pageId !== pageId || (tab.incognito && !ext.prefs.privateMode)) {
+      return
+    }
+    if (ext.prefs.mode === 2 && crxWebPage(tab.url) && !ext.permits(tab.url, tab.id)) {
+      ext.grantedTab = tab.id
+      ext.grantedSite = ext.site(tab.url)
+      tab.controller.refresh()
+    }
+    if (!ext.popup && activeTab(ext) >= 0) {
+      this.broadcast(ext, { type: 'clicked', payload: tab.id }, false)
+    }
+    this.page = ext.activeTab && activeTab(ext) >= 0 && tab.pageId === pageId ? new CrxPage(ext, tab) : undefined
   }
 
   private contexts(ext: CrxExtension): string {
     const records: CrxContext[] = []
     for (const p of this.peers) {
       const content = p.kind === 'content'
-      if (p.extension !== ext || !this.allowed(p) || (content && activeTab(p.controller) !== p.tab)) {
+      if (p.extension !== ext || !this.allowed(p) || (content && activeTab(p.extension, p.controller) !== p.tab)) {
         continue
       }
       const record: CrxContext = {
@@ -269,6 +281,7 @@ export class CrxBridge {
     }
     if (!controller) {
       if (extension) {
+        extension.grantedTab = -1
         extension.storageAreas.delete('session')
         extension.installed = undefined
         this.alarms.get(extension)?.clear()
@@ -422,7 +435,7 @@ export class CrxBridge {
     const targets = peer === channel.source ? channel.receivers : [channel.source]
     let delivered = false
     for (const target of targets) {
-      if (this.allowed(target) && (target.kind !== 'content' || activeTab(target.controller) === target.tab)) {
+      if (this.allowed(target) && (target.kind !== 'content' || activeTab(target.extension, target.controller) === target.tab)) {
         this.post(target, { type: 'portMessage', request: data.request, payload: data.payload })
         delivered = true
       }
@@ -435,7 +448,7 @@ export class CrxBridge {
       return 'false'
     }
     const contactTab = data.tab !== -1
-    if (contactTab && (peer.kind === 'content' || data.tab !== activeTab())) {
+    if (contactTab && (peer.kind === 'content' || data.tab !== activeTab(peer.extension))) {
       return 'false'
     }
     const sender: CrxSender = { id: peer.extension.id }
@@ -445,7 +458,7 @@ export class CrxBridge {
       sender.frameId = 0
     }
     if (peer.kind === 'content') {
-      sender.tab = { id: peer.tab, active: peer.tab === activeTab(peer.controller), windowId: 1 }
+      sender.tab = { id: peer.tab, active: peer.tab === activeTab(peer.extension, peer.controller), windowId: 1 }
       sender.frameId = 0
       if (this.page?.controller === peer.controller && this.page.valid(peer.extension)) {
         sender.tab.url = this.page.url
@@ -462,7 +475,7 @@ export class CrxBridge {
         continue
       }
       if (contactTab ? other.kind === 'content' && other.tab === data.tab &&
-        data.tab === activeTab(other.controller) : other.kind !== 'content') {
+        data.tab === activeTab(other.extension, other.controller) : other.kind !== 'content') {
         receivers.push(other)
         this.post(other, { type: open ? 'portOpen' : 'message', sender: sender, request: data.request,
           name: data.name, payload: data.payload },
@@ -489,13 +502,22 @@ export class CrxBridge {
       }
       const frame = controller.getLastJavascriptProxyCallingFrameUrl()
       const content = kind === 'content'
-      if (content ? !crxWebPage(frame) : owner !== ext.id || !frame.startsWith(ext.origin) ||
+      const sourceTab = content ? TabStore.getInstance().tabs.find((item): boolean =>
+        item.id === tab && item.controller === controller && !item.isClosed()) : undefined
+      if (content && sourceTab && call.op === 'connect' && call.top && ext.grantedTab === tab &&
+        ext.site(frame) !== ext.grantedSite) {
+        ext.grantedTab = -1
+      }
+      if (content ? !sourceTab || (sourceTab.incognito && !ext.prefs.privateMode) ||
+        (!crxWebPage(frame) && !frame.startsWith('file:///')) || !ext.permits(frame, tab) ||
+        (call.top !== true && !ext.permits(sourceTab.url, tab)) : owner !== ext.id || !frame.startsWith(ext.origin) ||
           ext.sandboxPages.has(ext.resourcePath(frame))) {
         return 'null'
       }
       if (call.op === 'connect') {
         const matches = content ? ext.matching(frame, call.top === true) : []
-        const dormant = content && matches.length === 0
+        const users = content ? ext.userMatches(frame, call.top === true, tab) : []
+        const dormant = content && matches.length === 0 && !users.length
         if (dormant && (!ext.scripting || call.top !== true)) {
           return '[]'
         }
@@ -505,15 +527,34 @@ export class CrxBridge {
           connected.dynamicOnly = dormant
           this.peers.push(connected)
         }
-        return crxConnection(ext, matches)
+        return crxConnection(ext, matches, users, sourceTab?.incognito ?? (kind === 'popup' && ext.prefs.privateMode &&
+          !!TabStore.getInstance().current()?.incognito))
       }
       const peer = this.peers.find((p: CrxPeer): boolean => p.controller === controller && p.extension === ext &&
         p.port === call.port && p.key === call.key && p.kind === kind)
       if (peer && !this.allowed(peer)) {
         return 'null'
       }
-      if (!peer && (call.top !== false || !content || !ext.matching(frame, false).length)) {
+      if (!peer && (call.top !== false || !content || (!ext.matching(frame, false).length && !ext.userMatches(frame, false, tab).length))) {
         return 'null'
+      }
+      if (call.op === 'error') {
+        ext.log(kind + ' · ' + String(call.data.error))
+        return 'true'
+      }
+      if (call.op === 'users' && peer && !content && ext.userAllowed()) {
+        const scripts = call.data.scripts
+        if (scripts !== undefined) {
+          if (!Array.isArray(scripts) || scripts.length > 512 || scripts.some((s: RegisteredScript): boolean =>
+            !s.id || !Array.isArray(s.matches) || !s.matches.length || !Array.isArray(s.js) || !s.js.length ||
+            s.js.some((part): boolean => typeof part.code !== 'string' &&
+              (!part.file || !ext.archive.files.has(part.file))))) {
+            return 'null'
+          }
+          persist(ext, 'registered', JSON.stringify(scripts))
+          ext.registered = scripts
+        }
+        return JSON.stringify(ext.registered)
       }
       if (call.op === 'alive') {
         return 'true'
@@ -569,10 +610,10 @@ export class CrxBridge {
         return 'true'
       }
       if (call.op === 'active' && !content) {
-        const id = activeTab()
+        const id = activeTab(ext)
         const store = TabStore.getInstance()
         const current: CrxTab = { id: id, active: true, windowId: 1, index: store.currentIndex,
-          incognito: false, highlighted: true, pinned: false, discarded: false,
+          incognito: store.current()?.incognito ?? false, highlighted: true, pinned: false, discarded: false,
           status: store.current()?.loading ? 'loading' : 'complete' }
         if (this.page?.valid(ext)) {
           current.url = this.page.url

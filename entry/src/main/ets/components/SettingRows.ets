@@ -3,6 +3,7 @@ import { UiaIcon } from './UiaIcon'
 @ComponentV2
 export struct SettingNavRow {
   @Param @Require rowLabel: ResourceStr = ''
+  @Param disabled: boolean = false
   @Param rowValue: ResourceStr = ''
   @Param rowDesc: ResourceStr = ''
   @Param secondaryTextSpacing: number = 2
@@ -26,7 +27,7 @@ export struct SettingNavRow {
       Column() {
         Text(this.rowLabel)
           .fontSize(14)
-          .fontColor($r('app.color.fg'))
+          .fontColor(this.disabled ? $r('app.color.fg_secondary') : $r('app.color.fg'))
           .maxLines(1)
         if (this.rowValue !== '') {
           Text(this.rowValue)
@@ -51,6 +52,8 @@ export struct SettingNavRow {
     .alignItems(VerticalAlign.Center)
     .backgroundColor(this.pressed ? $r('app.color.dialog_btn_pressed') : Color.Transparent)
     .id(this.searchId !== '' ? this.searchId : `settingNavRow_${this.rowLabel}`)
+    .enabled(!this.disabled)
+    .opacity(this.disabled ? 0.5 : 1)
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
         this.pressed = true

@@ -33,7 +33,7 @@ export class CrxPage {
   valid(extension: CrxExtension): boolean {
     const tab = TabStore.getInstance().current()
     return extension === this.extension && extension.enabled && extension.activeTab && !!tab &&
-      !tab.incognito && !tab.isError && !tab.parked && !tab.isClosed() && tab.id === this.id &&
+      (!tab.incognito || extension.prefs.privateMode) && extension.permits(tab.url, tab.id) && !tab.isError && !tab.parked && !tab.isClosed() && tab.id === this.id &&
       tab.readerDocumentVersion === this.version && tab.url === this.url && tab.controller === this.controller
   }
 

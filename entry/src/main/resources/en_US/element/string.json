@@ -2225,8 +2225,12 @@
       "value": "CRX compatibility"
     },
     {
+      "name": "enable_crx_compat",
+      "value": "Enable CRX compatibility"
+    },
+    {
       "name": "crx_compat_desc",
-      "value": "Turn this on to show CRX extensions below. Turning it off keeps extensions and their data. Refresh open pages to clear script changes."
+      "value": "Turning this off keeps installed extensions and their data. Reload open pages after changing this setting."
     },
     {
       "name": "crx_extensions",
@@ -2259,6 +2263,170 @@
     {
       "name": "crx_restore_failed",
       "value": "Some extensions failed to load. Import them again."
+    },
+    {
+      "name": "crxm_detail",
+      "value": "Details"
+    },
+    {
+      "name": "crxm_enabled",
+      "value": "Enabled"
+    },
+    {
+      "name": "crxm_disabled",
+      "value": "Disabled"
+    },
+    {
+      "name": "crxm_desc",
+      "value": "Description"
+    },
+    {
+      "name": "crxm_version",
+      "value": "Version"
+    },
+    {
+      "name": "crxm_bytes",
+      "value": "Size"
+    },
+    {
+      "name": "crxm_inspect",
+      "value": "Inspect views"
+    },
+    {
+      "name": "crxm_idle",
+      "value": "No running views"
+    },
+    {
+      "name": "crxm_rights",
+      "value": "Permissions"
+    },
+    {
+      "name": "crxm_sites",
+      "value": "Site access"
+    },
+    {
+      "name": "crxm_all",
+      "value": "On all declared sites"
+    },
+    {
+      "name": "crxm_some",
+      "value": "On specific sites"
+    },
+    {
+      "name": "crxm_click",
+      "value": "On click"
+    },
+    {
+      "name": "crxm_optional",
+      "value": "Optional permissions"
+    },
+    {
+      "name": "crxm_users",
+      "value": "Allow user scripts"
+    },
+    {
+      "name": "crxm_risk",
+      "value": "Allows unreviewed code on permitted sites. Only enable this for trusted extensions."
+    },
+    {
+      "name": "crxm_pin",
+      "value": "Pin to toolbar"
+    },
+    {
+      "name": "crxm_private",
+      "value": "Allow in incognito"
+    },
+    {
+      "name": "crxm_warning",
+      "value": "The extension may record private browsing activity and shares its background and storage with regular browsing."
+    },
+    {
+      "name": "crxm_files",
+      "value": "Allow access to file URLs"
+    },
+    {
+      "name": "crxm_errors",
+      "value": "Collect errors"
+    },
+    {
+      "name": "crxm_options",
+      "value": "Extension options"
+    },
+    {
+      "name": "crxm_uninstall",
+      "value": "Uninstall extension"
+    },
+    {
+      "name": "crxm_add",
+      "value": "Add site"
+    },
+    {
+      "name": "crxm_reload",
+      "value": "Reload open pages after permission changes. On-click access applies to the current site in this tab."
+    },
+    {
+      "name": "crxm_logs",
+      "value": "Error log"
+    },
+    {
+      "name": "crxm_empty",
+      "value": "No errors"
+    },
+    {
+      "name": "crxm_invalidsite",
+      "value": "Enter a valid site hostname"
+    },
+    {
+      "name": "crxm_unsupported",
+      "value": "This permission is currently unavailable"
+    },
+    {
+      "name": "crxm_current",
+      "value": "Running pages"
+    },
+    {
+      "name": "crxm_scriptcount",
+      "value": "Registered user scripts"
+    },
+    {
+      "name": "crxm_history",
+      "value": "Read browsing history"
+    },
+    {
+      "name": "crxm_notifications",
+      "value": "Display notifications"
+    },
+    {
+      "name": "crxm_cookies",
+      "value": "Access and modify cookies"
+    },
+    {
+      "name": "crxm_clipboardwrite",
+      "value": "Write to clipboard"
+    },
+    {
+      "name": "crxm_clipboardread",
+      "value": "Read clipboard"
+    },
+    {
+      "name": "crxm_storage",
+      "value": "Store extension data"
+    },
+    {
+      "name": "crxm_activetab",
+      "value": "Access the active tab"
+    },
+    {
+      "name": "crxm_scripting",
+      "value": "Inject scripts and styles"
+    },
+    {
+      "name": "crxm_alarms",
+      "value": "Schedule alarms"
+    },
+    {
+      "name": "crxm_userscripts",
+      "value": "Run user scripts"
     },
     {
       "name": "crx_details",

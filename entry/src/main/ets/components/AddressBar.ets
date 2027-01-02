@@ -13,7 +13,9 @@ import { SearchEngineDialog } from './SearchEngineDialog'
 import { ViaListDialog } from './ViaListDialog'
 import { cookieSiteHost } from '../common/WebCookie'
 import lazy { showSiteCookies } from './SiteCookiesDialog'
-import lazy { CrxSiteMenu } from '../crx/CrxHost'
+import lazy { CrxStore } from '../crx/CrxStore'
+import lazy { CrxExtension } from '../crx/CrxExtension'
+import lazy { CrxSiteMenu, CrxIcon } from '../crx/CrxHost'
 import { chromeForeground } from '../common/ChromeColors'
 import { BROWSER_BAR_HEIGHT_VP } from '../common/ChromeMetrics'
 import { READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
@@ -80,6 +82,8 @@ export struct AddressBar {
   private tabStore: TabStore = TabStore.getInstance()
   @Local showTitleMenu: boolean = false
   @Local showSiteMenu: boolean = false
+  @Local crxStore: CrxStore = CrxStore.getInstance()
+  @Local pinnedSession: string = ''
   @Local showExtensions: boolean = false
   @Local siteMenuUrl: string = ''
   @Local showReaderTools: boolean = false
@@ -520,6 +524,7 @@ export struct AddressBar {
         onStateChange: (event: PopupStateChangeParam): void => {
           if (!event.isVisible) {
             this.showSiteMenu = false
+            this.pinnedSession = ''
             this.showExtensions = false
           }
         }
@@ -560,6 +565,25 @@ export struct AddressBar {
           this.showTitleMenu = true
         }))
 
+      if (this.settings.crxEnabled) {
+        Scroll() {
+          Row({ space: 6 }) {
+            ForEach(this.crxStore.items.filter((ext: CrxExtension): boolean =>
+              ext.enabled && ext.prefs.pinned && (!this.tab.incognito || ext.prefs.privateMode)),
+              (ext: CrxExtension) => {
+                CrxIcon({ extension: ext, iconSize: 24 })
+                  .onClick((): void => {
+                    this.crxStore.activate(ext, this.tab.pageId)
+                    if (ext.popup) {
+                      this.pinnedSession = ext.session
+                      this.showExtensions = true
+                      this.showSiteMenu = true
+                    }
+                  })
+              }, (ext: CrxExtension): string => ext.session)
+          }
+        }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).constraintSize({ maxWidth: '32%' })
+      }
       // 资源嗅探图标位于标题与右图标之间；渐隐渐显：
       //   隐藏 → translationX 0→图标宽、alpha 1→0、150ms；
       //   显示 → translationX 图标宽→0、alpha 0→1、150ms；
@@ -610,8 +634,8 @@ export struct AddressBar {
   @Builder
   private SiteMenu() {
     Column() {
-      if (this.showExtensions && this.settings.crxEnabled && !this.tab.incognito) {
-        CrxSiteMenu({ pageId: this.tab.pageId, onClose: (): void => { this.showSiteMenu = false } })
+      if (this.showExtensions && this.settings.crxEnabled) {
+        CrxSiteMenu({ pageId: this.tab.pageId, privateMode: this.tab.incognito, initialSession: this.pinnedSession, onClose: (): void => { this.showSiteMenu = false } })
       } else {
         this.SiteInfoMenu()
       }
@@ -676,7 +700,7 @@ export struct AddressBar {
         }
         this.SiteMenuItem(this.settings.getSiteSetting(hostOf(this.siteMenuUrl))?.enabled ?
           $r('app.string.site_settings_enabled') : $r('app.string.site_settings'), this.onSiteInfo)
-        if (this.settings.crxEnabled && !this.tab.incognito) {
+        if (this.settings.crxEnabled) {
           this.SiteMenuItem($r('app.string.crx_installed'), (): void => {
             this.showExtensions = true
           }, false)

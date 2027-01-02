@@ -71,6 +71,11 @@
       "buildFunction": "SettingsExperimentalPageBuilder"
     },
     {
+      "name": "settingsCrxCompat",
+      "pageSourceFile": "src/main/ets/view/SettingsExperimentalPage.ets",
+      "buildFunction": "SettingsCrxCompatPageBuilder"
+    },
+    {
       "name": "settingsAbout",
       "pageSourceFile": "src/main/ets/view/SettingsAboutPage.ets",
       "buildFunction": "SettingsAboutPageBuilder"

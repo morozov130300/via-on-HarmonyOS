@@ -525,10 +525,14 @@ function g_oa_f1_b4(): SettingsIndexEntry[] {
 // 面包屑：实验
 function g_hb_b2_i3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.orig_ic')]
+  const crxCrumbs: ResourceStr[] = [$r('app.string.orig_ic'), $r('app.string.crx_compat')]
   return [
     new SettingsIndexEntry($r('app.string.orig_uf'), 'skinPage', crumbs, [] as string[], 'ssi_b2_2'),
-    new SettingsIndexEntry($r('app.string.crx_compat'), 'settingsExperimental', crumbs,
-      ['Chrome 扩展', '插件', '扩展程序'], 'experimental_crx', $r('app.string.crx_compat_desc')),
+    new SettingsIndexEntry($r('app.string.crx_compat'), 'settingsExperimental', crumbs, [] as string[], 'experimental_crx'),
+    new SettingsIndexEntry($r('app.string.enable_crx_compat'), 'settingsCrxCompat', crxCrumbs,
+      [] as string[], 'enable_crx_compat', $r('app.string.crx_compat_desc')),
+    new SettingsIndexEntry($r('app.string.crx_extensions'), 'settingsCrxCompat', crxCrumbs,
+      ['Chrome 扩展', '插件', '扩展程序'], 'crx_extensions'),
     new SettingsIndexEntry($r('app.string.orig_cy'), 'settingsExperimental', crumbs, [] as string[], 'ssi_b2_1'),
     new SettingsIndexEntry($r('app.string.immersive_light'), 'settingsExperimental', crumbs,
       ['光效', '液态光效'], 'experimental_immersive_light'),

@@ -11,6 +11,7 @@ import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 
 @ComponentV2
 export struct SettingsExperimentalPage {
+  @Param isCrxCompatPage: boolean = false
   private settings: AppSettings = AppSettings.getInstance()
   private navPathStack: NavPathStack = new NavPathStack()
   private pageMotion: SettingsPageMotion = new SettingsPageMotion()
@@ -21,6 +22,9 @@ export struct SettingsExperimentalPage {
   @Local isFoldableDevice: boolean = false
 
   aboutToAppear(): void {
+    if (this.isCrxCompatPage) {
+      return
+    }
     try {
       this.isFoldableDevice = display.isFoldable()
     } catch (error) {
@@ -62,7 +66,7 @@ export struct SettingsExperimentalPage {
 
   private bindAppBar(): void {
     this.pageBar.apply({
-      title: $r('app.string.orig_ic'),
+      title: this.isCrxCompatPage ? $r('app.string.crx_compat') : $r('app.string.orig_ic'),
       onBack: () => {
         this.navPathStack.pop()
       }
@@ -118,11 +122,131 @@ export struct SettingsExperimentalPage {
     }
   }
 
+  private get searchPageId(): string {
+    return this.isCrxCompatPage ? 'SettingsCrxCompatPage' : 'SettingsExperimentalPage'
+  }
+
   private consumeTarget(params: string): void {
     const host = new SearchTargetHost(this.scroller, (x: number, y: number, w: number, h: number): void => {
       this.showHighlight(x, y, w, h)
     })
-    consumeSearchTarget(this.getUIContext(), params, host, 'searchScroll_SettingsExperimentalPage', 'searchRoot_SettingsExperimentalPage')
+    consumeSearchTarget(this.getUIContext(), params, host, 'searchScroll_' + this.searchPageId, 'searchRoot_' + this.searchPageId)
+  }
+
+  @Builder
+  ExperimentalRows() {
+    // 皮肤行 → 皮肤页
+    SettingNavRow({
+      rowLabel: $r('app.string.orig_uf'), searchId: 'ssi_b2_2',
+      onTapRow: () => {
+        this.navPathStack.pushPathByName('skinPage', '', true)
+      }
+    })
+    SettingNavRow({
+      rowLabel: $r('app.string.crx_compat'), searchId: 'experimental_crx',
+      onTapRow: (): void => {
+        this.navPathStack.pushPathByName('settingsCrxCompat', '', true)
+      }
+    })
+    SettingCheckRow({
+      rowLabel: $r('app.string.orig_cy'), searchId: 'ssi_b2_1',
+      rowDesc: $r('app.string.orig_cz'),
+      isChecked: this.settings.isBlurEffect(),
+      onCheckRow: (isOn: boolean): void => {
+        this.settings.setBlurEffect(isOn)
+      }
+    })
+    SettingCheckRow({
+      rowLabel: $r('app.string.immersive_light'), searchId: 'experimental_immersive_light',
+      rowDesc: $r('app.string.immersive_light_desc'),
+      isChecked: this.settings.immersiveLight,
+      onCheckRow: (isOn: boolean): void => {
+        this.settings.setImmersiveLight(isOn)
+      }
+    })
+    SettingCheckRow({
+      rowLabel: $r('app.string.orig_tu'), searchId: 'ssi_b2_3',
+      isChecked: this.settings.isShowSettingsBackground(),
+      onCheckRow: (isOn: boolean): void => {
+        this.settings.setShowSettingsBackground(isOn)
+        showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_tv')})
+      }
+    })
+    // 折叠屏电脑模式：仅可折叠设备显示（display.isFoldable()），三开关：
+    // 展开后打开 / 合上后关闭 / 立即应用
+    if (this.isFoldableDevice) {
+      SettingCheckRow({
+        rowLabel: $r('app.string.fold_auto_pc_mode'),
+        rowDesc: $r('app.string.fold_auto_pc_mode_desc'),
+        isChecked: this.settings.foldAutoPcMode,
+        onCheckRow: (isOn: boolean): void => {
+          this.settings.setFoldAutoPcMode(isOn)
+        }
+      })
+      SettingCheckRow({
+        rowLabel: $r('app.string.fold_auto_close_pc_mode'),
+        rowDesc: $r('app.string.fold_auto_close_pc_mode_desc'),
+        isChecked: this.settings.foldAutoClosePcMode,
+        onCheckRow: (isOn: boolean): void => {
+          this.settings.setFoldAutoClosePcMode(isOn)
+        }
+      })
+      SettingCheckRow({
+        rowLabel: $r('app.string.fold_pc_mode_current_page'),
+        rowDesc: $r('app.string.fold_pc_mode_current_page_desc'),
+        isChecked: this.settings.foldPcModeCurrentPage
+          && (this.settings.foldAutoPcMode || this.settings.foldAutoClosePcMode),
+        disabled: !this.settings.foldAutoPcMode && !this.settings.foldAutoClosePcMode,
+        onCheckRow: (isOn: boolean): void => {
+          this.settings.setFoldPcModeCurrentPage(isOn)
+        }
+      })
+    }
+    // 日志开关：WARN/ERROR 级写盘；详细开关开启后 DEBUG/INFO 也写
+    SettingCheckRow({
+      rowLabel: $r('app.string.log_file_title'), searchId: 'about_debugging_log',
+      rowDesc: $r('app.string.log_file_desc'),
+      isChecked: this.settings.logFileEnabled,
+      onCheckRow: (isOn: boolean): void => {
+        LogFileService.getInstance().setEnabled(isOn)
+      }
+    })
+    SettingCheckRow({
+      rowLabel: $r('app.string.log_verbose_title'),
+      rowDesc: $r('app.string.log_verbose_desc'),
+      isChecked: this.settings.logFileEnabled && this.settings.logFileVerbose,
+      disabled: !this.settings.logFileEnabled,
+      onCheckRow: (isOn: boolean): void => {
+        LogFileService.getInstance().setVerbose(isOn)
+      }
+    })
+    // 导出日志行：与导航行同款卡片
+    SettingNavRow({
+      rowLabel: $r('app.string.log_export_title'),
+      rowDesc: $r('app.string.log_export_desc'),
+      onTapRow: (): void => {
+        this.exportLog()
+      }
+    })
+  }
+
+  @Builder
+  CrxCompatRows() {
+    SettingCheckRow({
+      rowLabel: $r('app.string.enable_crx_compat'), searchId: 'enable_crx_compat',
+      rowDesc: $r('app.string.crx_compat_desc'),
+      isChecked: this.settings.crxEnabled,
+      onCheckRow: (isOn: boolean): void => {
+        this.settings.setCrxEnabled(isOn)
+      }
+    })
+    SettingNavRow({
+      rowLabel: $r('app.string.crx_extensions'), searchId: 'crx_extensions',
+      disabled: !this.settings.crxEnabled,
+      onTapRow: (): void => {
+        this.navPathStack.pushPathByName('crxExtensions', '', true)
+      }
+    })
   }
 
   build() {
@@ -131,109 +255,11 @@ export struct SettingsExperimentalPage {
         AppBarHeader({ bar: this.pageBar })
         Scroll(this.scroller) {
           Column() {
-            // 皮肤行 → 皮肤页
-            SettingNavRow({
-              rowLabel: $r('app.string.orig_uf'), searchId: 'ssi_b2_2',
-              onTapRow: () => {
-                this.navPathStack.pushPathByName('skinPage', '', true)
-              }
-            })
-            SettingCheckRow({
-              rowLabel: $r('app.string.crx_compat'), searchId: 'experimental_crx',
-              rowDesc: $r('app.string.crx_compat_desc'),
-              isChecked: this.settings.crxEnabled,
-              onCheckRow: (isOn: boolean): void => {
-                this.settings.setCrxEnabled(isOn)
-              }
-            })
-            if (this.settings.crxEnabled) {
-              SettingNavRow({
-                rowLabel: $r('app.string.crx_extensions'),
-                onTapRow: (): void => {
-                  this.navPathStack.pushPathByName('crxExtensions', '', true)
-                }
-              })
+            if (this.isCrxCompatPage) {
+              this.CrxCompatRows()
+            } else {
+              this.ExperimentalRows()
             }
-            SettingCheckRow({
-              rowLabel: $r('app.string.orig_cy'), searchId: 'ssi_b2_1',
-              rowDesc: $r('app.string.orig_cz'),
-              isChecked: this.settings.isBlurEffect(),
-              onCheckRow: (isOn: boolean): void => {
-                this.settings.setBlurEffect(isOn)
-              }
-            })
-            SettingCheckRow({
-              rowLabel: $r('app.string.immersive_light'), searchId: 'experimental_immersive_light',
-              rowDesc: $r('app.string.immersive_light_desc'),
-              isChecked: this.settings.immersiveLight,
-              onCheckRow: (isOn: boolean): void => {
-                this.settings.setImmersiveLight(isOn)
-              }
-            })
-            SettingCheckRow({
-              rowLabel: $r('app.string.orig_tu'), searchId: 'ssi_b2_3',
-              isChecked: this.settings.isShowSettingsBackground(),
-              onCheckRow: (isOn: boolean): void => {
-                this.settings.setShowSettingsBackground(isOn)
-                showViaToastOptions(this.getUIContext(), { message: $r('app.string.orig_tv')})
-              }
-            })
-            // 折叠屏电脑模式：仅可折叠设备显示（display.isFoldable()），三开关：
-            // 展开后打开 / 合上后关闭 / 立即应用
-            if (this.isFoldableDevice) {
-              SettingCheckRow({
-                rowLabel: $r('app.string.fold_auto_pc_mode'),
-                rowDesc: $r('app.string.fold_auto_pc_mode_desc'),
-                isChecked: this.settings.foldAutoPcMode,
-                onCheckRow: (isOn: boolean): void => {
-                  this.settings.setFoldAutoPcMode(isOn)
-                }
-              })
-              SettingCheckRow({
-                rowLabel: $r('app.string.fold_auto_close_pc_mode'),
-                rowDesc: $r('app.string.fold_auto_close_pc_mode_desc'),
-                isChecked: this.settings.foldAutoClosePcMode,
-                onCheckRow: (isOn: boolean): void => {
-                  this.settings.setFoldAutoClosePcMode(isOn)
-                }
-              })
-              SettingCheckRow({
-                rowLabel: $r('app.string.fold_pc_mode_current_page'),
-                rowDesc: $r('app.string.fold_pc_mode_current_page_desc'),
-                isChecked: this.settings.foldPcModeCurrentPage
-                  && (this.settings.foldAutoPcMode || this.settings.foldAutoClosePcMode),
-                disabled: !this.settings.foldAutoPcMode && !this.settings.foldAutoClosePcMode,
-                onCheckRow: (isOn: boolean): void => {
-                  this.settings.setFoldPcModeCurrentPage(isOn)
-                }
-              })
-            }
-            // 日志开关：WARN/ERROR 级写盘；详细开关开启后 DEBUG/INFO 也写
-            SettingCheckRow({
-              rowLabel: $r('app.string.log_file_title'), searchId: 'about_debugging_log',
-              rowDesc: $r('app.string.log_file_desc'),
-              isChecked: this.settings.logFileEnabled,
-              onCheckRow: (isOn: boolean): void => {
-                LogFileService.getInstance().setEnabled(isOn)
-              }
-            })
-            SettingCheckRow({
-              rowLabel: $r('app.string.log_verbose_title'),
-              rowDesc: $r('app.string.log_verbose_desc'),
-              isChecked: this.settings.logFileEnabled && this.settings.logFileVerbose,
-              disabled: !this.settings.logFileEnabled,
-              onCheckRow: (isOn: boolean): void => {
-                LogFileService.getInstance().setVerbose(isOn)
-              }
-            })
-            // 导出日志行：与导航行同款卡片
-            SettingNavRow({
-              rowLabel: $r('app.string.log_export_title'),
-              rowDesc: $r('app.string.log_export_desc'),
-              onTapRow: (): void => {
-                this.exportLog()
-              }
-            })
           }
           .width('100%')
         }
@@ -241,7 +267,7 @@ export struct SettingsExperimentalPage {
         .width('100%')
         .layoutWeight(1)
         .align(Alignment.Top)
-.id('searchScroll_SettingsExperimentalPage')
+        .id('searchScroll_' + this.searchPageId)
       }
       .width('100%')
       .height('100%')
@@ -250,7 +276,7 @@ export struct SettingsExperimentalPage {
       ? Color.Transparent : $r('app.color.page_bg'))
     .hideTitleBar(true)
     .gestureModifier(this.pageMotion)
-    .id('searchRoot_SettingsExperimentalPage')
+    .id('searchRoot_' + this.searchPageId)
     .overlay(this.HlBox(), { align: Alignment.TopStart })
     .translate({ x: this.pageMotion.x })
     .clipShape(this.pageMotion.clip)
@@ -276,4 +302,9 @@ export struct SettingsExperimentalPage {
 @Builder
 export function SettingsExperimentalPageBuilder() {
   SettingsExperimentalPage()
+}
+
+@Builder
+export function SettingsCrxCompatPageBuilder() {
+  SettingsExperimentalPage({ isCrxCompatPage: true })
 }

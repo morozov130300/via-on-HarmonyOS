@@ -2241,8 +2241,12 @@
       "value": "CRX 兼容"
     },
     {
+      "name": "enable_crx_compat",
+      "value": "启用 CRX 兼容"
+    },
+    {
       "name": "crx_compat_desc",
-      "value": "开启后，下方会显示「CRX 扩展」。关闭后保留扩展和数据，刷新已打开的网页可清除脚本的页面改动。"
+      "value": "关闭后保留已安装的扩展及其数据。更改此设置后，请刷新已打开的网页。"
     },
     {
       "name": "crx_extensions",
@@ -2275,6 +2279,170 @@
     {
       "name": "crx_restore_failed",
       "value": "部分扩展加载失败，请重新导入。"
+    },
+    {
+      "name": "crxm_detail",
+      "value": "详情"
+    },
+    {
+      "name": "crxm_enabled",
+      "value": "已启用"
+    },
+    {
+      "name": "crxm_disabled",
+      "value": "已停用"
+    },
+    {
+      "name": "crxm_desc",
+      "value": "说明"
+    },
+    {
+      "name": "crxm_version",
+      "value": "版本"
+    },
+    {
+      "name": "crxm_bytes",
+      "value": "大小"
+    },
+    {
+      "name": "crxm_inspect",
+      "value": "检查视图"
+    },
+    {
+      "name": "crxm_idle",
+      "value": "没有正在运行的视图"
+    },
+    {
+      "name": "crxm_rights",
+      "value": "权限"
+    },
+    {
+      "name": "crxm_sites",
+      "value": "有权访问的网站"
+    },
+    {
+      "name": "crxm_all",
+      "value": "在所有声明的网站上"
+    },
+    {
+      "name": "crxm_some",
+      "value": "在指定网站上"
+    },
+    {
+      "name": "crxm_click",
+      "value": "点击扩展时"
+    },
+    {
+      "name": "crxm_optional",
+      "value": "可选权限"
+    },
+    {
+      "name": "crxm_users",
+      "value": "允许运行用户脚本"
+    },
+    {
+      "name": "crxm_risk",
+      "value": "扩展可在获准的网站运行未经审核的代码。仅在信任扩展时开启。"
+    },
+    {
+      "name": "crxm_pin",
+      "value": "固定到工具栏"
+    },
+    {
+      "name": "crxm_private",
+      "value": "在无痕模式下启用"
+    },
+    {
+      "name": "crxm_warning",
+      "value": "扩展可能记录无痕浏览活动，且与普通模式共享后台和扩展存储。"
+    },
+    {
+      "name": "crxm_files",
+      "value": "允许访问文件网址"
+    },
+    {
+      "name": "crxm_errors",
+      "value": "收集各项错误"
+    },
+    {
+      "name": "crxm_options",
+      "value": "扩展程序选项"
+    },
+    {
+      "name": "crxm_uninstall",
+      "value": "卸载扩展程序"
+    },
+    {
+      "name": "crxm_add",
+      "value": "添加网站"
+    },
+    {
+      "name": "crxm_reload",
+      "value": "权限变更后请刷新已打开的网页。点击授权仅适用于当前标签页的当前站点。"
+    },
+    {
+      "name": "crxm_logs",
+      "value": "错误日志"
+    },
+    {
+      "name": "crxm_empty",
+      "value": "暂无错误"
+    },
+    {
+      "name": "crxm_invalidsite",
+      "value": "请输入有效的网站域名"
+    },
+    {
+      "name": "crxm_unsupported",
+      "value": "当前不支持此权限"
+    },
+    {
+      "name": "crxm_current",
+      "value": "运行中的页面"
+    },
+    {
+      "name": "crxm_scriptcount",
+      "value": "已注册的用户脚本"
+    },
+    {
+      "name": "crxm_history",
+      "value": "读取浏览记录"
+    },
+    {
+      "name": "crxm_notifications",
+      "value": "显示通知"
+    },
+    {
+      "name": "crxm_cookies",
+      "value": "访问和操作 Cookie"
+    },
+    {
+      "name": "crxm_clipboardwrite",
+      "value": "写入剪贴板"
+    },
+    {
+      "name": "crxm_clipboardread",
+      "value": "读取剪贴板"
+    },
+    {
+      "name": "crxm_storage",
+      "value": "存储扩展数据"
+    },
+    {
+      "name": "crxm_activetab",
+      "value": "使用当前标签页"
+    },
+    {
+      "name": "crxm_scripting",
+      "value": "注入脚本和样式"
+    },
+    {
+      "name": "crxm_alarms",
+      "value": "安排定时任务"
+    },
+    {
+      "name": "crxm_userscripts",
+      "value": "运行用户脚本"
     },
     {
       "name": "crx_details",

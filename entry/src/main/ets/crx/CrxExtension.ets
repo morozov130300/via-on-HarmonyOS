@@ -73,6 +73,10 @@ interface CrxManifest {
   manifest_version: number
   version: string
   name: string
+  description?: string
+  icons?: Record<string, string>
+  optional_permissions?: string[]
+  optional_host_permissions?: string[]
   default_locale?: string
   content_scripts?: CrxContent[]
   permissions?: string[]
@@ -86,9 +90,38 @@ interface CrxManifest {
   web_accessible_resources?: (string | CrxResource)[]
   declarative_net_request?: CrxDeclarative
   options_page?: string
-  options_ui?: Object
+  options_ui?: CrxOptions
   side_panel?: Object
   chrome_url_overrides?: Object
+}
+
+interface CrxOptions {
+  page?: string
+}
+
+export interface RegisteredScript {
+  id: string
+  matches: string[]
+  excludeMatches?: string[]
+  js: ScriptSource[]
+  allFrames?: boolean
+  runAt?: string
+}
+
+interface ScriptSource {
+  code?: string
+  file?: string
+}
+
+export class CrxPreferences {
+  privateMode: boolean = false
+  files: boolean = false
+  users: boolean = false
+  pinned: boolean = false
+  errors: boolean = false
+  mode: number = 0
+  sites: string[] = []
+  grants: string[] = []
 }
 
 interface CrxTranslation {
@@ -96,7 +129,7 @@ interface CrxTranslation {
 }
 
 function validPattern(pattern: string): boolean {
-  return pattern === '<all_urls>' || /^(\*|https?):\/\/(\*|(\*\.)?[\w.-]+)\/[^#]*$/i.test(pattern)
+  return pattern.startsWith('file:///') || pattern === '<all_urls>' || /^(\*|https?):\/\/(\*|(\*\.)?[\w.-]+)\/[^#]*$/i.test(pattern)
 }
 
 function strings(list: string[] | undefined): string[] {
@@ -135,6 +168,9 @@ function wildcard(pattern: string, text: string, question: boolean = false): boo
 }
 
 export function crxMatches(pattern: string, address: string): boolean {
+  if (address.startsWith('file:///')) {
+    return pattern === '<all_urls>' || (pattern.startsWith('file:///') && wildcard(pattern, address))
+  }
   const parts = /^(https?):\/\/(?:[^/?#]*@)?([^:/?#]+)(?::\d+)?(\/[^#]*)?(?:#.*)?$/i.exec(address)
   if (!parts) {
     return false
@@ -160,12 +196,86 @@ function matchesContent(script: CrxContent, address: string, top: boolean): bool
     !(script.exclude_globs ?? []).some((p: string): boolean => wildcard(p, address, true))
 }
 
+@ObservedV2
 export class CrxExtension {
+  @Trace prefs: CrxPreferences = new CrxPreferences()
+  @Trace logs: string[] = []
+  @Trace running: string[] = []
+  @Trace registered: RegisteredScript[] = []
+  options: string = ''
+  description: string = ''
+  icon: string = ''
+
+  log(message: string): void {
+    if (this.prefs.errors) {
+      this.logs = [new Date().toLocaleTimeString() + '  ' + message.slice(0, 500)].concat(this.logs.slice(0, 49))
+    }
+  }
+
+  grantedTab: number = -1
+  grantedSite: string = ''
+
+  permits(url: string, tab: number = -1): boolean {
+    if (url.startsWith('file://')) {
+      return this.prefs.files
+    }
+    if (this.prefs.mode === 2 && this.grantedTab === tab && tab >= 0 && this.grantedSite !== '') {
+      return this.grantedSite === this.site(url)
+    }
+    return this.prefs.mode === 0 || (this.prefs.mode === 1 && this.prefs.sites.includes(this.site(url)))
+  }
+
+  site(url: string): string {
+    return /^https?:\/\/([^/?#@]+)(?:[/?#]|$)/i.exec(url)?.[1]?.toLowerCase() ?? ''
+  }
+
+  permissions(): string[] {
+    return strings(this.manifest.permissions).concat(this.prefs.grants.filter((p: string): boolean =>
+      !!this.manifest.optional_permissions?.includes(p)))
+  }
+
+  origins(): string[] {
+    const patterns = strings(this.manifest.host_permissions).concat(this.permissions(),
+      this.prefs.grants.filter((p: string): boolean => !!this.manifest.optional_host_permissions?.includes(p)))
+    return patterns.filter((p: string): boolean => validPattern(p) && (!p.startsWith('file:') || this.prefs.files))
+  }
+
+  grantedOrigins(): string[] {
+    const patterns = this.origins()
+    if (this.prefs.mode === 0) {
+      return patterns
+    }
+    const result = patterns.filter((p: string): boolean => p.startsWith('file:'))
+    const sites = this.prefs.mode === 1 ? this.prefs.sites : []
+    for (const site of sites) {
+      for (const scheme of ['http://', 'https://']) {
+        const address = scheme + site + '/'
+        if (patterns.some((pattern: string): boolean => crxMatches(pattern, address))) {
+          result.push(address + '*')
+        }
+      }
+    }
+    return result
+  }
+
+  userAllowed(): boolean {
+    return this.prefs.users && this.permissions().includes('userScripts')
+  }
+
+  userMatches(address: string, top: boolean, tab: number): RegisteredScript[] {
+    if (!this.userAllowed() || !this.permits(address, tab) ||
+      !this.origins().some((p: string): boolean => crxMatches(p, address))) {
+      return []
+    }
+    return this.registered.filter((s: RegisteredScript): boolean => (top || !!s.allFrames) &&
+      s.matches.some((p: string): boolean => crxMatches(p, address)) &&
+      !s.excludeMatches?.some((p: string): boolean => crxMatches(p, address)))
+  }
   archive: CrxArchive
   manifest: CrxManifest
   id: string
   name: string
-  enabled: boolean = true
+  @Trace enabled: boolean = true
   session: string = util.generateRandomUUID(false)
   origin: string
   scripts: CrxContent[] = []
@@ -203,6 +313,19 @@ export class CrxExtension {
     const key = /^__MSG_(.+)__$/.exec(m.name)
     this.name = (key ? this.messages[key[1].toLowerCase()]?.message ?? m.name : m.name)
       .replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 128)
+    const desc = m.description ?? ''
+    const msg = /^__MSG_(.+)__$/.exec(desc)
+    this.description = msg ? this.messages[msg[1].toLowerCase()]?.message ?? desc : desc
+    const icons = m.icons ?? {} as Record<string, string>
+    for (const size of Object.keys(icons).sort((a: string, b: string): number => Number(b) - Number(a))) {
+      const path = icons[size].replace(/^\/+/, '')
+      const bytes = this.archive.files.get(path)
+      if (bytes && bytes.length <= 1024 * 1024 && /\.(png|webp|jpe?g)$/i.test(path)) {
+        this.icon = 'data:image/' + path.split('.').pop()?.toLowerCase().replace('jpg', 'jpeg') +
+          ';base64,' + new util.Base64Helper().encodeToStringSync(bytes)
+        break
+      }
+    }
     this.loadContent(m.content_scripts ?? [])
     this.popup = m.action?.default_popup || m.browser_action?.default_popup || m.page_action?.default_popup || ''
     if (this.popup) {
@@ -248,8 +371,9 @@ export class CrxExtension {
     for (const p of permissions.concat(strings(m.host_permissions))) {
       if (p === '<all_urls>' || p.includes('://')) {
         this.access.add(p)
-        this.unsupported.add('host_permissions')
-      } else if (!['storage', 'alarms', 'declarativeNetRequest'].includes(p)) {
+        this.unsupported.add('host_permissions: cross-origin fetch')
+      } else if (!['storage', 'alarms', 'declarativeNetRequest', 'activeTab', 'userScripts'].includes(p) &&
+        !(p === 'scripting' && this.scripting)) {
         this.unsupported.add(p)
       }
     }
@@ -265,7 +389,12 @@ export class CrxExtension {
       }
     }
     if (m.options_page || m.options_ui) {
-      this.unsupported.add('options_ui')
+      const option = (m.options_ui?.page || m.options_page || '').replace(/^\/+/, '')
+      if (this.archive.files.has(option) && !this.sandboxPages.has(option)) {
+        this.options = option
+      } else {
+        this.unsupported.add('options_ui')
+      }
     }
     if (m.side_panel) {
       this.unsupported.add('side_panel')
@@ -273,7 +402,7 @@ export class CrxExtension {
     if (m.chrome_url_overrides) {
       this.unsupported.add('chrome_url_overrides')
     }
-    requireCrx(this.scripts.length > 0 || !!this.background || !!this.popup || this.rules.count > 0 ||
+    requireCrx(!!this.options || this.scripts.length > 0 || !!this.background || !!this.popup || this.rules.count > 0 ||
       !!this.mimeHandler || this.fileHandlers.size > 0, 'unsupported')
   }
 

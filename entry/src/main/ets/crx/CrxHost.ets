@@ -8,16 +8,43 @@ import { TabStore } from '../common/TabStore'
 import { BlobDownloader } from '../common/BlobDownloader'
 
 @ComponentV2
+export struct CrxIcon {
+  @Param @Require extension: CrxExtension
+  @Param iconSize: number = 40
+
+  build() {
+    Stack() {
+      if (this.extension.icon) {
+        Image(this.extension.icon).width(this.iconSize).height(this.iconSize).objectFit(ImageFit.Contain).syncLoad(true)
+      } else {
+        Text(this.extension.name.slice(0, 1)).fontSize(this.iconSize * 0.65).fontColor($r('app.color.accent'))
+      }
+    }.width(this.iconSize).height(this.iconSize).accessibilityText(this.extension.name)
+  }
+}
+
+@ComponentV2
 export struct CrxSiteMenu {
   @Param @Require pageId: number
+  @Param privateMode: boolean = false
+  @Param initialSession: string = ''
+
+  aboutToAppear(): void {
+    this.popupSession = this.initialSession
+  }
   @Event onClose: () => void = () => {}
   @Local store: CrxStore = CrxStore.getInstance()
   @Local popupSession: string = ''
 
   @Computed
+  get visibleItems(): CrxExtension[] {
+    return this.store.items.filter((item: CrxExtension): boolean => !this.privateMode || item.prefs.privateMode)
+  }
+
+  @Computed
   get popup(): CrxExtension | undefined {
     return this.store.items.find((ext: CrxExtension): boolean => ext.session === this.popupSession &&
-      ext.enabled && ext.popup !== '')
+      ext.enabled && (!this.privateMode || ext.prefs.privateMode) && ext.popup !== '')
   }
 
   build() {
@@ -32,7 +59,7 @@ export struct CrxSiteMenu {
             .fontSize(16)
             .fontColor($r('app.color.fg'))
             .width('100%')
-          if (this.store.items.length === 0) {
+          if (this.visibleItems.length === 0) {
             Text(this.store.loading ? $r('app.string.crx_busy') :
               this.store.failed > 0 ? $r('app.string.crx_restore_failed') : $r('app.string.crx_empty'))
               .fontSize(14)
@@ -41,7 +68,7 @@ export struct CrxSiteMenu {
           } else {
             Scroll() {
               Column() {
-                ForEach(this.store.items, (ext: CrxExtension) => {
+                ForEach(this.visibleItems, (ext: CrxExtension) => {
                   Column({ space: 2 }) {
                     Text(ext.name)
                       .fontSize(14)
@@ -58,10 +85,14 @@ export struct CrxSiteMenu {
                   }
                   .padding({ top: 10, bottom: 10 })
                   .constraintSize({ minHeight: 40 })
-                  .enabled(ext.enabled && ext.popup !== '')
+                  .enabled(ext.enabled)
                   .onClick((): void => {
                     this.store.activate(ext, this.pageId)
-                    this.popupSession = ext.session
+                    if (ext.popup) {
+                      this.popupSession = ext.session
+                    } else {
+                      this.onClose()
+                    }
                   })
                 }, (ext: CrxExtension): string => ext.session)
               }
@@ -121,6 +152,26 @@ class CrxHostProxy {
 @ComponentV2
 export struct CrxHost {
   @Param @Require extension: CrxExtension
+  @Param optionsPage: boolean = false
+  private loaded: string = ''
+
+  private path(): string {
+    return this.backgroundPage ? this.extension.background : this.optionsPage ? this.extension.options : this.extension.popup
+  }
+
+  private record(path: string): void {
+    const pages = this.extension.running.slice()
+    const index = pages.indexOf(this.loaded)
+    if (index >= 0) {
+      pages.splice(index, 1)
+    }
+    this.loaded = path
+    if (path) {
+      pages.push(path)
+    }
+    this.extension.running = pages
+  }
+
   @Param backgroundPage: boolean = false
   @Param tab: TabItem | undefined = undefined
   @Event onClose: () => void = () => {}
@@ -148,7 +199,7 @@ export struct CrxHost {
     this.proxy.dispatch = (raw: string): string => {
       if (!this.backgroundPage && raw === 'crx:close' &&
         this.controller.getLastJavascriptProxyCallingFrameUrl() ===
-          (this.tab?.url ?? this.extension.origin + this.extension.popup)) {
+          (this.tab?.url ?? this.extension.origin + this.path())) {
         setTimeout((): void => this.onClose(), 0)
         return 'true'
       }
@@ -163,12 +214,13 @@ export struct CrxHost {
     }
     this.proxy.receive = () => {}
     this.proxy.dispatch = (): string => 'null'
+    this.record('')
     this.store.disconnect(this.controller)
   }
 
   build() {
     Web({
-      src: this.tab?.initialUrl ?? this.extension.origin + (this.backgroundPage ? this.extension.background : this.extension.popup),
+      src: this.tab?.initialUrl ?? this.extension.origin + this.path(),
       controller: this.controller
     })
       .fileAccess(false)
@@ -210,7 +262,14 @@ export struct CrxHost {
           this.tab.title = event.title
         }
       })
+      .onConsole((event: OnConsoleEvent): boolean => {
+        if (event.message.getMessageLevel() === MessageLevel.Error) {
+          this.extension.log(this.path() + ' · ' + event.message.getMessage())
+        }
+        return false
+      })
       .onPageEnd((event: OnPageEndEvent): void => {
+        this.record(this.extension.resourcePath(event.url))
         if (this.tab && this.extension.isPage(event.url)) {
           this.tab.url = event.url
           this.tab.initialDocCommitted = true

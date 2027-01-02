@@ -1,7 +1,7 @@
 import { showViaList } from '../components/ViaListDialog'
 import { ImmersiveLight } from '../common/ImmersiveLight'
 import { freshWebCookie } from '../common/WebCookie'
-import { showViaToastOptions } from '../components/ViaToast'
+import { showViaToast, showViaToastOptions, ViaToastHost } from '../components/ViaToast'
 import { TabItem, BookmarkFolderRec } from '../common/Types'
 import { decodeUriPart, fileUriPath } from '../common/FileName'
 import { maybeAutoWebDavSync } from '../common/BookmarkSync'
@@ -42,7 +42,6 @@ import { AppBar, AppBarHeader } from '../components/AppBar'
 import { CustomTabOptions, pendingEntryUrls } from '../common/EntryUrl'
 import { CustomTabRoute } from '../view/CustomTabPage'
 import lazy { MenuSheet } from '../components/MenuSheet'
-import { showViaToast } from '../components/ViaToast'
 import { UiaIcon } from '../components/UiaIcon'
 import lazy { OpenHarmonyQrScanner } from '../components/OpenHarmonyQrScanner'
 import { TranslateMenuDialog } from '../components/TranslateMenu'
@@ -3717,6 +3716,7 @@ struct Index {
           .translate({ x: this.homeWidthVp * (this.settingsSwipeReveal.progress - 1) })
           .hitTestBehavior(HitTestMode.None)
       }
+      ViaToastHost()
     }
     .onAreaChange((_old: Area, area: Area) => {
       this.homeWidthVp = Number(area.width)

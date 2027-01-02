@@ -216,12 +216,12 @@ export struct TabWeb {
 
   @Computed
   get documentScripts(): ScriptItem[] {
-    if (!this.settings.crxEnabled || this.tab.incognito) {
+    if (!this.settings.crxEnabled) {
       return this.privacyScripts
     }
     const scripts = this.privacyScripts.slice()
     for (const ext of this.crxStore.items) {
-      if (ext.enabled && ext.injection) {
+      if (ext.enabled && (!this.tab.incognito || ext.prefs.privateMode) && ext.injection) {
         scripts.push({ script: ext.injection, scriptRules: ['*'] })
       }
     }
@@ -1607,8 +1607,8 @@ export struct TabWeb {
         .onInterceptRequest((event: OnInterceptRequestEvent) => {
           const request = event.request
           const requestUrl = request.getRequestUrl()
-          if (this.settings.crxEnabled && !this.tab.incognito) {
-            const response = this.crxStore.intercept(requestUrl, this.tab.url, request.isMainFrame())
+          if (this.settings.crxEnabled) {
+            const response = this.crxStore.intercept(requestUrl, this.tab.url, request.isMainFrame(), this.tab.incognito, this.tab.id)
             if (response !== null) {
               this.recordNetworkRequest(requestUrl, true, false)
               return response
@@ -3725,7 +3725,7 @@ export struct TabWeb {
 
   private callViaBridge(msg: string): string {
     try {
-      if (this.settings.crxEnabled && !this.tab.incognito && msg.startsWith('crx:')) {
+      if (this.settings.crxEnabled && msg.startsWith('crx:')) {
         return this.crxStore.call(msg, this.tab.controller, 'content', this.tab.id, '')
       }
       const parsed = JSON.parse(msg) as ScriptRunMsg
