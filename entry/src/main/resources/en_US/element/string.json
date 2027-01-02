@@ -2429,10 +2429,6 @@
       "value": "Run user scripts"
     },
     {
-      "name": "crx_details",
-      "value": "Access and compatibility"
-    },
-    {
       "name": "crx_popup",
       "value": "Open extension popup"
     },

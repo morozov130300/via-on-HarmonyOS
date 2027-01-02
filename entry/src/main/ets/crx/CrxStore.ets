@@ -37,11 +37,29 @@ function writeAtomic(path: string, data: ArrayBuffer): void {
 }
 
 const USER_AREA = 'registered'
+const LEGACY_AREA = 'legacy'
 const PERSISTENT_AREAS: string[] = ['local', 'sync']
 
 function storagePath(dir: string, id: string, area: string): string {
-  // 保留已有的 local 文件名。sync 在本机独立持久化，不连接外部服务。
-  return dir + id + (area === 'local' ? '.json' : '.sync.json')
+  if (area === 'local') {
+    return dir + id + '.json'
+  }
+  // 旧版的三个非 local 区域共用一个文件。新写入不覆盖旧文件。
+  return dir + id + (area === LEGACY_AREA ? '.sync.json' : '.storage.' + area + '.json')
+}
+
+function legacyArea(text: string): string {
+  const value = JSON.parse(text) as CrxPreferences
+  if (Array.isArray(value)) {
+    return USER_AREA
+  }
+  if (value && Object.keys(value).length === 8 && typeof value.privateMode === 'boolean' &&
+    typeof value.files === 'boolean' && typeof value.users === 'boolean' && typeof value.pinned === 'boolean' &&
+    typeof value.errors === 'boolean' && [0, 1, 2].includes(value.mode) &&
+    Array.isArray(value.sites) && Array.isArray(value.grants)) {
+    return 'preferences'
+  }
+  return 'sync'
 }
 
 function resourcePolicy(ext?: CrxExtension, path: string = '', owned: boolean = false, tab: boolean = false): string {
@@ -257,20 +275,27 @@ export class CrxStore {
       }
     }
     requireCrx(size <= 96 * 1024 * 1024, 'size')
-    const config = storagePath(this.directory, ext.id, 'preferences')
-    if (fileIo.accessSync(config)) {
-      ext.prefs = JSON.parse(fileIo.readTextSync(config)) as CrxPreferences
+    const legacy = storagePath(this.directory, ext.id, LEGACY_AREA)
+    const oldText = fileIo.accessSync(legacy) ? fileIo.readTextSync(legacy) : ''
+    const oldArea = oldText ? legacyArea(oldText) : ''
+    const readArea = (area: string): string => {
+      const path = storagePath(this.directory, ext.id, area)
+      return fileIo.accessSync(path) ? fileIo.readTextSync(path) : area === oldArea ? oldText : ''
     }
-    const scripts = storagePath(this.directory, ext.id, USER_AREA)
-    if (fileIo.accessSync(scripts)) {
-      ext.registered = JSON.parse(fileIo.readTextSync(scripts)) as RegisteredScript[]
+    const config = readArea('preferences')
+    if (config) {
+      ext.prefs = JSON.parse(config) as CrxPreferences
+    }
+    const scripts = readArea(USER_AREA)
+    if (scripts) {
+      ext.registered = JSON.parse(scripts) as RegisteredScript[]
     }
     this.applyPermissions(ext)
     if (ext.storage) {
       for (const area of PERSISTENT_AREAS) {
-        const storage = storagePath(this.directory, ext.id, area)
-        if (fileIo.accessSync(storage)) {
-          ext.storageAreas.set(area, fileIo.readTextSync(storage))
+        const storage = readArea(area)
+        if (storage) {
+          ext.storageAreas.set(area, storage)
         }
       }
     }
@@ -351,7 +376,7 @@ export class CrxStore {
     fileIo.unlinkSync(this.path(ext, ext.enabled))
     this.bridge.disconnect(undefined, ext)
     this.items = this.items.filter((item: CrxExtension): boolean => item !== ext)
-    for (const area of PERSISTENT_AREAS.concat([USER_AREA, 'preferences'])) {
+    for (const area of PERSISTENT_AREAS.concat([USER_AREA, 'preferences', LEGACY_AREA])) {
       const storage = storagePath(this.directory, ext.id, area)
       if (fileIo.accessSync(storage)) {
         fileIo.unlinkSync(storage)

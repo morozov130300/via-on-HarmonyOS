@@ -2445,10 +2445,6 @@
       "value": "运行用户脚本"
     },
     {
-      "name": "crx_details",
-      "value": "访问范围与兼容性"
-    },
-    {
       "name": "crx_popup",
       "value": "打开扩展弹窗"
     },

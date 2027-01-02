@@ -6,10 +6,17 @@ import { CrxStore } from './CrxStore'
 import { EdgeStretch } from '../common/EdgeStretch'
 import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { AppBar, AppBarHeader } from '../components/AppBar'
-import { SettingNavRow } from '../components/SettingRows'
+import { SettingCheckControl, SettingCheckRow, SettingNavRow } from '../components/SettingRows'
 import { CrxHost, CrxIcon } from './CrxHost'
 import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { showViaToastOptions } from '../components/ViaToast'
+
+type CrxPageKind = 'details' | 'inspect' | 'popup' | 'options'
+
+interface CrxRoute {
+  id: string
+  page: CrxPageKind
+}
 
 @ComponentV2
 export struct CrxExtensionsPage {
@@ -17,39 +24,24 @@ export struct CrxExtensionsPage {
   private motion: SettingsPageMotion = new SettingsPageMotion()
   private pageBar: AppBar = new AppBar()
   private readonly edge: EdgeStretch = new EdgeStretch(this.getUIContext())
+  private readonly detailsScroller: Scroller = new Scroller()
+  private returnOffset: number | undefined = undefined
   @Local store: CrxStore = CrxStore.getInstance()
   @Local busy: boolean = false
-  @Local popup: CrxExtension | null = null
   @Local selectedExt: CrxExtension | null = null
-  @Local inspect: boolean = false
-  @Local optionsPage: boolean = false
+  @Local route: CrxRoute | null = null
   @Local input: string = ''
   private disposed: boolean = false
 
-  private bindBar(): void {
-    this.pageBar.apply({
-      title: this.popup?.name ?? this.selectedExt?.name ?? $r('app.string.crx_extensions'),
-      onBack: (): void => {
-        if (!this.closePopup()) {
-          this.stack.pop()
-        }
-      }
-    })
-  }
-
-  private closePopup(): boolean {
-    if (this.popup) {
-      this.popup = null
-    } else if (this.inspect) {
-      this.inspect = false
-    } else if (this.selectedExt) {
-      this.selectedExt = null
-      this.input = ''
-    } else {
-      return false
+  private goBack(): void {
+    const index = this.stack.size() - 1
+    if (index < 0 || this.stack.getAllPathName()[index] !== 'crxExtensions') {
+      return
     }
-    this.bindBar()
-    return true
+    const top = this.stack.getParamByIndex(index) as CrxRoute | undefined
+    if (top?.id === this.route?.id && top?.page === this.route?.page) {
+      this.stack.pop()
+    }
   }
 
   private text(res: Resource): string {
@@ -145,15 +137,9 @@ export struct CrxExtensionsPage {
     }
   }
 
-  private showDetails(ext: CrxExtension): void {
-    this.selectedExt = ext
-    this.bindBar()
-  }
-
-  private open(ext: CrxExtension, options: boolean): void {
-    this.optionsPage = options
-    this.popup = ext
-    this.bindBar()
+  private open(ext: CrxExtension, page: CrxPageKind): void {
+    const route: CrxRoute = { id: ext.id, page: page }
+    this.stack.pushPathByName('crxExtensions', route, true)
   }
 
   private configure(ext: CrxExtension, update: (prefs: CrxPreferences) => void): void {
@@ -190,10 +176,10 @@ export struct CrxExtensionsPage {
 
   @Builder
   private Power(ext: CrxExtension) {
-    Toggle({ type: ToggleType.Switch, isOn: ext.enabled })
-      .selectedColor($r('app.color.accent'))
-      .accessibilityText(ext.name)
-      .onChange((on: boolean): void => this.change((): void => this.store.toggle(ext, on), false))
+    SettingCheckControl({
+      isChecked: ext.enabled,
+      onChange: (on: boolean): void => this.change((): void => this.store.toggle(ext, on), false)
+    }).padding(8).accessibilityText(ext.name)
   }
 
   @Builder
@@ -210,7 +196,7 @@ export struct CrxExtensionsPage {
             .textOverflow({ overflow: TextOverflow.Ellipsis }).height(40)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%').alignItems(VerticalAlign.Top)
-        .onClick((): void => this.showDetails(ext))
+        .onClick((): void => this.open(ext, 'details'))
       Column({ space: 4 }) {
         Text('ID: ' + ext.id).fontSize(12).fontColor($r('app.color.fg_secondary'))
           .maxLines(1).minFontSize(9).maxFontSize(12).copyOption(CopyOptions.LocalDevice)
@@ -219,16 +205,13 @@ export struct CrxExtensionsPage {
           .fontSize(13).fontColor($r('app.color.accent')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .decoration({ type: TextDecorationType.Underline })
-          .onClick((): void => {
-            this.showDetails(ext)
-            this.inspect = true
-          })
+          .onClick((): void => this.open(ext, 'inspect'))
       }.width('100%').alignItems(HorizontalAlign.Start)
       Row({ space: 8 }) {
         Button($r('app.string.crxm_detail')).fontSize(14).height(35)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.accent'))
           .border({ width: 1, color: $r('app.color.accent'), radius: 18 })
-          .onClick((): void => this.showDetails(ext))
+          .onClick((): void => this.open(ext, 'details'))
         Button($r('app.string.remove')).fontSize(14).height(35)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.accent'))
           .border({ width: 1, color: $r('app.color.accent'), radius: 18 })
@@ -247,27 +230,16 @@ export struct CrxExtensionsPage {
       Text(value || this.text($r('app.string.crx_none'))).fontSize(14).fontColor($r('app.color.fg_secondary'))
         .copyOption(CopyOptions.LocalDevice)
     }.alignItems(HorizontalAlign.Start).width('100%').padding(16)
-    Divider().color($r('app.color.divider'))
-  }
-
-  @Builder
-  private SwitchRow(label: ResourceStr, checked: boolean, action: (value: boolean) => void, hint: ResourceStr = '') {
-    Row({ space: 12 }) {
-      Column({ space: 4 }) {
-        Text(label).fontSize(16).fontColor($r('app.color.fg'))
-        if (hint !== '') {
-          Text(hint).fontSize(14).fontColor($r('app.color.fg_secondary'))
-        }
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      Toggle({ type: ToggleType.Switch, isOn: checked }).onChange(action).accessibilityText(typeof label === 'string' ? label : this.text(label))
-    }.padding(16).width('100%')
-    Divider().color($r('app.color.divider'))
   }
 
   @Builder
   private ErrorSwitch(ext: CrxExtension) {
-    this.SwitchRow($r('app.string.crxm_errors'), ext.prefs.errors, (value: boolean): void => {
-      this.configure(ext, (prefs: CrxPreferences): void => { prefs.errors = value })
+    SettingCheckRow({
+      rowLabel: $r('app.string.crxm_errors'),
+      isChecked: ext.prefs.errors,
+      onCheckRow: (value: boolean): void => {
+        this.configure(ext, (prefs: CrxPreferences): void => { prefs.errors = value })
+      }
     })
   }
 
@@ -298,19 +270,26 @@ export struct CrxExtensionsPage {
     this.Info('ID', ext.id)
     SettingNavRow({ rowLabel: $r('app.string.crxm_inspect'),
       rowDesc: ext.running.join(', ') || this.text($r('app.string.crxm_idle')),
-      onTapRow: (): void => { this.inspect = true } })
+      onTapRow: (): void => this.open(ext, 'inspect') })
     this.Info($r('app.string.crxm_rights'), (ext.manifest.permissions ?? []).map((p: string): string =>
-      this.permission(p)).join('\n'))
-    this.Info($r('app.string.crxm_sites'), Array.from(new Set<string>(
-      Array.from(ext.access).concat(ext.origins()))).join('\n'))
-    Row() {
+      '•  ' + this.permission(p)).join('\n'))
+    Row({ space: 8 }) {
+      Text($r('app.string.crxm_sites')).fontSize(16).fontColor($r('app.color.fg')).layoutWeight(1)
       Select([{ value: this.text($r('app.string.crxm_all')) }, { value: this.text($r('app.string.crxm_some')) },
         { value: this.text($r('app.string.crxm_click')) }])
+        .constraintSize({ maxWidth: '56%' })
+        .font({ size: 14 })
+        .backgroundColor(Color.Transparent)
+        .border({ width: 1, color: $r('app.color.fg_tertiary'), radius: 8 })
         .selected(ext.prefs.mode)
         .value(this.text(ext.prefs.mode === 0 ? $r('app.string.crxm_all') :
           ext.prefs.mode === 1 ? $r('app.string.crxm_some') : $r('app.string.crxm_click')))
         .onSelect((i: number): void => this.configure(ext, (prefs: CrxPreferences): void => { prefs.mode = i }))
-    }.width('100%').padding(12)
+    }.width('100%').alignItems(VerticalAlign.Center).padding({ left: 16, right: 16, top: 16 })
+    Text(Array.from(new Set<string>(Array.from(ext.access).concat(ext.origins()))).join('\n') ||
+      this.text($r('app.string.crx_none')))
+      .fontSize(14).fontColor($r('app.color.fg_secondary')).copyOption(CopyOptions.LocalDevice)
+      .padding({ left: 16, right: 16, top: 5, bottom: 16 })
     if (ext.prefs.mode === 1) {
       Row() {
         TextInput({ text: this.input, placeholder: 'example.org' }).layoutWeight(1)
@@ -332,42 +311,61 @@ export struct CrxExtensionsPage {
       (p: string) => {
         if (['storage', 'activeTab', 'alarms', 'scripting', 'userScripts'].includes(p) ||
           p.includes('://') || p === '<all_urls>') {
-          this.SwitchRow(this.permission(p), ext.prefs.grants.includes(p), (on: boolean): void =>
-            this.configure(ext, (prefs: CrxPreferences): void => {
+          SettingCheckRow({
+            rowLabel: this.permission(p),
+            isChecked: ext.prefs.grants.includes(p),
+            onCheckRow: (on: boolean): void => this.configure(ext, (prefs: CrxPreferences): void => {
               prefs.grants = prefs.grants.filter((item: string): boolean => item !== p)
               if (on) {
                 prefs.grants.push(p)
               }
-            }))
+            })
+          })
         } else {
           this.Info(this.permission(p), this.text($r('app.string.crxm_unsupported')))
         }
       }, (p: string): string => p)
     if (ext.permissions().includes('userScripts')) {
-      this.SwitchRow($r('app.string.crxm_users'), ext.prefs.users, (value: boolean): void => {
-        this.configure(ext, (prefs: CrxPreferences): void => { prefs.users = value })
-      }, $r('app.string.crxm_risk'))
+      SettingCheckRow({
+        rowLabel: $r('app.string.crxm_users'), rowDesc: $r('app.string.crxm_risk'),
+        isChecked: ext.prefs.users,
+        onCheckRow: (value: boolean): void => {
+          this.configure(ext, (prefs: CrxPreferences): void => { prefs.users = value })
+        }
+      })
       if (ext.prefs.users) {
         this.Info($r('app.string.crxm_scriptcount'), ext.registered.map((s: RegisteredScript): string => s.id).join('\n'))
       }
     }
     SettingNavRow({ rowLabel: $r('app.string.site_settings'),
       onTapRow: (): void => { this.stack.pushPathByName('siteSettings', '', true) } })
-    this.SwitchRow($r('app.string.crxm_pin'), ext.prefs.pinned, (value: boolean): void => {
-      this.configure(ext, (prefs: CrxPreferences): void => { prefs.pinned = value })
+    SettingCheckRow({
+      rowLabel: $r('app.string.crxm_pin'),
+      isChecked: ext.prefs.pinned,
+      onCheckRow: (value: boolean): void => {
+        this.configure(ext, (prefs: CrxPreferences): void => { prefs.pinned = value })
+      }
     })
-    this.SwitchRow($r('app.string.crxm_private'), ext.prefs.privateMode, (value: boolean): void => {
-      this.configure(ext, (prefs: CrxPreferences): void => { prefs.privateMode = value })
-    }, $r('app.string.crxm_warning'))
-    this.SwitchRow($r('app.string.crxm_files'), ext.prefs.files, (value: boolean): void => {
-      this.configure(ext, (prefs: CrxPreferences): void => { prefs.files = value })
+      SettingCheckRow({
+        rowLabel: $r('app.string.crxm_private'), rowDesc: $r('app.string.crxm_warning'),
+        isChecked: ext.prefs.privateMode,
+        onCheckRow: (value: boolean): void => {
+          this.configure(ext, (prefs: CrxPreferences): void => { prefs.privateMode = value })
+        }
+      })
+    SettingCheckRow({
+      rowLabel: $r('app.string.crxm_files'),
+      isChecked: ext.prefs.files,
+      onCheckRow: (value: boolean): void => {
+        this.configure(ext, (prefs: CrxPreferences): void => { prefs.files = value })
+      }
     })
     this.ErrorSwitch(ext)
     if (ext.enabled && ext.popup) {
-      SettingNavRow({ rowLabel: $r('app.string.crx_popup'), onTapRow: (): void => this.open(ext, false) })
+      SettingNavRow({ rowLabel: $r('app.string.crx_popup'), onTapRow: (): void => this.open(ext, 'popup') })
     }
     if (ext.enabled && ext.options) {
-      SettingNavRow({ rowLabel: $r('app.string.crxm_options'), onTapRow: (): void => this.open(ext, true) })
+      SettingNavRow({ rowLabel: $r('app.string.crxm_options'), onTapRow: (): void => this.open(ext, 'options') })
     }
     if (ext.unsupported.size) {
       this.Info($r('app.string.crx_partial'), Array.from(ext.unsupported).join(', '))
@@ -384,7 +382,7 @@ export struct CrxExtensionsPage {
         action: (): void => this.change((): void => {
           this.store.remove(ext)
           if (this.selectedExt === ext) {
-            this.closePopup()
+            this.goBack()
           }
         })
       }
@@ -395,19 +393,20 @@ export struct CrxExtensionsPage {
     NavDestination() {
       Column() {
         AppBarHeader({ bar: this.pageBar })
-        if (this.popup !== null) {
-          CrxHost({ extension: this.popup, optionsPage: this.optionsPage, onClose: (): void => { this.closePopup() } })
-            .width('100%')
-            .layoutWeight(1)
-        } else if (this.selectedExt) {
-          if (this.inspect) {
+        if (this.selectedExt) {
+          if (this.route?.page === 'popup' || this.route?.page === 'options') {
+            CrxHost({ extension: this.selectedExt, optionsPage: this.route?.page === 'options',
+              onClose: (): void => this.goBack() })
+              .width('100%')
+              .layoutWeight(1)
+          } else if (this.route?.page === 'inspect') {
             Scroll() {
               Column() {
                 this.Inspector(this.selectedExt)
               }.width('100%')
             }.layoutWeight(1).align(Alignment.Top)
           } else {
-            Scroll() {
+            Scroll(this.detailsScroller) {
               Column() {
                 this.Manage(this.selectedExt)
               }.width('100%').alignItems(HorizontalAlign.Start)
@@ -452,15 +451,32 @@ export struct CrxExtensionsPage {
     .translate({ x: this.motion.x })
     .clipShape(this.motion.clip)
     .customTransition(this.motion.transition)
+    .onWillHide((): void => {
+      if (this.route?.page === 'details') {
+        this.returnOffset = Math.max(0, this.detailsScroller.currentOffset().yOffset)
+      }
+    })
     .onShown((): void => {
       this.disposed = false
+      if (this.returnOffset !== undefined) {
+        if (this.detailsScroller.currentOffset().yOffset !== this.returnOffset) {
+          this.detailsScroller.scrollTo({ xOffset: 0, yOffset: this.returnOffset, animation: false })
+        }
+        this.returnOffset = undefined
+      }
     })
     .onReady((ctx: NavDestinationContext): void => {
       this.stack = ctx.pathStack
       this.motion.attach(ctx, this.getUIContext())
-      this.bindBar()
+      if (ctx.pathInfo.param && typeof ctx.pathInfo.param === 'object') {
+        this.route = ctx.pathInfo.param as CrxRoute
+        this.selectedExt = this.store.get(this.route.id) ?? null
+      }
+      this.pageBar.apply({
+        title: this.selectedExt?.name ?? $r('app.string.crx_extensions'),
+        onBack: (): void => this.goBack()
+      })
     })
-    .onBackPressed((): boolean => this.closePopup())
     .onDisAppear((): void => {
       this.disposed = true
       this.motion.detach()
