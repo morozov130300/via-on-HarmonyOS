@@ -1,12 +1,11 @@
 /node_modules
+/entry/node_modules
 /.env
 /oh_modules
+/entry/oh_modules
+/entry/.preview
 /.idea
 /.hvigor
-/build/**
-!/build/**/
-!/build/**/*.hap
-/build/release/
 .cxx
 /.clangd
 /.clang-format
@@ -36,3 +35,13 @@ screenshot_*
 .bitfun/
 .openbitfun/
 /.openbitfun/search/flashgrep-index/
+
+# 同步完整构建输出，缓存、依赖和编译中间文件留在本地
+/build/*
+!/build/outputs/
+!/build/outputs/**
+/entry/build/**
+!/entry/build/*/
+!/entry/build/*/outputs/
+!/entry/build/*/outputs/**
+!/artifacts/archive/**

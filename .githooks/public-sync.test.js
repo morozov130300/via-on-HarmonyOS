@@ -56,6 +56,18 @@ test('public messages, filtered snapshots, license overlay and fail-closed behav
       'backup/cert.cer', 'backup/profile.p7b', 'backup/key.pem', 'backup/store.jks', 'backup/app.keystore'
     ]
     for (const file of signingPaths) write(file, 'fixture\n')
+    const packages = [
+      'build/outputs/default/Uia-default-unsigned.app', 'build/outputs/sideload/Uia-sideload-all-signed.app',
+      'entry/build/default/outputs/default/entry-default-signed.hap', 'entry/build/sideload/outputs/default/app/entry-default.hap'
+    ]
+    const privateOutputs = [
+      'artifacts/archive/main/77000040/build/outputs/default/old.app',
+      'artifacts/archive/main/77000086/entry/build/sideload/outputs/default/old.hap',
+      'build/outputs/release/old.app', 'entry/build/release/outputs/default/old.hap',
+      'entry/build/default/cache/old.hap', 'build/outputs/default/pack.info',
+      'entry/build/sideload/outputs/default/mapping/sourceMaps.map', 'build/outputs/sideload/symbol/release/app-symbol.zip'
+    ]
+    for (const file of [...packages, ...privateOutputs]) write(file, 'fixture\n')
     git(repo, 'add', '.')
     git(repo, 'commit', '-m', 'initial')
     git(repo, 'push', remote, 'main')
@@ -77,6 +89,8 @@ test('public messages, filtered snapshots, license overlay and fail-closed behav
     assert.equal(JSON.parse(git(remote, 'show', 'main:entry/oh-package.json5')).license, 'GPL-3.0-or-later')
     assert.equal(git(remote, 'show', 'main:LICENSE'), fixture.trim())
     assert.equal(publicMessage(), first)
+    assert.deepEqual(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', 'build', 'entry/build', 'artifacts').split('\n'), packages.sort())
+    for (const file of privateOutputs) assert.equal(git(repo, 'show', 'main:' + file), 'fixture')
     assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', ...signingPaths), '')
     for (const file of signingPaths) assert.equal(fs.readFileSync(path.join(repo, file), 'utf8'), 'fixture\n')
     assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main', '--', ...decompiledDirs, 'via_v7.5.0_cn.apk', 'via_v7.6.1_cn.apk', '.config/gh/config.yml', '.config/gh/hosts.yml', '.local/state/gh/device-id', '.local/state/gh/refresh.lock'), '')

@@ -19,3 +19,8 @@
 *.pptx binary
 *.docx binary
 *.xlsx binary
+
+# 保持跨平台检出后的构建产物和历史归档字节一致
+/build/outputs/** binary
+/entry/build/*/outputs/** binary
+/artifacts/archive/** binary

@@ -1,6 +1,7 @@
-"""Publish the complete set of tracked packages for one nightly channel."""
+"""Publish all current debug and sideload packages for one nightly channel."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -18,39 +19,67 @@ def output(*args):
 def asset_name(path, channel):
     # GitHub 附件目录是扁平的。用构建产品区分相同的模块文件名。
     stem = path.stem
-    if "build" in path.parts and "outputs" in path.parts:
-        product = path.parts[path.parts.index("build") + 1]
-        if product != "default" and "-default" in stem:
-            stem = stem.replace("-default", "-" + product, 1)
+    if path.parts[:2] == ("entry", "build"):
+        stem = stem.replace("-default", "-" + path.parts[2], 1)
     if channel == "crx":
         stem = re.sub(r"(-(un)?signed)?$", r"-crx\1", stem, count=1)
     return stem + path.suffix
 
 
+def check_hap(archive, channel, config, name):
+    if archive.testzip():
+        raise ValueError(f"安装包损坏：{name}")
+    app = json.loads(archive.read("module.json"))["app"]
+    if any(app[key] != config[key] for key in ("bundleName", "versionName", "versionCode")):
+        raise ValueError(f"包内版本与配置不一致：{name}")
+    routes = archive.read("resources/base/profile/router_map.json")
+    if (b"CrxExtensionsPage" in routes) != (channel == "crx"):
+        raise ValueError(f"安装包与发布渠道不匹配：{name}")
+
+
+def check_package(path, channel, config):
+    with zipfile.ZipFile(path) as archive:
+        if path.suffix == ".hap":
+            check_hap(archive, channel, config, path)
+            return
+        if archive.testzip():
+            raise ValueError(f"安装包损坏：{path}")
+        app = json.loads(archive.read("pack.info"))["summary"]["app"]
+        if (app["bundleName"], app["version"]["name"], app["version"]["code"]) != (
+            config["bundleName"], config["versionName"], config["versionCode"]
+        ):
+            raise ValueError(f"APP 版本与配置不一致：{path}")
+        modules = [item for item in archive.infolist() if item.filename.endswith(".hap")]
+        if not modules:
+            raise ValueError(f"APP 缺少 HAP：{path}")
+        for item in modules:
+            with zipfile.ZipFile(io.BytesIO(archive.read(item))) as hap:
+                check_hap(hap, channel, config, f"{path}/{item.filename}")
+
+
+def current_packages():
+    # 只从当前输出目录收集，历史归档仍完整保存在 Git 中。
+    for product in ("default", "sideload"):
+        files = output("git", "ls-files", "-z", "--", f"build/outputs/{product}/",
+                       f"entry/build/{product}/outputs/").split("\0")
+        paths = [Path(name) for name in files if name.endswith((".hap", ".app"))]
+        if {path.suffix for path in paths} != {".hap", ".app"}:
+            raise ValueError(f"{product} 输出缺少 HAP 或 APP")
+        yield from paths
+
+
 def packages(channel, config):
-    files = output("git", "ls-files", "-z", "--", "*.hap", "*.app").split("\0")
     assets = {}
-    for path in sorted(Path(name) for name in files if name):
+    for path in current_packages():
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"找不到有效安装包：{path}")
         name = asset_name(path, channel)
         if name in assets:
             raise ValueError(f"附件重名：{assets[name][0]} 和 {path}")
-        with zipfile.ZipFile(path) as archive:
-            if archive.testzip():
-                raise ValueError(f"安装包损坏：{path}")
-            if path.suffix == ".hap":
-                app = json.loads(archive.read("module.json"))["app"]
-                if any(app[key] != config[key] for key in ("bundleName", "versionName", "versionCode")):
-                    raise ValueError(f"包内版本与配置不一致：{path}")
-                routes = archive.read("resources/base/profile/router_map.json")
-                if (b"CrxExtensionsPage" in routes) != (channel == "crx"):
-                    raise ValueError(f"安装包与发布渠道不匹配：{path}")
+        check_package(path, channel, config)
         digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
         assets[name] = path, digest
         print(f"{path} -> {name}  {digest}")
-    if not assets:
-        raise ValueError("未跟踪任何安装包")
     return assets
 
 
@@ -71,7 +100,7 @@ def publish(channel, config, assets):
     target = "main" if crx else output("git", "rev-parse", "HEAD")
     notes = (f"Uia {version}（{code}）CRX 扩展预发布版。" if crx
              else output("git", "log", "-1", "--format=%B"))
-    notes += "\n\ndefault 为调试版，sideload 为侧载版。signed 为已签名包，unsigned 为未签名包。"
+    notes += "\n\n包含 HAP 和 APP。default 为调试版，sideload 为侧载版。signed 为已签名包，unsigned 为未签名包。"
     existing = subprocess.run(["gh", "release", "view", tag], stdout=subprocess.DEVNULL).returncode == 0
     previous = release_info(tag) if existing else {}
     remote = release_assets(previous) if existing else {}

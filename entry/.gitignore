@@ -1,9 +1,0 @@
-/node_modules
-/oh_modules
-/.preview
-/build/**
-!/build/**/
-!/build/**/*.hap
-/build/release/
-/.cxx
-/.test

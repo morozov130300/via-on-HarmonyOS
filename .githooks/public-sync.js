@@ -8,7 +8,8 @@ const path = require('path')
 const LICENSE_HASH = 'fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0'
 const LICENSE_NOTICE = '本项目采用 GPL-3.0-or-later 许可证，详见 [LICENSE](LICENSE)。第三方内容仍受其各自的权利和许可证约束。'
 const sensitiveExact = ['.env', 'AGENTS.md', 'build-profile.json5', 'local.properties', '.github/workflows/public-sync.yml']
-const sensitiveDirs = ['signing/', '.config/gh/', '.local/state/gh/']
+const sensitiveDirs = ['signing/', '.config/gh/', '.local/state/gh/', 'artifacts/archive/']
+const publicPackage = /^(?:build\/outputs\/(?:default|sideload)|entry\/build\/(?:default|sideload)\/outputs)\/.+\.(?:hap|app)$/
 const signingFile = /\.(?:p12|pfx|p7b|cer|csr|pem|keystore|jks)\b|\buia-sideload\.xml\b/i
 const sensitivePathPatterns = [
   /^via_v\d+(?:\.\d+)*(?:_[^/]+)?(?:反编译产物\/|\.apk$)/,
@@ -19,6 +20,8 @@ const source = process.env.PUBLIC_SYNC_SOURCE || 'main'
 const fallbackMessage = 'chore(sync): 更新公开仓库内容'
 
 function isSensitivePath(file) {
+  // 构建目录只公开两个在用产品的安装包，符号表、映射和清单保留在私仓。
+  if (/^(?:entry\/)?build\//.test(file) && !publicPackage.test(file)) return true
   const normalized = '/' + file.replace(/\\/g, '/').toLowerCase()
   return sensitiveExact.includes(file) || sensitiveDirs.some(dir => normalized.includes('/' + dir)) ||
     sensitivePathPatterns.some(pattern => pattern.test(file))
