@@ -2,6 +2,7 @@ import { webview } from '@kit.ArkWeb'
 import { sslSession } from './SslWhitelist'
 import { PageTextCollector } from './DocumentBridge'
 import { MarkerState } from './MarkerState'
+import { CrxDocument } from '../crx/CrxDocument'
 import { decodeUriPart } from './FileName'
 import { image } from '@kit.ImageKit'
 import { i18n } from '@kit.LocalizationKit'
@@ -82,6 +83,9 @@ export class TabItem {
   @Trace isError: boolean
   @Trace errorDesc: string
   @Trace initialUrl: string
+  // 仅由扩展宿主创建，地址栏输入或恢复同一网址不授予扩展身份。
+  crxSession: string = ''
+  crxDocument?: CrxDocument
   @Trace matchOrdinal: number
   @Trace matchCount: number
   @Trace sniffedMedia: string[]
@@ -261,6 +265,7 @@ export class TabItem {
       return
     }
     this.closed = true
+    this.crxDocument?.release()
     this.savedWebState = undefined
     this.savedScroll = undefined
     sslSession.detach(this.pageId)

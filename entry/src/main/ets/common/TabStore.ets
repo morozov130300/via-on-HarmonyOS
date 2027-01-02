@@ -1,4 +1,5 @@
 import { TabItem } from './Types'
+import { CrxDocument } from '../crx/CrxDocument'
 import { AppSettings, SavedTab } from './Settings'
 import { ClosedTabsStore, ClosedBatchResult, ClosedSingleResult } from './ClosedTabsStore'
 import { BusinessError, emitter, systemDateTime } from '@kit.BasicServicesKit'
@@ -21,6 +22,7 @@ export const PRELOAD_TAB_EVENT_ID: number = 10010
 // 一个标签可包含多个独立的 Web 容器，各自保留站内访问历史。
 @ObservedV2
 export class TabStack {
+  static onRemoved?: (id: number) => void
   readonly id: number
   @Trace private pages: TabItem[]
   @Trace private index: number = 0
@@ -105,6 +107,9 @@ export class TabStack {
   }
 
   close(): void {
+    if (!this.current().incognito && !this.current().isClosed()) {
+      TabStack.onRemoved?.(this.id)
+    }
     this.pages.forEach((page: TabItem) => page.close())
   }
 }
@@ -478,18 +483,23 @@ export class TabStore {
     return tab
   }
 
-  newTabAt(url: string, background: boolean): boolean {
+  newTabAt(url: string, background: boolean, crxSession: string = '', document?: CrxDocument): boolean {
     if (this.closeCustomTab) {
       if (this.current().isClosed()) {
         return false
       }
-      const opened = TabStore.getInstance().newTabAt(url, background)
+      const opened = TabStore.getInstance().newTabAt(url, background, crxSession, document)
       if (opened && !background) {
         this.closeCustomTab(true)
       }
       return opened
     }
     const tab = this.createUrlTab(url)
+    if (crxSession && tab.incognito) {
+      return false
+    }
+    tab.crxSession = crxSession
+    tab.crxDocument = document
     this.stacks.push(new TabStack(tab))
     if (!background) {
       this.currentIndex = this.stacks.length - 1
@@ -516,7 +526,7 @@ export class TabStore {
 
   // 关闭标签入恢复库（非隐身非主页标签关闭时写入恢复库）
   private isPrivateForRecords(tab: TabItem): boolean {
-    return tab.incognito || this.privateIncognitoCleanup || this.isIncognitoForUrl(tab.url)
+    return !!tab.crxSession || tab.incognito || this.privateIncognitoCleanup || this.isIncognitoForUrl(tab.url)
   }
 
   private closeInfoOf(tab: TabItem): ClosedSingleResult | null {
@@ -753,7 +763,7 @@ export class TabStore {
       this.navigate(settings.homeUrl)
       return
     }
-    if (settings.homepageMode === 0 && !tab.isHomePage()) {
+    if ((settings.homepageMode === 0 || tab.crxSession) && !tab.isHomePage()) {
       const home = new TabItem(tab.id, tab.incognito)
       home.startupHomeUrl = HomeDocFile.getInstance().url()
       this.stacks[this.currentIndex].push(home)
@@ -852,6 +862,14 @@ export class TabStore {
 
   navigate(url: string, openAsText: boolean = false): void {
     const tab = this.current()
+    if (tab.crxSession) {
+      const target = new TabItem(tab.id, this.isIncognitoForUrl(url))
+      target.url = url
+      target.initialUrl = url
+      target.externalTextUrl = openAsText ? url : ''
+      this.stacks[this.currentIndex].push(target)
+      return
+    }
     if (this.openFromHome(tab, url)) {
       return
     }

@@ -9,15 +9,13 @@ import { SettingsPageMotion } from '../common/SettingsEdgeBack'
 import { SettingCheckRow } from '../components/SettingRows'
 import { ctxMenuIcon, ctxMenuIdOfSettings, ctxMenuSkinName } from '../components/ContextMenuPopup'
 
-  // 长按菜单 16 项（顺序与文案逐项对齐，
-// id 沿用 TabWeb 已消费的 open_new_tab/open_background/copy_link/share，
-// 其余为图片/链接长按动作）
+// 菜单项和自定义设置共用同一组标识。
 class LongPressEntry {
   id: string
   menuId: number
-  label: string
+  label: ResourceStr
 
-  constructor(id: string, label: string) {
+  constructor(id: string, label: ResourceStr) {
     this.id = id
     this.menuId = ctxMenuIdOfSettings(id)
     this.label = label
@@ -27,6 +25,7 @@ class LongPressEntry {
 const LONG_PRESS_ENTRIES: LongPressEntry[] = [
   new LongPressEntry('open_background', '后台打开'),
   new LongPressEntry('open_new_tab', '新标签打开'),
+  new LongPressEntry('save_link_as', $r('app.string.save_link_as')),
   new LongPressEntry('view_image', '查看图片'),
   new LongPressEntry('save_image', '保存图片'),
   new LongPressEntry('download_image', '下载图片'),
@@ -47,6 +46,7 @@ const LONG_PRESS_ENTRIES: LongPressEntry[] = [
 const LP_SEARCH_IDS: Record<string, string> = {
   "open_background": "ssi_w_0",
   "open_new_tab": "ssi_w_1",
+  "save_link_as": "ssi_w_41",
   "view_image": "ssi_w_2",
   "save_image": "ssi_w_6",
   "download_image": "ssi_w_38",

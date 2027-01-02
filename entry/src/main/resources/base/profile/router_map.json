@@ -91,6 +91,11 @@
       "buildFunction": "UserScriptsPageBuilder"
     },
     {
+      "name": "crxExtensions",
+      "pageSourceFile": "src/main/ets/crx/CrxExtensionsPage.ets",
+      "buildFunction": "CrxExtensionsPageBuilder"
+    },
+    {
       "name": "webScripts",
       "pageSourceFile": "src/main/ets/view/WebScriptsPage.ets",
       "buildFunction": "WebScriptsPageBuilder"

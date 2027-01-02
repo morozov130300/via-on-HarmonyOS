@@ -1,5 +1,6 @@
 import { showViaList } from './ViaListDialog'
 import { ImmersiveLight } from '../common/ImmersiveLight'
+import { CrxStore } from '../crx/CrxStore'
 import { baseNameOrPath, decodedName, fileUriPath, imageNameFromUrl } from '../common/FileName'
 import { formatDateStamp, formatTimeStamp } from '../common/DateFormat'
 import { showViaToastOptions } from './ViaToast'
@@ -34,7 +35,7 @@ import { hostOf, hostOfUrl, buildSearchUrl, isUrlLike, normalizeUrl, siteKeyOf, 
 import { availableImageSearchEngines } from '../common/ImageSearch'
 import { RedirectControl } from '../common/RedirectControl'
 import { Reader } from '../common/Reader'
-import { DownloadCoordinator } from '../common/Downloads'
+import { DocumentDownloads, DownloadCoordinator } from '../common/Downloads'
 import { BlobDownloader } from '../common/BlobDownloader'
 import { DOCUMENT_BRIDGE_JS, DocumentRegistry, DocumentCommandQueue, inDocument } from '../common/DocumentBridge'
 import { copyImageToPasteboard, saveImageToGallery, ensureImageVideoPermission } from '../common/ImageActions'
@@ -210,6 +211,22 @@ export struct TabWeb {
   private db: BrowserDb = BrowserDb.getInstance()
   @Param tabStore: TabStore = TabStore.getInstance()
   @Local privacyScripts: Array<ScriptItem> = []
+  @Local crxStore: CrxStore = CrxStore.getInstance()
+  private documentDownloads: DocumentDownloads = new DocumentDownloads()
+
+  @Computed
+  get documentScripts(): ScriptItem[] {
+    if (!this.settings.crxEnabled || this.tab.incognito) {
+      return this.privacyScripts
+    }
+    const scripts = this.privacyScripts.slice()
+    for (const ext of this.crxStore.items) {
+      if (ext.enabled && ext.injection) {
+        scripts.push({ script: ext.injection, scriptRules: ['*'] })
+      }
+    }
+    return scripts
+  }
   @Computed
   get activeNightMode(): boolean {
     const epoch: number = this.settings.colorEpoch
@@ -299,6 +316,7 @@ export struct TabWeb {
   }
 
   aboutToDisappear(): void {
+    this.crxStore.disconnect(this.tab.controller)
     this.viewGeneration++
     this.timers.clear()
     this.builtinDocTimer = -1
@@ -1004,7 +1022,7 @@ export struct TabWeb {
         .darkMode(this.tab.isHomePage() ? (this.settings.getApplicationDark() ? WebDarkMode.On : WebDarkMode.Off)
           : (this.settings.isNightActive() && this.settings.nightCss ? WebDarkMode.On : WebDarkMode.Off))
         .forceDarkAccess(!this.tab.isHomePage() && this.settings.isNightActive() && this.settings.nightCss)
-        .runJavaScriptOnDocumentStart(this.privacyScripts)
+        .runJavaScriptOnDocumentStart(this.documentScripts)
         // window.uia 桥
         .javaScriptProxy({
           object: this.viaBridge,
@@ -1017,11 +1035,14 @@ export struct TabWeb {
           onCreateMenu: (menuItems: Array<TextMenuItem>): Array<TextMenuItem> => this.buildEditMenu(menuItems),
           onMenuItemClick: (menuItem: TextMenuItem): boolean => this.onEditMenuItemClick(menuItem)
         })
-        // 所有主文档导航先过内部命令
-        // 分发器（v:// 全家 + 特殊 scheme），再走外部拉起，都不消费才进 Web 正常加载。
+        .onDownloadStart((event: OnDownloadStartEvent): void => {
+          this.documentDownloads.received(event)
+        })
+        // 主文档导航先分发内部命令，再处理外部拉起或正常加载。
         .onLoadIntercept((event: OnLoadInterceptEvent) => {
           const url = event.data.getRequestUrl()
           if (event.data.isMainFrame()) {
+            this.documentDownloads.navigating(url)
             Logger.info('WebNavigation', `intercept url=${url} current=${this.tab.url} ` +
               `redirect=${event.data.isRedirect()} gesture=${event.data.isRequestGesture()} ` +
               `method=${event.data.getRequestMethod()}`)
@@ -1110,6 +1131,9 @@ export struct TabWeb {
         })
         .onControllerAttached(() => {
           sslSession.attach(this.tab.pageId, this.tab.controller)
+          if (!this.tab.incognito) {
+            this.documentDownloads.bind(this.tab, this.getUIContext().getHostContext()?.cacheDir ?? '')
+          }
           this.tab.prepareNavigation = this.prepareNavigation
           this.tab.prepareBackNavigation = this.prepareBackNavigation
           this.setupSchemeHandler()
@@ -1235,6 +1259,7 @@ export struct TabWeb {
           }
         })
         .onPageEnd((event: OnPageEndEvent) => {
+          this.documentDownloads.navigating('')
           if (this.tab.parked || this.tab.isClosed()) {
             return
           }
@@ -1582,6 +1607,13 @@ export struct TabWeb {
         .onInterceptRequest((event: OnInterceptRequestEvent) => {
           const request = event.request
           const requestUrl = request.getRequestUrl()
+          if (this.settings.crxEnabled && !this.tab.incognito) {
+            const response = this.crxStore.intercept(requestUrl, this.tab.url, request.isMainFrame())
+            if (response !== null) {
+              this.recordNetworkRequest(requestUrl, true, false)
+              return response
+            }
+          }
           if (requestUrl.startsWith('file:///') && !request.isMainFrame()) {
             const style = HomeDocFile.getInstance().styleResponse(requestUrl)
             if (style !== null) {
@@ -2678,6 +2710,9 @@ export struct TabWeb {
       candidates.push(new CtxMenuEntry(1, $r('app.string.open_new_tab_short'), (): void => {
         this.tabStore.newTabAt(link, false)
       }))
+      candidates.push(new CtxMenuEntry(41, $r('app.string.save_link_as'), (): void => {
+        this.downloadLink(link)
+      }))
     }
     if (src !== '') {
       // 查看图片(2)：图片地址新标签打开
@@ -3085,7 +3120,7 @@ export struct TabWeb {
   private downloadLink(link: string): void {
     // 下载链接与网页下载同走确认弹层
     const pageUa = this.settings.uaForHost(hostOf(this.tab.url)) ?? ''
-      DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa, '', this.tab.pageId)
+    DownloadCoordinator.getInstance().requestUrlDownload(link, this.tab.url, pageUa, '', this.tab.pageId)
   }
 
   // 复制图片到剪贴板 →「已复制图片」toast
@@ -3690,6 +3725,9 @@ export struct TabWeb {
 
   private callViaBridge(msg: string): string {
     try {
+      if (this.settings.crxEnabled && !this.tab.incognito && msg.startsWith('crx:')) {
+        return this.crxStore.call(msg, this.tab.controller, 'content', this.tab.id, '')
+      }
       const parsed = JSON.parse(msg) as ScriptRunMsg
       const action = parsed.action
       const id = parsed.document ?? ''

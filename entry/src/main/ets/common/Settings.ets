@@ -271,6 +271,7 @@ export class AppSettings {
   // 实验页「开启日志」：WARN/ERROR 级日志追加写入沙箱日志文件（详细开关开启时 DEBUG/INFO 也写）
   @Trace logFileEnabled: boolean = false
   @Trace immersiveLight: boolean = false
+  @Trace crxEnabled: boolean = false
   // 实验页「详细日志」：仅基础开关开启时生效，DEBUG/INFO 也写盘
   @Trace logFileVerbose: boolean = false
   // 实验页「展开后打开」：展开折叠屏自动打开电脑模式，当前页不重载，后续页面按电脑模式 UA 发请求
@@ -594,6 +595,7 @@ export class AppSettings {
       this.sslWarningMask = (fields.readNumber('ignoredsslwarning', 0)) & SSL_SUPPORTED_MASK
       this.logFileEnabled = fields.readBoolean('logFileEnabled', false)
       this.immersiveLight = fields.readBoolean('immersiveLight', false)
+      this.crxEnabled = fields.readBoolean('crxEnabled', false)
       this.logFileVerbose = fields.readBoolean('logFileVerbose', false)
       this.foldAutoPcMode = fields.readBoolean('foldAutoPcMode', false)
       this.foldPcModeCurrentPage = fields.readBoolean('foldPcModeCurrentPage', false)
@@ -2292,6 +2294,11 @@ export class AppSettings {
   setImmersiveLight(on: boolean): void {
     this.immersiveLight = on
     this.flushKey('immersiveLight', on)
+  }
+
+  setCrxEnabled(on: boolean): void {
+    this.crxEnabled = on
+    this.flushKey('crxEnabled', on)
   }
 
   @Trace settingsBackgroundVisible: boolean = false

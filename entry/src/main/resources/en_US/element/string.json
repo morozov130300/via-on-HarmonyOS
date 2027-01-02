@@ -469,6 +469,10 @@
       "value": "Copy link"
     },
     {
+      "name": "save_link_as",
+      "value": "Save link as"
+    },
+    {
       "name": "copied",
       "value": "Text copied successfully"
     },
@@ -2215,6 +2219,138 @@
     {
       "name": "orig_cy",
       "value": "Blur effect"
+    },
+    {
+      "name": "crx_compat",
+      "value": "CRX compatibility"
+    },
+    {
+      "name": "crx_compat_desc",
+      "value": "Turn this on to show CRX extensions below. Turning it off keeps extensions and their data. Refresh open pages to clear script changes."
+    },
+    {
+      "name": "crx_extensions",
+      "value": "CRX extensions"
+    },
+    {
+      "name": "crx_installed",
+      "value": "Installed extensions"
+    },
+    {
+      "name": "crx_empty",
+      "value": "No extensions installed"
+    },
+    {
+      "name": "crx_no_popup",
+      "value": "This extension has no popup"
+    },
+    {
+      "name": "crx_import",
+      "value": "Import CRX file"
+    },
+    {
+      "name": "crx_hint",
+      "value": "Select a new file with the same extension ID to update. Refresh pages after changes. Extensions do not run in private tabs."
+    },
+    {
+      "name": "crx_busy",
+      "value": "Checking extension…"
+    },
+    {
+      "name": "crx_restore_failed",
+      "value": "Some extensions failed to load. Import them again."
+    },
+    {
+      "name": "crx_details",
+      "value": "Access and compatibility"
+    },
+    {
+      "name": "crx_popup",
+      "value": "Open extension popup"
+    },
+    {
+      "name": "crx_install",
+      "value": "Install extension"
+    },
+    {
+      "name": "crx_update",
+      "value": "Update extension"
+    },
+    {
+      "name": "crx_remove",
+      "value": "Remove extension and its local data"
+    },
+    {
+      "name": "crx_permissions",
+      "value": "Requested sites"
+    },
+    {
+      "name": "crx_none",
+      "value": "None"
+    },
+    {
+      "name": "crx_content",
+      "value": "Content script or style groups"
+    },
+    {
+      "name": "crx_background",
+      "value": "Background page"
+    },
+    {
+      "name": "crx_popup_label",
+      "value": "Popup"
+    },
+    {
+      "name": "crx_rules",
+      "value": "Static network rules (all regular pages)"
+    },
+    {
+      "name": "crx_skipped",
+      "value": "Skipped network rules"
+    },
+    {
+      "name": "crx_storage",
+      "value": "Extension storage"
+    },
+    {
+      "name": "crx_partial",
+      "value": "Unsupported or partially supported"
+    },
+    {
+      "name": "crx_notice",
+      "value": "Only install extensions you trust. Content scripts share the page environment and can read and change matching pages. A valid signature does not establish trust."
+    },
+    {
+      "name": "crx_limits",
+      "value": "Opening an extension with activeTab from the site menu lets it read the current regular page URL, capture visible page content and operate tabs. Script and style injection targets the main frame and may be blocked by site policy. Background scripts run while the app is open. Sync storage is local only. Some Chrome APIs, cross-origin privileges and dynamic network rules are unavailable."
+    },
+    {
+      "name": "crx_changed",
+      "value": "Saved. Refresh open pages to apply changes."
+    },
+    {
+      "name": "crx_invalid",
+      "value": "Cannot read this extension. Check the package, manifest and referenced files."
+    },
+    {
+      "name": "crx_signature",
+      "value": "The extension signature or ID could not be verified."
+    },
+    {
+      "name": "crx_format",
+      "value": "Select a CRX3 file with a version 2 or 3 manifest."
+    },
+    {
+      "name": "crx_size",
+      "value": "Size limit exceeded (24 MB per package, 48 MB unpacked, 96 MB total)."
+    },
+    {
+      "name": "crx_unsupported",
+      "value": "No supported content scripts, styles, background page, popup or static rules. Cannot install."
+    },
+    {
+      "name": "crx_save_failed",
+      "value": "Unable to save extension changes."
     },
     {
       "name": "immersive_light",

@@ -3,7 +3,7 @@ import { skinHelpIcon } from '../common/SkinHelp'
 // id = 数字 id（0=后台打开 1=新标签打开 2=查看图片 3=复制链接 6=保存图片
 // 7=以图搜图 8=看图模式 14=编辑 15=删除 22=页面信息 23=标记广告 29=复制链接文本
 // 31=分享 32=排序 33=分享图片 34=扫描二维码 35=自由复制 36=更多选项 37=定制菜单
-// 38=下载图片 39=复制图片 40=二维码）；hiddenctxmenus 过滤与「更多选项」展开均按此 id 匹配。
+// 38=下载图片 39=复制图片 40=二维码 41=链接另存为）；隐藏和展开均按此 id 匹配。
 import { EdgeStretch } from '../common/EdgeStretch'
 import { UiaIcon } from './UiaIcon'
 
@@ -25,7 +25,7 @@ export class CtxMenuEntry {
 
 // 条目 id → 行首图标（96 视图单位的线形蒙版，20vp 显示，跟随菜单图标色）。
 // 图标与菜单条目一一对应：0/1 后台与新标签、2/38/6/39/33/7/8 图片类、
-// 22/23/29/35/34/3/31/40 页面与链接类、14/15/32 收藏编辑类、36/37 尾项。
+// 22/23/29/35/34/3/31/40/41 页面与链接类、14/15/32 收藏编辑类、36/37 尾项。
 export function ctxMenuSkinName(id: number): string {
   switch (id) {
     case 0:
@@ -67,6 +67,7 @@ export function ctxMenuSkinName(id: number): string {
     case 37:
       return 'ic_settings3'
     case 38:
+    case 41:
       return 'ic_download'
     case 39:
       return 'ic_copy_image'
@@ -100,7 +101,8 @@ export const CTX_SETTINGS_ID_OF: Record<number, string> = {
   34: 'scan_qr',
   35: 'free_select',
   38: 'download_image',
-  39: 'copy_image'
+  39: 'copy_image',
+  41: 'save_link_as'
 }
 
 export function ctxMenuIdOfSettings(sid: string): number {

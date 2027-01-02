@@ -13,6 +13,7 @@ import { SearchEngineDialog } from './SearchEngineDialog'
 import { ViaListDialog } from './ViaListDialog'
 import { cookieSiteHost } from '../common/WebCookie'
 import lazy { showSiteCookies } from './SiteCookiesDialog'
+import lazy { CrxSiteMenu } from '../crx/CrxHost'
 import { chromeForeground } from '../common/ChromeColors'
 import { BROWSER_BAR_HEIGHT_VP } from '../common/ChromeMetrics'
 import { READER_THEME_COLORS, readerThemeHex } from '../common/Reader'
@@ -79,6 +80,7 @@ export struct AddressBar {
   private tabStore: TabStore = TabStore.getInstance()
   @Local showTitleMenu: boolean = false
   @Local showSiteMenu: boolean = false
+  @Local showExtensions: boolean = false
   @Local siteMenuUrl: string = ''
   @Local showReaderTools: boolean = false
   // 左图标长按：单选弹窗（一次一个）
@@ -111,6 +113,7 @@ export struct AddressBar {
     }
     this.readerHint = false
     this.showSiteMenu = false
+    this.showExtensions = false
     this.pulseScale = 1
   }
 
@@ -517,6 +520,7 @@ export struct AddressBar {
         onStateChange: (event: PopupStateChangeParam): void => {
           if (!event.isVisible) {
             this.showSiteMenu = false
+            this.showExtensions = false
           }
         }
       })
@@ -605,6 +609,20 @@ export struct AddressBar {
 
   @Builder
   private SiteMenu() {
+    Column() {
+      if (this.showExtensions && this.settings.crxEnabled && !this.tab.incognito) {
+        CrxSiteMenu({ pageId: this.tab.pageId, onClose: (): void => { this.showSiteMenu = false } })
+      } else {
+        this.SiteInfoMenu()
+      }
+    }
+    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
+    .borderRadius(18)
+    .clip(true)
+  }
+
+  @Builder
+  private SiteInfoMenu() {
     Column({ space: 8 }) {
       Column({ space: 4 }) {
         Text(this.tab.title || $r('app.string.no_title'))
@@ -658,6 +676,11 @@ export struct AddressBar {
         }
         this.SiteMenuItem(this.settings.getSiteSetting(hostOf(this.siteMenuUrl))?.enabled ?
           $r('app.string.site_settings_enabled') : $r('app.string.site_settings'), this.onSiteInfo)
+        if (this.settings.crxEnabled && !this.tab.incognito) {
+          this.SiteMenuItem($r('app.string.crx_installed'), (): void => {
+            this.showExtensions = true
+          }, false)
+        }
       }
       if (this.tab.readerActive || this.readerHint) {
         this.SiteMenuItem(this.tab.readerActive ? $r('app.string.menu_close_reader') :
@@ -671,8 +694,6 @@ export struct AddressBar {
     }
     .width(260)
     .padding(16)
-    .backgroundColor(ImmersiveLight.innerColor($r('app.color.menu_bg')))
-    .borderRadius(18)
   }
 
   @Builder

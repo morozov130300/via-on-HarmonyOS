@@ -9,6 +9,9 @@ import { showViaConfirm } from '../components/ViaConfirmDialog'
 import { UiaDialogButton } from '../components/UiaDialogButton'
 import { AppSettings, SavedTab, applyOrientationSetting } from '../common/Settings'
 import { SkinStore } from '../common/SkinStore'
+import { CrxStore } from '../crx/CrxStore'
+import { CrxExtension } from '../crx/CrxExtension'
+import { CrxHost, CrxTabHost } from '../crx/CrxHost'
 import { ensureBuiltinTranslateScript } from '../common/BuiltinScripts'
 import { LogFileService } from '../common/LogFileService'
 import Logger from '../common/Logger'
@@ -62,7 +65,7 @@ import { CopilotStore, AiAttachment } from '../common/CopilotStore'
 import lazy { MediaListPage } from '../components/MediaListPage'
 import { VideoPlayerOverlay, VideoOverlayState } from '../components/VideoPlayerOverlay'
 import { shareHyperlink } from '../common/LinkShare'
-import { preferences } from '@kit.ArkData'
+import { preferences, unifiedDataChannel } from '@kit.ArkData'
 import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
 import { window, mediaquery, display } from '@kit.ArkUI'
@@ -151,6 +154,7 @@ struct Index {
   // （官方约束：未被 @Local/@Param/@Provider/@Consumer/@Computed 装饰的变量无法被 @Monitor 监听）；
   // 仍持有 AppSettings 单例引用，不新建实例，初始化时机不变。
   @Local settings: AppSettings = AppSettings.getInstance()
+  @Local crxStore: CrxStore = CrxStore.getInstance()
   // 反映系统栏当前是否可见：@Local 让 effectiveInset* 与布局同步刷新。
   @Local systemBarsVisible: boolean = true
   private systemBarsHiddenByToolbar: boolean = false
@@ -319,6 +323,22 @@ struct Index {
   private volumeUpFunc: (event: InputKeyEvent) => void = () => {
   }
   private volumeDownFunc: (event: InputKeyEvent) => void = () => {
+  }
+
+  @Monitor('tabStore.currentIndex')
+  onExtensionTabSelected(): void {
+    if (this.tabStore.current()?.crxSession &&
+      this.mainNavStack.getAllPathName().includes('crxExtensions')) {
+      this.mainNavStack.clear(false)
+    }
+  }
+
+  @Monitor('settings.crxEnabled')
+  onCrxChanged(): void {
+    const context = this.getUIContext().getHostContext()
+    if (context) {
+      this.crxStore.configure(context, this.settings.crxEnabled)
+    }
   }
 
   @Monitor('settings.allowDebugWeb')
@@ -985,6 +1005,9 @@ struct Index {
       console.error(`database initialization failed: ${error.message}`)
     })
     await this.settings.init(context)
+    if (this.settings.crxEnabled) {
+      await this.crxStore.configure(context, true)
+    }
     if (generation !== this.startupGeneration) {
       return
     }
@@ -1073,6 +1096,10 @@ struct Index {
         // 文件管理连续打开文件时，让新文档显示在前台，避免被上一次的 PDF 等页面遮挡。
         if (entry.url.startsWith('file://') && this.mainNavStack.size() > 0) {
           this.mainNavStack.clear(false)
+        }
+        if (entry.openAsText !== undefined && entry.url.startsWith('file:///storage/') &&
+          this.crxStore.openLocalFile(entry.url)) {
+          continue
         }
         this.openExternalLink(entry.url, entry.openAsText)
       }
@@ -3109,6 +3136,18 @@ struct Index {
           .translate({ x: -this.settingsBackgroundWidth() })
           .hitTestBehavior(HitTestMode.None)
       }
+      if (this.settings.crxEnabled && this.ready) {
+        ForEach(this.crxStore.items, (ext: CrxExtension) => {
+          if (ext.enabled && ext.background !== '') {
+            CrxHost({ extension: ext, backgroundPage: true })
+              .width(1)
+              .height(1)
+              .opacity(0)
+              .focusable(false)
+              .hitTestBehavior(HitTestMode.None)
+          }
+        }, (ext: CrxExtension): string => ext.session)
+      }
       Navigation(this.mainNavStack) {
         Stack() {
           if (this.ready) {
@@ -3117,29 +3156,34 @@ struct Index {
               TabContent() {
                 Stack() {
                   ForEach(stack.mounted, (tab: TabItem) => {
-                    TabWeb({
-                      tab: tab,
-                      isPageVisible: (): boolean => stack.current() === tab && this.mainNavStack.size() === 0,
-                      onPcKey: (event: KeyEvent): boolean => this.handlePcKey(event),
-                      onPageSettle: (): void => {
-                        if (this.tabStore.current() === tab) {
-                          this.maybeShowFab()
+                    if (tab.crxSession) {
+                      CrxTabHost({ tab: tab })
+                        .visibility(stack.current() === tab ? Visibility.Visible : Visibility.Hidden)
+                    } else {
+                      TabWeb({
+                        tab: tab,
+                        isPageVisible: (): boolean => stack.current() === tab && this.mainNavStack.size() === 0,
+                        onPcKey: (event: KeyEvent): boolean => this.handlePcKey(event),
+                        onPageSettle: (): void => {
+                          if (this.tabStore.current() === tab) {
+                            this.maybeShowFab()
+                          }
+                        },
+                        onLoadProgress: (webProgress: number): void => this.onTabLoadProgress(tab, webProgress),
+                        onReaderReady: (): void => { this.onReaderReady(tab) },
+                        onOpenPage: (page: string): void => { this.openPage(page) },
+                        onFindInPage: (text: string): void => { this.openFindBar(text) },
+                        onAutoHideTouch: (action: number, x: number, y: number): void => {
+                          if (action === 0 && this.insets.gestureBottom > 0 &&
+                            y >= this.windowHeightVp() - this.insets.gestureBottom) {
+                            this.autoHideGesture.reset()
+                            return
+                          }
+                          this.autoHideGesture.onTouch(action, x, y)
                         }
-                      },
-                      onLoadProgress: (webProgress: number): void => this.onTabLoadProgress(tab, webProgress),
-                      onReaderReady: (): void => { this.onReaderReady(tab) },
-                      onOpenPage: (page: string): void => { this.openPage(page) },
-                      onFindInPage: (text: string): void => { this.openFindBar(text) },
-                      onAutoHideTouch: (action: number, x: number, y: number): void => {
-                        if (action === 0 && this.insets.gestureBottom > 0 &&
-                          y >= this.windowHeightVp() - this.insets.gestureBottom) {
-                          this.autoHideGesture.reset()
-                          return
-                        }
-                        this.autoHideGesture.onTouch(action, x, y)
-                      }
-                    })
-                      .visibility(stack.current() === tab ? Visibility.Visible : Visibility.Hidden)
+                      })
+                        .visibility(stack.current() === tab ? Visibility.Visible : Visibility.Hidden)
+                    }
                   }, (tab: TabItem) => `${tab.pageId}_${tab.webGeneration}`)
                   if (stack.current().isHomePage() && !stack.current().pendingWindow && this.settings.homepageMode !== 2) {
                     HomeFavHost({
@@ -3163,6 +3207,16 @@ struct Index {
           // 标签切换无滑动补间，
           // 故将 Tabs 内置切换动画时长置 0，避免引入多余过渡。
           .animationDuration(0)
+          .onDrop((event: DragEvent): void => {
+            if (!this.settings.crxEnabled || this.tabStore.current().incognito) {
+              return
+            }
+            for (const record of event.getData().getRecords()) {
+              if (record instanceof unifiedDataChannel.File && record.uri.startsWith('file://')) {
+                this.crxStore.openLocalFile(record.uri)
+              }
+            }
+          })
           .width('100%')
           .height('100%')
           // 网页容器视口不能与顶栏重叠，否则网页内 position:fixed 的常驻头部会被

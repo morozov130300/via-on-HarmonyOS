@@ -139,6 +139,22 @@ export struct SettingsExperimentalPage {
               }
             })
             SettingCheckRow({
+              rowLabel: $r('app.string.crx_compat'), searchId: 'experimental_crx',
+              rowDesc: $r('app.string.crx_compat_desc'),
+              isChecked: this.settings.crxEnabled,
+              onCheckRow: (isOn: boolean): void => {
+                this.settings.setCrxEnabled(isOn)
+              }
+            })
+            if (this.settings.crxEnabled) {
+              SettingNavRow({
+                rowLabel: $r('app.string.crx_extensions'),
+                onTapRow: (): void => {
+                  this.navPathStack.pushPathByName('crxExtensions', '', true)
+                }
+              })
+            }
+            SettingCheckRow({
               rowLabel: $r('app.string.orig_cy'), searchId: 'ssi_b2_1',
               rowDesc: $r('app.string.orig_cz'),
               isChecked: this.settings.isBlurEffect(),

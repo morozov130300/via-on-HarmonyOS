@@ -365,6 +365,7 @@ function g_g8_w_i3(): SettingsIndexEntry[] {
   return [
     new SettingsIndexEntry($r('app.string.open_in_background'), 'longPressCustom', crumbs, [] as string[], 'ssi_w_0'),
     new SettingsIndexEntry($r('app.string.open_new_tab_short'), 'longPressCustom', crumbs, [] as string[], 'ssi_w_1'),
+    new SettingsIndexEntry($r('app.string.save_link_as'), 'longPressCustom', crumbs, [] as string[], 'ssi_w_41'),
     new SettingsIndexEntry($r('app.string.orig_b0'), 'longPressCustom', crumbs, [] as string[], 'ssi_w_2'),
     new SettingsIndexEntry($r('app.string.orig_aq'), 'longPressCustom', crumbs, [] as string[], 'ssi_w_6'),
     new SettingsIndexEntry($r('app.string.orig_a1'), 'longPressCustom', crumbs, [] as string[], 'ssi_w_38'),
@@ -526,6 +527,8 @@ function g_hb_b2_i3(): SettingsIndexEntry[] {
   const crumbs: ResourceStr[] = [$r('app.string.orig_ic')]
   return [
     new SettingsIndexEntry($r('app.string.orig_uf'), 'skinPage', crumbs, [] as string[], 'ssi_b2_2'),
+    new SettingsIndexEntry($r('app.string.crx_compat'), 'settingsExperimental', crumbs,
+      ['Chrome 扩展', '插件', '扩展程序'], 'experimental_crx', $r('app.string.crx_compat_desc')),
     new SettingsIndexEntry($r('app.string.orig_cy'), 'settingsExperimental', crumbs, [] as string[], 'ssi_b2_1'),
     new SettingsIndexEntry($r('app.string.immersive_light'), 'settingsExperimental', crumbs,
       ['光效', '液态光效'], 'experimental_immersive_light'),

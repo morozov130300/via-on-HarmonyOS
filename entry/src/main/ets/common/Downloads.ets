@@ -4,6 +4,11 @@ import { emitter, BusinessError } from '@kit.BasicServicesKit'
 import { DownloadEngine } from './DownloadEngine'
 import { DownloadNotifier } from './DownloadNotifier'
 import { BlobDownloader } from './BlobDownloader'
+import { util } from '@kit.ArkTS'
+import { TabItem } from './Types'
+import { CrxDocument } from '../crx/CrxDocument'
+import { CrxExtension } from '../crx/CrxExtension'
+import { CrxStore } from '../crx/CrxStore'
 
 // 下载前确认弹层（可编辑文件名 + 文件大小 + 取消/下载）
 // 10003 已被 OPEN_DOWNLOADS_EVENT_ID 占用，取 10007（原 10003 冲突会串扰打开下载页）
@@ -13,6 +18,94 @@ interface PendingWebDownload {
   url: string
   fileName: string
   mime: string
+}
+
+interface DocumentTransfer {
+  item: webview.WebDownloadItem
+  extension: CrxExtension
+  session: string
+  path: string
+  disposition: string
+}
+
+// WebDownloadItem 持有原始响应，Content-Disposition 由同一 Web 的 onDownloadStart 提供。
+// 按来源 Web 关联这两次回调，显式下载没有主文档导航，不进入扩展。
+export class DocumentDownloads {
+  private navigation: string = ''
+  private waiting?: DocumentTransfer
+  private transfers: Map<string, DocumentTransfer> = new Map<string, DocumentTransfer>()
+
+  navigating(url: string): void {
+    this.navigation = url
+  }
+
+  bind(tab: TabItem, cache: string): void {
+    const coordinator = DownloadCoordinator.getInstance()
+    const delegate = new webview.WebDownloadDelegate()
+    delegate.onBeforeDownload((item: webview.WebDownloadItem): void => {
+      const url = item.getUrl()
+      const main = !!this.navigation && (this.navigation === url || this.navigation === item.getOriginalUrl())
+      this.navigation = ''
+      const ext = !tab.incognito && !tab.isClosed() && main && /^https?:\/\//i.test(url) ?
+        CrxStore.getInstance().mimeExtension(item.getMimeType().split(';')[0].trim().toLowerCase()) : undefined
+      if (!ext || !cache || this.waiting) {
+        coordinator.handleBefore(item)
+        return
+      }
+      const transfer: DocumentTransfer = { item: item, extension: ext, session: ext.session,
+        path: cache + '/crx-' + util.generateRandomUUID(false), disposition: '' }
+      this.waiting = transfer
+      setTimeout((): void => {
+        if (this.waiting === transfer) {
+          this.waiting = undefined
+          coordinator.handleBefore(item)
+        }
+      }, 1000)
+    })
+    delegate.onDownloadFinish((item: webview.WebDownloadItem): void => this.finish(tab, item, true))
+    delegate.onDownloadFailed((item: webview.WebDownloadItem): void => this.finish(tab, item, false))
+    tab.controller.setDownloadDelegate(delegate)
+  }
+
+  received(event: OnDownloadStartEvent): void {
+    const pending = this.waiting
+    if (!pending || pending.item.getUrl() !== event.url) {
+      return
+    }
+    this.waiting = undefined
+    const disposition = event.contentDisposition.trim()
+    if (!disposition || /^inline\s*(;|$)/i.test(disposition) || /^filename\*?\s*=/i.test(disposition)) {
+      pending.disposition = disposition
+      const guid = pending.item.getGuid()
+      this.transfers.set(guid, pending)
+      try {
+        pending.item.start(pending.path)
+        return
+      } catch (_) {
+        this.transfers.delete(guid)
+      }
+    }
+    DownloadCoordinator.getInstance().handleBefore(pending.item)
+  }
+
+  private finish(tab: TabItem, item: webview.WebDownloadItem, success: boolean): void {
+    const transfer = this.transfers.get(item.getGuid())
+    if (!transfer) {
+      return
+    }
+    this.transfers.delete(item.getGuid())
+    const ext = transfer.extension
+    const stream = new CrxDocument(ext.origin, item.getUrl(), item.getMimeType(), transfer.disposition,
+      transfer.path, true)
+    if (success && !tab.isClosed() && !tab.incognito && transfer.session === ext.session &&
+      CrxStore.getInstance().openDocument(ext, ext.mimeHandler, stream)) {
+      return
+    }
+    stream.release()
+    if (!tab.isClosed()) {
+      DownloadCoordinator.getInstance().handleBefore(item)
+    }
+  }
 }
 
 export class DownloadCoordinator {
@@ -90,7 +183,7 @@ export class DownloadCoordinator {
   }
 
   // 暂存下载项并弹确认层，未确认不 start
-  private handleBefore(item: webview.WebDownloadItem): void {
+  handleBefore(item: webview.WebDownloadItem): void {
     if (this.saveDir === '') {
       return
     }
